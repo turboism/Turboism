@@ -47,7 +47,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     static final String ALIAS_V53_TYPE_PART = "shape.copypaste.v53.type.part";
     static final String ALIAS_V53_TYPE_ALIAS = "shape.copypaste.v53.type.alias";
     static final String ALIAS_V53_CONSTRAINT_GET_LIST = "shape.copypaste.v53.constraint-set.get-constraints";
-    static final String ALIAS_V53_CONSTRAINT_CLEAR = "shape.copypaste.v53.constraint-set.clear";
+    static final String ALIAS_V53_CONSTRAINT_REMOVE_ALL = "shape.copypaste.v53.constraint-set.remove-all";
     static final String ALIAS_V53_CONSTRAINT_TRY_ADD = "shape.copypaste.v53.constraint-set.try-add";
     static final String ALIAS_V53_CONSTRAINT_CREATE_UNDO = "shape.copypaste.v53.constraint-set.create-undo";
     static final String ALIAS_V53_CONSTRAINT_MORPH_PARAM = "shape.copypaste.v53.constraint.get-morph-param";
@@ -55,13 +55,16 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     static final String ALIAS_V53_CONSTRAINT_VALUE = "shape.copypaste.v53.constraint.get-constraint-value";
     static final String ALIAS_V53_CONSTRAINT_WEIGHT = "shape.copypaste.v53.constraint.get-blend-weight";
 
+    /** Host {@code MorphTargetBlendWeightConstraintSet.canAdd} key-value duplicate tolerance. */
+    static final float CONSTRAINT_VALUE_TOLERANCE = 0.001f;
+
     private static final String CAPABILITY_ID = "cubism.shape.copy-paste";
     private static final Set<String> V52_CAPABILITY_ALIASES = Set.of(ALIAS_V52_APPLY_MAP, ALIAS_V52_CACHE_ENTRY_CTOR);
     private static final Set<String> V53_CAPABILITY_ALIASES = Set.of(
             ALIAS_V53_TYPE_PART,
             ALIAS_V53_TYPE_ALIAS,
             ALIAS_V53_CONSTRAINT_GET_LIST,
-            ALIAS_V53_CONSTRAINT_CLEAR,
+            ALIAS_V53_CONSTRAINT_REMOVE_ALL,
             ALIAS_V53_CONSTRAINT_TRY_ADD,
             ALIAS_V53_CONSTRAINT_CREATE_UNDO,
             ALIAS_V53_CONSTRAINT_MORPH_PARAM,
@@ -291,15 +294,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
         }
         final Object sourceConstraintSet = session.constraintSetOf(source.hostObject())
                 .orElseThrow(() -> new IllegalStateException("Constraint set unavailable for " + source.objectId()));
-        final List<?> sourceConstraints = (List<?>) resolver.invoke(ALIAS_V53_CONSTRAINT_GET_LIST, sourceConstraintSet);
-        if (sourceConstraints == null) {
-            throw new IllegalStateException("Host returned null constraint list for " + source.objectId());
-        }
-        for (final Object constraint : sourceConstraints) {
-            if (constraint == null) {
-                throw new IllegalStateException("Host returned null constraint entry for " + source.objectId());
-            }
-        }
+        final List<ConstraintEntry> sourceEntries = readConstraintEntries(sourceConstraintSet, source.objectId(), true);
         session.runInUndoGroup(undoLabel, undoRegistrar -> {
             for (final ResolvedObject target : targets) {
                 final Object targetConstraintSet = session.constraintSetOf(target.hostObject())
@@ -310,29 +305,84 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                     throw new IllegalStateException("Host returned null constraint undoable for " + target.objectId());
                 }
                 undoRegistrar.register(undo);
-                if (overwriteExisting) {
-                    resolver.invoke(ALIAS_V53_CONSTRAINT_CLEAR, targetConstraintSet);
+                if (overwriteExisting && !sourceEntries.isEmpty()) {
+                    removeConflictingConstraints(targetConstraintSet, target.objectId(), sourceEntries);
                 }
-                for (final Object constraint : sourceConstraints) {
-                    final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
-                    final Object constraintParam = resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
-                    final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
-                    final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
-                    final Object added = resolver.invoke(
+                for (final ConstraintEntry entry : sourceEntries) {
+                    // Per native Cubism semantics, tryAdd returns false when an equivalent key
+                    // already exists within 0.001f tolerance; skip duplicate rejections instead
+                    // of failing the transaction.
+                    resolver.invoke(
                             ALIAS_V53_CONSTRAINT_TRY_ADD,
                             targetConstraintSet,
-                            morphParam,
-                            constraintParam,
-                            constraintValue,
-                            blendWeight);
-                    if (!Boolean.TRUE.equals(added)) {
-                        throw new IllegalStateException(
-                                "Host rejected constraint addition on target " + target.objectId());
-                    }
+                            entry.morphParam(),
+                            entry.constraintParam(),
+                            entry.constraintValue(),
+                            entry.blendWeight());
                 }
             }
         });
     }
+
+    private List<ConstraintEntry> readConstraintEntries(
+            final Object constraintSet, final String objectId, final boolean failOnNullListOrEntry) {
+        final List<?> constraints = (List<?>) resolver.invoke(ALIAS_V53_CONSTRAINT_GET_LIST, constraintSet);
+        if (constraints == null) {
+            if (failOnNullListOrEntry) {
+                throw new IllegalStateException("Host returned null constraint list for " + objectId);
+            }
+            return List.of();
+        }
+        final List<ConstraintEntry> entries = new ArrayList<>(constraints.size());
+        for (final Object constraint : constraints) {
+            if (constraint == null) {
+                if (failOnNullListOrEntry) {
+                    throw new IllegalStateException("Host returned null constraint entry for " + objectId);
+                }
+                continue;
+            }
+            final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
+            final Object constraintParam = resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
+            final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
+            final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
+            entries.add(new ConstraintEntry(constraint, morphParam, constraintParam, constraintValue, blendWeight));
+        }
+        return entries;
+    }
+
+    private void removeConflictingConstraints(
+            final Object targetConstraintSet, final String targetObjectId, final List<ConstraintEntry> sourceEntries) {
+        final List<ConstraintEntry> existingEntries = readConstraintEntries(targetConstraintSet, targetObjectId, false);
+        if (existingEntries.isEmpty()) {
+            return;
+        }
+        final List<Object> conflicting = new ArrayList<>();
+        for (final ConstraintEntry existing : existingEntries) {
+            for (final ConstraintEntry candidate : sourceEntries) {
+                if (Objects.equals(existing.morphParam(), candidate.morphParam())
+                        && Objects.equals(existing.constraintParam(), candidate.constraintParam())
+                        && isWithinConstraintKeyTolerance(existing.constraintValue(), candidate.constraintValue())) {
+                    conflicting.add(existing.hostConstraint());
+                    break;
+                }
+            }
+        }
+        if (!conflicting.isEmpty()) {
+            resolver.invoke(ALIAS_V53_CONSTRAINT_REMOVE_ALL, targetConstraintSet, conflicting);
+        }
+    }
+
+    private static boolean isWithinConstraintKeyTolerance(final float existingValue, final float candidateValue) {
+        return existingValue - CONSTRAINT_VALUE_TOLERANCE <= candidateValue
+                && candidateValue <= existingValue + CONSTRAINT_VALUE_TOLERANCE;
+    }
+
+    private record ConstraintEntry(
+            Object hostConstraint,
+            Object morphParam,
+            Object constraintParam,
+            float constraintValue,
+            float blendWeight) {}
 
     private Object cloneInterpolatedForm(final Object hostObject, final String objectId) {
         final Object interpolatedForm = resolver.invoke(ALIAS_CONTROLLABLE_GET_INTERPOLATED_FORM, hostObject);

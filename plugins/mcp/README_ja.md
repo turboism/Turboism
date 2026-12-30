@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.49` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 243 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -204,6 +204,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.history.undo` | 世代、リビジョン、および任意の項目 ID を使って安全に Undo します。 |
 | `turboism.history.redo` | 世代、リビジョン、および任意の項目 ID を使って安全に Redo します。 |
 | `turboism.transaction.execute` | 対象の読み取りと Undo 対応書き込みを 1 つのオーサリングトランザクションにまとめます。 |
+| `turboism.transaction.read_batch` | 最大 32 個の対象読み取り専用ツールを単一の UI スレッドスナップショットで原子的に実行し、後方 `$ref` 解決と一貫した状態検証を行います。 |
 | `turboism.draft.create` | モデルを変更せずに、現在のドキュメント/モデル/履歴リビジョンへ固定されたセッション所有のステージングドラフトを作成します。 |
 | `turboism.draft.stage` | 開いているドラフトに順序付きトランザクション適格ステップを検証・ステージし、単調増加する `draftSequence` を進めます。 |
 | `turboism.draft.preview` | ステージ済みドラフトの非破壊候補差分（パラメーター、モデルオブジェクト、スナップショット、対象サマリー）と鮮度状態を計算します。 |
@@ -389,7 +390,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.render.inspect` | 任意のバウンディングボックス、ピボット、ラベルを含むアクティブモデルの読み取り専用診断合成 PNG を描画します。 |
 | `turboism.render.compare` | 同一セッション内に保持された 2 つのキャプチャを正確な位置合わせ検証付きで比較し、RGB/アルファ/領域差分統計および任意の差分ハイライト PNG を返します。 |
 | `turboism.render.release_capture` | 現在の MCP セッションのキャプチャストアから、指定した 1 件・複数件またはすべての保持キャプチャを解放します。 |
-| `turboism.render.pick` | 選択や状態を変更せずに、明示的なキャンバス座標で表示中の ArtMesh とデフォーマをヒットテストします。 |
+| `turboism.render.pick` | 選択・パラメーター・Undo 履歴を変更せずに、明示的なキャンバス座標点または矩形領域（任意の分離ポーズパラメーター指定対応）で表示中の ArtMesh とデフォーマをヒットテストします。 |
 | `turboism.validation.check` | 事前スナップショットトークンなしで最大 64 個のアクティブモデルオブジェクトに対し、直接ワープ Jacobian 折り返し検査、ArtMesh トポロジー/重複検査、キーフォーム傾き連続性検査を実行します。 |
 | `turboism.validation.interval_scan` | パラメータ経路またはアニメーションタイムラインに沿って、中間ポーズの ArtMesh 反転・縮退・辺ストレッチおよび追跡頂点軌道偏差をラスタライズなしで適応二分スキャンする読み取り専用ツールです。 |
 | `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
@@ -576,7 +577,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 243 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 244 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |

@@ -521,9 +521,11 @@ final class AtlasPageRebuildCoordinatorTest {
         private final Class<?> taeModelClass;
         private final Class<?> confirmClass;
         private final Class<?> guidClass;
+        private final boolean withCacheReuse;
 
         private SyntheticHostEnv(final PatchedSyntheticLoader loader, final boolean withCacheReuse) throws Exception {
             this.loader = loader;
+            this.withCacheReuse = withCacheReuse;
             this.trackerClass = loader.loadClass("dev.synthetic.Tracker");
             this.atlasClass = loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
             this.entryClass =
@@ -536,7 +538,7 @@ final class AtlasPageRebuildCoordinatorTest {
             this.gClass = loader.loadClass("com.live2d.cubism.doc.model.texture.G");
             this.taeModelClass = loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel");
             this.confirmClass = loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.c");
-            this.guidClass = withCacheReuse ? loader.loadClass("com.live2d.type.Guid") : null;
+            this.guidClass = loader.loadClass("com.live2d.type.CModelImageGuid");
         }
 
         static SyntheticHostEnv create() throws Exception {
@@ -628,23 +630,14 @@ final class AtlasPageRebuildCoordinatorTest {
                     writableClass.getConstructor(BufferedImage.class).newInstance(srcBi);
             final Object mi =
                     modelImageClass.getConstructor(String.class, writableClass).newInstance(name + "-tile", srcWi);
-            if (guidClass != null) {
-                final Object guid = guidClass.getConstructor(String.class).newInstance(name + "-guid");
-                texMgrClass.getMethod("put", Object.class, modelImageClass).invoke(mgr, guid, mi);
-                final Object atlas = atlasClass
-                        .getConstructor(String.class, int.class, int.class, modelSourceClass)
-                        .newInstance(name, w, h, source);
-                final Object entry =
-                        entryClass.getConstructor(guidClass, modelImageClass).newInstance(guid, mi);
-                atlasClass.getMethod("addEntry", entryClass).invoke(atlas, entry);
-                return atlas;
-            }
-            texMgrClass.getMethod("put", String.class, modelImageClass).invoke(mgr, name + "-guid", mi);
-
+            final Object guid = guidClass.getConstructor(String.class).newInstance(name + "-guid");
+            texMgrClass.getMethod("put", guidClass, modelImageClass).invoke(mgr, guid, mi);
             final Object atlas = atlasClass
                     .getConstructor(String.class, int.class, int.class, modelSourceClass)
                     .newInstance(name, w, h, source);
-            final Object entry = entryClass.getConstructor(String.class).newInstance(name + "-guid");
+            final Object entry = withCacheReuse
+                    ? entryClass.getConstructor(guidClass, modelImageClass).newInstance(guid, mi)
+                    : entryClass.getConstructor(guidClass).newInstance(guid);
             atlasClass.getMethod("addEntry", entryClass).invoke(atlas, entry);
             return atlas;
         }
@@ -721,16 +714,16 @@ final class AtlasPageRebuildCoordinatorTest {
             out.put("kotlin/jvm/internal/DefaultConstructorMarker", emitSimpleMarker());
             out.put("dev/synthetic/Tracker", emitTracker());
             out.put("com/live2d/type/CAffine", emitCAffine(withCacheReuse));
-            if (withCacheReuse) {
-                out.put("com/live2d/type/Guid", emitGuid());
-            }
+            out.put("com/live2d/type/Guid", emitGuid());
+            out.put("com/live2d/type/CModelImageGuid", emitModelImageGuid());
+            out.put("com/live2d/type/CArrayList", emitCArrayList());
             out.put("com/live2d/graphics/n", emitColorType());
             out.put("com/live2d/graphics/CImage", emitCImage());
-            out.put("com/live2d/graphics/UiG", emitUiG());
+            out.put("com/live2d/ui/g", emitUiG());
             out.put("com/live2d/graphics/CWritableImage", emitWritableImage(withCacheReuse));
             out.put("com/live2d/graphics/CImageResource", emitImageResource(withCacheReuse));
             out.put("com/live2d/graphics/cachedImage/CCachedImageManager", emitCacheManager());
-            out.put("com/live2d/util/a/a$Companion", emitProgressCompanion());
+            out.put("com/live2d/util/a/a$a", emitProgressCompanion());
             out.put("com/live2d/util/a/a", emitProgress());
             out.put("com/live2d/util/D", emitEdgeHelper());
             out.put("com/live2d/cubism/doc/model/texture/modelImage/CModelImage", emitModelImage(withCacheReuse));
@@ -1033,6 +1026,29 @@ final class AtlasPageRebuildCoordinatorTest {
             return cw.toByteArray();
         }
 
+        private static byte[] emitModelImageGuid() {
+            final String internal = "com/live2d/type/CModelImageGuid";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC, internal, null, "com/live2d/type/Guid", null);
+            final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+            ctor.visitVarInsn(ALOAD, 0);
+            ctor.visitVarInsn(ALOAD, 1);
+            ctor.visitMethodInsn(INVOKESPECIAL, "com/live2d/type/Guid", "<init>", "(Ljava/lang/String;)V", false);
+            ctor.visitInsn(RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] emitCArrayList() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC, "com/live2d/type/CArrayList", null, "java/util/ArrayList", null);
+            emitDefaultCtor(cw, "java/util/ArrayList");
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
         private static byte[] emitColorType() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
             cw.visit(V17, ACC_PUBLIC | ACC_FINAL, "com/live2d/graphics/n", null, "java/lang/Object", null);
@@ -1061,7 +1077,7 @@ final class AtlasPageRebuildCoordinatorTest {
 
         private static byte[] emitUiG() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cw.visit(V17, ACC_PUBLIC, "com/live2d/graphics/UiG", null, "java/lang/Object", null);
+            cw.visit(V17, ACC_PUBLIC, "com/live2d/ui/g", null, "java/lang/Object", null);
             cw.visitField(ACC_PRIVATE | ACC_FINAL, "g", "Ljava/awt/Graphics2D;", null, null)
                     .visitEnd();
             final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "(Ljava/awt/Graphics2D;)V", null, null);
@@ -1069,14 +1085,14 @@ final class AtlasPageRebuildCoordinatorTest {
             ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
             ctor.visitVarInsn(ALOAD, 0);
             ctor.visitVarInsn(ALOAD, 1);
-            ctor.visitFieldInsn(PUTFIELD, "com/live2d/graphics/UiG", "g", "Ljava/awt/Graphics2D;");
+            ctor.visitFieldInsn(PUTFIELD, "com/live2d/ui/g", "g", "Ljava/awt/Graphics2D;");
             ctor.visitInsn(RETURN);
             ctor.visitMaxs(0, 0);
             ctor.visitEnd();
 
             final MethodVisitor aM = cw.visitMethod(ACC_PUBLIC, "a", "()Ljava/awt/Graphics2D;", null, null);
             aM.visitVarInsn(ALOAD, 0);
-            aM.visitFieldInsn(GETFIELD, "com/live2d/graphics/UiG", "g", "Ljava/awt/Graphics2D;");
+            aM.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g", "Ljava/awt/Graphics2D;");
             aM.visitInsn(ARETURN);
             aM.visitMaxs(0, 0);
             aM.visitEnd();
@@ -1088,7 +1104,7 @@ final class AtlasPageRebuildCoordinatorTest {
 
             final MethodVisitor tM = cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/type/CAffine;)V", null, null);
             tM.visitVarInsn(ALOAD, 0);
-            tM.visitFieldInsn(GETFIELD, "com/live2d/graphics/UiG", "g", "Ljava/awt/Graphics2D;");
+            tM.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g", "Ljava/awt/Graphics2D;");
             tM.visitVarInsn(ALOAD, 1);
             tM.visitMethodInsn(
                     INVOKEVIRTUAL, "java/awt/Graphics2D", "setTransform", "(Ljava/awt/geom/AffineTransform;)V", false);
@@ -1097,14 +1113,15 @@ final class AtlasPageRebuildCoordinatorTest {
             tM.visitEnd();
 
             final MethodVisitor drawM =
-                    cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/graphics/CImage;II)V", null, null);
-            drawM.visitInsn(RETURN);
+                    cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/graphics/CImage;II)Z", null, null);
+            drawM.visitInsn(ICONST_1);
+            drawM.visitInsn(IRETURN);
             drawM.visitMaxs(0, 0);
             drawM.visitEnd();
 
             final MethodVisitor dM = cw.visitMethod(ACC_PUBLIC, "d", "()V", null, null);
             dM.visitVarInsn(ALOAD, 0);
-            dM.visitFieldInsn(GETFIELD, "com/live2d/graphics/UiG", "g", "Ljava/awt/Graphics2D;");
+            dM.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g", "Ljava/awt/Graphics2D;");
             dM.visitMethodInsn(INVOKEVIRTUAL, "java/awt/Graphics2D", "dispose", "()V", false);
             dM.visitInsn(RETURN);
             dM.visitMaxs(0, 0);
@@ -1220,15 +1237,14 @@ final class AtlasPageRebuildCoordinatorTest {
                 copyAs.visitEnd();
             }
 
-            final MethodVisitor gg =
-                    cw.visitMethod(ACC_PUBLIC, "getGraphics", "()Lcom/live2d/graphics/UiG;", null, null);
-            gg.visitTypeInsn(NEW, "com/live2d/graphics/UiG");
+            final MethodVisitor gg = cw.visitMethod(ACC_PUBLIC, "getGraphics", "()Lcom/live2d/ui/g;", null, null);
+            gg.visitTypeInsn(NEW, "com/live2d/ui/g");
             gg.visitInsn(DUP);
             gg.visitVarInsn(ALOAD, 0);
             gg.visitFieldInsn(GETFIELD, "com/live2d/graphics/CWritableImage", "bi", "Ljava/awt/image/BufferedImage;");
             gg.visitMethodInsn(
                     INVOKEVIRTUAL, "java/awt/image/BufferedImage", "createGraphics", "()Ljava/awt/Graphics2D;", false);
-            gg.visitMethodInsn(INVOKESPECIAL, "com/live2d/graphics/UiG", "<init>", "(Ljava/awt/Graphics2D;)V", false);
+            gg.visitMethodInsn(INVOKESPECIAL, "com/live2d/ui/g", "<init>", "(Ljava/awt/Graphics2D;)V", false);
             gg.visitInsn(ARETURN);
             gg.visitMaxs(0, 0);
             gg.visitEnd();
@@ -1353,7 +1369,7 @@ final class AtlasPageRebuildCoordinatorTest {
 
         private static byte[] emitProgressCompanion() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-            cw.visit(V17, ACC_PUBLIC | ACC_FINAL, "com/live2d/util/a/a$Companion", null, "java/lang/Object", null);
+            cw.visit(V17, ACC_PUBLIC | ACC_FINAL, "com/live2d/util/a/a$a", null, "java/lang/Object", null);
             emitDefaultCtor(cw, "java/lang/Object");
             final MethodVisitor unwrap =
                     cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/util/a/a;)Lcom/live2d/util/a/a;", null, null);
@@ -1368,15 +1384,15 @@ final class AtlasPageRebuildCoordinatorTest {
         private static byte[] emitProgress() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
             cw.visit(V17, ACC_PUBLIC, "com/live2d/util/a/a", null, "java/lang/Object", null);
-            cw.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "a", "Lcom/live2d/util/a/a$Companion;", null, null)
+            cw.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "a", "Lcom/live2d/util/a/a$a;", null, null)
                     .visitEnd();
             cw.visitField(ACC_PRIVATE | ACC_FINAL, "canceled", "Z", null, null).visitEnd();
 
             final MethodVisitor cl = cw.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
-            cl.visitTypeInsn(NEW, "com/live2d/util/a/a$Companion");
+            cl.visitTypeInsn(NEW, "com/live2d/util/a/a$a");
             cl.visitInsn(DUP);
-            cl.visitMethodInsn(INVOKESPECIAL, "com/live2d/util/a/a$Companion", "<init>", "()V", false);
-            cl.visitFieldInsn(PUTSTATIC, "com/live2d/util/a/a", "a", "Lcom/live2d/util/a/a$Companion;");
+            cl.visitMethodInsn(INVOKESPECIAL, "com/live2d/util/a/a$a", "<init>", "()V", false);
+            cl.visitFieldInsn(PUTSTATIC, "com/live2d/util/a/a", "a", "Lcom/live2d/util/a/a$a;");
             cl.visitInsn(RETURN);
             cl.visitMaxs(0, 0);
             cl.visitEnd();
@@ -1467,7 +1483,7 @@ final class AtlasPageRebuildCoordinatorTest {
             cw.visitMethod(
                             ACC_PUBLIC,
                             "a",
-                            "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/UiG;"
+                            "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/ui/g;"
                                     + "Lcom/live2d/graphics/CWritableImage;IIZ)V",
                             null,
                             null)
@@ -1590,9 +1606,8 @@ final class AtlasPageRebuildCoordinatorTest {
             ctor.visitMaxs(0, 0);
             ctor.visitEnd();
 
-            final String putParamDesc = withCacheReuse
-                    ? "(Ljava/lang/Object;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V"
-                    : "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V";
+            final String putParamDesc =
+                    "(Lcom/live2d/type/CModelImageGuid;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V";
             final MethodVisitor put = cw.visitMethod(ACC_PUBLIC, "put", putParamDesc, null, null);
             put.visitVarInsn(ALOAD, 0);
             put.visitFieldInsn(
@@ -1613,7 +1628,7 @@ final class AtlasPageRebuildCoordinatorTest {
             final MethodVisitor get = cw.visitMethod(
                     ACC_PUBLIC,
                     "getModelImage",
-                    "(Ljava/lang/Object;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
+                    "(Lcom/live2d/type/CModelImageGuid;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
                     null,
                     null);
             get.visitVarInsn(ALOAD, 0);
@@ -1665,7 +1680,7 @@ final class AtlasPageRebuildCoordinatorTest {
             final String internal = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry";
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
             cw.visit(V17, ACC_PUBLIC, internal, null, "java/lang/Object", null);
-            cw.visitField(ACC_PRIVATE | ACC_FINAL, "guid", "Ljava/lang/Object;", null, null)
+            cw.visitField(ACC_PRIVATE | ACC_FINAL, "guid", "Lcom/live2d/type/CModelImageGuid;", null, null)
                     .visitEnd();
             if (withCacheReuse) {
                 cw.visitField(
@@ -1678,14 +1693,14 @@ final class AtlasPageRebuildCoordinatorTest {
                 final MethodVisitor ctor = cw.visitMethod(
                         ACC_PUBLIC,
                         "<init>",
-                        "(Lcom/live2d/type/Guid;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V",
+                        "(Lcom/live2d/type/CModelImageGuid;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V",
                         null,
                         null);
                 ctor.visitVarInsn(ALOAD, 0);
                 ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
                 ctor.visitVarInsn(ALOAD, 0);
                 ctor.visitVarInsn(ALOAD, 1);
-                ctor.visitFieldInsn(PUTFIELD, internal, "guid", "Ljava/lang/Object;");
+                ctor.visitFieldInsn(PUTFIELD, internal, "guid", "Lcom/live2d/type/CModelImageGuid;");
                 ctor.visitVarInsn(ALOAD, 0);
                 ctor.visitVarInsn(ALOAD, 2);
                 ctor.visitFieldInsn(
@@ -1705,21 +1720,22 @@ final class AtlasPageRebuildCoordinatorTest {
                         "Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
                         ARETURN);
             } else {
-                final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+                final MethodVisitor ctor =
+                        cw.visitMethod(ACC_PUBLIC, "<init>", "(Lcom/live2d/type/CModelImageGuid;)V", null, null);
                 ctor.visitVarInsn(ALOAD, 0);
                 ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
                 ctor.visitVarInsn(ALOAD, 0);
                 ctor.visitVarInsn(ALOAD, 1);
-                ctor.visitFieldInsn(PUTFIELD, internal, "guid", "Ljava/lang/Object;");
+                ctor.visitFieldInsn(PUTFIELD, internal, "guid", "Lcom/live2d/type/CModelImageGuid;");
                 ctor.visitInsn(RETURN);
                 ctor.visitMaxs(0, 0);
                 ctor.visitEnd();
             }
 
             final MethodVisitor gg =
-                    cw.visitMethod(ACC_PUBLIC, "getModelImageGuid", "()Ljava/lang/Object;", null, null);
+                    cw.visitMethod(ACC_PUBLIC, "getModelImageGuid", "()Lcom/live2d/type/CModelImageGuid;", null, null);
             gg.visitVarInsn(ALOAD, 0);
-            gg.visitFieldInsn(GETFIELD, internal, "guid", "Ljava/lang/Object;");
+            gg.visitFieldInsn(GETFIELD, internal, "guid", "Lcom/live2d/type/CModelImageGuid;");
             gg.visitInsn(ARETURN);
             gg.visitMaxs(0, 0);
             gg.visitEnd();
@@ -1753,7 +1769,7 @@ final class AtlasPageRebuildCoordinatorTest {
                             null,
                             null)
                     .visitEnd();
-            cw.visitField(ACC_PUBLIC | ACC_FINAL, "modelImages", "Ljava/util/List;", null, null)
+            cw.visitField(ACC_PUBLIC | ACC_FINAL, "modelImages", "Lcom/live2d/type/CArrayList;", null, null)
                     .visitEnd();
             cw.visitField(ACC_PUBLIC, "cachedAtlasImage", "Lcom/live2d/graphics/CImageResource;", null, null)
                     .visitEnd();
@@ -1789,10 +1805,10 @@ final class AtlasPageRebuildCoordinatorTest {
             ctor.visitVarInsn(ALOAD, 4);
             ctor.visitFieldInsn(PUTFIELD, internal, "modelSource", "Lcom/live2d/cubism/doc/model/CModelSource;");
             ctor.visitVarInsn(ALOAD, 0);
-            ctor.visitTypeInsn(NEW, "java/util/ArrayList");
+            ctor.visitTypeInsn(NEW, "com/live2d/type/CArrayList");
             ctor.visitInsn(DUP);
-            ctor.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
-            ctor.visitFieldInsn(PUTFIELD, internal, "modelImages", "Ljava/util/List;");
+            ctor.visitMethodInsn(INVOKESPECIAL, "com/live2d/type/CArrayList", "<init>", "()V", false);
+            ctor.visitFieldInsn(PUTFIELD, internal, "modelImages", "Lcom/live2d/type/CArrayList;");
             ctor.visitVarInsn(ALOAD, 0);
             ctor.visitInsn(ICONST_1);
             ctor.visitFieldInsn(PUTFIELD, internal, "isDirty_cachedAtlasImage", "Z");
@@ -1817,7 +1833,7 @@ final class AtlasPageRebuildCoordinatorTest {
                     "modelSource",
                     "Lcom/live2d/cubism/doc/model/CModelSource;",
                     ARETURN);
-            emitGetter(cw, internal, "getModelImages", "modelImages", "Ljava/util/List;", ARETURN);
+            emitGetter(cw, internal, "getModelImages", "modelImages", "Lcom/live2d/type/CArrayList;", ARETURN);
 
             final MethodVisitor addE = cw.visitMethod(
                     ACC_PUBLIC,
@@ -1826,9 +1842,9 @@ final class AtlasPageRebuildCoordinatorTest {
                     null,
                     null);
             addE.visitVarInsn(ALOAD, 0);
-            addE.visitFieldInsn(GETFIELD, internal, "modelImages", "Ljava/util/List;");
+            addE.visitFieldInsn(GETFIELD, internal, "modelImages", "Lcom/live2d/type/CArrayList;");
             addE.visitVarInsn(ALOAD, 1);
-            addE.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
+            addE.visitMethodInsn(INVOKEVIRTUAL, "com/live2d/type/CArrayList", "add", "(Ljava/lang/Object;)Z", false);
             addE.visitInsn(POP);
             addE.visitInsn(RETURN);
             addE.visitMaxs(0, 0);

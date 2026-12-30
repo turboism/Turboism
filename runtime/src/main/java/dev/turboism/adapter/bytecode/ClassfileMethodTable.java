@@ -55,6 +55,15 @@ public final class ClassfileMethodTable {
     }
 
     /**
+     * Returns all parsed method keys declared in this classfile.
+     *
+     * @return unmodifiable set of declared method keys
+     */
+    public Set<MethodKey> methodKeys() {
+        return Set.copyOf(methods.keySet());
+    }
+
+    /**
      * Computes the set of methods whose access flags, presence, or {@code Code} +
      * {@code exception_table} bytes differ between {@code orig} and {@code curr}.
      *

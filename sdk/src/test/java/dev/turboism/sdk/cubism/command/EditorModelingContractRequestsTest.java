@@ -120,6 +120,68 @@ final class EditorModelingContractRequestsTest {
         assertEquals(EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM, full.baseType());
         assertTrue(full.ignoreLocked());
         assertTrue(full.ignoreInvisible());
+        assertFalse(full.blendMultiplyColor());
+        assertFalse(full.blendScreenColor());
+
+        var withColors = new EditorAutoBlend4CornerRequest(
+                false,
+                false,
+                false,
+                false,
+                "ParamAngleX",
+                "ParamAngleY",
+                true,
+                false,
+                true,
+                false,
+                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                false,
+                false,
+                true,
+                true);
+        assertTrue(withColors.blendMultiplyColor());
+        assertTrue(withColors.blendScreenColor());
+
+        var screenColorOnly = new EditorAutoBlend4CornerRequest(
+                false,
+                false,
+                false,
+                false,
+                null,
+                null,
+                true,
+                true,
+                true,
+                true,
+                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                false,
+                false,
+                false,
+                true);
+        assertFalse(screenColorOnly.blendMultiplyColor());
+        assertTrue(screenColorOnly.blendScreenColor());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorAutoBlend4CornerRequest(
+                        false,
+                        false,
+                        false,
+                        false,
+                        null,
+                        null,
+                        true,
+                        true,
+                        true,
+                        true,
+                        EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                        EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                        false,
+                        false,
+                        false,
+                        false));
 
         assertThrows(
                 IllegalArgumentException.class,

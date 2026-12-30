@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.49` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 243 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 244 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -204,6 +204,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.history.undo` | 세대, 리비전 및 선택적 항목 식별자로 보호된 Undo를 수행합니다. |
 | `turboism.history.redo` | 세대, 리비전 및 선택적 항목 식별자로 보호된 Redo를 수행합니다. |
 | `turboism.transaction.execute` | 대상 읽기와 Undo 지원 쓰기를 단일 저작 트랜잭션으로 묶습니다. |
+| `turboism.transaction.read_batch` | 단일 UI 스레드 스냅샷에서 최대 32개의 대상 읽기 전용 도구를 원자적으로 실행하며, 후방 `$ref` 해석과 일관된 상태 검증을 수행합니다. |
 | `turboism.draft.create` | 모델을 변경하지 않고 현재 문서/모델/히스토리 리비전에 고정된 세션 소유 스테이징 드래프트를 엽니다. |
 | `turboism.draft.stage` | 열린 드래프트에 트랜잭션 적격 단계를 검증·스테이징하고 단조 증가 `draftSequence`를 증가시킵니다. |
 | `turboism.draft.preview` | 스테이징된 드래프트의 비파괴 후보 diff와 만료(staleness) 상태를 계산합니다. |
@@ -389,7 +390,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.render.inspect` | 선택적 바운딩 박스, 피벗, 레이블이 포함된 활성 모델의 읽기 전용 진단 합성 PNG를 렌더링합니다. |
 | `turboism.render.compare` | 정확한 정합 검증과 함께 세션에 보관된 두 캡처를 비교하여 RGB/알파/영역 차이 통계와 선택적 차이 하이라이트 PNG를 반환합니다. |
 | `turboism.render.release_capture` | 현재 MCP 세션의 캡처 저장소에서 하나, 여러 개 또는 모든 보관 캡처를 해제합니다. |
-| `turboism.render.pick` | 선택이나 상태를 변경하지 않고 명시적 캔버스 좌표에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
+| `turboism.render.pick` | 선택, 파라미터, Undo 기록을 변경하지 않고 명시적 캔버스 좌표점 또는 사각형 영역(선택적 분리 포즈 오버라이드 지원)에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
 | `turboism.validation.check` | 사전 스냅샷 토큰 없이 최대 64개 활성 모델 객체에 대해 직접 워프 야코비안 접힘 검사, ArtMesh 토폴로지/겹침 검사 및 키폼 기울기 연속성 검사를 실행합니다. |
 | `turboism.validation.interval_scan` | 파라미터 경로 또는 애니메이션 타임라인을 따라 중간 포즈의 ArtMesh 뒤집힘, 퇴화, 엣지 스트레치 및 추적 정점 궤적 편차를 래스터화 없이 적응형 이분 스캔하는 읽기 전용 도구입니다. |
 | `turboism.validation.vts_audit` | `.vtube.json` 기반 결정론적 60Hz VTube Studio 폐루프 얼굴 추적 감사(끄덕임 입 열림 누설, 16가지 극단 포즈 단안 흰자 누설, 시선 극성, 고속 눈 깜빡임/발화 응답, 피치/눈썹 게인 G-VTS1..G-VTS5)를 실행하는 읽기 전용 도구입니다. |
@@ -541,7 +542,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 243개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 244개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |

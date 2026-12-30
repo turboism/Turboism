@@ -21,8 +21,8 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.HostBindingTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -59,6 +59,8 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
 
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     public static final int EXPECTED_OWNERS = 1;
+
+    private static final HostBindingTable.Table BINDINGS = HostBindingTable.load("skipped-frame-mesh-setup");
 
     private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
             ReviewedTargetContractSupport.candidates(
@@ -248,10 +250,7 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                 SkippedFrameMeshSetupElisionTarget.NAME_METHOD,
                 SkippedFrameMeshSetupElisionTarget.NAME_DESCRIPTOR);
         for (final String getter : SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS) {
-            final Class<?> returnType =
-                    HostHandleBinder.publicMethod(entry, getter).getReturnType();
-            final String descriptor =
-                    java.lang.invoke.MethodType.methodType(returnType).descriptorString();
+            final String descriptor = BINDINGS.bindingCandidates(getter).get(0).descriptor();
             verifyMethod(
                     source,
                     observed,

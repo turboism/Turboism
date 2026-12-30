@@ -19,7 +19,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
     private record ExactRoute(String classAlias, Set<String> requiredAliases, NativeHistoryDecoder handler) {}
 
-    private record ResolverBinding(Map<String, ExactRoute> routes, HistoryDecoderCallSites handles) {}
+    private record ResolverBinding(Map<String, ExactRoute> routes, HistoryDecoderRuntime handles) {}
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
     private final SelectionUndoDecoder selection = new SelectionUndoDecoder();
@@ -71,7 +71,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
         final Object verifiedEntry = Objects.requireNonNull(entry, "entry");
         final String verifiedLabel = Objects.requireNonNull(label, "label");
         final ResolverBinding binding = resolverBinding(verifiedResolver);
-        return HistoryDecoderCallSites.runWithScope(
+        return HistoryDecoderRuntime.runWithScope(
                 verifiedResolver,
                 binding.handles(),
                 handles -> decode(
@@ -83,7 +83,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
     @Override
     public void close() {
-        final java.util.List<HistoryDecoderCallSites> toClose;
+        final java.util.List<HistoryDecoderRuntime> toClose;
         synchronized (exactDispatchCache) {
             toClose = new java.util.ArrayList<>(exactDispatchCache.size());
             for (final ResolverBinding binding : exactDispatchCache.values()) {
@@ -93,7 +93,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
             }
             exactDispatchCache.clear();
         }
-        for (final HistoryDecoderCallSites handles : toClose) {
+        for (final HistoryDecoderRuntime handles : toClose) {
             handles.close();
         }
     }
@@ -101,10 +101,10 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
     NativeHistoryDecodeResult decode(
             final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
         final VerifiedMemberResolver resolver = context.resolver();
-        if (HistoryDecoderCallSites.current(resolver) != null) {
+        if (HistoryDecoderRuntime.current(resolver) != null) {
             return decodeInScope(entry, label, context, depth);
         }
-        return HistoryDecoderCallSites.runWithScope(
+        return HistoryDecoderRuntime.runWithScope(
                 resolver, context.handles(), ignored -> decodeInScope(entry, label, context, depth));
     }
 
@@ -149,7 +149,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
             }
         }
         final Map<String, ExactRoute> builtRoutes = buildExactDispatchTable(resolver);
-        final HistoryDecoderCallSites builtHandles = HistoryDecoderCallSites.open(resolver);
+        final HistoryDecoderRuntime builtHandles = HistoryDecoderRuntime.open(resolver);
         final ResolverBinding built = new ResolverBinding(builtRoutes, builtHandles);
         synchronized (exactDispatchCache) {
             final ResolverBinding existing = exactDispatchCache.get(resolver);

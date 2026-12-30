@@ -4574,10 +4574,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.3.00-",
+          "versions": "5.0.00-",
           "id": "cubism.mapping.editor_command_modeling.142"
         }
       ]
@@ -4604,10 +4604,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.3.00-",
+          "versions": "5.0.00-",
           "id": "cubism.mapping.editor_command_modeling.143"
         }
       ]
@@ -7311,6 +7311,276 @@
           "id": "cubism.mapping.editor_command_modeling.234"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.float-color.get-a",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/type/CFloatColor",
+        "memberName": "getA",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.235"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.236"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.237"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.get-opacity",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "getOpacity",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.238"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.set-opacity",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "setOpacity",
+        "descriptor": "(F)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.239"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.get-draw-order",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "getDrawOrder",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.240"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.set-draw-order",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "setDrawOrder",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.241"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.get-multiply-color",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "getMultiplyColor",
+        "descriptor": "()Lcom/live2d/type/CFloatColor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.242"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.alias-form.get-screen-color",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "getScreenColor",
+        "descriptor": "()Lcom/live2d/type/CFloatColor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_command_modeling.243"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -7349,8 +7619,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -7420,6 +7688,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -7446,6 +7716,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -7516,7 +7788,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -7554,8 +7827,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -7625,6 +7896,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -7651,6 +7924,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -7721,7 +7996,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -7759,8 +8035,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -7830,6 +8104,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -7856,6 +8132,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -7926,7 +8204,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -7964,8 +8243,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -8043,6 +8320,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -8069,6 +8348,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -8139,7 +8420,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -8177,8 +8459,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -8256,6 +8536,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -8282,6 +8564,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -8352,7 +8636,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -8390,8 +8675,6 @@
         38,
         39,
         40,
-        120,
-        121,
         41,
         42,
         44,
@@ -8469,6 +8752,8 @@
         116,
         117,
         118,
+        120,
+        121,
         122,
         123,
         124,
@@ -8495,6 +8780,8 @@
         146,
         147,
         148,
+        151,
+        152,
         155,
         156,
         157,
@@ -8565,7 +8852,8 @@
         239,
         240,
         241,
-        242
+        242,
+        243
       ]
     },
     {
@@ -8786,7 +9074,16 @@
         239,
         240,
         241,
-        242
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251
       ]
     },
     {
@@ -9007,7 +9304,16 @@
         239,
         240,
         241,
-        242
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251
       ]
     },
     {
@@ -9228,7 +9534,16 @@
         239,
         240,
         241,
-        242
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251
       ]
     }
   ],

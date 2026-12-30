@@ -78,12 +78,12 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static NativeHistoryDecodeResult decodeBrush(
-            final HistoryDecoderCallSites handles, final Object entry, final String label) {
-        final Object rawAdd = handles.artPathBrushAddRemoveIsAdd().invoke(entry);
+            final HistoryDecoderRuntime handles, final Object entry, final String label) {
+        final Object rawAdd = handles.structure().artPathBrushAddRemoveIsAdd().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.brush-add-remove-shape-invalid");
         }
-        final Object brush = handles.artPathBrushAddRemoveBrush().invoke(entry);
+        final Object brush = handles.structure().artPathBrushAddRemoveBrush().invoke(entry);
         final String id = brush == null ? "" : readGuid(handles, brush, BRUSH_GUID);
         final String name =
                 brush == null ? "" : ModelTargetProjection.semanticString(safeInvoke(handles, BRUSH_NAME, brush));
@@ -97,14 +97,16 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeExtension(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final String label) {
-        final Object rawAdd = handles.editorExtensionAddRemoveIsAdd().invoke(entry);
+        final Object rawAdd =
+                handles.structure().editorExtensionAddRemoveIsAdd().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.extension-add-remove-shape-invalid");
         }
-        final Object extension = handles.editorExtensionAddRemoveExtension().invoke(entry);
+        final Object extension =
+                handles.structure().editorExtensionAddRemoveExtension().invoke(entry);
         if (extension != null) {
             final Optional<HistoryTarget> domainTarget = safeResolveDomainTarget(resolver, extension);
             if (domainTarget.isPresent()) {
@@ -154,16 +156,16 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     private static boolean isBrush(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(BRUSH_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(BRUSH_CLASS, entry));
     }
 
     private static boolean isExtension(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(EXT_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(EXT_CLASS, entry));
     }
 
-    private static String readGuid(final HistoryDecoderCallSites handles, final Object owner, final String guidAlias) {
+    private static String readGuid(final HistoryDecoderRuntime handles, final Object owner, final String guidAlias) {
         final Object rawGuid = safeInvoke(handles, guidAlias, owner);
         if (rawGuid == null) {
             return "";
@@ -171,9 +173,9 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
         return ModelTargetProjection.semanticString(safeInvoke(handles, GUID_VALUE, rawGuid));
     }
 
-    private static Object safeInvoke(final HistoryDecoderCallSites handles, final String alias, final Object receiver) {
+    private static Object safeInvoke(final HistoryDecoderRuntime handles, final String alias, final Object receiver) {
         try {
-            return handles.methodByAlias(alias).invoke(receiver);
+            return handles.catalogMethod(alias).invoke(receiver);
         } catch (RuntimeException unavailable) {
             return null;
         }
