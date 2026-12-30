@@ -10,6 +10,36 @@
     "reverseAllKeys": "command-reverse-all-keys.json"
   },
   "entries": {
+    "modelingAliasFormGetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.alias-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAliasFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.alias-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAliasFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.alias-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAliasFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.alias-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAliasFormSetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.alias-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAliasFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.alias-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
     "modelingAutoBlendApply4Corner": {
       "alias": "cubism.editor-command.modeling.auto-blend.apply-4-corner",
       "kind": "method",
@@ -125,13 +155,43 @@
       "kind": "method",
       "optional": true
     },
+    "modelingDeformerFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.deformer-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
     "modelingDrawableFormGetDrawOrder": {
       "alias": "cubism.editor-command.modeling.drawable-form.get-draw-order",
       "kind": "method",
       "optional": true
     },
+    "modelingDrawableFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
     "modelingDrawableFormGetOpacity": {
       "alias": "cubism.editor-command.modeling.drawable-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-screen-color",
       "kind": "method",
       "optional": true
     },
@@ -142,6 +202,51 @@
     },
     "modelingDrawableFormSetOpacity": {
       "alias": "cubism.editor-command.modeling.drawable-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorClamp": {
+      "alias": "cubism.editor-command.modeling.float-color.clamp",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetA": {
+      "alias": "cubism.editor-command.modeling.float-color.get-a",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetB": {
+      "alias": "cubism.editor-command.modeling.float-color.get-b",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetG": {
+      "alias": "cubism.editor-command.modeling.float-color.get-g",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetR": {
+      "alias": "cubism.editor-command.modeling.float-color.get-r",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetA": {
+      "alias": "cubism.editor-command.modeling.float-color.set-a",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetB": {
+      "alias": "cubism.editor-command.modeling.float-color.set-b",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetG": {
+      "alias": "cubism.editor-command.modeling.float-color.set-g",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetR": {
+      "alias": "cubism.editor-command.modeling.float-color.set-r",
       "kind": "method",
       "optional": true
     },
@@ -207,6 +312,36 @@
     },
     "modelingParameterMinValue": {
       "alias": "cubism.editor-command.modeling.parameter.min-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.part-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.part-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.part-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.part-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormSetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.part-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.part-form.set-opacity",
       "kind": "method",
       "optional": true
     },
@@ -310,6 +445,11 @@
       "kind": "staticField",
       "optional": true
     },
+    "modelingAliasSourceClass": {
+      "alias": "cubism.editor-command.modeling.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
     "modelingDeformerSourceClass": {
       "alias": "cubism.editor-command.modeling.deformer-source.class",
       "kind": "class",
@@ -317,6 +457,11 @@
     },
     "modelingDrawableSourceClass": {
       "alias": "cubism.editor-command.modeling.drawable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingPartSourceClass": {
+      "alias": "cubism.editor-command.modeling.part-source.class",
       "kind": "class",
       "optional": true
     }
