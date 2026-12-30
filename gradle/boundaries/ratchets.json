@@ -1,277 +1,333 @@
 {
   "schemaVersion": 1,
   "defaultMaxFileLines": 1000,
-  "directoryRatchets": [ {
-    "id": "editorRoot",
-    "label": "Editor root package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
-    "scope": "directOnly",
-    "maxFiles": 24,
-    "maxFileLines": 1000,
-    "fileCountGuidance": "place new domain adapters in a classified editor/<domain> sub-package",
-    "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
-  }, {
-    "id": "cubismRoot",
-    "label": "Cubism root package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
-    "scope": "directOnly",
-    "maxFiles": 19,
-    "maxFileLines": 1000,
-    "fileCountGuidance": "place new domain adapters in a classified adapter/cubism/<domain> sub-package",
-    "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
-  }, {
-    "id": "cubismHighDensityMesh",
-    "label": "Cubism high-density sub-package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/mesh",
-    "scope": "directOnly",
-    "maxFiles": 59,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "cubismHighDensityEditorObject",
-    "label": "Cubism high-density sub-package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
-    "scope": "directOnly",
-    "maxFiles": 58,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "cubismHighDensityEditorHistoryDecoder",
-    "label": "Cubism high-density sub-package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder",
-    "scope": "directOnly",
-    "maxFiles": 52,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "cubismHighDensityOptimization",
-    "label": "Cubism high-density sub-package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization",
-    "scope": "directOnly",
-    "maxFiles": 38,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "bootstrapRoot",
-    "label": "Bootstrap root package",
-    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
-    "scope": "directOnly",
-    "maxFiles": 46,
-    "maxFileLines": 985,
-    "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
-    "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
-  }, {
-    "id": "scriptPackage",
-    "label": "Script package",
-    "directory": "runtime/src/main/java/dev/turboism/script",
-    "scope": "recursive",
-    "maxFileLines": 1000,
-    "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
-  }, {
-    "id": "bootstrapInstaller",
-    "label": "Bootstrap installer package",
-    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/installer",
-    "scope": "directOnly",
-    "maxFiles": 71,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat installer package"
-  }, {
-    "id": "bootstrapContributor",
-    "label": "Bootstrap contributor package",
-    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/contributor",
-    "scope": "directOnly",
-    "maxFiles": 47,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat contributor package"
-  }, {
-    "id": "runtimeHighDensityMappingVerification",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/mapping/verification",
-    "scope": "directOnly",
-    "maxFiles": 53,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityKernel",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/kernel",
-    "scope": "directOnly",
-    "maxFiles": 46,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityAdapterHost",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/host",
-    "scope": "directOnly",
-    "maxFiles": 45,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityUiPanel",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/ui/panel",
-    "scope": "directOnly",
-    "maxFiles": 45,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityUpdate",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/update",
-    "scope": "directOnly",
-    "maxFiles": 45,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismLifecycle",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle",
-    "scope": "directOnly",
-    "maxFiles": 38,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismCommand",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/command",
-    "scope": "directOnly",
-    "maxFiles": 41,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismEditorTimeline",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline",
-    "scope": "directOnly",
-    "maxFiles": 41,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismOptimizationModelOpen",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen",
-    "scope": "directOnly",
-    "maxFiles": 35,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityAutomesh",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/automesh",
-    "scope": "directOnly",
-    "maxFiles": 33,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismCore",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/core",
-    "scope": "directOnly",
-    "maxFiles": 32,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityCubismTextureAtlas",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas",
-    "scope": "directOnly",
-    "maxFiles": 31,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityScriptGateway",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/script/gateway",
-    "scope": "directOnly",
-    "maxFiles": 31,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "runtimeHighDensityDistribution",
-    "label": "Runtime high-density package",
-    "directory": "runtime/src/main/java/dev/turboism/distribution",
-    "scope": "directOnly",
-    "maxFiles": 30,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismModel",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/model",
-    "scope": "directOnly",
-    "maxFiles": 259,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismCommand",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/command",
-    "scope": "directOnly",
-    "maxFiles": 76,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityUi",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/ui",
-    "scope": "directOnly",
-    "maxFiles": 65,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismEvent",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
-    "scope": "directOnly",
-    "maxFiles": 46,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismTextureAtlas",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/textureatlas",
-    "scope": "directOnly",
-    "maxFiles": 43,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismEdit",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/edit",
-    "scope": "directOnly",
-    "maxFiles": 38,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubism",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism",
-    "scope": "directOnly",
-    "maxFiles": 35,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismExport",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/export",
-    "scope": "directOnly",
-    "maxFiles": 31,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "sdkHighDensityCubismMirror",
-    "label": "SDK high-density package",
-    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/mirror",
-    "scope": "directOnly",
-    "maxFiles": 30,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
-  }, {
-    "id": "shellRoot",
-    "label": "Shell root package",
-    "directory": "runtime/src/main/java/dev/turboism/shell",
-    "scope": "directOnly",
-    "maxFiles": 40,
-    "classifiedSubPackages": [ "management", "market", "service", "settings", "shared", "updates" ],
-    "fileCountGuidance": "place new collaborators in a classified shell sub-package"
-  }, {
-    "id": "exportSettingsRoot",
-    "label": "ExportSettings root package",
-    "directory": "runtime/src/main/java/dev/turboism/exportsettings",
-    "scope": "directOnly",
-    "maxFiles": 40,
-    "classifiedSubPackages": [ "dialog", "host", "moc3", "orchestration", "watermark" ],
-    "fileCountGuidance": "place new collaborators in a classified exportsettings sub-package"
-  }, {
-    "id": "pluginManagementRoot",
-    "label": "PluginManagement root package",
-    "directory": "runtime/src/main/java/dev/turboism/pluginmanagement",
-    "scope": "directOnly",
-    "maxFiles": 23,
-    "classifiedSubPackages": [ "catalog", "install", "lifecycle", "update" ],
-    "fileCountGuidance": "place new collaborators in a classified pluginmanagement sub-package"
-  }, {
-    "id": "mcpDomainRoot",
-    "label": "MCP domain root package",
-    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain",
-    "scope": "directOnly",
-    "maxFiles": 3,
-    "maxFileLines": 1500,
-    "fileCountGuidance": "place new domain classes in a classified domain/<subpkg> sub-package (animation, common, keyform, mesh, session, validation, visual)",
-    "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
-  } ],
+  "directoryRatchets": [
+    {
+      "id": "editorRoot",
+      "label": "Editor root package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
+      "scope": "directOnly",
+      "maxFiles": 24,
+      "maxFileLines": 1000,
+      "fileCountGuidance": "place new domain adapters in a classified editor/<domain> sub-package",
+      "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
+    },
+    {
+      "id": "cubismRoot",
+      "label": "Cubism root package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism",
+      "scope": "directOnly",
+      "maxFiles": 19,
+      "maxFileLines": 1000,
+      "fileCountGuidance": "place new domain adapters in a classified adapter/cubism/<domain> sub-package",
+      "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
+    },
+    {
+      "id": "cubismHighDensityMesh",
+      "label": "Cubism high-density sub-package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/mesh",
+      "scope": "directOnly",
+      "maxFiles": 59,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "cubismHighDensityEditorObject",
+      "label": "Cubism high-density sub-package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
+      "scope": "directOnly",
+      "maxFiles": 58,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "cubismHighDensityEditorHistoryDecoder",
+      "label": "Cubism high-density sub-package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder",
+      "scope": "directOnly",
+      "maxFiles": 52,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "cubismHighDensityOptimization",
+      "label": "Cubism high-density sub-package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization",
+      "scope": "directOnly",
+      "maxFiles": 38,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "bootstrapRoot",
+      "label": "Bootstrap root package",
+      "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
+      "scope": "directOnly",
+      "maxFiles": 46,
+      "maxFileLines": 985,
+      "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
+      "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+    },
+    {
+      "id": "scriptPackage",
+      "label": "Script package",
+      "directory": "runtime/src/main/java/dev/turboism/script",
+      "scope": "recursive",
+      "maxFileLines": 1000,
+      "lineCountGuidance": "decompose collaborators instead of growing script monoliths"
+    },
+    {
+      "id": "bootstrapInstaller",
+      "label": "Bootstrap installer package",
+      "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/installer",
+      "scope": "directOnly",
+      "maxFiles": 71,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat installer package"
+    },
+    {
+      "id": "bootstrapContributor",
+      "label": "Bootstrap contributor package",
+      "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/contributor",
+      "scope": "directOnly",
+      "maxFiles": 47,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat contributor package"
+    },
+    {
+      "id": "runtimeHighDensityMappingVerification",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/mapping/verification",
+      "scope": "directOnly",
+      "maxFiles": 53,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityKernel",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/kernel",
+      "scope": "directOnly",
+      "maxFiles": 46,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityAdapterHost",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/host",
+      "scope": "directOnly",
+      "maxFiles": 45,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityUiPanel",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/ui/panel",
+      "scope": "directOnly",
+      "maxFiles": 45,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityUpdate",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/update",
+      "scope": "directOnly",
+      "maxFiles": 45,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismLifecycle",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle",
+      "scope": "directOnly",
+      "maxFiles": 38,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismCommand",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/command",
+      "scope": "directOnly",
+      "maxFiles": 41,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismEditorTimeline",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline",
+      "scope": "directOnly",
+      "maxFiles": 41,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismOptimizationModelOpen",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen",
+      "scope": "directOnly",
+      "maxFiles": 35,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityAutomesh",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/automesh",
+      "scope": "directOnly",
+      "maxFiles": 33,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismCore",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/core",
+      "scope": "directOnly",
+      "maxFiles": 32,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityCubismTextureAtlas",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas",
+      "scope": "directOnly",
+      "maxFiles": 31,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityScriptGateway",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/script/gateway",
+      "scope": "directOnly",
+      "maxFiles": 31,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "runtimeHighDensityDistribution",
+      "label": "Runtime high-density package",
+      "directory": "runtime/src/main/java/dev/turboism/distribution",
+      "scope": "directOnly",
+      "maxFiles": 30,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismModel",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/model",
+      "scope": "directOnly",
+      "maxFiles": 259,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismCommand",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/command",
+      "scope": "directOnly",
+      "maxFiles": 76,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityUi",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/ui",
+      "scope": "directOnly",
+      "maxFiles": 65,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismEvent",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
+      "scope": "directOnly",
+      "maxFiles": 46,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismTextureAtlas",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/textureatlas",
+      "scope": "directOnly",
+      "maxFiles": 43,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismEdit",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/edit",
+      "scope": "directOnly",
+      "maxFiles": 38,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubism",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism",
+      "scope": "directOnly",
+      "maxFiles": 35,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismExport",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/export",
+      "scope": "directOnly",
+      "maxFiles": 31,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "sdkHighDensityCubismMirror",
+      "label": "SDK high-density package",
+      "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/mirror",
+      "scope": "directOnly",
+      "maxFiles": 30,
+      "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    },
+    {
+      "id": "shellRoot",
+      "label": "Shell root package",
+      "directory": "runtime/src/main/java/dev/turboism/shell",
+      "scope": "directOnly",
+      "maxFiles": 40,
+      "classifiedSubPackages": [
+        "management",
+        "market",
+        "service",
+        "settings",
+        "shared",
+        "updates"
+      ],
+      "fileCountGuidance": "place new collaborators in a classified shell sub-package"
+    },
+    {
+      "id": "exportSettingsRoot",
+      "label": "ExportSettings root package",
+      "directory": "runtime/src/main/java/dev/turboism/exportsettings",
+      "scope": "directOnly",
+      "maxFiles": 40,
+      "classifiedSubPackages": [
+        "dialog",
+        "host",
+        "moc3",
+        "orchestration",
+        "watermark"
+      ],
+      "fileCountGuidance": "place new collaborators in a classified exportsettings sub-package"
+    },
+    {
+      "id": "pluginManagementRoot",
+      "label": "PluginManagement root package",
+      "directory": "runtime/src/main/java/dev/turboism/pluginmanagement",
+      "scope": "directOnly",
+      "maxFiles": 23,
+      "classifiedSubPackages": [
+        "catalog",
+        "install",
+        "lifecycle",
+        "update"
+      ],
+      "fileCountGuidance": "place new collaborators in a classified pluginmanagement sub-package"
+    },
+    {
+      "id": "mcpDomainRoot",
+      "label": "MCP domain root package",
+      "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain",
+      "scope": "directOnly",
+      "maxFiles": 3,
+      "maxFileLines": 1500,
+      "fileCountGuidance": "place new domain classes in a classified domain/<subpkg> sub-package (animation, common, keyform, mesh, session, validation, visual)",
+      "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+    }
+  ],
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
@@ -281,7 +337,7 @@
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1165,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1853,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1852,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1322,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -311,8 +367,8 @@
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
-        "cubism/editor/physics/NativePhysicsPresetStore.java": 1188,
-        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1591,
+        "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
+        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1579,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1144,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
@@ -402,7 +458,7 @@
         "AutoMeshSelectorRow.java": 1559
       }
     },
-    "cleanup": { },
+    "cleanup": {},
     "config": {
       "legacyFileLimits": {
         "ProfileBundleService.java": 1571,
@@ -414,8 +470,8 @@
         "event/RuntimeEventBroker.java": 1852
       }
     },
-    "diagnostics": { },
-    "distribution": { },
+    "diagnostics": {},
+    "distribution": {},
     "exportsettings": {
       "legacyFileLimits": {
         "ProtectedExportHardener.java": 1158,
@@ -426,18 +482,18 @@
         "orchestration/ProtectedExportHostPort.java": 1034
       }
     },
-    "failure": { },
-    "filechooser": { },
+    "failure": {},
+    "filechooser": {},
     "graal": {
       "legacyFileLimits": {
         "ManagedGraalRuntimeService.java": 1531
       }
     },
-    "home": { },
-    "hostread": { },
-    "i18n": { },
-    "ingress": { },
-    "internal": { },
+    "home": {},
+    "hostread": {},
+    "i18n": {},
+    "ingress": {},
+    "internal": {},
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
@@ -456,9 +512,9 @@
         "verification/VerifiedMemberResolver.java": 1434
       }
     },
-    "mcp": { },
-    "performance": { },
-    "permissions": { },
+    "mcp": {},
+    "performance": {},
+    "permissions": {},
     "pluginmanagement": {
       "legacyFileLimits": {
         "CoordinatedPluginUpdateService.java": 1429,
@@ -470,12 +526,12 @@
         "RuntimePluginManagementService.java": 1508
       }
     },
-    "psd": { },
-    "recentfile": { },
-    "recentpreview": { },
-    "runtime": { },
-    "screenshot": { },
-    "script": { },
+    "psd": {},
+    "recentfile": {},
+    "recentpreview": {},
+    "runtime": {},
+    "screenshot": {},
+    "script": {},
     "shell": {
       "legacyFileLimits": {
         "FrameworkUpdatesWindow.java": 1454,
@@ -488,8 +544,8 @@
         "market/MarketOperationCoordinator.java": 1015
       }
     },
-    "storage": { },
-    "task": { },
+    "storage": {},
+    "task": {},
     "ui": {
       "legacyFileLimits": {
         "RuntimeUiHostCapabilityService.java": 1567,
@@ -506,19 +562,19 @@
         "RuntimeUpdateService.java": 1199
       }
     },
-    "userfile": { },
-    "worktime": { }
+    "userfile": {},
+    "worktime": {}
   },
   "moduleRatchets": {
-    ":bootstrap": { },
-    ":compatibility-policy": { },
-    ":core-contract": { },
-    ":event-processor": { },
-    ":persistence-core": { },
+    ":bootstrap": {},
+    ":compatibility-policy": {},
+    ":core-contract": {},
+    ":event-processor": {},
+    ":persistence-core": {},
     ":sdk": {
       "legacyFileLimits": {
         "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter.java": 1216,
-        "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1801,
+        "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1792,
         "dev/turboism/sdk/cubism/model/RotationChainPoseSolver.java": 1292,
         "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1862,
         "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferEngine.java": 1339,
@@ -528,8 +584,74 @@
     }
   },
   "packageCycleBaselines": {
-    ":bootstrap": [ [ "dev.turboism.bootstrap", "dev.turboism.bootstrap.installer" ] ],
-    ":sdk": [ [ "dev.turboism.sdk.action", "dev.turboism.sdk.appearance", "dev.turboism.sdk.config", "dev.turboism.sdk.cubism", "dev.turboism.sdk.cubism.animation", "dev.turboism.sdk.cubism.archive", "dev.turboism.sdk.cubism.backup", "dev.turboism.sdk.cubism.command", "dev.turboism.sdk.cubism.core", "dev.turboism.sdk.cubism.deformpath", "dev.turboism.sdk.cubism.edit", "dev.turboism.sdk.cubism.event", "dev.turboism.sdk.cubism.export", "dev.turboism.sdk.cubism.expressionpose", "dev.turboism.sdk.cubism.guide", "dev.turboism.sdk.cubism.hook", "dev.turboism.sdk.cubism.mesh", "dev.turboism.sdk.cubism.mesh.automesh", "dev.turboism.sdk.cubism.mirror", "dev.turboism.sdk.cubism.model", "dev.turboism.sdk.cubism.modeling", "dev.turboism.sdk.cubism.motionsync", "dev.turboism.sdk.cubism.owmodelsettings", "dev.turboism.sdk.cubism.owmotion", "dev.turboism.sdk.cubism.owproject", "dev.turboism.sdk.cubism.owuserdata", "dev.turboism.sdk.cubism.physics", "dev.turboism.sdk.cubism.preview", "dev.turboism.sdk.cubism.psd", "dev.turboism.sdk.cubism.recentpreview", "dev.turboism.sdk.cubism.service.query", "dev.turboism.sdk.cubism.service.read", "dev.turboism.sdk.cubism.skinning", "dev.turboism.sdk.cubism.template", "dev.turboism.sdk.cubism.temporarydeform", "dev.turboism.sdk.cubism.textureatlas", "dev.turboism.sdk.cubism.warp", "dev.turboism.sdk.cubism.worktime", "dev.turboism.sdk.event", "dev.turboism.sdk.hostread", "dev.turboism.sdk.mcp", "dev.turboism.sdk.menu", "dev.turboism.sdk.performance", "dev.turboism.sdk.plugin", "dev.turboism.sdk.runtime", "dev.turboism.sdk.task", "dev.turboism.sdk.ui", "dev.turboism.sdk.ui.appearance", "dev.turboism.sdk.ui.appearance.model", "dev.turboism.sdk.ui.context", "dev.turboism.sdk.ui.deformertree", "dev.turboism.sdk.ui.filter", "dev.turboism.sdk.ui.partstree", "dev.turboism.sdk.ui.settings", "dev.turboism.sdk.ui.surface", "dev.turboism.sdk.ui.table", "dev.turboism.sdk.ui.toolbar", "dev.turboism.sdk.ui.viewcontext" ] ]
+    ":bootstrap": [
+      [
+        "dev.turboism.bootstrap",
+        "dev.turboism.bootstrap.installer"
+      ]
+    ],
+    ":sdk": [
+      [
+        "dev.turboism.sdk.action",
+        "dev.turboism.sdk.appearance",
+        "dev.turboism.sdk.config",
+        "dev.turboism.sdk.cubism",
+        "dev.turboism.sdk.cubism.animation",
+        "dev.turboism.sdk.cubism.archive",
+        "dev.turboism.sdk.cubism.backup",
+        "dev.turboism.sdk.cubism.command",
+        "dev.turboism.sdk.cubism.core",
+        "dev.turboism.sdk.cubism.deformpath",
+        "dev.turboism.sdk.cubism.edit",
+        "dev.turboism.sdk.cubism.event",
+        "dev.turboism.sdk.cubism.export",
+        "dev.turboism.sdk.cubism.expressionpose",
+        "dev.turboism.sdk.cubism.guide",
+        "dev.turboism.sdk.cubism.hook",
+        "dev.turboism.sdk.cubism.mesh",
+        "dev.turboism.sdk.cubism.mesh.automesh",
+        "dev.turboism.sdk.cubism.mirror",
+        "dev.turboism.sdk.cubism.model",
+        "dev.turboism.sdk.cubism.modeling",
+        "dev.turboism.sdk.cubism.motionsync",
+        "dev.turboism.sdk.cubism.owmodelsettings",
+        "dev.turboism.sdk.cubism.owmotion",
+        "dev.turboism.sdk.cubism.owproject",
+        "dev.turboism.sdk.cubism.owuserdata",
+        "dev.turboism.sdk.cubism.physics",
+        "dev.turboism.sdk.cubism.preview",
+        "dev.turboism.sdk.cubism.psd",
+        "dev.turboism.sdk.cubism.recentpreview",
+        "dev.turboism.sdk.cubism.service.query",
+        "dev.turboism.sdk.cubism.service.read",
+        "dev.turboism.sdk.cubism.skinning",
+        "dev.turboism.sdk.cubism.template",
+        "dev.turboism.sdk.cubism.temporarydeform",
+        "dev.turboism.sdk.cubism.textureatlas",
+        "dev.turboism.sdk.cubism.warp",
+        "dev.turboism.sdk.cubism.worktime",
+        "dev.turboism.sdk.event",
+        "dev.turboism.sdk.hostread",
+        "dev.turboism.sdk.mcp",
+        "dev.turboism.sdk.menu",
+        "dev.turboism.sdk.performance",
+        "dev.turboism.sdk.plugin",
+        "dev.turboism.sdk.runtime",
+        "dev.turboism.sdk.task",
+        "dev.turboism.sdk.ui",
+        "dev.turboism.sdk.ui.appearance",
+        "dev.turboism.sdk.ui.appearance.model",
+        "dev.turboism.sdk.ui.context",
+        "dev.turboism.sdk.ui.deformertree",
+        "dev.turboism.sdk.ui.filter",
+        "dev.turboism.sdk.ui.partstree",
+        "dev.turboism.sdk.ui.settings",
+        "dev.turboism.sdk.ui.surface",
+        "dev.turboism.sdk.ui.table",
+        "dev.turboism.sdk.ui.toolbar",
+        "dev.turboism.sdk.ui.viewcontext"
+      ]
+    ]
   },
   "deployablePlugins": {
     ":plugins:acp": {

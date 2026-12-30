@@ -22,10 +22,6 @@ public final class VerifiedModelingScaleCallSites implements AutoCloseable {
     /** Alias for {@code GVector2.getY}. */
     public static final String MODELING_GVECTOR2_GET_Y = "cubism.editor-command.modeling.gvector2.get-y";
 
-    /** Alias for {@code CEViewContext_FormAnimationView} class. */
-    public static final String MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
-            "cubism.editor-command.modeling.view-context.form-animation.class";
-
     /** Alias for {@code CModel.getObject}. */
     public static final String MODELING_MODEL_GET_OBJECT = "cubism.editor-command.modeling.model.get-object";
 
@@ -82,7 +78,6 @@ public final class VerifiedModelingScaleCallSites implements AutoCloseable {
             "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit";
 
     private final VerifiedCallSiteBundle bundle;
-    private final VerifiedClassCheck viewContextFormAnimationViewClass;
     private final VerifiedClassCheck warpDeformerFormClass;
     private final VerifiedClassCheck drawableFormClass;
     private final VerifiedClassCheck rotationDeformerFormClass;
@@ -105,7 +100,6 @@ public final class VerifiedModelingScaleCallSites implements AutoCloseable {
 
     private VerifiedModelingScaleCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
-        this.viewContextFormAnimationViewClass = bundle.bindClassOptional(MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW);
         this.warpDeformerFormClass = bundle.bindClassOptional(MODELING_WARP_DEFORMER_FORM_CLASS);
         this.drawableFormClass = bundle.bindClassOptional(MODELING_DRAWABLE_FORM_CLASS);
         this.rotationDeformerFormClass = bundle.bindClassOptional(MODELING_ROTATION_DEFORMER_FORM_CLASS);
@@ -144,15 +138,6 @@ public final class VerifiedModelingScaleCallSites implements AutoCloseable {
             throw new IllegalStateException("verified selector is not bound for alias " + alias);
         }
         return site;
-    }
-
-    /**
-     * Returns the class check for {@code CEViewContext_FormAnimationView}.
-     *
-     * @return the bound class check
-     */
-    public VerifiedClassCheck viewContextFormAnimationViewClass() {
-        return require(viewContextFormAnimationViewClass, MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW);
     }
 
     /**

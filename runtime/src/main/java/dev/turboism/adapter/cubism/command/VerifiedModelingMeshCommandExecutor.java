@@ -144,7 +144,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
-                VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
                 Aliases.MODELING_DEFORMER_SOURCE_CLASS,
                 Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
                 Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
@@ -178,10 +177,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
         final VerifiedModelingScaleCallSites scaleSites = scaleCallSites();
 
-        // Native CUB3-2246 guard: FormAnimationView extends ModelingView and must be rejected.
-        if (scaleSites.viewContextFormAnimationViewClass().isInstance(context.viewContext())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
