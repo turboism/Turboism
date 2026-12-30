@@ -79,6 +79,8 @@ class SettingsDefaultsResetAndSearchTest {
             SettingsControlRenderer.RESET_CONTROL_MENU_KEY,
             SettingsFooterPanel.RESET_PAGE_LABEL_KEY,
             SettingsFooterPanel.RESET_PAGE_TOOLTIP_KEY,
+            SettingsFooterPanel.RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY,
+            SettingsFooterPanel.RESET_PAGE_TOOLTIP_NO_DEFAULTS_KEY,
             SettingsFooterPanel.RESET_PAGE_TITLE_KEY,
             SettingsFooterPanel.RESET_PAGE_CONFIRM_KEY,
             SettingsFooterPanel.RESET_PAGE_DONE_KEY,
@@ -456,6 +458,7 @@ class SettingsDefaultsResetAndSearchTest {
         final PluginLocalization i18n = loadLocalization(Locale.ENGLISH);
         final AtomicReference<String> alphaValue = new AtomicReference<>("non-default");
         final AtomicReference<String> betaValue = new AtomicReference<>("beta-default");
+        final AtomicReference<String> gammaValue = new AtomicReference<>("gamma-no-default");
 
         final SettingsContributionStore store = new SettingsContributionStore();
         store.register(
@@ -480,6 +483,17 @@ class SettingsDefaultsResetAndSearchTest {
                                 "Beta Setting",
                                 16,
                                 SettingsBinding.of(betaValue::get, betaValue::set, "beta-default"))));
+        store.register(
+                "plugin.gamma",
+                new SettingsContribution(
+                        "gamma.text",
+                        new SettingsTab("gamma.tab", "Gamma"),
+                        OptionalInt.of(1),
+                        new SettingsControl.Text(
+                                "gamma.text",
+                                "Gamma Setting",
+                                16,
+                                SettingsBinding.of(gammaValue::get, gammaValue::set))));
 
         SettingsFooterPanel.setTestResetConfirmPrompter((owner, title, message, resetLabel, cancelLabel) -> true);
         try (ShellWindowHost host = new ShellWindowHost()) {
@@ -499,19 +513,35 @@ class SettingsDefaultsResetAndSearchTest {
                     final JButton resetPage = footer.resetDefaultsButton();
                     assertNotNull(resetPage);
 
-                    // Select Alpha (non-default) -> reset enabled
+                    // Select Alpha (non-default) -> reset enabled with default tooltip
                     pluginList.setSelectedIndex(0);
                     assertTrue(resetPage.isEnabled());
+                    assertEquals(i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_KEY), resetPage.getToolTipText());
 
-                    // Select Beta (already at default) -> reset disabled
+                    // Select Beta (already at default) -> reset disabled with already-default tooltip
                     pluginList.setSelectedIndex(1);
                     assertFalse(resetPage.isEnabled());
+                    assertEquals(
+                            i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY),
+                            resetPage.getToolTipText());
 
-                    // Switch back to Alpha -> reset enabled -> reset page -> Apply
+                    // Select Gamma (no defaults declared) -> reset disabled with no-defaults tooltip
+                    pluginList.setSelectedIndex(2);
+                    assertFalse(resetPage.isEnabled());
+                    assertEquals(
+                            i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_NO_DEFAULTS_KEY),
+                            resetPage.getToolTipText());
+
+                    // Switch back to Alpha -> reset enabled -> reset page -> disabled with already-default tooltip ->
+                    // Apply
                     pluginList.setSelectedIndex(0);
                     assertTrue(resetPage.isEnabled());
+                    assertEquals(i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_KEY), resetPage.getToolTipText());
                     resetPage.doClick();
                     assertFalse(resetPage.isEnabled());
+                    assertEquals(
+                            i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY),
+                            resetPage.getToolTipText());
                     assertTrue(footer.isDirty());
                     assertEquals("non-default", alphaValue.get());
                     footer.applyButton().doClick();
@@ -521,7 +551,7 @@ class SettingsDefaultsResetAndSearchTest {
                 }
             });
 
-            // 2. Single-plugin modal dialog
+            // 2. Single-plugin modal dialogs (resettable -> already-default, and no-defaults)
             alphaValue.set("modal-non-default");
             SwingUtilities.invokeAndWait(() -> {
                 final JDialog modal = pluginWindow.createModalDialogForPlugin(null, "plugin.alpha");
@@ -531,14 +561,33 @@ class SettingsDefaultsResetAndSearchTest {
                     final JButton resetPage = footer.resetDefaultsButton();
                     assertNotNull(resetPage);
                     assertTrue(resetPage.isEnabled());
+                    assertEquals(i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_KEY), resetPage.getToolTipText());
 
                     resetPage.doClick();
                     assertFalse(resetPage.isEnabled());
+                    assertEquals(
+                            i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY),
+                            resetPage.getToolTipText());
                     assertTrue(footer.isDirty());
                     footer.applyButton().doClick();
                     assertEquals("alpha-default", alphaValue.get());
                 } finally {
                     modal.dispose();
+                }
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog noDefaultsModal = pluginWindow.createModalDialogForPlugin(null, "plugin.gamma");
+                try {
+                    final SettingsFooterPanel footer = findFirstOfType(noDefaultsModal, SettingsFooterPanel.class);
+                    assertNotNull(footer);
+                    final JButton resetPage = footer.resetDefaultsButton();
+                    assertNotNull(resetPage);
+                    assertFalse(resetPage.isEnabled());
+                    assertEquals(
+                            i18n.text(SettingsFooterPanel.RESET_PAGE_TOOLTIP_NO_DEFAULTS_KEY),
+                            resetPage.getToolTipText());
+                } finally {
+                    noDefaultsModal.dispose();
                 }
             });
         } finally {
