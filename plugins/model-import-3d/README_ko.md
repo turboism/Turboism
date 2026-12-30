@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.model-import-3d` |
 | 카테고리 | `workflow` |
 | 태그 | 3d, glb, gltf, obj, import |

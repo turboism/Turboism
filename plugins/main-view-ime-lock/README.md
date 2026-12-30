@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Disables input method composition while operating Cubism's main view so single-l
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.4` |
+| Version | `0.1.5` |
 | Plugin ID | `dev.turboism.plugin.main-view-ime-lock` |
 | Category | `workflow` |
 | Tags | ime, input-method, shortcuts, viewport, workspace |
@@ -86,6 +86,10 @@ Stores only the boolean toggle and selected lock scope in plugin configuration; 
 
 ## Changelog
 
+
+### 0.1.5
+
+- Update bundled `:plugins:shared:settings-binding` helpers.
 ### 0.1.4
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.12` |
+| Version | `0.68.13` |
 | Plugin ID | `dev.turboism.plugin.webdav` |
 | Category | `workflow` |
 | Tags | backup, webdav, automation |
@@ -112,6 +112,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+
+### 0.68.13
+
+- Split `BackupPlugin` into cohesive application/window collaborators and update bundled `:plugins:shared:settings-binding` helpers.
 ### 0.68.12
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.

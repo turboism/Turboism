@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 메인 뷰를 조작하는 동안 입력기(IME) 조합을 자동으로 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.4` |
+| 버전 | `0.1.5` |
 | 플러그인 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 카테고리 | `workflow` |
 | 태그 | ime, input-method, shortcuts, viewport, workspace |

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.4` |
+| 版本 | `0.1.5` |
 | 插件 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 分类 | `workflow` |
 | 标签 | ime, input-method, shortcuts, viewport, workspace |
@@ -86,6 +86,10 @@ Turboism 在标准发行包中内置此插件，并同步发布至插件目录�
 
 ## 更新日志
 
+
+### 0.1.5
+
+- 更新内置 `:plugins:shared:settings-binding` 辅助组件。
 ### 0.1.4
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。

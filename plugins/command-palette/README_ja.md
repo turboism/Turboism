@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.13` |
+| バージョン | `0.68.14` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -119,6 +119,10 @@ interface: swing
 
 ## 変更履歴
 
+
+### 0.68.14
+
+- テーマカラー合成ヘルパーを SDK の `TurboismThemeTokens` に委譲しました。
 ### 0.68.13
 
 - 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。

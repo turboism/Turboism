@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.protected-export` |
 | 分类 | `workflow` |
 | 标签 | export, protected, candidate |
@@ -101,6 +101,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.10
+
+- 将插件内部重构为 `service/` 和 `ui/` 子包，并更新内置 `:plugins:shared:settings-binding` 辅助组件。
 ### 0.68.9
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。

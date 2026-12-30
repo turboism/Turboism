@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 카테고리 | `workflow` |
 | 태그 | psd, import, clip-mask |

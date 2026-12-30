@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.17` |
+| バージョン | `0.68.18` |
 | プラグイン ID | `dev.turboism.plugin.paletteflyout` |
 | カテゴリ | `workflow` |
 | タグ | palette, flyout, workflow, floating-window |
@@ -92,6 +92,10 @@ interface: embedded
 
 ## 変更履歴
 
+
+### 0.68.18
+
+- 同梱の `:plugins:shared:settings-binding` ヘルパーを更新しました。
 ### 0.68.17
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。

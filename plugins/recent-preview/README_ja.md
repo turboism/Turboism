@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.14` |
+| バージョン | `0.68.15` |
 | プラグイン ID | `dev.turboism.plugin.recent-preview` |
 | カテゴリー | `workflow` |
 | タグ | recent-files, preview, navigation |
@@ -117,6 +117,10 @@ interface: swing
 
 ## 変更履歴
 
+
+### 0.68.15
+
+- プラグインリリースに含まれる多言語ドキュメントを同期しました。
 ### 0.68.14
 
 - 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。

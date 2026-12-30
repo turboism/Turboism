@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.17` |
+| 버전 | `0.68.18` |
 | 플러그인 ID | `dev.turboism.plugin.paletteflyout` |
 | 카테고리 | `workflow` |
 | 태그 | palette, flyout, workflow, floating-window |

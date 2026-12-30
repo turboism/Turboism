@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.12` |
+| バージョン | `0.68.13` |
 | プラグイン ID | `dev.turboism.plugin.webdav` |
 | カテゴリ | `workflow` |
 | タグ | backup, webdav, automation |
@@ -111,6 +111,10 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 ## 変更履歴
 
+
+### 0.68.13
+
+- `BackupPlugin` を責務ごとの協調クラスに分割し、同梱の `:plugins:shared:settings-binding` ヘルパーを更新しました。
 ### 0.68.12
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。

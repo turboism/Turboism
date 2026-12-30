@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 类别 | `workflow` |
 | 标签 | psd, import, clip-mask |
@@ -121,6 +121,10 @@ interface: embedded
 
 ## 更新日志
 
+
+### 0.68.10
+
+- 将插件内部重构为 `model/`、`service/` 和 `ui/` 子包，并将导入执行逻辑与 UI 对话框解耦。
 ### 0.68.9
 
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。

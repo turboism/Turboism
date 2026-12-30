@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.13` |
+| 版本 | `0.68.14` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -119,6 +119,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.14
+
+- 将主题颜色混合辅助方法委托给 SDK `TurboismThemeTokens`。
 ### 0.68.13
 
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。

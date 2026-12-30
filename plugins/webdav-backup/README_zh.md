@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.12` |
+| 版本 | `0.68.13` |
 | 插件 ID | `dev.turboism.plugin.webdav` |
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
@@ -111,6 +111,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.13
+
+- 将 `BackupPlugin` 拆分为职责清晰的协作类，并更新内置 `:plugins:shared:settings-binding` 辅助组件。
 ### 0.68.12
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。

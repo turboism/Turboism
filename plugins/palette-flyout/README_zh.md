@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.17` |
+| 版本 | `0.68.18` |
 | 插件 ID | `dev.turboism.plugin.paletteflyout` |
 | 分类 | `workflow` |
 | 标签 | palette, flyout, workflow, floating-window |
@@ -92,6 +92,10 @@ interface: embedded
 
 ## 更新日志
 
+
+### 0.68.18
+
+- 更新内置 `:plugins:shared:settings-binding` 辅助组件。
 ### 0.68.17
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。

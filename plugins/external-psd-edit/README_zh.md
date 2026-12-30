@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.external-psd-edit` |
 | 分类 | `modeling` |
 | 标签 | psd, texture, external-edit |
@@ -126,6 +126,10 @@ interface: embedded
 
 ## 更新日志
 
+
+### 0.68.9
+
+- 更新内置 `:plugins:shared:settings-binding` 辅助组件与插件打包元数据。
 ### 0.68.8
 
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。

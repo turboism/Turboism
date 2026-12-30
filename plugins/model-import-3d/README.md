@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports supported GLB, glTF, OBJ and model ZIP packages as native Cubism meshes 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.11` |
+| Version | `0.68.12` |
 | Plugin ID | `dev.turboism.plugin.model-import-3d` |
 | Category | `workflow` |
 | Tags | 3d, glb, gltf, obj, import |
@@ -138,6 +138,10 @@ If the menu is missing, confirm that this development JAR is installed and enabl
 
 ## Changelog
 
+
+### 0.68.12
+
+- Sync internal scene/generator refactorings and localized documentation packaged in the plugin release.
 ### 0.68.11
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.

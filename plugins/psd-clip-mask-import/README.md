@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports ordered PSD clipping relationships into ArtMesh clip-mask assignments af
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | Category | `workflow` |
 | Tags | psd, import, clip-mask |
@@ -138,6 +138,10 @@ Lifecycle and safe-failure records can appear in Turboism's session log and Cubi
 
 ## Changelog
 
+
+### 0.68.10
+
+- Reorganize plugin internals into `model/`, `service/`, and `ui/` sub-packages and decouple import execution from UI dialogs.
 ### 0.68.9
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
