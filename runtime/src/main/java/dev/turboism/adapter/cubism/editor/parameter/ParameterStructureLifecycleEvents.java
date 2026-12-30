@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
@@ -8,6 +9,8 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Publishes {@link ParameterStructureLifecycleEvent} states for {@link EditorParameterStructureAccess}.
@@ -146,5 +149,148 @@ public final class ParameterStructureLifecycleEvents {
                 Objects.requireNonNull(groupId, "groupId"),
                 Objects.requireNonNull(groupName, "groupName"),
                 succeeded));
+    }
+
+    /**
+     * Consults {@link ParameterStructureLifecycleEvent.BeforeVeto} synchronously and throws
+     * {@link ParameterStructureVetoedException} if a subscriber cancels the operation.
+     *
+     * @param operation parameter-structure operation kind
+     * @param modelIdentity target model identity
+     * @param parameterIds affected parameter IDs
+     * @param groupId target or affected parameter-group ID when applicable
+     * @param groupName requested group name when applicable
+     * @param operationLabel human-readable operation label for the veto exception message
+     * @throws ParameterStructureVetoedException if a subscriber vetoes the operation
+     */
+    public void vetoOrThrow(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String operationLabel) {
+        Objects.requireNonNull(operationLabel, "operationLabel");
+        final Optional<String> vetoReason = veto(operation, modelIdentity, parameterIds, groupId, groupName);
+        if (vetoReason.isPresent()) {
+            throw new ParameterStructureVetoedException(operationLabel, vetoReason.get());
+        }
+    }
+
+    /**
+     * Executes a void parameter-structure mutation under the full {@code BeforeVeto -> Before -> On
+     * -> After} lifecycle and enters any active {@link DeferredSemanticLifecycleScope} only after
+     * synchronous veto admission.
+     *
+     * @param operation parameter-structure operation kind
+     * @param modelIdentity target model identity
+     * @param parameterIds affected parameter IDs
+     * @param groupId target or affected parameter-group ID when applicable
+     * @param groupName requested group name when applicable
+     * @param operationLabel human-readable operation label for the veto exception message
+     * @param action the mutation action to execute once admitted
+     * @throws ParameterStructureVetoedException if a subscriber vetoes the operation
+     */
+    public void runVetoedVoidLifecycle(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String operationLabel,
+            final Runnable action) {
+        Objects.requireNonNull(action, "action");
+        runVetoedLifecycle(operation, modelIdentity, parameterIds, groupId, groupName, operationLabel, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    /**
+     * Executes a value-returning parameter-structure mutation under the full {@code BeforeVeto ->
+     * Before -> On -> After} lifecycle and enters any active {@link DeferredSemanticLifecycleScope}
+     * only after synchronous veto admission.
+     *
+     * @param <T> result type of {@code action}
+     * @param operation parameter-structure operation kind
+     * @param modelIdentity target model identity
+     * @param parameterIds affected parameter IDs
+     * @param groupId target or affected parameter-group ID when applicable
+     * @param groupName requested group name when applicable
+     * @param operationLabel human-readable operation label for the veto exception message
+     * @param action the mutation action to execute once admitted
+     * @return the value returned by {@code action}
+     * @throws ParameterStructureVetoedException if a subscriber vetoes the operation
+     */
+    public <T> T runVetoedLifecycle(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> groupId,
+            final Optional<String> groupName,
+            final String operationLabel,
+            final Supplier<T> action) {
+        return runVetoedLifecycle(
+                operation,
+                modelIdentity,
+                parameterIds,
+                groupId,
+                groupId,
+                groupName,
+                operationLabel,
+                action,
+                ignored -> true);
+    }
+
+    /**
+     * Executes a value-returning parameter-structure mutation under the full {@code BeforeVeto ->
+     * Before -> On -> After} lifecycle, reporting {@code beforeGroupId} for {@code BeforeVeto} and
+     * {@code Before}, and {@code afterGroupId} for {@code On} and successful {@code After}.
+     *
+     * @param <T> result type of {@code action}
+     * @param operation parameter-structure operation kind
+     * @param modelIdentity target model identity
+     * @param parameterIds affected parameter IDs
+     * @param beforeGroupId group ID reported before the mutation (and on failed {@code After})
+     * @param afterGroupId group ID reported for {@code On} and successful {@code After}
+     * @param groupName requested group name when applicable
+     * @param operationLabel human-readable operation label for the veto exception message
+     * @param action the mutation action to execute once admitted
+     * @param confirmedPredicate predicate deciding whether the returned value confirms the mutation
+     * @return the value returned by {@code action}
+     * @throws ParameterStructureVetoedException if a subscriber vetoes the operation
+     */
+    public <T> T runVetoedLifecycle(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final List<ParameterId> parameterIds,
+            final Optional<ParameterGroupId> beforeGroupId,
+            final Optional<ParameterGroupId> afterGroupId,
+            final Optional<String> groupName,
+            final String operationLabel,
+            final Supplier<T> action,
+            final Predicate<T> confirmedPredicate) {
+        Objects.requireNonNull(afterGroupId, "afterGroupId");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
+        vetoOrThrow(operation, modelIdentity, parameterIds, beforeGroupId, groupName, operationLabel);
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    before(operation, modelIdentity, parameterIds, beforeGroupId, groupName);
+                    boolean succeeded = false;
+                    Optional<ParameterGroupId> settledGroupId = beforeGroupId;
+                    try {
+                        final T result = action.get();
+                        if (confirmedPredicate.test(result)) {
+                            settledGroupId = afterGroupId;
+                            on(operation, modelIdentity, parameterIds, settledGroupId, groupName);
+                            succeeded = true;
+                        }
+                        return result;
+                    } finally {
+                        after(operation, modelIdentity, parameterIds, settledGroupId, groupName, succeeded);
+                    }
+                },
+                confirmedPredicate);
     }
 }

@@ -54,7 +54,98 @@ final class MediaExportContractCatalog {
         return Optional.empty();
     }
 
-    record RenderContextContract(boolean hasExtraBooleanArg) {}
+    record RenderContextContract(
+            int parameterCount,
+            boolean hasExtraBooleanArg,
+            int sceneDocArgIndex,
+            int widthArgIndex,
+            int heightArgIndex,
+            int physicsMotionSyncArgIndex,
+            int physicsMotionSyncLocalSlot,
+            int showCanvasBackgroundArgIndex,
+            int showCanvasBackgroundLocalSlot,
+            boolean invertTransparentBackground,
+            int showWatermarkArgIndex,
+            int showWatermarkLocalSlot) {
+
+        RenderContextContract {
+            if (parameterCount <= 0) {
+                throw new IllegalArgumentException("renderContext parameterCount must be positive: " + parameterCount);
+            }
+            final boolean[] occupied = new boolean[parameterCount];
+            claimRenderContextSlot(occupied, sceneDocArgIndex, "sceneDocArgIndex");
+            claimRenderContextSlot(occupied, widthArgIndex, "widthArgIndex");
+            claimRenderContextSlot(occupied, heightArgIndex, "heightArgIndex");
+            if (hasExtraBooleanArg) {
+                claimRenderContextSlot(occupied, physicsMotionSyncArgIndex, "physicsMotionSyncArgIndex");
+            } else if (physicsMotionSyncArgIndex != -1) {
+                throw new IllegalArgumentException(
+                        "renderContext physicsMotionSyncArgIndex must be -1 when hasExtraBooleanArg is false: "
+                                + physicsMotionSyncArgIndex);
+            }
+            claimRenderContextSlot(occupied, showCanvasBackgroundArgIndex, "showCanvasBackgroundArgIndex");
+            claimRenderContextSlot(occupied, showWatermarkArgIndex, "showWatermarkArgIndex");
+            for (int i = 0; i < occupied.length; i++) {
+                if (!occupied[i]) {
+                    throw new IllegalArgumentException("Unassigned renderContext arg index: " + i);
+                }
+            }
+            if (hasExtraBooleanArg) {
+                if (physicsMotionSyncLocalSlot < 0) {
+                    throw new IllegalArgumentException("renderContext physicsMotionSyncLocalSlot must be non-negative: "
+                            + physicsMotionSyncLocalSlot);
+                }
+            } else if (physicsMotionSyncLocalSlot != -1) {
+                throw new IllegalArgumentException(
+                        "renderContext physicsMotionSyncLocalSlot must be -1 when hasExtraBooleanArg is false: "
+                                + physicsMotionSyncLocalSlot);
+            }
+            if (showCanvasBackgroundLocalSlot < 0 || showWatermarkLocalSlot < 0) {
+                throw new IllegalArgumentException("renderContext local slots must be non-negative");
+            }
+            if (showCanvasBackgroundLocalSlot == showWatermarkLocalSlot
+                    || (hasExtraBooleanArg
+                            && (physicsMotionSyncLocalSlot == showCanvasBackgroundLocalSlot
+                                    || physicsMotionSyncLocalSlot == showWatermarkLocalSlot))) {
+                throw new IllegalArgumentException("Overlapping renderContext local slots");
+            }
+        }
+
+        boolean hasPhysicsMotionSyncArg() {
+            return physicsMotionSyncArgIndex >= 0;
+        }
+
+        Object[] buildArguments(
+                final Object sceneDoc,
+                final int width,
+                final int height,
+                final boolean transparentBackground,
+                final boolean applyPhysicsAndMotionSync,
+                final boolean showWatermark) {
+            final Object[] args = new Object[parameterCount];
+            args[sceneDocArgIndex] = sceneDoc;
+            args[widthArgIndex] = width;
+            args[heightArgIndex] = height;
+            if (hasExtraBooleanArg) {
+                args[physicsMotionSyncArgIndex] = applyPhysicsAndMotionSync;
+            }
+            args[showCanvasBackgroundArgIndex] =
+                    invertTransparentBackground ? !transparentBackground : transparentBackground;
+            args[showWatermarkArgIndex] = showWatermark;
+            return args;
+        }
+
+        private static void claimRenderContextSlot(final boolean[] occupied, final int index, final String field) {
+            if (index < 0 || index >= occupied.length) {
+                throw new IllegalArgumentException("renderContext arg index out of bounds for " + field + ": " + index
+                        + " (parameterCount=" + occupied.length + ")");
+            }
+            if (occupied[index]) {
+                throw new IllegalArgumentException("Overlapping renderContext arg index for " + field + ": " + index);
+            }
+            occupied[index] = true;
+        }
+    }
 
     record GifExportContract(
             int parameterCount,
@@ -239,8 +330,27 @@ final class MediaExportContractCatalog {
                 if (!renderCtx.isObject() || !gifExport.isObject()) {
                     return new MediaExportContractCatalog(List.of());
                 }
-                final RenderContextContract renderContextContract =
-                        new RenderContextContract(requireBoolean(renderCtx, "hasExtraBooleanArg"));
+                final boolean renderHasExtraBooleanArg = requireBoolean(renderCtx, "hasExtraBooleanArg");
+                final int renderPhysicsArgIndex = renderHasExtraBooleanArg || renderCtx.has("physicsMotionSyncArgIndex")
+                        ? requireInt(renderCtx, "physicsMotionSyncArgIndex")
+                        : -1;
+                final int renderPhysicsLocalSlot =
+                        renderHasExtraBooleanArg || renderCtx.has("physicsMotionSyncLocalSlot")
+                                ? requireInt(renderCtx, "physicsMotionSyncLocalSlot")
+                                : -1;
+                final RenderContextContract renderContextContract = new RenderContextContract(
+                        requireInt(renderCtx, "parameterCount"),
+                        renderHasExtraBooleanArg,
+                        requireInt(renderCtx, "sceneDocArgIndex"),
+                        requireInt(renderCtx, "widthArgIndex"),
+                        requireInt(renderCtx, "heightArgIndex"),
+                        renderPhysicsArgIndex,
+                        renderPhysicsLocalSlot,
+                        requireInt(renderCtx, "showCanvasBackgroundArgIndex"),
+                        requireInt(renderCtx, "showCanvasBackgroundLocalSlot"),
+                        requireBoolean(renderCtx, "invertTransparentBackground"),
+                        requireInt(renderCtx, "showWatermarkArgIndex"),
+                        requireInt(renderCtx, "showWatermarkLocalSlot"));
                 final boolean hasExtraBooleanArg = requireBoolean(gifExport, "hasExtraBooleanArg");
                 final int physicsMotionSyncArgIndex = hasExtraBooleanArg || gifExport.has("physicsMotionSyncArgIndex")
                         ? requireInt(gifExport, "physicsMotionSyncArgIndex")
