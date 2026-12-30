@@ -21,11 +21,6 @@
       "max_matches": 2,
       "rationale": "Taskbar attention flash interval timer in ACP plugin."
     },
-    "plugins/command-palette/src/main/java/dev/turboism/plugin/commandpalette/ui/CommandPaletteDialog.java": {
-      "category": "ui-debounce",
-      "max_matches": 2,
-      "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
-    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpHostWorkLane.java": {
       "category": "timeout-boundary",
       "max_matches": 1,

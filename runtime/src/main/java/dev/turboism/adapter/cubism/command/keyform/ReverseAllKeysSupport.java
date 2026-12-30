@@ -27,10 +27,6 @@ public final class ReverseAllKeysSupport {
     public static final String MODELING_MODEL_SOURCE_ALL_OBJECTS =
             "cubism.editor-command.modeling.model-source.all-objects";
 
-    /** Selector alias for {@code CEViewContext_FormAnimationView}. */
-    public static final String MODELING_FORM_ANIMATION_VIEW_CLASS =
-            "cubism.editor-command.modeling.view-context.form-animation.class";
-
     /** Selector alias for {@code ACParameterControllableSource.getMorphTargetSet()}. */
     public static final String MODELING_CONTROLLABLE_MORPH_TARGET_SET =
             "cubism.editor-command.modeling.controllable.morph-target-set";
@@ -82,7 +78,6 @@ public final class ReverseAllKeysSupport {
             "cubism.editor-command.modeling.extended-interp.instance";
 
     private static final String[] REQUIRED_ALIASES = new String[] {
-        MODELING_FORM_ANIMATION_VIEW_CLASS,
         MODELING_MODEL_SOURCE_ALL_PARAMETERS,
         MODELING_MODEL_SOURCE_ALL_OBJECTS,
         MODELING_MODEL_SOURCE_UPDATE_INSTANCES,

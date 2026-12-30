@@ -162,6 +162,7 @@ public final class ModelOpenFlowBridge {
                 return;
             }
         }
+        DirectTextureUploadBridge.flushPendingGlErrorCheck();
         releaseSessionResources(closedGeneration);
     }
 
@@ -177,6 +178,7 @@ public final class ModelOpenFlowBridge {
                 return;
             }
         }
+        DirectTextureUploadBridge.flushPendingGlErrorCheck();
         releaseSessionResources(closedGeneration);
     }
 

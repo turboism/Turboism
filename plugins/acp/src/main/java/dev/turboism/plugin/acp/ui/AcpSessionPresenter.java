@@ -374,11 +374,14 @@ final class AcpSessionPresenter {
         }
         if (window.submittedPrompt != null) {
             window.composerInput.resetPromptHistory();
+        }
+        if (window.submittedPrompt != null || window.composerInput.submittedAttachments) {
             window.pendingAttachments.clear();
             window.attachmentPreviews.clear();
             window.composerInput.refreshAttachmentStrip();
         }
         window.submittedPrompt = null;
+        window.composerInput.submittedAttachments = false;
         refreshTaskStatus();
         setConversationControls(true, true);
     }

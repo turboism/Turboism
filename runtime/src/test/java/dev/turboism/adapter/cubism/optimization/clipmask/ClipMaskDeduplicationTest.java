@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -333,6 +335,336 @@ final class ClipMaskDeduplicationTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void missPassReusesResolvedContextAndAvoidsSecondValidMasksQuery() throws Exception {
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Object[] graph = createLiveRendererGraph(bridgeLoader.get());
+            final Object renderer = graph[0];
+            final StubClipping clipping = (StubClipping) graph[1];
+            final NoIteratorList<Object> masks = (NoIteratorList<Object>) graph[2];
+            masks.add(new Object());
+
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final Object lease = leaseClass.getDeclaredConstructor().newInstance();
+            final var leaseField = renderSysClass.getField("f");
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var enter = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_ENTER_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            assertEquals(1, clipping.validMasksCalls, "onPassEntry resolves valid masks once");
+
+            leaseField.set(renderSystem, lease);
+            record.accept(renderSystem, renderer);
+            assertEquals(
+                    1,
+                    clipping.validMasksCalls,
+                    "onPassExit must reuse pending resolved context without re-querying getValidMasks");
+            assertEquals(1L, bridge.snapshot().get("dedupeMisses"));
+
+            leaseField.set(renderSystem, null);
+            assertTrue(consult.test(renderSystem, renderer));
+            assertSame(lease, leaseField.get(renderSystem));
+            assertEquals(1L, bridge.snapshot().get("dedupeHits"));
+
+            exit.run();
+        } finally {
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reusesScaleVectorForSameTextureDimensionsAcrossFramesAndSeparatesDifferentSizes() throws Exception {
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Object[] graph = createLiveRendererGraph(bridgeLoader.get());
+            final Object renderer = graph[0];
+            final NoIteratorList<Object> masks = (NoIteratorList<Object>) graph[2];
+            final Object mask = new Object();
+            masks.add(mask);
+
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final var leaseField = renderSysClass.getField("f");
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var enter = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_ENTER_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+            final long frameKey =
+                    ClipMaskDeduplicationBridge.frameMaskKey(renderSystem, ClipMaskDeduplicationBridge.digestOf(masks));
+
+            // Frame 1: 256x256
+            StubTextureSize.width = 256;
+            StubTextureSize.height = 256;
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            leaseField.set(renderSystem, leaseClass.getDeclaredConstructor().newInstance());
+            record.accept(renderSystem, renderer);
+            final Object scale256Frame1 = bridge.currentFrameMasks
+                    .get(frameKey, renderSystem, new Object[] {mask}, 1)
+                    .scale();
+            assertNotNull(scale256Frame1);
+            exit.run();
+
+            // Frame 2: same 256x256 -> must reuse exact same GVector2 instance
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            leaseField.set(renderSystem, leaseClass.getDeclaredConstructor().newInstance());
+            record.accept(renderSystem, renderer);
+            final Object scale256Frame2 = bridge.currentFrameMasks
+                    .get(frameKey, renderSystem, new Object[] {mask}, 1)
+                    .scale();
+            assertSame(scale256Frame1, scale256Frame2, "identical texture size must reuse GVector2 across frames");
+            exit.run();
+
+            // Frame 3: different 512x256 -> distinct GVector2 instance
+            StubTextureSize.width = 512;
+            StubTextureSize.height = 256;
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            leaseField.set(renderSystem, leaseClass.getDeclaredConstructor().newInstance());
+            record.accept(renderSystem, renderer);
+            final Object scale512 = bridge.currentFrameMasks
+                    .get(frameKey, renderSystem, new Object[] {mask}, 1)
+                    .scale();
+            assertNotSame(scale256Frame1, scale512, "different texture size must use a separate GVector2");
+            exit.run();
+
+            // Frame 4: back to 256x256 -> still hits cached scale256Frame1
+            StubTextureSize.width = 256;
+            StubTextureSize.height = 256;
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            leaseField.set(renderSystem, leaseClass.getDeclaredConstructor().newInstance());
+            record.accept(renderSystem, renderer);
+            final Object scale256Frame4 = bridge.currentFrameMasks
+                    .get(frameKey, renderSystem, new Object[] {mask}, 1)
+                    .scale();
+            assertSame(scale256Frame1, scale256Frame4, "returning to cached size must reuse original GVector2");
+            exit.run();
+        } finally {
+            StubTextureSize.reset();
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void poolsCachedMaskEntryAndMaskArrayAcrossFramesWithoutRetainingStrongReferences() throws Exception {
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Object[] graph = createLiveRendererGraph(bridgeLoader.get());
+            final Object renderer = graph[0];
+            final NoIteratorList<Object> masks = (NoIteratorList<Object>) graph[2];
+
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final var leaseField = renderSysClass.getField("f");
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var enter = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_ENTER_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+
+            // Frame 1 with 2 masks (allocated in helper so local stack slots do not pin objects during GC)
+            final Object[] frame1Result = runPooledEntryFrame1(
+                    bridge, renderer, masks, renderSystem, leaseClass, leaseField, consult, record, enter, exit);
+            final ClipMaskDeduplicationBridge.CachedMaskEntry entryFrame1 =
+                    (ClipMaskDeduplicationBridge.CachedMaskEntry) frame1Result[0];
+            final Object[] arrayFrame1 = (Object[]) frame1Result[1];
+            final WeakReference<Object> mask1Ref = (WeakReference<Object>) frame1Result[2];
+            final WeakReference<Object> lease1Ref = (WeakReference<Object>) frame1Result[3];
+            final WeakReference<Object> texture1Ref = (WeakReference<Object>) frame1Result[4];
+
+            // After frame boundary, entry is recycled in pool with all strong refs nulled
+            assertEquals(1, bridge.maskEntryPool.size());
+            assertNull(entryFrame1.renderSystem());
+            assertNull(entryFrame1.lease());
+            assertNull(entryFrame1.renderTexture());
+            assertNull(entryFrame1.scale());
+            assertEquals(0, entryFrame1.maskCount());
+            assertNull(arrayFrame1[0]);
+            assertNull(arrayFrame1[1]);
+
+            assertCollected(mask1Ref, "pooled entry mask GEntity after frame boundary");
+            assertCollected(lease1Ref, "pooled entry lease after frame boundary");
+            assertCollected(texture1Ref, "pooled entry renderTexture after frame boundary");
+
+            // Frame 2 with 1 mask: must reuse entryFrame1 and its backing Object[] array
+            final Object mask3 = new Object();
+            masks.add(mask3);
+            final long keyFrame2 =
+                    ClipMaskDeduplicationBridge.frameMaskKey(renderSystem, ClipMaskDeduplicationBridge.digestOf(masks));
+            final Object lease2 = leaseClass.getDeclaredConstructor().newInstance();
+
+            enter.run();
+            assertFalse(consult.test(renderSystem, renderer));
+            leaseField.set(renderSystem, lease2);
+            record.accept(renderSystem, renderer);
+            final ClipMaskDeduplicationBridge.CachedMaskEntry entryFrame2 =
+                    bridge.currentFrameMasks.get(keyFrame2, renderSystem, new Object[] {mask3}, 1);
+            assertSame(entryFrame1, entryFrame2, "frame 2 must reuse pooled CachedMaskEntry");
+            assertSame(arrayFrame1, entryFrame2.masks(), "frame 2 must reuse backing Object[] array");
+            assertEquals(1, entryFrame2.maskCount());
+            assertSame(mask3, entryFrame2.masks()[0]);
+            assertNull(entryFrame2.masks()[1], "unused trailing slot must remain null");
+            assertTrue(entryFrame2.matches(renderSystem, new Object[] {mask3}, 1));
+            assertFalse(
+                    entryFrame2.matches(renderSystem, new Object[] {mask3, null}, 2),
+                    "matches must check maskCount rather than masks.length");
+
+            exit.run();
+        } finally {
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
+    private static Object[] runPooledEntryFrame1(
+            final ClipMaskDeduplicationBridge bridge,
+            final Object renderer,
+            final NoIteratorList<Object> masks,
+            final Object renderSystem,
+            final Class<?> leaseClass,
+            final java.lang.reflect.Field leaseField,
+            final java.util.function.BiPredicate<Object, Object> consult,
+            final java.util.function.BiConsumer<Object, Object> record,
+            final Runnable enter,
+            final Runnable exit)
+            throws Exception {
+        final Object mask1 = new Object();
+        final Object mask2 = new Object();
+        masks.add(mask1);
+        masks.add(mask2);
+        final long keyFrame1 =
+                ClipMaskDeduplicationBridge.frameMaskKey(renderSystem, ClipMaskDeduplicationBridge.digestOf(masks));
+        final Object lease1 = leaseClass.getDeclaredConstructor().newInstance();
+
+        enter.run();
+        assertFalse(consult.test(renderSystem, renderer));
+        leaseField.set(renderSystem, lease1);
+        record.accept(renderSystem, renderer);
+        final ClipMaskDeduplicationBridge.CachedMaskEntry entryFrame1 =
+                bridge.currentFrameMasks.get(keyFrame1, renderSystem, new Object[] {mask1, mask2}, 2);
+        assertNotNull(entryFrame1);
+        final Object[] arrayFrame1 = entryFrame1.masks();
+        final WeakReference<Object> mask1Ref = new WeakReference<>(mask1);
+        final WeakReference<Object> lease1Ref = new WeakReference<>(lease1);
+        final WeakReference<Object> texture1Ref = new WeakReference<>(entryFrame1.renderTexture());
+        leaseField.set(renderSystem, null);
+        exit.run();
+        masks.clear();
+        return new Object[] {entryFrame1, arrayFrame1, mask1Ref, lease1Ref, texture1Ref};
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void passExitFallbacksWhenEntrySkippedMismatchedAbortedOrNullMaterialHit() throws Exception {
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Object[] graphA = createLiveRendererGraph(bridgeLoader.get());
+            final Object rendererA = graphA[0];
+            final StubClipping clippingA = (StubClipping) graphA[1];
+            final NoIteratorList<Object> masksA = (NoIteratorList<Object>) graphA[2];
+            final Object maskA = new Object();
+            masksA.add(maskA);
+
+            final Object[] graphB = createLiveRendererGraph(bridgeLoader.get());
+            final Object rendererB = graphB[0];
+            final StubClipping clippingB = (StubClipping) graphB[1];
+            final NoIteratorList<Object> masksB = (NoIteratorList<Object>) graphB[2];
+            final Object maskB = new Object();
+            masksB.add(maskB);
+
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Class<?> rendererClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.component.AGRenderer");
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final var leaseField = renderSysClass.getField("f");
+            final var materialField = rendererClass.getField("material");
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var enter = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_ENTER_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+
+            // 1. Direct onPassExit without prior onPassEntry falls back to resolveRenderer
+            enter.run();
+            final Object leaseA = leaseClass.getDeclaredConstructor().newInstance();
+            leaseField.set(renderSystem, leaseA);
+            record.accept(renderSystem, rendererA);
+            assertEquals(1, clippingA.validMasksCalls);
+            assertEquals(1L, bridge.snapshot().get("dedupeMisses"));
+
+            // 2. Cache hit with curMaterial == null must NOT arm pending state or double-count miss on exit
+            final Object savedMaterialA = materialField.get(rendererA);
+            materialField.set(rendererA, null);
+            assertFalse(consult.test(renderSystem, rendererA));
+            final Object leaseAExtra = leaseClass.getDeclaredConstructor().newInstance();
+            leaseField.set(renderSystem, leaseAExtra);
+            record.accept(renderSystem, rendererA);
+            assertEquals(1L, bridge.snapshot().get("dedupeMisses"), "already-cached mask must not recount miss");
+            materialField.set(rendererA, savedMaterialA);
+            leaseField.set(renderSystem, null);
+            assertTrue(consult.test(renderSystem, rendererA));
+            assertSame(leaseA, leaseField.get(renderSystem), "original cached lease must remain intact");
+
+            // 3. Mismatched (renderSystem, renderer) between entry and exit falls back to exit's renderer
+            leaseField.set(renderSystem, null);
+            assertFalse(consult.test(renderSystem, rendererB));
+            assertEquals(1, clippingB.validMasksCalls);
+            final Object leaseB = leaseClass.getDeclaredConstructor().newInstance();
+            leaseField.set(renderSystem, leaseB);
+            // Pass exits with rendererA (already cached) instead of rendererB -> must NOT store under rendererB
+            record.accept(renderSystem, rendererA);
+            final long keyB = ClipMaskDeduplicationBridge.frameMaskKey(
+                    renderSystem, ClipMaskDeduplicationBridge.digestOf(masksB));
+            assertNull(bridge.currentFrameMasks.get(keyB, renderSystem, new Object[] {maskB}, 1));
+
+            // 4. Aborted pass (entry without exit) is cleared by frame boundary
+            assertFalse(consult.test(renderSystem, rendererB));
+            exit.run();
+
+            // Next frame: direct exit for rendererB must resolve cleanly without stale pending state
+            enter.run();
+            final int callsBefore = clippingB.validMasksCalls;
+            final Object leaseB2 = leaseClass.getDeclaredConstructor().newInstance();
+            leaseField.set(renderSystem, leaseB2);
+            record.accept(renderSystem, rendererB);
+            assertEquals(callsBefore + 1, clippingB.validMasksCalls, "cleared pending state forces fallback resolve");
+            assertNotNull(bridge.currentFrameMasks.get(keyB, renderSystem, new Object[] {maskB}, 1));
+            exit.run();
+        } finally {
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
     private static Object[] createLiveRendererGraph(final ClassLoader loader) throws Exception {
         final Class<?> clippingClass = loader.loadClass("com.live2d.graphics3d.component.GClipping");
         final Class<?> entityClass = loader.loadClass("com.live2d.graphics3d.entity.GEntity");
@@ -431,8 +763,10 @@ final class ClipMaskDeduplicationTest {
 
     public static class StubClipping {
         public List<Object> validMasks = List.of();
+        public int validMasksCalls;
 
         public List<?> getClippingVaildMasks() {
+            validMasksCalls++;
             return validMasks;
         }
 
@@ -442,6 +776,16 @@ final class ClipMaskDeduplicationTest {
 
         public boolean getInvert() {
             return false;
+        }
+    }
+
+    public static final class StubTextureSize {
+        public static int width = 256;
+        public static int height = 256;
+
+        static void reset() {
+            width = 256;
+            height = 256;
         }
     }
 
@@ -556,6 +900,7 @@ final class ClipMaskDeduplicationTest {
 
     private static byte[] renderTextureStub() {
         final String owner = "com/live2d/graphics3d/texture/GRenderTexture";
+        final String sizeOwner = StubTextureSize.class.getName().replace('.', '/');
         final var cw = new org.objectweb.asm.ClassWriter(org.objectweb.asm.ClassWriter.COMPUTE_FRAMES);
         cw.visit(
                 org.objectweb.asm.Opcodes.V17,
@@ -576,10 +921,11 @@ final class ClipMaskDeduplicationTest {
         init.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         init.visitMaxs(1, 1);
         init.visitEnd();
-        for (final String m : new String[] {"getWidth", "getHeight"}) {
-            final var mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, m, "()I", null, null);
+        final String[][] getters = {{"getWidth", "width"}, {"getHeight", "height"}};
+        for (final String[] entry : getters) {
+            final var mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, entry[0], "()I", null, null);
             mv.visitCode();
-            mv.visitIntInsn(org.objectweb.asm.Opcodes.SIPUSH, 256);
+            mv.visitFieldInsn(org.objectweb.asm.Opcodes.GETSTATIC, sizeOwner, entry[1], "I");
             mv.visitInsn(org.objectweb.asm.Opcodes.IRETURN);
             mv.visitMaxs(1, 1);
             mv.visitEnd();

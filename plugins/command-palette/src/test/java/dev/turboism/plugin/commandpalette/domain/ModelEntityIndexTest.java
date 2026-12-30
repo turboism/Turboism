@@ -15,12 +15,31 @@ import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.service.query.HierarchyNode;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchy;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
+import dev.turboism.sdk.plugin.CancellationToken;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import dev.turboism.sdk.plugin.PluginServices;
+import dev.turboism.sdk.task.FixedDelayTaskRequest;
+import dev.turboism.sdk.task.PluginTaskRequest;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.task.TaskId;
+import dev.turboism.sdk.task.TaskOutcome;
+import dev.turboism.sdk.task.TaskOutcomeStatus;
+import dev.turboism.sdk.task.TaskProgress;
+import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.task.TaskSubmissionStatus;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class ModelEntityIndexTest {
@@ -213,9 +232,129 @@ class ModelEntityIndexTest {
         assertEquals(CommandCatalog.ModelEntityStatus.NO_ACTIVE_MODEL, index.status());
     }
 
+    @Test
+    void refreshAsyncRunsOnSchedulerThreadCoalescesInFlightAndCommitsSnapshot() throws Exception {
+        final CountDownLatch queryEntered = new CountDownLatch(1);
+        final CountDownLatch releaseQuery = new CountDownLatch(1);
+        final CountDownLatch callbackFired = new CountDownLatch(1);
+        final AtomicInteger hierarchyQueries = new AtomicInteger();
+        final AtomicReference<String> workerThreadName = new AtomicReference<>();
+
+        final HierarchyNode root = new HierarchyNode(
+                new ModelObjectId("ModelRoot"), "Model", HierarchyNode.Kind.MODEL, Optional.empty(), List.of());
+        final HierarchyNode artMesh = new HierarchyNode(
+                new ModelObjectId("ArtMeshHair"),
+                "Hair Front",
+                HierarchyNode.Kind.ART_MESH,
+                Optional.of(root.id()),
+                List.of());
+        final ModelHierarchyQueryService hierarchyService = new StubHierarchyService(() -> {
+            hierarchyQueries.incrementAndGet();
+            workerThreadName.set(Thread.currentThread().getName());
+            queryEntered.countDown();
+            try {
+                assertTrue(releaseQuery.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+            return Optional.of(new ModelHierarchy(root, List.of(root, artMesh)));
+        });
+
+        final ExecutorService executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "entity-index-worker"));
+        try {
+            final RecordingTaskScheduler scheduler = new RecordingTaskScheduler(executor);
+            final FakePluginContext context = contextWith(null, hierarchyService, scheduler);
+            final ModelEntityIndex index = new ModelEntityIndex();
+
+            assertTrue(index.isDirty());
+            assertTrue(index.cachedSnapshot().entries().isEmpty());
+
+            // First async refresh submits one task; second concurrent call coalesces into the in-flight task.
+            assertTrue(index.refreshAsync(context, callbackFired::countDown));
+            assertTrue(queryEntered.await(5, TimeUnit.SECONDS));
+            assertTrue(index.refreshAsync(context, () -> {}));
+            assertEquals(1, scheduler.submissions.get(), "concurrent refreshAsync must coalesce single-flight");
+
+            releaseQuery.countDown();
+            assertTrue(callbackFired.await(5, TimeUnit.SECONDS));
+
+            assertEquals("entity-index-worker", workerThreadName.get());
+            assertEquals(1, hierarchyQueries.get());
+            assertFalse(index.isDirty());
+            assertTrue(index.hasActiveModel());
+            assertEquals(1, index.cachedSnapshot().entries().size());
+            assertEquals("Hair Front", index.cachedSnapshot().entries().get(0).name());
+
+            // Clean index does not submit another task.
+            assertFalse(index.refreshAsync(context, () -> {}));
+            assertEquals(1, scheduler.submissions.get());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void refreshAsyncDiscardsStaleResultWhenInvalidatedDuringFlight() throws Exception {
+        final CountDownLatch queryEntered = new CountDownLatch(1);
+        final CountDownLatch releaseQuery = new CountDownLatch(1);
+        final AtomicInteger callbackCount = new AtomicInteger();
+
+        final HierarchyNode root = new HierarchyNode(
+                new ModelObjectId("ModelRoot"), "Model", HierarchyNode.Kind.MODEL, Optional.empty(), List.of());
+        final HierarchyNode staleMesh = new HierarchyNode(
+                new ModelObjectId("ArtMeshStale"),
+                "Stale Mesh",
+                HierarchyNode.Kind.ART_MESH,
+                Optional.of(root.id()),
+                List.of());
+        final ModelHierarchyQueryService hierarchyService = new StubHierarchyService(() -> {
+            queryEntered.countDown();
+            try {
+                assertTrue(releaseQuery.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+            return Optional.of(new ModelHierarchy(root, List.of(root, staleMesh)));
+        });
+
+        final ExecutorService executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "stale-worker"));
+        try {
+            final RecordingTaskScheduler scheduler = new RecordingTaskScheduler(executor);
+            final FakePluginContext context = contextWith(null, hierarchyService, scheduler);
+            final ModelEntityIndex index = new ModelEntityIndex();
+            final long initialGeneration = index.generation();
+
+            assertTrue(index.refreshAsync(context, callbackCount::incrementAndGet));
+            assertTrue(queryEntered.await(5, TimeUnit.SECONDS));
+
+            // Invalidate while background scan is running: generation advances and stale result must be dropped.
+            index.invalidate();
+            assertEquals(initialGeneration + 1, index.generation());
+            releaseQuery.countDown();
+
+            scheduler.lastCompletion.get().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+            assertEquals(0, callbackCount.get(), "stale rebuild must not notify callback");
+            assertTrue(index.isDirty(), "index must remain dirty after stale rebuild is discarded");
+            assertTrue(index.cachedSnapshot().entries().isEmpty(), "stale snapshot must not overwrite cache");
+            assertFalse(index.hasActiveModel());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private static FakePluginContext contextWith(
             final ModelObjectService objectService, final ModelHierarchyQueryService hierarchyService) {
-        return new FakePluginContext(FakePluginContext.builder()) {
+        return contextWith(objectService, hierarchyService, PluginTaskScheduler.unavailable());
+    }
+
+    private static FakePluginContext contextWith(
+            final ModelObjectService objectService,
+            final ModelHierarchyQueryService hierarchyService,
+            final PluginTaskScheduler taskScheduler) {
+        return new FakePluginContext(FakePluginContext.builder().tasks(taskScheduler)) {
             @Override
             public PluginServiceDirectory services() {
                 final PluginServices.Builder builder = PluginServices.builder();
@@ -228,6 +367,83 @@ class ModelEntityIndexTest {
                 return builder.fallback(PluginServices.of(this)).build();
             }
         };
+    }
+
+    private static final class RecordingTaskScheduler implements PluginTaskScheduler {
+        private final ExecutorService executor;
+        final AtomicInteger submissions = new AtomicInteger();
+        final AtomicReference<CompletionStage<TaskOutcome>> lastCompletion = new AtomicReference<>();
+
+        RecordingTaskScheduler(final ExecutorService executor) {
+            this.executor = executor;
+        }
+
+        @Override
+        public TaskSubmission submit(final PluginTaskRequest request) {
+            submissions.incrementAndGet();
+            final AtomicBoolean cancelled = new AtomicBoolean();
+            final CompletableFuture<TaskOutcome> completion = new CompletableFuture<>();
+            lastCompletion.set(completion);
+            executor.submit(() -> {
+                try {
+                    request.action().run(new CancellationToken() {
+                        @Override
+                        public boolean isCancellationRequested() {
+                            return cancelled.get();
+                        }
+
+                        @Override
+                        public void checkCanceled() {
+                            if (cancelled.get()) {
+                                throw new dev.turboism.sdk.plugin.TaskCanceledException("cancelled");
+                            }
+                        }
+                    });
+                    final dev.turboism.sdk.task.TaskRunOutcome runOutcome = new dev.turboism.sdk.task.TaskRunOutcome(
+                            1, dev.turboism.sdk.task.TaskRunOutcomeStatus.SUCCEEDED, Optional.empty());
+                    completion.complete(new TaskOutcome(
+                            request.id(), TaskOutcomeStatus.SUCCEEDED, 1, Optional.of(runOutcome), Optional.empty()));
+                } catch (Exception failure) {
+                    final dev.turboism.sdk.task.TaskFailure detail =
+                            new dev.turboism.sdk.task.TaskFailure("TEST_FAILURE", String.valueOf(failure.getMessage()));
+                    final dev.turboism.sdk.task.TaskRunOutcome runOutcome = new dev.turboism.sdk.task.TaskRunOutcome(
+                            1, dev.turboism.sdk.task.TaskRunOutcomeStatus.FAILED, Optional.of(detail));
+                    completion.complete(new TaskOutcome(
+                            request.id(), TaskOutcomeStatus.FAILED, 1, Optional.of(runOutcome), Optional.of(detail)));
+                }
+            });
+            final TaskHandle handle = new TaskHandle() {
+                @Override
+                public TaskId id() {
+                    return request.id();
+                }
+
+                @Override
+                public TaskProgress progress() {
+                    return new TaskProgress(0, Optional.empty());
+                }
+
+                @Override
+                public boolean cancel() {
+                    return cancelled.compareAndSet(false, true);
+                }
+
+                @Override
+                public CompletionStage<TaskOutcome> completion() {
+                    return completion;
+                }
+
+                @Override
+                public void close() {}
+            };
+            return new TaskSubmission(TaskSubmissionStatus.ACCEPTED, handle, Optional.empty());
+        }
+
+        @Override
+        @Deprecated
+        public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
+            throw new UnsupportedOperationException("Periodic polling must not be used");
+        }
     }
 
     private static final class StubModelObjectService implements ModelObjectService {

@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import static java.util.Map.entry;
 
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionGeometryGateSupport;
 import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
@@ -35,8 +36,9 @@ final class McpDraftGeometrySupport {
             final McpPreCommitGeometryGate.Policy policy,
             final AtomicReference<McpPreCommitGeometryGate.SafetyReport> safetyReportRef)
             throws Exception {
+        final McpPreCommitGeometryGate.Scope preScope = McpTransactionGeometryGateSupport.fromStepPlans(combinedPlans);
         final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
-                McpPreCommitGeometryGate.captureBaseline(cubism);
+                McpTransactionGeometryGateSupport.captureBaseline(cubism, preScope);
         final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
                 baseline.isPresent() ? new ArrayList<>(combinedPlans.size()) : null;
         final List<Map<String, Object>> stepResults = McpTransactionDomain.runDryRunSteps(
@@ -44,7 +46,8 @@ final class McpDraftGeometrySupport {
         if (baseline.isPresent()) {
             final McpPreCommitGeometryGate.Scope scope =
                     McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
-            safetyReportRef.set(geometryGate.evaluate(baseline.get(), cubism, scope, policy));
+            safetyReportRef.set(McpTransactionGeometryGateSupport.evaluateCandidate(
+                    geometryGate, cubism, baseline.get(), preScope, scope, policy));
         }
         return stepResults;
     }
@@ -59,8 +62,9 @@ final class McpDraftGeometrySupport {
             final AtomicReference<McpPreCommitGeometryGate.SafetyReport> safetyReportRef,
             final AtomicReference<McpPreCommitGeometryGate.GeometrySafetyRejectedException> geometryRejectedRef)
             throws Exception {
+        final McpPreCommitGeometryGate.Scope preScope = McpTransactionGeometryGateSupport.fromStepPlans(steps);
         final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
-                McpPreCommitGeometryGate.captureBaseline(cubism);
+                McpTransactionGeometryGateSupport.captureBaseline(cubism, preScope);
         final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
                 baseline.isPresent() ? new ArrayList<>(steps.size()) : null;
         final List<Map<String, Object>> stepResults =
@@ -68,8 +72,8 @@ final class McpDraftGeometrySupport {
         if (baseline.isPresent()) {
             final McpPreCommitGeometryGate.Scope scope =
                     McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
-            final McpPreCommitGeometryGate.SafetyReport report =
-                    geometryGate.evaluate(baseline.get(), cubism, scope, policy);
+            final McpPreCommitGeometryGate.SafetyReport report = McpTransactionGeometryGateSupport.evaluateCandidate(
+                    geometryGate, cubism, baseline.get(), preScope, scope, policy);
             safetyReportRef.set(report);
             try {
                 McpPreCommitGeometryGate.enforceIfNeeded(report, policy);

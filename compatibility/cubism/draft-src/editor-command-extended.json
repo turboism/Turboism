@@ -1418,12 +1418,6 @@
         "template": 1
       }
     ],
-    "cubism.editor-command.extended.view-context.form-animation-view": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-command.extended.view-context.get-complete-pack": [
       {
         "versions": "5.0.00-5.3.05",

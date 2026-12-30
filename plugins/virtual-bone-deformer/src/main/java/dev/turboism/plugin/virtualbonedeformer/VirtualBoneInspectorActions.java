@@ -1,14 +1,18 @@
 package dev.turboism.plugin.virtualbonedeformer;
 
 import dev.turboism.plugin.virtualbonedeformer.model.BoneDefinition;
+import dev.turboism.plugin.virtualbonedeformer.model.IkConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.SkeletalPhysicsConfig;
 import dev.turboism.plugin.virtualbonedeformer.model.SkinningMethod;
+import dev.turboism.plugin.virtualbonedeformer.model.TransformConstraintDefinition;
 import dev.turboism.plugin.virtualbonedeformer.model.VirtualBoneRig;
 import dev.turboism.plugin.virtualbonedeformer.model.WarpBindingDefinition;
 import dev.turboism.sdk.action.UiActionEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.DoublePredicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -49,7 +53,7 @@ final class VirtualBoneInspectorActions {
 
     /**
      * Applies a pure rig/bone mutation for an Inspector action, returning either the updated rig
-     * or a validation warning when a physics input is invalid or out of bounds.
+     * or a validation warning when any input is invalid or out of bounds.
      *
      * @param rig owning virtual bone rig
      * @param bone selected bone definition
@@ -63,6 +67,69 @@ final class VirtualBoneInspectorActions {
             final String actionId,
             final Optional<UiActionEvent> event) {
         return switch (actionId) {
+            case VirtualBoneInspectorView.ACTION_RENAME -> {
+                final Optional<String> text = extractTextValue(event).filter(t -> !t.isBlank());
+                yield text.map(name -> ActionOutcome.updated(mutateBone(rig, bone.boneId(), b -> b.withName(name))))
+                        .orElseGet(() -> ActionOutcome.warned("status.inspector_invalid_name", "inspector.field.name"));
+            }
+            case VirtualBoneInspectorView.ACTION_SET_X ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.x",
+                        "status.inspector_invalid_number",
+                        Double::isFinite,
+                        (b, v) -> b.withPoseTransform(b.poseTransform()
+                                .withTranslation(v, b.poseTransform().y())));
+            case VirtualBoneInspectorView.ACTION_SET_Y ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.y",
+                        "status.inspector_invalid_number",
+                        Double::isFinite,
+                        (b, v) -> b.withPoseTransform(b.poseTransform()
+                                .withTranslation(b.poseTransform().x(), v)));
+            case VirtualBoneInspectorView.ACTION_SET_ROTATION ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.rotation",
+                        "status.inspector_invalid_number",
+                        Double::isFinite,
+                        (b, v) -> b.withPoseTransform(b.poseTransform().withRotationDeg(v)));
+            case VirtualBoneInspectorView.ACTION_SET_SCALE_X ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.scale_x",
+                        "status.inspector_invalid_number",
+                        Double::isFinite,
+                        (b, v) -> b.withPoseTransform(
+                                b.poseTransform().withScale(v, b.poseTransform().scaleY())));
+            case VirtualBoneInspectorView.ACTION_SET_SCALE_Y ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.scale_y",
+                        "status.inspector_invalid_number",
+                        Double::isFinite,
+                        (b, v) -> b.withPoseTransform(
+                                b.poseTransform().withScale(b.poseTransform().scaleX(), v)));
+            case VirtualBoneInspectorView.ACTION_SET_LENGTH ->
+                applyBoneDouble(
+                        rig,
+                        bone,
+                        event,
+                        "inspector.field.length",
+                        "status.inspector_invalid_non_negative",
+                        v -> v >= 0.0,
+                        BoneDefinition::withLength);
             case VirtualBoneInspectorView.ACTION_SET_PHYSICS_INERTIA ->
                 applyPhysicsDouble(
                         rig,
@@ -213,10 +280,147 @@ final class VirtualBoneInspectorActions {
                                 rig,
                                 bone,
                                 c -> copyPhysics(c, c.inertia(), c.strength(), c.damping(), c.gravity(), v)));
+            case VirtualBoneInspectorView.ACTION_ENABLE_PHYSICS -> enableBonePhysics(rig, bone);
+            case VirtualBoneInspectorView.ACTION_TOGGLE_PHYSICS_ENABLED -> toggleBonePhysics(rig, bone, event);
+            case VirtualBoneInspectorView.ACTION_REMOVE_PHYSICS -> removeBonePhysics(rig, bone);
             case VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN ->
                 Optional.of(mutateBone(rig, bone.boneId(), b -> b.withChildNativeObjectGuids(List.of())));
-            default -> Optional.empty();
+            default -> applyPrefixedConstraintMutation(rig, actionId, event);
         };
+    }
+
+    private static Optional<VirtualBoneRig> applyPrefixedConstraintMutation(
+            final VirtualBoneRig rig, final String actionId, final Optional<UiActionEvent> event) {
+        if (actionId.startsWith(VirtualBoneInspectorView.ACTION_TOGGLE_IK_PREFIX)) {
+            final String constraintId = actionId.substring(VirtualBoneInspectorView.ACTION_TOGGLE_IK_PREFIX.length());
+            return toggleIkConstraint(rig, constraintId, event);
+        }
+        if (actionId.startsWith(VirtualBoneInspectorView.ACTION_REMOVE_IK_PREFIX)) {
+            final String constraintId = actionId.substring(VirtualBoneInspectorView.ACTION_REMOVE_IK_PREFIX.length());
+            return removeIkConstraint(rig, constraintId);
+        }
+        if (actionId.startsWith(VirtualBoneInspectorView.ACTION_TOGGLE_TRANSFORM_PREFIX)) {
+            final String constraintId =
+                    actionId.substring(VirtualBoneInspectorView.ACTION_TOGGLE_TRANSFORM_PREFIX.length());
+            return toggleTransformConstraint(rig, constraintId, event);
+        }
+        if (actionId.startsWith(VirtualBoneInspectorView.ACTION_REMOVE_TRANSFORM_PREFIX)) {
+            final String constraintId =
+                    actionId.substring(VirtualBoneInspectorView.ACTION_REMOVE_TRANSFORM_PREFIX.length());
+            return removeTransformConstraint(rig, constraintId);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<VirtualBoneRig> toggleIkConstraint(
+            final VirtualBoneRig rig, final String constraintId, final Optional<UiActionEvent> event) {
+        boolean found = false;
+        final List<IkConstraintDefinition> updated =
+                new ArrayList<>(rig.ikConstraints().size());
+        for (final IkConstraintDefinition ik : rig.ikConstraints()) {
+            if (ik.id().equals(constraintId)) {
+                found = true;
+                final boolean nextEnabled = extractBooleanValue(event).orElse(!ik.enabled());
+                updated.add(ik.withEnabled(nextEnabled));
+            } else {
+                updated.add(ik);
+            }
+        }
+        return found ? Optional.of(rig.withIkConstraints(updated)) : Optional.empty();
+    }
+
+    private static Optional<VirtualBoneRig> removeIkConstraint(final VirtualBoneRig rig, final String constraintId) {
+        final List<IkConstraintDefinition> remaining = rig.ikConstraints().stream()
+                .filter(ik -> !ik.id().equals(constraintId))
+                .toList();
+        return remaining.size() == rig.ikConstraints().size()
+                ? Optional.empty()
+                : Optional.of(rig.withIkConstraints(remaining));
+    }
+
+    private static Optional<VirtualBoneRig> toggleTransformConstraint(
+            final VirtualBoneRig rig, final String constraintId, final Optional<UiActionEvent> event) {
+        boolean found = false;
+        final List<TransformConstraintDefinition> updated =
+                new ArrayList<>(rig.transformConstraints().size());
+        for (final TransformConstraintDefinition tc : rig.transformConstraints()) {
+            if (tc.id().equals(constraintId)) {
+                found = true;
+                final boolean nextEnabled = extractBooleanValue(event).orElse(!tc.enabled());
+                updated.add(tc.withEnabled(nextEnabled));
+            } else {
+                updated.add(tc);
+            }
+        }
+        return found ? Optional.of(rig.withTransformConstraints(updated)) : Optional.empty();
+    }
+
+    private static Optional<VirtualBoneRig> removeTransformConstraint(
+            final VirtualBoneRig rig, final String constraintId) {
+        final List<TransformConstraintDefinition> remaining = rig.transformConstraints().stream()
+                .filter(tc -> !tc.id().equals(constraintId))
+                .toList();
+        return remaining.size() == rig.transformConstraints().size()
+                ? Optional.empty()
+                : Optional.of(rig.withTransformConstraints(remaining));
+    }
+
+    private static Optional<VirtualBoneRig> enableBonePhysics(final VirtualBoneRig rig, final BoneDefinition bone) {
+        for (final SkeletalPhysicsConfig cfg : rig.physicsConfigs()) {
+            if (cfg.boneId().equals(bone.boneId())) {
+                return cfg.enabled()
+                        ? Optional.empty()
+                        : Optional.of(updateBonePhysics(rig, bone, c -> c.withEnabled(true)));
+            }
+        }
+        final List<SkeletalPhysicsConfig> next = new ArrayList<>(rig.physicsConfigs());
+        next.add(SkeletalPhysicsConfig.defaults("phys_" + bone.boneId(), bone.name() + " 4-DOF", bone.boneId()));
+        return Optional.of(rig.withPhysicsConfigs(next));
+    }
+
+    private static Optional<VirtualBoneRig> toggleBonePhysics(
+            final VirtualBoneRig rig, final BoneDefinition bone, final Optional<UiActionEvent> event) {
+        boolean found = false;
+        final List<SkeletalPhysicsConfig> updated =
+                new ArrayList<>(rig.physicsConfigs().size());
+        for (final SkeletalPhysicsConfig cfg : rig.physicsConfigs()) {
+            if (!found && cfg.boneId().equals(bone.boneId())) {
+                found = true;
+                final boolean nextEnabled = extractBooleanValue(event).orElse(!cfg.enabled());
+                updated.add(cfg.withEnabled(nextEnabled));
+            } else {
+                updated.add(cfg);
+            }
+        }
+        return found ? Optional.of(rig.withPhysicsConfigs(updated)) : Optional.empty();
+    }
+
+    private static Optional<VirtualBoneRig> removeBonePhysics(final VirtualBoneRig rig, final BoneDefinition bone) {
+        final List<SkeletalPhysicsConfig> remaining = rig.physicsConfigs().stream()
+                .filter(cfg -> !cfg.boneId().equals(bone.boneId()))
+                .toList();
+        return remaining.size() == rig.physicsConfigs().size()
+                ? Optional.empty()
+                : Optional.of(rig.withPhysicsConfigs(remaining));
+    }
+
+    private static ActionOutcome applyBoneDouble(
+            final VirtualBoneRig rig,
+            final BoneDefinition bone,
+            final Optional<UiActionEvent> event,
+            final String fieldKey,
+            final String rangeWarningKey,
+            final DoublePredicate validator,
+            final BiFunction<BoneDefinition, Double, BoneDefinition> updater) {
+        final Optional<Double> parsed = parseDouble(event);
+        if (parsed.isEmpty()) {
+            return ActionOutcome.warned("status.inspector_invalid_number", fieldKey);
+        }
+        final double value = parsed.get();
+        if (!validator.test(value)) {
+            return ActionOutcome.warned(rangeWarningKey, fieldKey);
+        }
+        return ActionOutcome.updated(mutateBone(rig, bone.boneId(), b -> updater.apply(b, value)));
     }
 
     private static ActionOutcome applyPhysicsDouble(
@@ -225,8 +429,8 @@ final class VirtualBoneInspectorActions {
             final Optional<UiActionEvent> event,
             final String fieldKey,
             final String rangeWarningKey,
-            final java.util.function.DoublePredicate validator,
-            final java.util.function.BiFunction<SkeletalPhysicsConfig, Double, SkeletalPhysicsConfig> updater) {
+            final DoublePredicate validator,
+            final BiFunction<SkeletalPhysicsConfig, Double, SkeletalPhysicsConfig> updater) {
         final Optional<Double> parsed = parseDouble(event);
         if (parsed.isEmpty()) {
             return ActionOutcome.warned("status.physics_invalid_number", fieldKey);

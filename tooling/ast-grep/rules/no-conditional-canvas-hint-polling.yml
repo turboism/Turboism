@@ -1,0 +1,23 @@
+id: no-conditional-canvas-hint-polling
+language: Java
+severity: error
+message: >-
+  ConditionalCanvasHint.whileTrue and showCanvasHintWhile are deprecated polling APIs and are
+  disallowed in production code. Subscribe to state events and manage persistent hints with
+  notifyCanvasHint(..., CanvasHintNotification.UNTIL_DISMISSED) and CanvasHintHandle.close().
+files:
+  - core/*/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+  - runtime/src/tooling/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+ignores:
+  - sdk/src/main/java/dev/turboism/sdk/ui/UiHostCapabilityService.java
+  - sdk/src/main/java/dev/turboism/sdk/ui/ConditionalCanvasHint.java
+rule:
+  any:
+    - pattern: $RECEIVER.showCanvasHintWhile($$$)
+    - pattern: showCanvasHintWhile($$$)
+    - pattern: ConditionalCanvasHint.whileTrue($$$)
+    - pattern: dev.turboism.sdk.ui.ConditionalCanvasHint.whileTrue($$$)

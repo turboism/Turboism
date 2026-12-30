@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Read-only Tier-2 decoder for Anime sub-editor Swing undo edits (attribute property and scene frame-range edits).
+ * Read-only Tier-2 decoder for Anime sub-editor Swing undo edits (attribute property and scene fade-in/fade-out edits).
  */
 final class SwingAnimeUndoDecoder {
 
@@ -39,26 +39,31 @@ final class SwingAnimeUndoDecoder {
     private static final String SCENE_CLASS = "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class";
     private static final String SCENE_TARGET =
             "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.scene";
-    private static final String SCENE_BEFORE_START =
-            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start";
-    private static final String SCENE_BEFORE_END =
-            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end";
-    private static final String SCENE_AFTER_START =
-            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start";
-    private static final String SCENE_AFTER_END =
-            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end";
+    private static final String SCENE_BEFORE_FADE_IN_MSEC =
+            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-in-msec";
+    private static final String SCENE_BEFORE_FADE_OUT_MSEC =
+            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-out-msec";
+    private static final String SCENE_AFTER_FADE_IN_MSEC =
+            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-in-msec";
+    private static final String SCENE_AFTER_FADE_OUT_MSEC =
+            "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec";
 
     private static final Set<String> ATTR_ALIASES =
             Set.of(ATTR_CLASS, ATTR_TARGET, ATTR_PROPERTY, ATTR_BEFORE, ATTR_AFTER);
-    private static final Set<String> SCENE_ALIASES =
-            Set.of(SCENE_CLASS, SCENE_TARGET, SCENE_BEFORE_START, SCENE_BEFORE_END, SCENE_AFTER_START, SCENE_AFTER_END);
+    private static final Set<String> SCENE_ALIASES = Set.of(
+            SCENE_CLASS,
+            SCENE_TARGET,
+            SCENE_BEFORE_FADE_IN_MSEC,
+            SCENE_BEFORE_FADE_OUT_MSEC,
+            SCENE_AFTER_FADE_IN_MSEC,
+            SCENE_AFTER_FADE_OUT_MSEC);
 
     static Set<String> declaredTargetTypes() {
         return Set.of("ANIME_ATTR", "ANIME_SCENE");
     }
 
     static Set<String> declaredProperties() {
-        return Set.of("attrValue", "frameRange");
+        return Set.of("attrValue", "sceneFade");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -67,7 +72,7 @@ final class SwingAnimeUndoDecoder {
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         registrar.register(ATTR_CLASS, ATTR_ALIASES, this::decodeAttrEdit);
-        registrar.register(SCENE_CLASS, SCENE_ALIASES, this::decodeSceneRangeEdit);
+        registrar.register(SCENE_CLASS, SCENE_ALIASES, this::decodeSceneFadeEdit);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -75,7 +80,7 @@ final class SwingAnimeUndoDecoder {
             return decodeAttrEdit(resolver, edit, label);
         }
         if (isExactInstance(resolver, SCENE_CLASS, edit)) {
-            return decodeSceneRangeEdit(resolver, edit, label);
+            return decodeSceneFadeEdit(resolver, edit, label);
         }
         return Optional.empty();
     }
@@ -128,25 +133,34 @@ final class SwingAnimeUndoDecoder {
                 Optional.of("history.swing.anime.attr-partial")));
     }
 
-    private Optional<HistoryEntryDetail> decodeSceneRangeEdit(
+    private Optional<HistoryEntryDetail> decodeSceneFadeEdit(
             final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (!authorized(resolver, SCENE_ALIASES)) {
             return Optional.empty();
         }
         final HistoryTarget target = new HistoryTarget("ANIME_SCENE", Optional.empty(), Optional.empty());
-        final Optional<Object> bs = readField(resolver, SCENE_BEFORE_START, edit);
-        final Optional<Object> be = readField(resolver, SCENE_BEFORE_END, edit);
-        final Optional<Object> as = readField(resolver, SCENE_AFTER_START, edit);
-        final Optional<Object> ae = readField(resolver, SCENE_AFTER_END, edit);
-        if (bs.isPresent() && be.isPresent() && as.isPresent() && ae.isPresent()) {
-            final String before = bs.orElseThrow() + ".." + be.orElseThrow();
-            final String after = as.orElseThrow() + ".." + ae.orElseThrow();
+        final Optional<String> beforeFadeIn =
+                readField(resolver, SCENE_BEFORE_FADE_IN_MSEC, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> beforeFadeOut =
+                readField(resolver, SCENE_BEFORE_FADE_OUT_MSEC, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> afterFadeIn =
+                readField(resolver, SCENE_AFTER_FADE_IN_MSEC, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> afterFadeOut =
+                readField(resolver, SCENE_AFTER_FADE_OUT_MSEC, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (beforeFadeIn.isPresent()
+                && beforeFadeOut.isPresent()
+                && afterFadeIn.isPresent()
+                && afterFadeOut.isPresent()) {
+            final String before = HistoryVocabulary.encodeValueToken(
+                    "MOVIE_SCENE_FADE", beforeFadeIn.orElseThrow(), beforeFadeOut.orElseThrow());
+            final String after = HistoryVocabulary.encodeValueToken(
+                    "MOVIE_SCENE_FADE", afterFadeIn.orElseThrow(), afterFadeOut.orElseThrow());
             return Optional.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
-                    List.of(HistoryChange.set(0, "frameRange", before, after)),
+                    List.of(HistoryChange.set(0, "sceneFade", before, after)),
                     Optional.empty(),
                     Optional.empty()));
         }
@@ -158,7 +172,7 @@ final class SwingAnimeUndoDecoder {
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
                         Optional.of(0),
-                        Optional.of("frameRange"),
+                        Optional.of("sceneFade"),
                         Optional.empty(),
                         Optional.empty(),
                         OBJECT_CONTEXT)),

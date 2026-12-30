@@ -120,6 +120,16 @@ public final class VirtualBoneTreeCoordinator {
         void notifyStatus(String severity, String message);
 
         /**
+         * Requests user confirmation before executing a destructive operation.
+         *
+         * @param dialogId stable dialog identifier
+         * @param title localized dialog title
+         * @param body localized dialog message body
+         * @return {@code true} only when the user explicitly confirmed
+         */
+        boolean confirmDialog(String dialogId, String title, String body);
+
+        /**
          * Builds the Inspector panel view for the selected bone.
          *
          * @param rig owning rig
@@ -154,6 +164,13 @@ public final class VirtualBoneTreeCoordinator {
          * @return action id
          */
         String inspectorActionDetachParent();
+
+        /**
+         * Returns the Inspector action id for clearing attached native children.
+         *
+         * @return action id
+         */
+        String inspectorActionClearNativeChildren();
 
         /**
          * Returns the Inspector action id for baking.
@@ -529,8 +546,7 @@ public final class VirtualBoneTreeCoordinator {
                     host.upsertRig(pair.rig().withEnabled(!pair.rig().enabled()));
                 case NODE_ACTION_DETACH_PARENT ->
                     reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
-                case NODE_ACTION_CLEAR_NATIVE_CHILDREN ->
-                    mutateBone(modelGuid, objectId, b -> b.withChildNativeObjectGuids(List.of()));
+                case NODE_ACTION_CLEAR_NATIVE_CHILDREN -> clearNativeChildren(modelGuid, objectId);
                 case NODE_ACTION_DELETE -> deleteBoneNode(modelGuid, objectId);
                 default -> {}
             }
@@ -542,6 +558,8 @@ public final class VirtualBoneTreeCoordinator {
         state.lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
             if (host.inspectorActionDetachParent().equals(actionId)) {
                 reparentBoneInDeformerTree(modelGuid, objectId, DeformerTreeParentTarget.root());
+            } else if (host.inspectorActionClearNativeChildren().equals(actionId)) {
+                clearNativeChildren(modelGuid, objectId);
             } else if (host.inspectorActionBake().equals(actionId)) {
                 host.bakeRigToWarpDeformers(pair.rig());
             } else if (host.inspectorActionCompile().equals(actionId)) {
@@ -776,12 +794,30 @@ public final class VirtualBoneTreeCoordinator {
         final boolean alreadyExists =
                 rig.physicsConfigs().stream().anyMatch(p -> p.boneId().equals(bone.boneId()));
         if (alreadyExists) {
+            host.notifyStatus("INFO", i18n.format("status.physics_already_enabled", bone.name()));
             return;
         }
         final List<SkeletalPhysicsConfig> list = new ArrayList<>(rig.physicsConfigs());
         list.add(SkeletalPhysicsConfig.defaults(
                 "phys_" + UUID.randomUUID().toString().substring(0, 6), bone.name() + " 4-DOF", bone.boneId()));
         host.upsertRig(rig.withPhysicsConfigs(list));
+    }
+
+    private void clearNativeChildren(final String modelGuid, final String objectId) {
+        state.lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            final int childCount = pair.bone().childNativeObjectGuids().size();
+            if (childCount == 0) {
+                return;
+            }
+            final boolean confirmed = host.confirmDialog(
+                    "virtual-bone-deformer.confirm.clear-native-children",
+                    i18n.text("dialog.clear_native_children.title"),
+                    i18n.format("dialog.clear_native_children.body", pair.bone().name(), String.valueOf(childCount)));
+            if (!confirmed) {
+                return;
+            }
+            mutateBone(modelGuid, objectId, b -> b.withChildNativeObjectGuids(List.of()));
+        });
     }
 
     private void resetRigPose(final VirtualBoneRig rig) {
@@ -795,6 +831,22 @@ public final class VirtualBoneTreeCoordinator {
 
     private void deleteBoneNode(final String modelGuid, final String objectId) {
         state.lookupRigAndBone(modelGuid, objectId).ifPresent(pair -> {
+            final boolean isLastBone = pair.rig().bones().size() <= 1;
+            final boolean confirmed = isLastBone
+                    ? host.confirmDialog(
+                            "virtual-bone-deformer.confirm.delete-last-bone",
+                            i18n.text("dialog.delete_last_bone.title"),
+                            i18n.format(
+                                    "dialog.delete_last_bone.body",
+                                    pair.bone().name(),
+                                    pair.rig().displayName()))
+                    : host.confirmDialog(
+                            "virtual-bone-deformer.confirm.delete-bone",
+                            i18n.text("dialog.delete_bone.title"),
+                            i18n.format("dialog.delete_bone.body", pair.bone().name()));
+            if (!confirmed) {
+                return;
+            }
             final List<BoneDefinition> remaining = pair.rig().bones().stream()
                     .filter(b -> !b.boneId().equals(pair.bone().boneId()))
                     .map(b -> b.parentBoneId()
@@ -849,8 +901,11 @@ public final class VirtualBoneTreeCoordinator {
 
     private static String badgeForBone(final VirtualBoneRig rig, final BoneDefinition bone) {
         final boolean hasIk = rig.ikConstraints().stream()
-                .anyMatch(ik -> ik.parentBoneId().equals(bone.boneId())
-                        || ik.childBoneId().filter(bone.boneId()::equals).isPresent());
+                .anyMatch(ik -> ik.enabled()
+                        && (ik.parentBoneId().equals(bone.boneId())
+                                || ik.childBoneId()
+                                        .filter(bone.boneId()::equals)
+                                        .isPresent()));
         final boolean hasPhysics =
                 rig.physicsConfigs().stream().anyMatch(p -> p.boneId().equals(bone.boneId()) && p.enabled());
         if (hasIk && hasPhysics) {

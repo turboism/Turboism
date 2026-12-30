@@ -208,6 +208,33 @@ final class HostSessionShapeCopyPasteWiringTest {
         assertTrue(restored.get(), "rollback must undo registered undoables");
     }
 
+    @Test
+    void modelingSessionAccessRejectsFormAnimationViewAcrossAllModelingEntryPoints() {
+        FakeApp.instance = new FakeApp();
+        FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentEditMode = new FakeEditMode();
+        FakeApp.currentModel = new FakeModel(Map.of());
+        FakeApp.formAnimationView = true;
+        try {
+            final HostShapeCopyPasteModelingSessionAccess sessionAccess = new HostShapeCopyPasteModelingSessionAccess(
+                    editorModelResolver(), topMenuResolver(), null, "5.3.05");
+            final AtomicBoolean bodyRan = new AtomicBoolean(false);
+
+            assertThrows(IllegalStateException.class, sessionAccess::isCanvasEditing);
+            assertThrows(IllegalStateException.class, () -> sessionAccess.findHostObject("mesh1"));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> sessionAccess.runInUndoGroup("FormAnim Edit", undoRegistrar -> bodyRan.set(true)));
+
+            assertFalse(bodyRan.get(), "runInUndoGroup body must not execute in FormAnimationView");
+            assertEquals(0, FakeApp.currentDoc.dirtyCount, "FormAnimationView must not mark document dirty");
+            assertEquals(0, FakeApp.currentEditMode.endEditCount, "FormAnimationView must not enter edit transaction");
+            assertEquals(0, FakeApp.currentEditMode.undoManager.pos(), "FormAnimationView must not touch undo stack");
+        } finally {
+            FakeApp.formAnimationView = false;
+        }
+    }
+
     private static HostSnapshotSource presentHostSnapshotSource() {
         return new HostSnapshotSource() {
             @Override
@@ -298,6 +325,9 @@ final class HostSessionShapeCopyPasteWiringTest {
                                 "()L" + view + ";",
                                 PUBLIC),
                         StaticSelector.classSelector("cubism.editor-command.canvas.modeling-view", view),
+                        StaticSelector.classSelector(
+                                "cubism.editor-command.canvas.form-animation-view",
+                                internal(FakeFormAnimationViewContext.class)),
                         StaticSelector.method(
                                 "cubism.editor-command.canvas.modeling-doc",
                                 view,
@@ -490,17 +520,18 @@ final class HostSessionShapeCopyPasteWiringTest {
         static FakeModel currentModel;
         static FakeDoc currentDoc;
         static FakeEditMode currentEditMode;
+        static boolean formAnimationView;
 
         public static FakeApp instance() {
             return instance;
         }
 
         public FakeViewContext currentViewContext() {
-            return new FakeViewContext();
+            return formAnimationView ? new FakeFormAnimationViewContext() : new FakeViewContext();
         }
     }
 
-    public static final class FakeViewContext {
+    public static class FakeViewContext {
         public FakeDoc modelingDoc() {
             return FakeApp.currentDoc;
         }
@@ -513,6 +544,8 @@ final class HostSessionShapeCopyPasteWiringTest {
             return new FakeCanvas();
         }
     }
+
+    public static final class FakeFormAnimationViewContext extends FakeViewContext {}
 
     public static final class FakeDoc {
         int dirtyCount;
