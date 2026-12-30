@@ -243,7 +243,8 @@ final class HorizontalPanelStripRendererTest {
     private static void writePreview(
             final String outPath,
             final BiConsumer<String, Optional<UiActionEvent>> noop,
-            final RuntimeUiResourceService resources) throws Exception {
+            final RuntimeUiResourceService resources)
+            throws Exception {
         final BiFunction<UiIconRef, Boolean, Optional<Icon>> sampleIcons =
                 (ref, disabled) -> Optional.of(resources.resolve(ref, disabled).orElseThrow());
 
