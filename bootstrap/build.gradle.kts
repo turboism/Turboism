@@ -15,6 +15,7 @@ dependencies {
     // directly; production bootstrap code reaches it through :runtime.
     testImplementation(project(":compatibility-policy"))
     testImplementation(libs.jackson.databind)
+    testImplementation("org.ow2.asm:asm:9.7.1")
     implementation(project(":runtime"))
     implementation(project(":sdk"))
     // Framework composition includes only SDK, runtime and internal contracts.

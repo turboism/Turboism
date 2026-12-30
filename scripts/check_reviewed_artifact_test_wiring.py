@@ -49,7 +49,14 @@ CUBISM_JAR_ASSUMPTION_MARKERS: tuple[str, ...] = (
     "cubismCoreJar",
 )
 
-ASSUMPTION_CALL_RE = re.compile(r"\b(?:Assumptions\.|assumeTrue\s*\(|assumeFalse\s*\()")
+ASSUMPTION_CALL_RE = re.compile(r"\b(?:Assumptions\.|assumeTrue\s*\(|assumeFalse\s*\(|assumingThat\s*\()")
+TEST_ANNOTATION_RE = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
+LIFECYCLE_ANNOTATION_RE = re.compile(r"@(?:BeforeAll|BeforeEach)\b")
+CALLED_IDENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+METHOD_NAME_BEFORE_PAREN_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+CONTROL_KEYWORDS: frozenset[str] = frozenset(
+    {"if", "for", "while", "switch", "catch", "synchronized", "try", "else", "return", "throw", "new"}
+)
 
 HOST_APP_LIB_MARKER_RE = re.compile(r"@HostAppLibArtifactTest\b")
 
@@ -314,6 +321,130 @@ def summarize_test_classification(repo_root: Path) -> dict[str, list[str]]:
     return summary
 
 
+def _find_trapped_pure_test_methods(cleaned: str) -> list[str]:
+    """Return JUnit test method names in a class-level @HostAppLibArtifactTest file
+    that do not transitively invoke any JUnit Assumptions guard.
+
+    If a @BeforeAll or @BeforeEach lifecycle method transitively invokes an Assumptions
+    guard, every test method in the class is assumption-guarded and no methods are trapped.
+    """
+    type_match = TYPE_DECLARATION_RE.search(cleaned)
+    if type_match is None:
+        return []
+    class_open = cleaned.find("{", type_match.end())
+    if class_open == -1:
+        return []
+    raw_class_block = _extract_brace_block(cleaned, class_open)
+    if len(raw_class_block) < 2:
+        return []
+    class_body = raw_class_block[1:-1]
+
+    method_bodies: dict[str, list[str]] = {}
+    test_methods: list[str] = []
+    lifecycle_methods: list[str] = []
+
+    depth = 0
+    paren_depth = 0
+    stmt_start = 0
+    idx = 0
+    length = len(class_body)
+    while idx < length:
+        ch = class_body[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif ch == "{":
+            if depth == 0 and paren_depth == 0:
+                header = class_body[stmt_start:idx]
+                body = _extract_brace_block(class_body, idx)
+                end_idx = idx + len(body)
+                if TYPE_DECLARATION_RE.search(header) is None:
+                    name_match = _extract_method_name_from_header(header)
+                    if name_match is not None:
+                        method_bodies.setdefault(name_match, []).append(body)
+                        if TEST_ANNOTATION_RE.search(header) is not None:
+                            test_methods.append(name_match)
+                        if LIFECYCLE_ANNOTATION_RE.search(header) is not None:
+                            lifecycle_methods.append(name_match)
+                idx = end_idx
+                stmt_start = end_idx
+                continue
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+            if depth == 0:
+                stmt_start = idx + 1
+        elif ch == ";" and depth == 0 and paren_depth == 0:
+            stmt_start = idx + 1
+        idx += 1
+
+    if not test_methods:
+        return []
+
+    calls_by_method: dict[str, set[str]] = {}
+    assumption_methods: set[str] = set()
+    for name, bodies in method_bodies.items():
+        combined = "\n".join(bodies)
+        if ASSUMPTION_CALL_RE.search(combined) is not None:
+            assumption_methods.add(name)
+        calls_by_method[name] = set(CALLED_IDENT_RE.findall(combined))
+
+    changed = True
+    while changed:
+        changed = False
+        for name, callees in calls_by_method.items():
+            if name not in assumption_methods and (callees & assumption_methods):
+                assumption_methods.add(name)
+                changed = True
+
+    if any(name in assumption_methods for name in lifecycle_methods):
+        return []
+
+    trapped: list[str] = []
+    seen: set[str] = set()
+    for name in test_methods:
+        if name not in assumption_methods and name not in seen:
+            trapped.append(name)
+            seen.add(name)
+    return trapped
+
+
+def _extract_method_name_from_header(header: str) -> str | None:
+    """Extract the method identifier from a class-member declaration header before '{'."""
+    # Strip leading annotations (which may contain parenthesized arguments).
+    idx = 0
+    length = len(header)
+    while idx < length:
+        while idx < length and header[idx].isspace():
+            idx += 1
+        if idx >= length or header[idx] != "@":
+            break
+        idx += 1
+        while idx < length and (header[idx].isalnum() or header[idx] in "._$"):
+            idx += 1
+        while idx < length and header[idx].isspace():
+            idx += 1
+        if idx < length and header[idx] == "(":
+            depth = 1
+            idx += 1
+            while idx < length and depth > 0:
+                if header[idx] == "(":
+                    depth += 1
+                elif header[idx] == ")":
+                    depth -= 1
+                idx += 1
+    sig = header[idx:]
+    match = METHOD_NAME_BEFORE_PAREN_RE.search(sig)
+    if match is None:
+        return None
+    name = match.group(1)
+    if name in CONTROL_KEYWORDS:
+        return None
+    return name
+
+
 def check_test_classification(repo_root: Path) -> list[str]:
     """Verify every Cubism-JAR assumption test is classified and every reason is non-blank."""
     violations: list[str] = []
@@ -336,12 +467,25 @@ def check_test_classification(repo_root: Path) -> list[str]:
 
             has_reviewed = REVIEWED_ARTIFACT_MARKER_RE.search(cleaned) is not None
             has_host_app_lib = HOST_APP_LIB_MARKER_RE.search(cleaned) is not None
-            if has_reviewed and has_host_app_lib:
-                if _has_class_level_annotation(cleaned, HOST_APP_LIB_MARKER_RE):
+            class_level_host = has_host_app_lib and _has_class_level_annotation(
+                cleaned, HOST_APP_LIB_MARKER_RE
+            )
+            if has_reviewed and class_level_host:
+                violations.append(
+                    f"{rel_path}: class-level @HostAppLibArtifactTest must not be combined "
+                    "with @ReviewedCubismArtifactTest; move @HostAppLibArtifactTest to "
+                    "individual app/lib-dependent methods."
+                )
+            elif class_level_host:
+                trapped = _find_trapped_pure_test_methods(cleaned)
+                if trapped:
+                    preview = ", ".join(trapped[:5])
+                    suffix = f" (+{len(trapped) - 5} more)" if len(trapped) > 5 else ""
                     violations.append(
-                        f"{rel_path}: class-level @HostAppLibArtifactTest must not be combined "
-                        "with @ReviewedCubismArtifactTest; move @HostAppLibArtifactTest to "
-                        "individual app/lib-dependent methods."
+                        f"{rel_path}: class-level @HostAppLibArtifactTest traps "
+                        f"{len(trapped)} pure @Test method(s) without Assumptions guards "
+                        f"({preview}{suffix}); move @HostAppLibArtifactTest to individual "
+                        "host-dependent test methods."
                     )
 
             if ASSUMPTION_CALL_RE.search(text) is None:
