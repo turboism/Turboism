@@ -1,12 +1,9 @@
 package dev.turboism.ui.appearance.control;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -14,22 +11,6 @@ import java.util.Optional;
 
 /** Reflection primitives shared by the native appearance bridges. */
 final class NativeBridgeReflection {
-
-    /**
-     * Invokes a no-argument method and returns {@code null} when the method stays inaccessible.
-     *
-     * @param target the receiver
-     * @param name the method name
-     * @return the invocation result, or {@code null} when the method cannot be opened
-     * @throws ReflectiveOperationException when the invocation itself fails
-     */
-    static Object invoke(final Object target, final String name) throws ReflectiveOperationException {
-        final Method method = MethodHandleCache.method(target.getClass(), name);
-        if (!method.canAccess(target) && !method.trySetAccessible()) {
-            return null;
-        }
-        return HostHandleBinder.invokeMethod(method, target);
-    }
 
     /**
      * Reports whether {@code type} or one of its superclasses carries the expected binary name.

@@ -2293,6 +2293,9 @@
     "cubism.view.context.drawImpl.EditableMeshSelectionEntity.a": {
       "default": "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity$a"
     },
+    "cubism.view.context.guiEntity.AGButtonEntity": {
+      "default": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity"
+    },
     "cubism.view.context.guiEntity.GMouseHandlerComponent": {
       "default": "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent"
     },
@@ -3738,6 +3741,9 @@
     },
     "ui.menu.CMenuBar": {
       "default": "com/live2d/ui/menu/CMenuBar"
+    },
+    "ui.menu.CMenuItem": {
+      "default": "com/live2d/ui/menu/CMenuItem"
     },
     "ui.menu.k": {
       "default": "com/live2d/ui/menu/k"
