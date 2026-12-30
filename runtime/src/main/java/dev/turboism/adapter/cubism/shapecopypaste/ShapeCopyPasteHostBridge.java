@@ -114,7 +114,9 @@ public interface ShapeCopyPasteHostBridge {
      *
      * @param source resolved source object
      * @param targets ordered list of resolved target objects
-     * @param overwriteExisting whether to clear existing constraints on each target before copying
+     * @param overwriteExisting whether to replace conflicting constraints on each target (matching
+     *     morph/constraint parameter pair within the host's {@code 0.001f} value tolerance) while
+     *     preserving unrelated constraints
      * @param undoLabel undo group label
      */
     void applyConstraintPaste(
