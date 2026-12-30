@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -36,6 +37,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -278,9 +280,30 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         }
         final CubismOperation semanticOperation = semanticOperationOf(request, resolved);
         final ExportLifecycleEvent.Kind exportKind = exportKindOf(request.command());
+        final boolean vetoGuarded =
+                isVetoGuardedFileCommand(request.command()) && DeferredSemanticLifecycleScope.isVetoGuarded(adapter);
+        if (exportKind == ExportLifecycleEvent.Kind.EMBEDDED_MODEL
+                && vetoGuarded
+                && exportLifecycle != null
+                && !exportLifecycle.isActiveOnCurrentThread()) {
+            final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(resolved.file())
+                    .or(() -> ExportLifecycleCoordinator.sanitizeTargetName(
+                            request.file().displayName()));
+            return runWithDeferredExportLifecycle(
+                    exportKind,
+                    ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                    targetName,
+                    request.commandId(),
+                    semanticOperation,
+                    () -> executeResolvedFileCommand(request, resolved));
+        }
         final Supplier<EditorCommandResult> invocation = () -> {
             if (semanticOperation == null || semanticLifecycle == null) {
                 return executeResolvedFileCommand(request, resolved);
+            }
+            if (vetoGuarded) {
+                return runDeferredSemantic(
+                        semanticOperation, request.commandId(), () -> executeResolvedFileCommand(request, resolved));
             }
             return semanticLifecycle.runWithOutcome(
                     semanticOperation,
@@ -484,6 +507,113 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return outcome;
     }
 
+    private EditorCommandResult runWithDeferredExportLifecycle(
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final Optional<String> targetName,
+            final String commandId,
+            final CubismOperation semanticOperation,
+            final Supplier<EditorCommandResult> action) {
+        final ExportIdentity identity = resolveActiveIdentity();
+        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                kind, origin, identity.documentId(), identity.modelId(), targetName, Optional.of(commandId));
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.beginDeferred(descriptor);
+        if (invocation.isCancelled()) {
+            return result(commandId, EditorCommandResult.Status.REJECTED);
+        }
+        final AtomicBoolean claimed = new AtomicBoolean(false);
+        final DeferredSemanticLifecycleScope.ConfirmedRunner runner = admittedOutcome -> {
+            claimed.set(true);
+            exportLifecycle.activateBefore(invocation);
+            if (semanticOperation == null || semanticLifecycle == null) {
+                final boolean admitted = admittedOutcome.getAsBoolean();
+                if (!admitted) {
+                    return;
+                }
+                return;
+            }
+            semanticLifecycle.runWithOutcome(
+                    semanticOperation,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of(commandId),
+                    admittedOutcome::getAsBoolean,
+                    Boolean::booleanValue);
+        };
+        final EditorCommandResult outcome;
+        try {
+            outcome = exportLifecycle.runWithinActiveScope(
+                    () -> DeferredSemanticLifecycleScope.withDeferredSemantic(runner, action));
+        } catch (RuntimeException exception) {
+            exportLifecycle.complete(invocation, false, Optional.of(EditorCommandResult.Status.FAILED.name()));
+            throw exception;
+        }
+        final boolean succeeded = outcome != null && outcome.executed();
+        if (succeeded && !claimed.get()) {
+            exportLifecycle.activateBefore(invocation);
+            if (semanticOperation != null && semanticLifecycle != null) {
+                semanticLifecycle.runWithOutcome(
+                        semanticOperation,
+                        CubismOperationOrigin.TURBOISM_API,
+                        Optional.of(commandId),
+                        () -> outcome,
+                        EditorCommandResult::executed);
+            }
+        }
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        outcome == null
+                                ? EditorCommandResult.Status.FAILED.name()
+                                : outcome.status().name());
+        exportLifecycle.complete(invocation, succeeded, failureSummary);
+        return outcome;
+    }
+
+    private EditorCommandResult runDeferredSemantic(
+            final CubismOperation semanticOperation,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        final AtomicBoolean claimed = new AtomicBoolean(false);
+        final EditorCommandResult outcome = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                admittedOutcome -> {
+                    claimed.set(true);
+                    semanticLifecycle.runWithOutcome(
+                            semanticOperation,
+                            CubismOperationOrigin.TURBOISM_API,
+                            Optional.of(commandId),
+                            admittedOutcome::getAsBoolean,
+                            Boolean::booleanValue);
+                },
+                action);
+        if (outcome != null && outcome.executed() && !claimed.get()) {
+            semanticLifecycle.runWithOutcome(
+                    semanticOperation,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of(commandId),
+                    () -> outcome,
+                    EditorCommandResult::executed);
+        }
+        return outcome;
+    }
+
+    private static boolean isVetoGuardedFileCommand(final EditorFileCommand command) {
+        return switch (command) {
+            case REIMPORT_PSD, REPLACE_MODEL, REPLACE_MODEL_RESOURCE, MODELING_TEMPLATE, EXPORT_EMBEDDED_MODEL -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isVetoGuardedParameterizedCommand(final EditorParameterizedCommand command) {
+        return switch (command) {
+            case OPEN_PARAMETER_GROUP_SETTING,
+                    RESIZE_ARTMESH_WITH_SCALE,
+                    GENERATE_MESH_IN_MODELING_MODE,
+                    GENERATE_MESH_IN_MESH_EDITOR_MODE,
+                    AUTO_CREATE_DEFORMERS -> true;
+            default -> false;
+        };
+    }
+
     private ExportIdentity resolveActiveIdentity() {
         try {
             final ExportIdentity resolved = activeIdentitySupplier.get();
@@ -627,6 +757,10 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         final CubismOperation semanticOperation = semanticOperationOf(request.command());
         if (semanticOperation == null || semanticLifecycle == null) {
             return action.get();
+        }
+        if (isVetoGuardedParameterizedCommand(request.command())
+                && DeferredSemanticLifecycleScope.isVetoGuarded(adapter)) {
+            return runDeferredSemantic(semanticOperation, request.commandId(), action);
         }
         return semanticLifecycle.runWithOutcome(
                 semanticOperation,

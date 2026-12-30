@@ -611,6 +611,176 @@
       }
     },
     {
+      "id": "dev.turboism.sdk.cubism.core.CoreCapabilities#extendedBlendModes",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Core bit-packed extended color and alpha blend modes were introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.CoreCapabilities#offscreenRendering",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.CoreCapabilities#partialUpdate",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.OwnedModel#offscreenRenderings",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.OwnedModel#partialUpdate",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.OwnedOffscreenRendering",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
       "id": "cubism.editor-model.part-inspector.write",
       "absentOn": [
         "5.0.00",
@@ -2103,6 +2273,160 @@
         "5.1.03"
       ],
       "reason": "Deformer original-shape storage was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape snapshot model was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.CreationMethod",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape creation method enum was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Warp",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Warp deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Rotation",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Rotation deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#originalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape snapshot inspection was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#setOriginalShapeAutoRefresh",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape auto-refresh control was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#lockOriginalShapeAutoRefresh",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape auto-refresh locking was introduced in Cubism Editor 5.2.00.",
       "source": "bytecode review + official feature timeline",
       "officialSource": {
         "version": "5.2.00",

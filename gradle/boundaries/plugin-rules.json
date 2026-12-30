@@ -90,6 +90,12 @@
       "rootPackage": "dev.turboism.plugin.acp",
       "allowedRootFiles": [ "TurboismAcpPlugin.java" ],
       "classifiedSubPackages": [ "support", "protocol", "session", "ui" ],
+      "nestedPackages": {
+        "ui": {
+          "allowedRootFiles": [ "AcpActivityGroupRenderer.java", "AcpAgentIcons.java", "AcpAnimatedSessionList.java", "AcpAnimatedTranscriptPane.java", "AcpAttachmentCard.java", "AcpAttachmentStripPanel.java", "AcpChatDialogs.java", "AcpChatLayoutBuilder.java", "AcpChatTheme.java", "AcpChatWindow.java", "AcpChatWindowConstants.java", "AcpComposerInputController.java", "AcpComposerOptionsPresenter.java", "AcpComposerPanel.java", "AcpGuideWindow.java", "AcpIcons.java", "AcpMessageRenderer.java", "AcpMotion.java", "AcpQuestionDialog.java", "AcpQuickCommands.java", "AcpSessionActions.java", "AcpSessionPresenter.java", "AcpSessionRowRenderer.java", "AcpSlashCommands.java", "AcpStatusDotLabel.java", "AcpSubmitSlotPanel.java", "AcpThemeControls.java", "AcpThemedIcon.java", "AcpTitleBar.java", "AcpTranscriptEditorKit.java", "AcpTranscriptImages.java", "AcpTranscriptInteractions.java", "AcpTranscriptRenderer.java", "AcpTurnMeter.java", "AcpWindowBounds.java", "AcpWindowShadow.java", "AcpWindowThemeSupport.java", "ProjectAccessSwitch.java", "TaskbarAttention.java" ],
+          "classifiedSubPackages": [ "controls", "render" ]
+        }
+      },
       "rules": [ {
         "sourcePrefix": "support/",
         "forbiddenPrefixes": [ "protocol/", "session/", "ui/" ],
@@ -102,6 +108,14 @@
         "sourcePrefix": "session/",
         "forbiddenPrefixes": [ "ui/" ],
         "message": "acp.session must not import ui"
+      }, {
+        "sourcePrefix": "ui/controls/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.controls must stay a leaf package without importing parent ui or sibling ui sub-packages"
+      }, {
+        "sourcePrefix": "ui/render/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.render must stay a leaf package without importing parent ui or sibling ui sub-packages"
       } ]
     },
     ":plugins:atlas-dalsoo-polygon": {
@@ -468,6 +482,88 @@
         "sourcePrefix": "service/",
         "forbiddenPrefixes": [ "ExternalPsdEditPlugin" ],
         "message": "externalpsdedit.service must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:mirror-relation": {
+      "rootPackage": "dev.turboism.plugin.mirrorrelation",
+      "allowedRootFiles": [ "MirrorRelationPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "service/", "ui/", "MirrorRelationPlugin" ],
+        "message": "mirrorrelation.domain must stay a leaf package without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "MirrorRelationPlugin" ],
+        "message": "mirrorrelation.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "MirrorRelationPlugin" ],
+        "message": "mirrorrelation.ui must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:protected-export": {
+      "rootPackage": "dev.turboism.plugin.protectedexport",
+      "allowedRootFiles": [ "ProtectedExportPlugin.java" ],
+      "classifiedSubPackages": [ "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "ProtectedExportPlugin" ],
+        "message": "protectedexport.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "ProtectedExportPlugin" ],
+        "message": "protectedexport.ui must not import plugin entrypoint"
+      } ]
+    },
+    ":plugins:paste-in-place": {
+      "rootPackage": "dev.turboism.plugin.pasteinplace",
+      "allowedRootFiles": [ "PasteInPlacePlugin.java" ],
+      "classifiedSubPackages": [ "model", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "service/", "ui/", "PasteInPlacePlugin" ],
+        "message": "pasteinplace.model must stay headless without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "PasteInPlacePlugin" ],
+        "message": "pasteinplace.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "service/", "PasteInPlacePlugin" ],
+        "message": "pasteinplace.ui must not import service or plugin entrypoint"
+      } ]
+    },
+    ":plugins:recent-project-board": {
+      "rootPackage": "dev.turboism.plugin.recentprojectboard",
+      "allowedRootFiles": [ "RecentProjectBoardPlugin.java" ],
+      "classifiedSubPackages": [ "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "RecentProjectBoardPlugin" ],
+        "message": "recentprojectboard.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "service/", "RecentProjectBoardPlugin" ],
+        "message": "recentprojectboard.ui must not import service or plugin entrypoint"
+      } ]
+    },
+    ":plugins:psd-clip-mask-import": {
+      "rootPackage": "dev.turboism.plugin.psdclipmaskimport",
+      "allowedRootFiles": [ "PsdClipMaskImportPlugin.java" ],
+      "classifiedSubPackages": [ "model", "service", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "service/", "ui/", "PsdClipMaskImportPlugin" ],
+        "message": "psdclipmaskimport.model must stay headless without importing service, ui, or plugin entrypoint"
+      }, {
+        "sourcePrefix": "service/",
+        "forbiddenPrefixes": [ "ui/", "PsdClipMaskImportPlugin" ],
+        "message": "psdclipmaskimport.service must not import ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "service/", "PsdClipMaskImportPlugin" ],
+        "message": "psdclipmaskimport.ui must not import service or plugin entrypoint"
       } ]
     }
   },

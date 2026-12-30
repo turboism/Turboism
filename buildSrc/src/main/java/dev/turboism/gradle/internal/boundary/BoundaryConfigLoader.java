@@ -59,6 +59,7 @@ public final class BoundaryConfigLoader {
                 "runtimeTopPackages",
                 "moduleRatchets",
                 "packageCycleBaselines",
+                "packageEdgeRatchets",
                 "deployablePlugins",
                 "sharedPluginLibraries");
         for (String key : requiredKeys) {
@@ -173,6 +174,12 @@ public final class BoundaryConfigLoader {
                     source + ".packageCycleBaselines");
         }
 
+        Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets = Map.of();
+        if (root.containsKey("packageEdgeRatchets")) {
+            packageEdgeRatchets = parsePackageEdgeRatchets(
+                    requireMap(root, "packageEdgeRatchets", source), knownProjects, source + ".packageEdgeRatchets");
+        }
+
         Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins = parsePluginLineRatchetMap(
                 requireMap(root, "deployablePlugins", source),
                 defaultMaxFileLines,
@@ -196,6 +203,7 @@ public final class BoundaryConfigLoader {
                 Collections.unmodifiableMap(runtimeTopPackages),
                 Collections.unmodifiableMap(moduleRatchets),
                 Collections.unmodifiableMap(packageCycleBaselines),
+                Collections.unmodifiableMap(packageEdgeRatchets),
                 Collections.unmodifiableMap(deployablePlugins),
                 Collections.unmodifiableMap(sharedPluginLibraries));
     }
@@ -833,6 +841,53 @@ public final class BoundaryConfigLoader {
         return result;
     }
 
+    private static Integer optionalNonNegativeInt(Map<String, Object> obj, String key, String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            return null;
+        }
+        Object value = obj.get(key);
+        if (!(value instanceof Long number) || number < 0 || number > Integer.MAX_VALUE) {
+            throw new GradleException(source + "." + key + ": expected non-negative integer, got " + value);
+        }
+        return number.intValue();
+    }
+
+    private static Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> parsePackageEdgeRatchets(
+            Map<String, Object> raw, Set<String> knownProjects, String source) {
+        Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String projectPath = entry.getKey();
+            if (projectPath.isBlank()) {
+                throw new GradleException(source + ": blank project path is forbidden");
+            }
+            validateKnownProject(projectPath, knownProjects, source);
+            String entrySource = source + "." + projectPath;
+            Map<String, Object> rawPackages = requireObject(entry.getValue(), entrySource);
+            if (rawPackages.isEmpty()) {
+                throw new GradleException(entrySource + ": must contain at least one package entry");
+            }
+            Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit> parsedPackages = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> pkgEntry : rawPackages.entrySet()) {
+                String pkg = pkgEntry.getKey();
+                if (pkg.isBlank()) {
+                    throw new GradleException(entrySource + ": blank package name is forbidden");
+                }
+                String pkgSource = entrySource + "." + pkg;
+                Map<String, Object> spec = requireObject(pkgEntry.getValue(), pkgSource);
+                requireAllowedKeys(spec, Set.of("maxOutgoing", "maxIncoming"), pkgSource);
+                Integer maxOutgoing = optionalNonNegativeInt(spec, "maxOutgoing", pkgSource);
+                Integer maxIncoming = optionalNonNegativeInt(spec, "maxIncoming", pkgSource);
+                if (maxOutgoing == null && maxIncoming == null) {
+                    throw new GradleException(
+                            pkgSource + ": must specify at least one of 'maxOutgoing' or 'maxIncoming'");
+                }
+                parsedPackages.put(pkg, new PackageCouplingRatchetChecker.PackageEdgeLimit(maxOutgoing, maxIncoming));
+            }
+            result.put(projectPath, Collections.unmodifiableMap(parsedPackages));
+        }
+        return result;
+    }
+
     private static void validateKnownProject(String projectPath, Set<String> knownProjects, String source) {
         if (!knownProjects.isEmpty() && !knownProjects.contains(projectPath)) {
             throw new GradleException(source + ": references unknown Gradle project '" + projectPath + "'");
@@ -850,6 +905,7 @@ public final class BoundaryConfigLoader {
      * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
      * @param moduleRatchets line-count ratchets per non-runtime, non-plugin production module
      * @param packageCycleBaselines strongly connected component baselines per core module
+     * @param packageEdgeRatchets per-package cross-package edge-count ratchets per core module
      * @param deployablePlugins per-file line ratchets per deployable plugin project path
      * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
      */
@@ -860,6 +916,7 @@ public final class BoundaryConfigLoader {
             Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
             Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
             Map<String, List<List<String>>> packageCycleBaselines,
+            Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {}
 

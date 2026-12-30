@@ -89,6 +89,7 @@ Stores only the boolean toggle and selected lock scope in plugin configuration; 
 ### 0.1.5
 
 - Declare default values for the enabled toggle and scope selector so inline and page-level reset controls restore them.
+- Update bundled `:plugins:shared:settings-binding` helpers.
 
 ### 0.1.4
 

@@ -13,7 +13,12 @@ import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.core.OwnedDrawable;
 import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.core.OwnedOffscreenRendering;
+import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
+import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -256,8 +261,144 @@ class OwnedMocRuntimeTest {
 
         final List<OwnedDrawable> drawables = owned.drawables();
         assertEquals(BlendMode.NORMAL, drawables.get(0).blendMode());
+        assertEquals(ColorComposition.NORMAL, drawables.get(0).colorComposition());
+        assertEquals(AlphaComposition.OVER, drawables.get(0).alphaComposition());
         assertEquals(BlendMode.ADDITIVE, drawables.get(1).blendMode());
+        assertEquals(ColorComposition.ADD, drawables.get(1).colorComposition());
+        assertEquals(AlphaComposition.OVER, drawables.get(1).alphaComposition());
         assertEquals(BlendMode.MULTIPLICATIVE, drawables.get(2).blendMode());
+        assertEquals(ColorComposition.MULTIPLY, drawables.get(2).colorComposition());
+        assertEquals(AlphaComposition.OVER, drawables.get(2).alphaComposition());
+    }
+
+    @Test
+    void fiveThreeDecodesPackedBlendModesAndOffscreenRenderings() {
+        final MocLoader loader = loader("5.3.02");
+        final TestCoreApiFixture.OffscreenRendering offscreen = new TestCoreApiFixture.OffscreenRendering(
+                new int[] {10 | (1 << 8), 17 | (4 << 8)}, // SCREEN+ATOP, HSL_COLOR+DISJOINT
+                new float[] {0.75f, 0.25f},
+                new int[] {0, -1},
+                new float[][] {{1f, 0.5f, 0.25f, 1f}, {0.9f, 0.8f, 0.7f, 1f}},
+                new float[][] {{0.1f, 0.2f, 0.3f, 1f}, {0f, 0f, 0f, 1f}},
+                new int[] {1, 0},
+                new int[][] {{0}, {}},
+                new byte[] {8, 0});
+        final TestCoreApiFixture.Model model = modelWithOffscreen(offscreen);
+        TestCoreApiFixture.Moc.prepare(model, 42L);
+
+        final OwnedModel owned = loader.load(MocData.copyOf(new byte[] {6, 1})).instantiateModel();
+        final List<OwnedOffscreenRendering> renderings = owned.offscreenRenderings();
+        assertEquals(2, renderings.size());
+
+        final OwnedOffscreenRendering first = renderings.get(0);
+        assertEquals(0, first.index());
+        assertEquals((byte) 8, first.constantFlag());
+        assertEquals(BlendMode.ADVANCED, first.blendMode());
+        assertEquals(ColorComposition.SCREEN, first.colorComposition());
+        assertEquals(AlphaComposition.ATOP, first.alphaComposition());
+        assertEquals(0.75f, first.opacity());
+        assertEquals(0, first.ownerIndex());
+        assertEquals(new Color(1f, 0.5f, 0.25f, 1f), first.multiplyColor());
+        assertEquals(new Color(0.1f, 0.2f, 0.3f, 1f), first.screenColor());
+        assertEquals(List.of(0), first.masks());
+
+        final OwnedOffscreenRendering second = renderings.get(1);
+        assertEquals(1, second.index());
+        assertEquals(BlendMode.ADVANCED, second.blendMode());
+        assertEquals(ColorComposition.HSL_COLOR, second.colorComposition());
+        assertEquals(AlphaComposition.DISJOINT, second.alphaComposition());
+        assertEquals(-1, second.ownerIndex());
+        assertTrue(second.masks().isEmpty());
+
+        // Returned list and masks are immutable defensive copies.
+        assertThrows(UnsupportedOperationException.class, renderings::clear);
+        assertThrows(UnsupportedOperationException.class, () -> first.masks().add(1));
+        offscreen.opacities()[0] = 0.1f;
+        assertEquals(0.75f, first.opacity());
+        assertEquals(0.1f, owned.offscreenRenderings().get(0).opacity());
+
+        owned.close();
+        assertThrows(IllegalStateException.class, owned::offscreenRenderings);
+    }
+
+    @Test
+    void preFiveThreeRejectsOffscreenRenderingsWithUnsupportedOperation() {
+        for (final String profile : List.of("5.1.03", "5.2.03")) {
+            final MocLoader loader = loader(profile);
+            TestCoreApiFixture.Moc.prepare(modelWithCanvas(), 7L);
+            final OwnedModel owned =
+                    loader.load(MocData.copyOf(new byte[] {5, 1})).instantiateModel();
+            assertThrows(UnsupportedOperationException.class, owned::offscreenRenderings, profile);
+            owned.close();
+        }
+    }
+
+    @Test
+    void partialUpdateEvaluatesFourFactorsOnFiveTwoAndFiveFactorsOnFiveThree() {
+        // 5.1.03 does not support partial update.
+        final MocLoader loader51 = loader("5.1.03");
+        TestCoreApiFixture.Moc.prepare(modelWithCanvas(), 1L);
+        final OwnedModel owned51 =
+                loader51.load(MocData.copyOf(new byte[] {5, 1})).instantiateModel();
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> owned51.partialUpdate(
+                        new OwnedPartialUpdateRequest(List.of(0), List.of(), List.of(), List.of())));
+        owned51.close();
+
+        // 5.2.03 supports four-factor partial update and rejects non-empty offscreen indices.
+        final MocLoader loader52 = loader("5.2.03");
+        final TestCoreApiFixture.Model model52 = modelWithCanvas();
+        TestCoreApiFixture.Moc.prepare(model52, 2L);
+        final OwnedModel owned52 =
+                loader52.load(MocData.copyOf(new byte[] {5, 1})).instantiateModel();
+        owned52.partialUpdate(new OwnedPartialUpdateRequest(List.of(0), List.of(0), List.of(0), List.of(0)));
+        assertEquals(1, model52.partialUpdateCount());
+        assertEquals(1, model52.lastPartialUpdateFactor().getParts()[0]);
+        assertEquals(1, model52.lastPartialUpdateFactor().getDrawables()[0]);
+        assertEquals(1, model52.lastPartialUpdateFactor().getDeformers()[0]);
+        assertEquals(1, model52.lastPartialUpdateFactor().getGlues()[0]);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> owned52.partialUpdate(
+                        new OwnedPartialUpdateRequest(List.of(), List.of(), List.of(), List.of(), List.of(0))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> owned52.partialUpdate(
+                        new OwnedPartialUpdateRequest(List.of(5), List.of(), List.of(), List.of())));
+        assertEquals(1, model52.partialUpdateCount());
+        owned52.close();
+        assertThrows(
+                IllegalStateException.class,
+                () -> owned52.partialUpdate(new OwnedPartialUpdateRequest(List.of(), List.of(), List.of(), List.of())));
+
+        // 5.3.02 supports five-factor partial update including offscreen rendering.
+        final MocLoader loader53 = loader("5.3.02");
+        final TestCoreApiFixture.OffscreenRendering offscreen = new TestCoreApiFixture.OffscreenRendering(
+                new int[] {0},
+                new float[] {1f},
+                new int[] {0},
+                new float[][] {{1f, 1f, 1f, 1f}},
+                new float[][] {{0f, 0f, 0f, 1f}},
+                new int[] {0},
+                new int[][] {{}},
+                new byte[] {0});
+        final TestCoreApiFixture.Model model53 = modelWithOffscreen(offscreen);
+        TestCoreApiFixture.Moc.prepare(model53, 3L);
+        final OwnedModel owned53 =
+                loader53.load(MocData.copyOf(new byte[] {6, 1})).instantiateModel();
+        owned53.partialUpdate(new OwnedPartialUpdateRequest(List.of(0), List.of(), List.of(), List.of(), List.of(0)));
+        assertEquals(1, model53.partialUpdateCount());
+        assertEquals(1, model53.lastPartialUpdateFactor().getParts()[0]);
+        assertEquals(0, model53.lastPartialUpdateFactor().getDrawables()[0]);
+        assertEquals(1, model53.lastPartialUpdateFactor().getOffscreenRendering()[0]);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> owned53.partialUpdate(
+                        new OwnedPartialUpdateRequest(List.of(), List.of(), List.of(), List.of(), List.of(1))));
+        assertEquals(1, model53.partialUpdateCount());
+        owned53.close();
     }
 
     @Test
@@ -508,6 +649,21 @@ class OwnedMocRuntimeTest {
                 new int[] {-1},
                 new int[] {1},
                 new int[][] {{0}}));
+    }
+
+    private static TestCoreApiFixture.Model modelWithOffscreen(final TestCoreApiFixture.OffscreenRendering offscreen) {
+        final TestCoreApiFixture.Model base = modelWithCanvas();
+        return new TestCoreApiFixture.Model(
+                base.getCanvasInfo(),
+                base.getParameters(),
+                base.getParts(),
+                base.getDrawables(),
+                base.getDeformers(),
+                base.getGlues(),
+                offscreen,
+                null,
+                () -> {},
+                42L);
     }
 
     private static TestCoreApiFixture.Model model(final TestCoreApiFixture.Drawables drawables) {

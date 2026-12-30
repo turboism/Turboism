@@ -79,17 +79,17 @@ def main() -> int:
         "Core record and pack projections must generate byte-identical Java",
     )
 
-    require(len(roster) == 83, "selector count drifted")
+    require(len(roster) == 108, "selector count drifted")
     require(
         validated["summary"]["selectorRosterSha256"]
-        == "debfe4c4d77d776a5ada74f7036a78d7d91acfa4ec61daaaea4063162f18ad8c",
+        == "fde0afd28b01c2deae26203587fa35d22e3a1a0504ba23198ad1f6115e9c82a0",
         "selector roster digest drifted",
     )
     require(
         validated["summary"]["versions"]
         == {
             version: {
-                "entryCount": 62 if version < "5.2.00" else (80 if version < "5.3.00" else 82)
+                "entryCount": 62 if version < "5.2.00" else (92 if version < "5.3.00" else 107)
             }
             for version in ALL_VERSIONS
         },
@@ -110,6 +110,32 @@ def main() -> int:
         == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"]
         and render_orders["descriptor"] == "()[I",
         "5.3-only model render-order selector drifted",
+    )
+    offscreen = selector(roster, "MODEL_GET_OFFSCREEN_RENDERING")
+    require(
+        offscreen["alias"] == "cubism.core.model.get-offscreen-rendering"
+        and offscreen["role"] == "STRUCTURAL"
+        and offscreen["profiles"] == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"],
+        "5.3-only offscreen rendering selector drifted",
+    )
+    partial_update = selector(roster, "MODEL_PARTIAL_UPDATE")
+    require(
+        partial_update["alias"] == "cubism.core.model.partial-update"
+        and partial_update["role"] == "OWNED_MOC"
+        and partial_update["profiles"]
+        == [
+            "5.2.00",
+            "5.2.01",
+            "5.2.02",
+            "5.2.03",
+            "5.3.00",
+            "5.3.01",
+            "5.3.02",
+            "5.3.03",
+            "5.3.04",
+            "5.3.05",
+        ],
+        "5.2+ partial update selector drifted",
     )
     version = selector(roster, "GET_VERSION")
     require(
@@ -199,7 +225,7 @@ def main() -> int:
         lambda: classify_selector_roster(policy, mutated_packs),
     )
 
-    print("PASS: Cubism Core selector policy (83 selectors, 21 profiles, roster debfe4c4)")
+    print("PASS: Cubism Core selector policy (108 selectors, 21 profiles, roster fde0afd2)")
     return 0
 
 
