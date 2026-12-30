@@ -26,7 +26,7 @@ ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
     "scripts/test/adapter-reflection-guardrail-allowlist.json"
 )
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
-    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
+    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor|getMethods|getFields|getConstructors)\s*\("
 )
 ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
 ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
