@@ -358,20 +358,11 @@ public final class HierarchyRelationCapture {
     }
 
     private static ObjectType objectType(final VerifiedMemberResolver resolver, final Object source) {
-        if (resolver.isInstance("cubism.editor-model.part-source.class", source)) {
-            return ObjectType.PART;
-        }
-        if (resolver.isInstance("cubism.editor-model.art-mesh-source.class", source)) {
-            return ObjectType.ART_MESH;
-        }
-        if (resolver.hasAlias(ART_PATH_CLASS_ALIAS) && resolver.isInstance(ART_PATH_CLASS_ALIAS, source)) {
-            return ObjectType.ART_PATH;
-        }
-        if (resolver.isInstance("cubism.editor-model.warp-source.class", source)) {
-            return ObjectType.WARP_DEFORMER;
-        }
-        if (resolver.isInstance("cubism.editor-model.rotation-source.class", source)) {
-            return ObjectType.ROTATION_DEFORMER;
+        for (ObjectType type : ObjectType.values()) {
+            if ((!type.optionalAlias() || resolver.hasAlias(type.classAlias()))
+                    && resolver.isInstance(type.classAlias(), source)) {
+                return type;
+            }
         }
         throw unavailable("Editor hierarchy source has an unsupported exact type.");
     }
@@ -420,20 +411,32 @@ public final class HierarchyRelationCapture {
     }
 
     private enum ObjectType {
-        PART("PART"),
-        ART_MESH("ART_MESH"),
-        ART_PATH("ART_PATH"),
-        WARP_DEFORMER("WARP_DEFORMER"),
-        ROTATION_DEFORMER("ROTATION_DEFORMER");
+        PART("PART", "cubism.editor-model.part-source.class", false),
+        ART_MESH("ART_MESH", "cubism.editor-model.art-mesh-source.class", false),
+        ART_PATH("ART_PATH", ART_PATH_CLASS_ALIAS, true),
+        WARP_DEFORMER("WARP_DEFORMER", "cubism.editor-model.warp-source.class", false),
+        ROTATION_DEFORMER("ROTATION_DEFORMER", "cubism.editor-model.rotation-source.class", false);
 
         private final String historyType;
+        private final String classAlias;
+        private final boolean optionalAlias;
 
-        ObjectType(final String historyType) {
+        ObjectType(final String historyType, final String classAlias, final boolean optionalAlias) {
             this.historyType = historyType;
+            this.classAlias = classAlias;
+            this.optionalAlias = optionalAlias;
         }
 
         String historyType() {
             return historyType;
+        }
+
+        String classAlias() {
+            return classAlias;
+        }
+
+        boolean optionalAlias() {
+            return optionalAlias;
         }
     }
 
