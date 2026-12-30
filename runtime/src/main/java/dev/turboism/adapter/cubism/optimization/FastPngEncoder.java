@@ -1,19 +1,17 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import static dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.*;
+
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.ArraySink;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.ChunkedByteBuffer;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.PngByteSink;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.StreamSink;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
-import java.awt.image.ComponentSampleModel;
-import java.awt.image.DataBuffer;
-import java.awt.image.DataBufferByte;
-import java.awt.image.DataBufferInt;
-import java.awt.image.Raster;
-import java.awt.image.SampleModel;
-import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -31,38 +29,36 @@ import java.util.zip.Deflater;
  */
 public final class FastPngEncoder {
 
-    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-    private static final byte[] IHDR_TYPE = {'I', 'H', 'D', 'R'};
-    private static final byte[] IDAT_TYPE = {'I', 'D', 'A', 'T'};
-    private static final byte[] IEND_CHUNK = {
-        0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82
-    };
-    private static final int INTEGER_BYTES = Integer.BYTES;
-    private static final int IHDR_DATA_LENGTH = 13;
-    private static final int IHDR_TYPE_AND_DATA_LENGTH = INTEGER_BYTES + IHDR_DATA_LENGTH;
-    private static final int IHDR_CHUNK_BYTES = INTEGER_BYTES + IHDR_TYPE_AND_DATA_LENGTH + INTEGER_BYTES;
+    static final byte[] PNG_SIGNATURE = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    static final byte[] IHDR_TYPE = {'I', 'H', 'D', 'R'};
+    static final byte[] IDAT_TYPE = {'I', 'D', 'A', 'T'};
+    static final byte[] IEND_CHUNK = {0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82};
+    static final int INTEGER_BYTES = Integer.BYTES;
+    static final int IHDR_DATA_LENGTH = 13;
+    static final int IHDR_TYPE_AND_DATA_LENGTH = INTEGER_BYTES + IHDR_DATA_LENGTH;
+    static final int IHDR_CHUNK_BYTES = INTEGER_BYTES + IHDR_TYPE_AND_DATA_LENGTH + INTEGER_BYTES;
     private static final int IDAT_CHUNK_OVERHEAD_BYTES = INTEGER_BYTES * 3;
     private static final int PNG_STATIC_BYTES = PNG_SIGNATURE.length + IHDR_CHUNK_BYTES + IEND_CHUNK.length;
-    private static final int IHDR_WIDTH_OFFSET = INTEGER_BYTES;
-    private static final int IHDR_HEIGHT_OFFSET = IHDR_WIDTH_OFFSET + INTEGER_BYTES;
-    private static final int IHDR_BIT_DEPTH_OFFSET = IHDR_HEIGHT_OFFSET + INTEGER_BYTES;
-    private static final int IHDR_COLOR_TYPE_OFFSET = IHDR_BIT_DEPTH_OFFSET + Byte.BYTES;
-    private static final int IHDR_COMPRESSION_OFFSET = IHDR_COLOR_TYPE_OFFSET + Byte.BYTES;
-    private static final int IHDR_FILTER_OFFSET = IHDR_COMPRESSION_OFFSET + Byte.BYTES;
-    private static final int IHDR_INTERLACE_OFFSET = IHDR_FILTER_OFFSET + Byte.BYTES;
-    private static final byte PNG_BIT_DEPTH = 8;
+    static final int IHDR_WIDTH_OFFSET = INTEGER_BYTES;
+    static final int IHDR_HEIGHT_OFFSET = IHDR_WIDTH_OFFSET + INTEGER_BYTES;
+    static final int IHDR_BIT_DEPTH_OFFSET = IHDR_HEIGHT_OFFSET + INTEGER_BYTES;
+    static final int IHDR_COLOR_TYPE_OFFSET = IHDR_BIT_DEPTH_OFFSET + Byte.BYTES;
+    static final int IHDR_COMPRESSION_OFFSET = IHDR_COLOR_TYPE_OFFSET + Byte.BYTES;
+    static final int IHDR_FILTER_OFFSET = IHDR_COMPRESSION_OFFSET + Byte.BYTES;
+    static final int IHDR_INTERLACE_OFFSET = IHDR_FILTER_OFFSET + Byte.BYTES;
+    static final byte PNG_BIT_DEPTH = 8;
     private static final byte PNG_COLOR_TYPE_RGB = 2;
     private static final byte PNG_COLOR_TYPE_RGBA = 6;
-    private static final byte PNG_COMPRESSION_DEFLATE = 0;
-    private static final byte PNG_FILTER_ADAPTIVE = 0;
-    private static final byte PNG_INTERLACE_NONE = 0;
-    private static final byte SCANLINE_FILTER_SUB = 1;
-    private static final int RGB_BYTES_PER_PIXEL = 3;
-    private static final int BYTES_PER_PIXEL = 4;
-    private static final int RGB_RED_MASK = 0x00FF0000;
-    private static final int RGB_GREEN_MASK = 0x0000FF00;
-    private static final int RGB_BLUE_MASK = 0x000000FF;
-    private static final int ARGB_ALPHA_MASK = 0xFF000000;
+    static final byte PNG_COMPRESSION_DEFLATE = 0;
+    static final byte PNG_FILTER_ADAPTIVE = 0;
+    static final byte PNG_INTERLACE_NONE = 0;
+    static final byte SCANLINE_FILTER_SUB = 1;
+    static final int RGB_BYTES_PER_PIXEL = 3;
+    static final int BYTES_PER_PIXEL = 4;
+    static final int RGB_RED_MASK = 0x00FF0000;
+    static final int RGB_GREEN_MASK = 0x0000FF00;
+    static final int RGB_BLUE_MASK = 0x000000FF;
+    static final int ARGB_ALPHA_MASK = 0xFF000000;
     private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
     private static final boolean DEFLATE_RAW = true;
     private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
@@ -70,7 +66,7 @@ public final class FastPngEncoder {
     static final int MAX_RETAINED_IDAT_BYTES = 1024 * 1024;
     static final int MAX_RETAINED_ROW_BUFFER_BYTES = SCRATCH_BUFFER_BYTES;
     private static final int IDAT_OVERFLOW_CHUNK_BYTES = INITIAL_IDAT_BYTES;
-    private static final byte[] EMPTY_BYTES = new byte[0];
+    static final byte[] EMPTY_BYTES = new byte[0];
     private static final int INITIAL_STRIP_BYTES = 64 * 1024;
     private static final int STRIP_OVERFLOW_CHUNK_BYTES = INITIAL_STRIP_BYTES;
     private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
@@ -90,23 +86,23 @@ public final class FastPngEncoder {
     private static final String STRIP_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-strip";
     private static final byte ZLIB_HEADER_CMF = 0x78;
     private static final byte ZLIB_HEADER_FLG = 0x01;
-    private static final byte[] ZLIB_HEADER = {ZLIB_HEADER_CMF, ZLIB_HEADER_FLG};
-    private static final int ZLIB_HEADER_LENGTH = 2;
-    private static final int ADLER32_LENGTH = 4;
+    static final byte[] ZLIB_HEADER = {ZLIB_HEADER_CMF, ZLIB_HEADER_FLG};
+    static final int ZLIB_HEADER_LENGTH = 2;
+    static final int ADLER32_LENGTH = 4;
     private static final long ADLER_BASE = 65_521L;
     private static final long ADLER_INITIAL = 1L;
     private static final long ADLER_LOW_MASK = 0xFFFFL;
     private static final int ADLER_HIGH_SHIFT = 16;
-    private static final int GF2_DIM = Integer.SIZE;
-    private static final long CRC32_POLYNOMIAL = 0xEDB88320L;
+    static final int GF2_DIM = Integer.SIZE;
+    static final long CRC32_POLYNOMIAL = 0xEDB88320L;
     private static final int CRC32_SCAFFOLD_BITS = 2;
     private static final long[] CRC32_FOUR_ZERO_BITS = squarings(createOneZeroBitOperator(), CRC32_SCAFFOLD_BITS);
     private static final ThreadLocal<Crc32CombineScratch> CRC32_COMBINE_SCRATCH =
             ThreadLocal.withInitial(Crc32CombineScratch::new);
-    private static final int BYTE_MASK = 0xFF;
-    private static final int SHIFT_ALPHA = 24;
-    private static final int SHIFT_RED = 16;
-    private static final int SHIFT_GREEN = 8;
+    static final int BYTE_MASK = 0xFF;
+    static final int SHIFT_ALPHA = 24;
+    static final int SHIFT_RED = 16;
+    static final int SHIFT_GREEN = 8;
 
     /**
      * CRC-32 of the chunk type that opens every IDAT payload. A chunk checksum therefore continues
@@ -115,7 +111,7 @@ public final class FastPngEncoder {
     private static final long IDAT_TYPE_CRC32 = crc32Of(IDAT_TYPE);
 
     /** CRC-32 of the IDAT type and the zlib header that precede every stripped payload. */
-    private static final long IDAT_ZLIB_PREFIX_CRC32 = crc32Of(IDAT_TYPE, ZLIB_HEADER);
+    static final long IDAT_ZLIB_PREFIX_CRC32 = crc32Of(IDAT_TYPE, ZLIB_HEADER);
 
     static final int DEFLATER_POOL_CAPACITY = stripWorkerCount();
     private static final ArrayBlockingQueue<Deflater> ZLIB_DEFLATER_POOL =
@@ -1170,87 +1166,6 @@ public final class FastPngEncoder {
         return new StripChecksums(idatLength, adler, crc);
     }
 
-    private static void writeSignature(final PngByteSink sink) throws IOException {
-        sink.write(PNG_SIGNATURE, 0, PNG_SIGNATURE.length);
-    }
-
-    private static void writeIhdr(final PngByteSink sink, final int width, final int height, final byte colorType)
-            throws IOException {
-        final CRC32 crc = new CRC32();
-        final byte[] chunk = new byte[IHDR_TYPE_AND_DATA_LENGTH];
-        System.arraycopy(IHDR_TYPE, 0, chunk, 0, IHDR_TYPE.length);
-        putIntBe(chunk, IHDR_WIDTH_OFFSET, width);
-        putIntBe(chunk, IHDR_HEIGHT_OFFSET, height);
-        chunk[IHDR_BIT_DEPTH_OFFSET] = PNG_BIT_DEPTH;
-        chunk[IHDR_COLOR_TYPE_OFFSET] = colorType;
-        chunk[IHDR_COMPRESSION_OFFSET] = PNG_COMPRESSION_DEFLATE;
-        chunk[IHDR_FILTER_OFFSET] = PNG_FILTER_ADAPTIVE;
-        chunk[IHDR_INTERLACE_OFFSET] = PNG_INTERLACE_NONE;
-
-        sink.writeIntBe(IHDR_DATA_LENGTH);
-        sink.write(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
-        crc.update(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
-        sink.writeIntBe((int) crc.getValue());
-    }
-
-    private static void writeIdatChunk(
-            final PngByteSink sink, final int idatLength, final ChunkedByteBuffer payload, final long idatCrc)
-            throws IOException {
-        sink.writeIntBe(idatLength);
-        sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
-        payload.writeToAndRelease(sink);
-        sink.writeIntBe((int) idatCrc);
-    }
-
-    private static void writeStrippedIdatChunk(
-            final PngByteSink sink, final CompressedStrip[] strips, final StripChecksums checksums) throws IOException {
-        sink.writeIntBe(checksums.idatLength());
-        sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
-        sink.write(ZLIB_HEADER, 0, ZLIB_HEADER_LENGTH);
-        // Release each strip slot immediately after copying so GC can reclaim chunks before encode finishes.
-        for (int i = 0; i < strips.length; i++) {
-            final CompressedStrip strip = strips[i];
-            strips[i] = null;
-            strip.writeToAndRelease(sink);
-        }
-
-        final byte[] adlerBytes = new byte[ADLER32_LENGTH];
-        putIntBe(adlerBytes, 0, (int) checksums.adler32());
-        sink.write(adlerBytes, 0, ADLER32_LENGTH);
-        final CRC32 crc = new CRC32();
-        crc.update(adlerBytes, 0, ADLER32_LENGTH);
-        sink.writeIntBe((int) crc32Combine(checksums.crc32(), crc.getValue(), ADLER32_LENGTH));
-    }
-
-    private static void drainDeflater(
-            final Deflater deflater,
-            final byte[] ioBuf,
-            final ChunkedByteBuffer out,
-            final CRC32 crc,
-            final boolean finish) {
-        while (true) {
-            final int written = finish
-                    ? deflater.deflate(ioBuf, 0, ioBuf.length)
-                    : (deflater.needsInput() ? 0 : deflater.deflate(ioBuf, 0, ioBuf.length));
-            if (written <= 0) {
-                if (!finish || deflater.finished()) {
-                    break;
-                }
-            } else {
-                out.write(ioBuf, 0, written);
-                crc.update(ioBuf, 0, written);
-            }
-        }
-    }
-
-    private static long crc32Of(final byte[]... parts) {
-        final CRC32 crc = new CRC32();
-        for (final byte[] part : parts) {
-            crc.update(part);
-        }
-        return crc.getValue();
-    }
-
     private static EncoderScratch acquireEncoderScratch() {
         final SoftReference<EncoderScratch> ref = SCRATCH.get();
         EncoderScratch scratch = ref != null ? ref.get() : null;
@@ -1342,47 +1257,6 @@ public final class FastPngEncoder {
         return scratch != null ? scratch.rowBuffer.length : -1;
     }
 
-    private static long[] createOneZeroBitOperator() {
-        final long[] operator = new long[GF2_DIM];
-        operator[0] = CRC32_POLYNOMIAL;
-        long row = 1L;
-        for (int index = 1; index < GF2_DIM; index++) {
-            operator[index] = row;
-            row <<= 1;
-        }
-        return operator;
-    }
-
-    private static long gf2MatrixTimes(final long[] matrix, long vector) {
-        long sum = 0L;
-        int row = 0;
-        while (vector != 0L) {
-            if ((vector & 1L) != 0L) {
-                sum ^= matrix[row];
-            }
-            vector >>>= 1;
-            row++;
-        }
-        return sum;
-    }
-
-    private static void gf2MatrixSquare(final long[] square, final long[] matrix) {
-        for (int row = 0; row < GF2_DIM; row++) {
-            square[row] = gf2MatrixTimes(matrix, matrix[row]);
-        }
-    }
-
-    private static long[] squarings(final long[] operator, final int count) {
-        final long[] result = new long[GF2_DIM];
-        final long[] next = new long[GF2_DIM];
-        System.arraycopy(operator, 0, result, 0, GF2_DIM);
-        for (int step = 0; step < count; step++) {
-            gf2MatrixSquare(next, result);
-            System.arraycopy(next, 0, result, 0, GF2_DIM);
-        }
-        return result;
-    }
-
     private static int stripWorkerCount() {
         return Math.max(
                 MIN_STRIP_WORKERS,
@@ -1409,283 +1283,7 @@ public final class FastPngEncoder {
      * @return backing {@code 0xAARRGGBB} pixel array, or {@code null} when fallback is required
      */
     public static int[] extractIntArgbData(final BufferedImage image) {
-        if (image == null || image.getType() != BufferedImage.TYPE_INT_ARGB) {
-            return null;
-        }
-        final int[] pixels = extractPackedIntData(image);
-        if (pixels == null || !(image.getRaster().getSampleModel() instanceof SinglePixelPackedSampleModel spModel)) {
-            return null;
-        }
-        final int[] masks = spModel.getBitMasks();
-        if (masks.length != BYTES_PER_PIXEL
-                || masks[0] != RGB_RED_MASK
-                || masks[1] != RGB_GREEN_MASK
-                || masks[2] != RGB_BLUE_MASK
-                || masks[3] != ARGB_ALPHA_MASK) {
-            return null;
-        }
-        return pixels;
-    }
-
-    private static boolean hasZeroOriginUntranslatedRaster(final Raster raster, final int width, final int height) {
-        return raster != null
-                && raster.getMinX() == 0
-                && raster.getMinY() == 0
-                && raster.getSampleModelTranslateX() == 0
-                && raster.getSampleModelTranslateY() == 0
-                && raster.getWidth() == width
-                && raster.getHeight() == height;
-    }
-
-    private static int[] extractPackedIntData(final BufferedImage image) {
-        final int width = image.getWidth();
-        final int height = image.getHeight();
-        if (width <= 0 || height <= 0) {
-            return null;
-        }
-        final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
-            return null;
-        }
-        final DataBuffer buffer = raster.getDataBuffer();
-        if (!(buffer instanceof DataBufferInt dataBuffer)
-                || dataBuffer.getNumBanks() != 1
-                || dataBuffer.getOffset() != 0) {
-            return null;
-        }
-        final int[] pixels = dataBuffer.getData();
-        if ((long) width * height > pixels.length) {
-            return null;
-        }
-        final SampleModel model = raster.getSampleModel();
-        if (!(model instanceof SinglePixelPackedSampleModel spModel) || spModel.getScanlineStride() != width) {
-            return null;
-        }
-        return pixels;
-    }
-
-    private static int[] extractIntRgbData(final BufferedImage image) {
-        final int[] pixels = extractPackedIntData(image);
-        if (pixels == null || !(image.getRaster().getSampleModel() instanceof SinglePixelPackedSampleModel spModel)) {
-            return null;
-        }
-        final int[] masks = spModel.getBitMasks();
-        if (masks.length < 3 || masks[0] != RGB_RED_MASK || masks[1] != RGB_GREEN_MASK || masks[2] != RGB_BLUE_MASK) {
-            return null;
-        }
-        return pixels;
-    }
-
-    private static byte[] extractByteAbgrData(final BufferedImage image) {
-        final int width = image.getWidth();
-        final int height = image.getHeight();
-        if (width <= 0 || height <= 0) {
-            return null;
-        }
-        final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
-            return null;
-        }
-        final DataBuffer buffer = raster.getDataBuffer();
-        if (!(buffer instanceof DataBufferByte dataBuffer)
-                || dataBuffer.getNumBanks() != 1
-                || dataBuffer.getOffset() != 0) {
-            return null;
-        }
-        final byte[] pixels = dataBuffer.getData();
-        if ((long) width * height * BYTES_PER_PIXEL > pixels.length) {
-            return null;
-        }
-        final SampleModel model = raster.getSampleModel();
-        if (!(model instanceof ComponentSampleModel csm)
-                || csm.getPixelStride() != BYTES_PER_PIXEL
-                || csm.getScanlineStride() != width * BYTES_PER_PIXEL) {
-            return null;
-        }
-        final int[] bands = csm.getBandOffsets();
-        if (bands.length != BYTES_PER_PIXEL || bands[0] != 3 || bands[1] != 2 || bands[2] != 1 || bands[3] != 0) {
-            return null;
-        }
-        return pixels;
-    }
-
-    private static byte[] extractByteBgrData(final BufferedImage image) {
-        final int width = image.getWidth();
-        final int height = image.getHeight();
-        if (width <= 0 || height <= 0) {
-            return null;
-        }
-        final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
-            return null;
-        }
-        final DataBuffer buffer = raster.getDataBuffer();
-        if (!(buffer instanceof DataBufferByte dataBuffer)
-                || dataBuffer.getNumBanks() != 1
-                || dataBuffer.getOffset() != 0) {
-            return null;
-        }
-        final byte[] pixels = dataBuffer.getData();
-        if ((long) width * height * RGB_BYTES_PER_PIXEL > pixels.length) {
-            return null;
-        }
-        final SampleModel model = raster.getSampleModel();
-        if (!(model instanceof ComponentSampleModel csm)
-                || csm.getPixelStride() != RGB_BYTES_PER_PIXEL
-                || csm.getScanlineStride() != width * RGB_BYTES_PER_PIXEL) {
-            return null;
-        }
-        final int[] bands = csm.getBandOffsets();
-        if (bands.length != RGB_BYTES_PER_PIXEL || bands[0] != 2 || bands[1] != 1 || bands[2] != 0) {
-            return null;
-        }
-        return pixels;
-    }
-
-    private static void fillAbgrSubFilteredRow(
-            final byte[] pixels, final int rowByteOffset, final int width, final byte[] row) {
-        row[0] = SCANLINE_FILTER_SUB;
-        int prevR = 0;
-        int prevG = 0;
-        int prevB = 0;
-        int prevA = 0;
-        int inPos = rowByteOffset;
-        int outPos = 1;
-        for (int x = 0; x < width; x++) {
-            final int a = pixels[inPos++] & BYTE_MASK;
-            final int b = pixels[inPos++] & BYTE_MASK;
-            final int g = pixels[inPos++] & BYTE_MASK;
-            final int r = pixels[inPos++] & BYTE_MASK;
-            row[outPos++] = (byte) (r - prevR);
-            row[outPos++] = (byte) (g - prevG);
-            row[outPos++] = (byte) (b - prevB);
-            row[outPos++] = (byte) (a - prevA);
-            prevR = r;
-            prevG = g;
-            prevB = b;
-            prevA = a;
-        }
-    }
-
-    private static void fillIntRgbSubFilteredRow(
-            final int[] pixels, final int rowOffset, final int width, final byte[] row) {
-        row[0] = SCANLINE_FILTER_SUB;
-        int prevR = 0;
-        int prevG = 0;
-        int prevB = 0;
-        int outPos = 1;
-        for (int x = 0; x < width; x++) {
-            final int rgb = pixels[rowOffset + x];
-            final int r = (rgb >>> SHIFT_RED) & BYTE_MASK;
-            final int g = (rgb >>> SHIFT_GREEN) & BYTE_MASK;
-            final int b = rgb & BYTE_MASK;
-            row[outPos++] = (byte) (r - prevR);
-            row[outPos++] = (byte) (g - prevG);
-            row[outPos++] = (byte) (b - prevB);
-            prevR = r;
-            prevG = g;
-            prevB = b;
-        }
-    }
-
-    private static void fillByteBgrSubFilteredRow(
-            final byte[] pixels, final int rowByteOffset, final int width, final byte[] row) {
-        row[0] = SCANLINE_FILTER_SUB;
-        int prevR = 0;
-        int prevG = 0;
-        int prevB = 0;
-        int inPos = rowByteOffset;
-        int outPos = 1;
-        for (int x = 0; x < width; x++) {
-            final int b = pixels[inPos++] & BYTE_MASK;
-            final int g = pixels[inPos++] & BYTE_MASK;
-            final int r = pixels[inPos++] & BYTE_MASK;
-            row[outPos++] = (byte) (r - prevR);
-            row[outPos++] = (byte) (g - prevG);
-            row[outPos++] = (byte) (b - prevB);
-            prevR = r;
-            prevG = g;
-            prevB = b;
-        }
-    }
-
-    private static void fillSubFilteredRow(final int[] pixels, final int rowOffset, final int width, final byte[] row) {
-        row[0] = SCANLINE_FILTER_SUB;
-        int prevR = 0;
-        int prevG = 0;
-        int prevB = 0;
-        int prevA = 0;
-        int outPos = 1;
-        for (int x = 0; x < width; x++) {
-            final int argb = pixels[rowOffset + x];
-            final int r = (argb >>> SHIFT_RED) & BYTE_MASK;
-            final int g = (argb >>> SHIFT_GREEN) & BYTE_MASK;
-            final int b = argb & BYTE_MASK;
-            final int a = (argb >>> SHIFT_ALPHA) & BYTE_MASK;
-            row[outPos++] = (byte) (r - prevR);
-            row[outPos++] = (byte) (g - prevG);
-            row[outPos++] = (byte) (b - prevB);
-            row[outPos++] = (byte) (a - prevA);
-            prevR = r;
-            prevG = g;
-            prevB = b;
-            prevA = a;
-        }
-    }
-
-    private static void putIntBe(final byte[] buf, final int offset, final int value) {
-        buf[offset] = (byte) (value >>> SHIFT_ALPHA);
-        buf[offset + 1] = (byte) (value >>> SHIFT_RED);
-        buf[offset + 2] = (byte) (value >>> SHIFT_GREEN);
-        buf[offset + 3] = (byte) value;
-    }
-
-    /** Byte destination that lets one assembly path target a stream or an exact-sized array. */
-    private interface PngByteSink {
-        void write(byte[] source, int offset, int length) throws IOException;
-
-        void writeIntBe(int value) throws IOException;
-    }
-
-    private static final class StreamSink implements PngByteSink {
-        private final OutputStream output;
-        private final byte[] intBuf = new byte[INTEGER_BYTES];
-
-        StreamSink(final OutputStream output) {
-            this.output = output;
-        }
-
-        @Override
-        public void write(final byte[] source, final int offset, final int length) throws IOException {
-            output.write(source, offset, length);
-        }
-
-        @Override
-        public void writeIntBe(final int value) throws IOException {
-            putIntBe(intBuf, 0, value);
-            output.write(intBuf, 0, INTEGER_BYTES);
-        }
-    }
-
-    private static final class ArraySink implements PngByteSink {
-        private final byte[] target;
-        private int position;
-
-        ArraySink(final byte[] target) {
-            this.target = target;
-        }
-
-        @Override
-        public void write(final byte[] source, final int offset, final int length) {
-            System.arraycopy(source, offset, target, position, length);
-            position += length;
-        }
-
-        @Override
-        public void writeIntBe(final int value) {
-            putIntBe(target, position, value);
-            position += INTEGER_BYTES;
-        }
+        return extractIntArgbDataImpl(image);
     }
 
     private static final class EncoderScratch {
@@ -1735,9 +1333,9 @@ public final class FastPngEncoder {
         private final long[] even = new long[GF2_DIM];
     }
 
-    private record StripChecksums(int idatLength, long adler32, long crc32) {}
+    record StripChecksums(int idatLength, long adler32, long crc32) {}
 
-    private static final class CompressedStrip {
+    static final class CompressedStrip {
         private final ChunkedByteBuffer payload;
         private final int length;
         private final long adler32;
@@ -1760,89 +1358,6 @@ public final class FastPngEncoder {
         void writeToAndRelease(final PngByteSink sink) throws IOException {
             payload.writeToAndRelease(sink);
             payload.releaseAll();
-        }
-    }
-
-    /**
-     * Fixed-chunk byte accumulator that avoids {@code ByteArrayOutputStream} doubling allocations
-     * and releases overflow chunks incrementally while copying to the output sink.
-     */
-    private static final class ChunkedByteBuffer {
-        private final int overflowChunkBytes;
-        private final ArrayList<byte[]> overflowChunks = new ArrayList<>();
-        private byte[] firstChunk;
-        private byte[] currentChunk;
-        private int currentPos;
-        private int totalBytes;
-
-        ChunkedByteBuffer(final int initialChunkBytes, final int overflowChunkBytes) {
-            this.firstChunk = new byte[initialChunkBytes];
-            this.overflowChunkBytes = overflowChunkBytes;
-            this.currentChunk = this.firstChunk;
-        }
-
-        void write(final byte[] source, final int offset, final int length) {
-            int srcOffset = offset;
-            int remaining = length;
-            while (remaining > 0) {
-                if (currentPos == currentChunk.length) {
-                    final byte[] next = new byte[overflowChunkBytes];
-                    overflowChunks.add(next);
-                    currentChunk = next;
-                    currentPos = 0;
-                }
-                final int copy = Math.min(remaining, currentChunk.length - currentPos);
-                System.arraycopy(source, srcOffset, currentChunk, currentPos, copy);
-                srcOffset += copy;
-                currentPos += copy;
-                totalBytes += copy;
-                remaining -= copy;
-            }
-        }
-
-        int size() {
-            return totalBytes;
-        }
-
-        void reset() {
-            overflowChunks.clear();
-            currentChunk = firstChunk;
-            currentPos = 0;
-            totalBytes = 0;
-        }
-
-        void resetAndTrim() {
-            reset();
-        }
-
-        void writeToAndRelease(final PngByteSink sink) throws IOException {
-            int remaining = totalBytes;
-            if (remaining <= 0) {
-                return;
-            }
-            final int firstLen = Math.min(remaining, firstChunk.length);
-            sink.write(firstChunk, 0, firstLen);
-            remaining -= firstLen;
-            for (int i = 0; i < overflowChunks.size() && remaining > 0; i++) {
-                final byte[] chunk = overflowChunks.set(i, null);
-                if (chunk != null) {
-                    final int chunkLen = Math.min(remaining, chunk.length);
-                    sink.write(chunk, 0, chunkLen);
-                    remaining -= chunkLen;
-                }
-            }
-        }
-
-        void releaseAll() {
-            overflowChunks.clear();
-            firstChunk = EMPTY_BYTES;
-            currentChunk = EMPTY_BYTES;
-            currentPos = 0;
-            totalBytes = 0;
-        }
-
-        int retainedCapacity() {
-            return firstChunk.length + overflowChunks.size() * overflowChunkBytes;
         }
     }
 

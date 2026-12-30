@@ -264,11 +264,13 @@ tasks.register("checkModuleBoundaries") {
                 "**/src/main/resources/**/*.java",
                 "**/src/tooling/java/**/*.java",
                 "plugins/shared/**/src/main/java/**/*.java",
+                "packaging/java-installer/listener-src/**/*.java",
+                "packaging/java-installer/regression-src/**/*.java",
             )
             exclude(".worktrees/**", ".claude/**", "**/build/**", ".git/**")
         },
         fileTree(rootDir) {
-            include("**/build.gradle.kts")
+            include("**/build.gradle.kts", "gradle/**/*.gradle.kts")
             exclude(".worktrees/**", ".claude/**", "**/build/**", ".git/**")
         },
     )
