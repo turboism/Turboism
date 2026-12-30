@@ -51,7 +51,7 @@ def parse_class(data: bytes):
     pos = 8
     (cp_count,) = struct.unpack_from(">H", data, pos)
     pos += 2
-    utf8 = [None] * cp_count
+    utf8: list[str | None] = [None] * cp_count
     cls = [0] * cp_count
     i = 1
     while i < cp_count:
@@ -304,9 +304,10 @@ def parse_class_contracts(data: bytes) -> dict:
         return utf8[ni] if ni else None
 
     def ref_info(idx: int) -> tuple[str | None, str | None, str | None]:
-        if idx <= 0 or idx >= cp_count or refs[idx] is None:
+        ref = refs[idx] if 0 < idx < cp_count else None
+        if ref is None:
             return None, None, None
-        _tag, c_idx, nat_idx = refs[idx]
+        _tag, c_idx, nat_idx = ref
         owner = cname(c_idx)
         pair = nat[nat_idx] if 0 < nat_idx < cp_count else None
         if pair is None:

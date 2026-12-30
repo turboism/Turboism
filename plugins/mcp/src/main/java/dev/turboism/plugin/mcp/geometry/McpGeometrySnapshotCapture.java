@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureAxisInterpolations;
+import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureDeformers;
+import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureGlues;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.openReadScope;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.pointsToFloats;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.safeCall;
@@ -12,22 +14,13 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
-import dev.turboism.sdk.cubism.model.Glue;
-import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.RotationDeformer;
-import dev.turboism.sdk.cubism.model.RotationDeformerForm;
-import dev.turboism.sdk.cubism.model.RotationMorphSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.WarpDeformer;
-import dev.turboism.sdk.cubism.model.WarpMorphSnapshot;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -103,70 +96,11 @@ final class McpGeometrySnapshotCapture {
             }
         }
 
-        final Map<String, DeformerNode> deformersById = new LinkedHashMap<>();
-        final List<Deformer> allDeformers = safeCall(() -> model.deformers().all(), List.of());
-        for (Deformer deformer : allDeformers) {
-            final String id = deformer.id().value();
-            final String name = safeCall(deformer::name, id);
-            final String parentId = safeCall(deformer::parentDeformerId, Optional.<DeformerId>empty())
-                    .map(DeformerId::value)
-                    .orElse(null);
-            final String parentPartId = safeCall(deformer::parentPartId, Optional.<PartId>empty())
-                    .map(PartId::value)
-                    .orElse(null);
-            WarpAuthoringSnapshot warpSnap = null;
-            WarpMorphSnapshot warpMorphSnap = null;
-            RotationAuthoringSnapshot rotSnap = null;
-            RotationMorphSnapshot rotMorphSnap = null;
-            float staticBaseAngle = 0.0F;
-            RotationDeformerForm staticRotForm = null;
-            Map<String, ParameterInterpolation> interps = Map.of();
-            if (deformer instanceof WarpDeformer warp) {
-                warpSnap = safeCall(warp::authoringSnapshot, null);
-                warpMorphSnap = safeCall(warp::morphSnapshot, null);
-                if (warpSnap != null && !warpSnap.axes().isEmpty()) {
-                    registerSyntheticWarpAxes(warpSnap.axes(), paramsById, guidToId);
-                    interps = captureAxisInterpolations(
-                            model,
-                            ParameterBindingTarget.warpDeformer(deformer.id()),
-                            warpSnap.axes().stream()
-                                    .map(WarpAuthoringSnapshot.Axis::parameterId)
-                                    .toList());
-                }
-            } else if (deformer instanceof RotationDeformer rot) {
-                rotSnap = safeCall(rot::authoringSnapshot, null);
-                rotMorphSnap = safeCall(rot::morphSnapshot, null);
-                staticBaseAngle = safeCall(rot::baseAngle, 0.0F);
-                staticRotForm = safeCall(rot::form, null);
-                if (rotSnap != null && !rotSnap.axes().isEmpty()) {
-                    registerSyntheticRotationAxes(rotSnap.axes(), paramsById, guidToId);
-                    interps = captureAxisInterpolations(
-                            model,
-                            ParameterBindingTarget.rotationDeformer(deformer.id()),
-                            rotSnap.axes().stream()
-                                    .map(RotationAuthoringSnapshot.Axis::parameterId)
-                                    .toList());
-                }
-            }
-            deformersById.put(
-                    id,
-                    new DeformerNode(
-                            id,
-                            name,
-                            parentId,
-                            parentPartId,
-                            true,
-                            1.0F,
-                            null,
-                            null,
-                            warpSnap,
-                            warpMorphSnap,
-                            rotSnap,
-                            rotMorphSnap,
-                            staticBaseAngle,
-                            staticRotForm,
-                            interps));
-        }
+        final Map<String, DeformerNode> deformersById = captureDeformers(
+                model,
+                false,
+                axes -> registerSyntheticWarpAxes(axes, paramsById, guidToId),
+                axes -> registerSyntheticRotationAxes(axes, paramsById, guidToId));
 
         final List<Drawable> allDrawables = safeCall(() -> model.drawables().all(), List.of());
         final List<DrawableNode> drawableNodes = new ArrayList<>(allDrawables.size());
@@ -231,41 +165,7 @@ final class McpGeometrySnapshotCapture {
                     interps));
         }
 
-        final List<Glue> allGlues = safeCall(() -> model.glues().all(), List.of());
-        final List<GlueNode> glueNodes = new ArrayList<>(allGlues.size());
-        for (Glue glue : allGlues) {
-            final String id = glue.id().value();
-            String drawableAId = safeCall(() -> glue.drawableAId().value(), null);
-            if (drawableAId == null) {
-                final int idxA = safeCall(glue::drawableA, -1);
-                if (idxA >= 0 && idxA < drawableNodes.size()) {
-                    drawableAId = drawableNodes.get(idxA).id();
-                }
-            }
-            String drawableBId = safeCall(() -> glue.drawableBId().value(), null);
-            if (drawableBId == null) {
-                final int idxB = safeCall(glue::drawableB, -1);
-                if (idxB >= 0 && idxB < drawableNodes.size()) {
-                    drawableBId = drawableNodes.get(idxB).id();
-                }
-            }
-            if (drawableAId == null || drawableBId == null) {
-                continue;
-            }
-            final float intensity = McpPoseStageEvaluators.clamp01(safeCall(glue::intensity, 1.0F));
-            final List<GlueVertexBinding> bindings = safeCall(glue::vertexBindings, List.of());
-            final GlueAuthoringSnapshot glueSnap = safeCall(glue::authoringSnapshot, null);
-            final Map<String, ParameterInterpolation> interps =
-                    (glueSnap == null || glueSnap.axes().isEmpty())
-                            ? Map.of()
-                            : captureAxisInterpolations(
-                                    model,
-                                    ParameterBindingTarget.glue(glue.id()),
-                                    glueSnap.axes().stream()
-                                            .map(GlueAuthoringSnapshot.Axis::parameterId)
-                                            .toList());
-            glueNodes.add(new GlueNode(id, drawableAId, drawableBId, intensity, bindings, glueSnap, interps));
-        }
+        final List<GlueNode> glueNodes = captureGlues(model, drawableNodes);
 
         return new ModelPoseSnapshot(
                 Map.of(),
@@ -277,10 +177,10 @@ final class McpGeometrySnapshotCapture {
                 Collections.unmodifiableMap(paramsById),
                 Collections.unmodifiableMap(guidToId),
                 Map.of(),
-                Collections.unmodifiableMap(deformersById),
+                deformersById,
                 List.copyOf(drawableNodes),
                 List.of(),
-                List.copyOf(glueNodes),
+                glueNodes,
                 List.of(),
                 Set.of(),
                 List.of());

@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.attribute.ProjectedAttributePropertiesSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
 
@@ -186,23 +188,100 @@ final class ProjectedAttribute implements AnimationAttribute {
         return editable;
     }
 
+    private ProjectedAttributePropertiesSupport properties() {
+        return new ProjectedAttributePropertiesSupport(
+                new ProjectedAttributePropertiesSupport.HostAccess(
+                        core::requireCurrent,
+                        core::requireWriteAuthorization,
+                        attr -> core.requireInstance(
+                                "cubism.editor-model.attr.class", attr, "Editor animation attribute is invalid."),
+                        core::flag,
+                        core::unavailable,
+                        (dispatchLabel, undoLabel, mutation, verifier) ->
+                                EditorHostThread.dispatch(dispatchLabel, () -> {
+                                    core.write(
+                                            core.sceneDocument(fileContent, sceneSource),
+                                            attribute,
+                                            undoLabel,
+                                            attributeMutation(mutation),
+                                            verifier);
+                                    return null;
+                                }),
+                        () -> core.handles().trackCurve().attributeProperties(),
+                        () -> core.handles().trackCurve().attrSetFreezeMode(),
+                        () -> core.handles().trackCurve().attrFReadOnly()),
+                attribute,
+                kind);
+    }
+
     @Override
     public void setEditable(final boolean editable) {
-        core.requireWriteAuthorization();
-        EditorHostThread.dispatch("Cubism animation attribute editable write", () -> {
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Animation Attribute Editable",
-                    attributeMutation(() ->
-                            core.handles().trackCurve().attrSetFreezeMode().invoke(attribute, !editable)),
-                    () -> core.flag(
-                                    core.handles().trackCurve().attrEditable().invoke(attribute),
-                                    "Editor animation attribute editable")
-                            == editable);
-            return null;
-        });
+        properties().setEditable(editable);
+    }
+
+    @Override
+    public boolean freezeMode() {
+        return properties().freezeMode();
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        properties().setFreezeMode(freezeMode);
+    }
+
+    @Override
+    public boolean shyMode() {
+        return properties().shyMode();
+    }
+
+    @Override
+    public void setShyMode(final boolean shyMode) {
+        properties().setShyMode(shyMode);
+    }
+
+    @Override
+    public AdaptType adaptType() {
+        return properties().adaptType();
+    }
+
+    @Override
+    public void setAdaptType(final AdaptType adaptType) {
+        properties().setAdaptType(adaptType);
+    }
+
+    @Override
+    public boolean repeat() {
+        return properties().repeat();
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        properties().setRepeat(repeat);
+    }
+
+    @Override
+    public OptionalDouble repeatMin() {
+        return properties().repeatMin();
+    }
+
+    @Override
+    public OptionalDouble repeatMax() {
+        return properties().repeatMax();
+    }
+
+    @Override
+    public void setRepeatRange(final float min, final float max) {
+        properties().setRepeatRange(min, max);
+    }
+
+    @Override
+    public boolean readOnly() {
+        return properties().readOnly();
+    }
+
+    @Override
+    public void setReadOnly(final boolean readOnly) {
+        properties().setReadOnly(readOnly);
     }
 
     @Override
@@ -725,8 +804,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         Objects.requireNonNull(curveType, "curveType");
         core.requireEvalAuthorization();
         requireWritableAttribute();
-        final Object parameterSet = modelParameterSet();
-        final double value = evaluatedParameterValue(parameterSet);
+        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
+        final Object parameterSet = keyframeSupport.modelParameterSet();
+        final double value = keyframeSupport.evaluatedParameterValue(parameterSet);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
         core.writeWithLoopAssist(
@@ -756,13 +836,14 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         core.requireEvalAuthorization();
         requireWritableAttribute();
-        final Object sceneInstance = firstSceneInstance();
-        final Object parameterSet = modelParameterSet(sceneInstance);
+        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
+        final Object sceneInstance = keyframeSupport.firstSceneInstance();
+        final Object parameterSet = keyframeSupport.modelParameterSet(sceneInstance);
         final Object rootTrack =
                 core.handles().sceneMovie().sceneInstanceRootTrack().invoke(sceneInstance);
-        final Object time = currentTime(sceneInstance);
+        final Object time = keyframeSupport.currentTime(sceneInstance);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object viewContext = viewContext(sceneDocument);
+        final Object viewContext = keyframeSupport.viewContext(sceneDocument);
         final Object flags = core.handles().animation().newEvalFlagsCreate().construct(Boolean.FALSE);
         final int originalFrame =
                 core.intValue(core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
@@ -771,7 +852,7 @@ final class ProjectedAttribute implements AnimationAttribute {
             for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
                 core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, (int) frame);
                 core.handles().trackCurve().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
-                samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
+                samples.add(new BakedSample((int) frame, keyframeSupport.evaluatedParameterValue(parameterSet)));
             }
         } finally {
             core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, originalFrame);
@@ -799,34 +880,9 @@ final class ProjectedAttribute implements AnimationAttribute {
         return samples.size();
     }
 
-    /** First live instance of the scene this attribute animates. */
-    private Object firstSceneInstance() {
-        return ProjectedAttributeKeyframeSupport.of(this).firstSceneInstance();
-    }
-
-    private Object currentTime(final Object instance) {
-        return ProjectedAttributeKeyframeSupport.of(this).currentTime(instance);
-    }
-
-    private Object modelParameterSet() {
-        return ProjectedAttributeKeyframeSupport.of(this).modelParameterSet();
-    }
-
-    private Object modelParameterSet(final Object sceneInstance) {
-        return ProjectedAttributeKeyframeSupport.of(this).modelParameterSet(sceneInstance);
-    }
-
-    private double evaluatedParameterValue(final Object parameterSet) {
-        return ProjectedAttributeKeyframeSupport.of(this).evaluatedParameterValue(parameterSet);
-    }
-
     private int transformKeyframes(
             final java.util.function.IntUnaryOperator frameTransform, final KeyframeRemap remap, final String label) {
         return ProjectedAttributeKeyframeSupport.of(this).transformKeyframes(frameTransform, remap, label);
-    }
-
-    private Object viewContext(final Object sceneDocument) {
-        return ProjectedAttributeKeyframeSupport.of(this).viewContext(sceneDocument);
     }
 
     boolean matchesScalarKeyframe(final int frame, final double expectedValue) {

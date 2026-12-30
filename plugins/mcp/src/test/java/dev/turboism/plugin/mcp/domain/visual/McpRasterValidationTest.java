@@ -131,6 +131,61 @@ class McpRasterValidationTest {
         error("INVALID_RETAINED_RESULT", () -> f.run(List.of(color("a", 0, 1, 1))));
     }
 
+    @Test
+    void multipleChecksReusingTheSameFramesMatchExactCountsAndThresholds() throws Exception {
+        int[] frame0 = {
+            0xFFFF0000, 0xFF00FF00, 0x800000FF,
+            0x00FF00FF, 0xFFFFFFFF, 0xFF102030
+        };
+        int[] frame1 = {
+            0xFFFF0000, 0xFF00FE00, 0x800000FF,
+            0x0000FFFF, 0xFF000000, 0xFF102030
+        };
+        var f = new Fixture(3, 2, frame0, frame1);
+
+        var redCheck = color("red", 0, 3, 2);
+        redCheck.put("minimumRgba", List.of(255, 0, 0, 255));
+        redCheck.put("maximumRgba", List.of(255, 0, 0, 255));
+        redCheck.put("minimumFraction", new BigDecimal("0.16"));
+        redCheck.put("maximumFraction", new BigDecimal("0.17"));
+
+        var semiBlueCheck = color("semi-blue", 0, 2, 2);
+        semiBlueCheck.put("region", Map.of("x", 1, "y", 0, "width", 2, "height", 2));
+        semiBlueCheck.put("minimumRgba", List.of(0, 0, 255, 128));
+        semiBlueCheck.put("maximumRgba", List.of(0, 0, 255, 128));
+        semiBlueCheck.put("minimumFraction", new BigDecimal("0.25"));
+        semiBlueCheck.put("maximumFraction", new BigDecimal("0.25"));
+
+        var strictDiff = difference(0, 1, 3, 2, 0);
+        strictDiff.put("checkId", "diff-strict");
+        strictDiff.put("minimumFraction", new BigDecimal("0.33"));
+        strictDiff.put("maximumFraction", new BigDecimal("0.34"));
+
+        var tolerantDiff = difference(0, 1, 3, 2, 1);
+        tolerantDiff.put("checkId", "diff-tolerant");
+        tolerantDiff.put("minimumFraction", new BigDecimal("0.16"));
+        tolerantDiff.put("maximumFraction", new BigDecimal("0.17"));
+
+        var failingDiff = difference(1, 0, 3, 2, 0);
+        failingDiff.put("checkId", "diff-reverse-fail");
+        failingDiff.put("maximumFraction", new BigDecimal("0.10"));
+
+        var result = f.run(List.of(redCheck, semiBlueCheck, strictDiff, tolerantDiff, failingDiff));
+        assertEquals(true, result.get("ok"));
+        assertEquals(false, result.get("checksPassed"));
+        assertEquals(1L, row(result, 0).get("matchingPixels"));
+        assertEquals(true, row(result, 0).get("passed"));
+        assertEquals(1L, row(result, 1).get("matchingPixels"));
+        assertEquals(true, row(result, 1).get("passed"));
+        // (1,0) differs by 1 in green and (1,1) differs in white vs black; (0,1) is fully transparent in both.
+        assertEquals(2L, row(result, 2).get("matchingPixels"));
+        assertEquals(true, row(result, 2).get("passed"));
+        assertEquals(1L, row(result, 3).get("matchingPixels"));
+        assertEquals(true, row(result, 3).get("passed"));
+        assertEquals(2L, row(result, 4).get("matchingPixels"));
+        assertEquals(false, row(result, 4).get("passed"));
+    }
+
     static Map<String, Object> color(String id, int frame, int width, int height) {
         return new LinkedHashMap<>(Map.of(
                 "checkId",
