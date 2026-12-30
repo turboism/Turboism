@@ -135,7 +135,56 @@ jobs:
               raise SystemExit(0)
 
           changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-          shared_hits = [path for path in changed if is_shared(path)]
+
+          sys.path.insert(0, "scripts")
+          try:
+              from select_affected_tests import (
+                  build_project_graph,
+                  expand_reverse_dependents,
+                  parse_subprojects,
+              )
+
+              dir_to_project = parse_subprojects(
+                  Path("settings.gradle.kts").read_text(encoding="utf-8")
+              )
+              reverse_deps, external_src_dirs = build_project_graph(Path("."), dir_to_project)
+              shared_subproject_dirs = sorted(
+                  (
+                      (rel_dir, gradle_path)
+                      for rel_dir, gradle_path in dir_to_project.items()
+                      if rel_dir.startswith("plugins/shared/")
+                  ),
+                  key=lambda item: len(item[0]),
+                  reverse=True,
+              )
+              ordered_src_dirs = sorted(
+                  external_src_dirs.items(), key=lambda item: len(item[0]), reverse=True
+              )
+          except Exception as exc:
+              sys.stderr.write(f"scope: mode=all (failed to build shared plugin graph: {exc})\n")
+              print("mode=all")
+              print("projects=")
+              print("gradle_tasks=")
+              raise SystemExit(0)
+
+          shared_hits = []
+          shared_subprojects = set()
+          for path in changed:
+              if path.startswith("plugins/shared/"):
+                  matched_projects = set()
+                  for rel_dir, gradle_path in shared_subproject_dirs:
+                      if path == rel_dir or path.startswith(rel_dir + "/"):
+                          matched_projects.add(gradle_path)
+                          break
+                  for src_dir, consumers in ordered_src_dirs:
+                      if path == src_dir or path.startswith(src_dir + "/"):
+                          matched_projects.update(consumers)
+                  if matched_projects:
+                      shared_subprojects.update(matched_projects)
+                      continue
+              if is_shared(path):
+                  shared_hits.append(path)
+
           if shared_hits:
               sys.stderr.write(f"scope: mode=all (shared changes: {', '.join(shared_hits)})\n")
               print("mode=all")
@@ -143,12 +192,19 @@ jobs:
               print("gradle_tasks=")
               raise SystemExit(0)
 
-          touched = sorted({
+          touched_set = {
               parts[1]
               for path in changed
               for parts in (path.split("/"),)
               if len(parts) >= 3 and parts[0] == "plugins" and parts[1] in approved_modules
-          })
+          }
+          if shared_subprojects:
+              for project in expand_reverse_dependents(shared_subprojects, reverse_deps):
+                  if project.startswith(":plugins:") and not project.startswith(":plugins:shared:"):
+                      module = project.removeprefix(":plugins:")
+                      if module in approved_modules:
+                          touched_set.add(module)
+          touched = sorted(touched_set)
 
           if not touched:
               sys.stderr.write(f"scope: mode=none (changed={len(changed)}, cmd={' '.join(diff_cmd)})\n")
