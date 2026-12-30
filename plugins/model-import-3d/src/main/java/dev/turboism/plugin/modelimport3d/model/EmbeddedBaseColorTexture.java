@@ -4,16 +4,26 @@ import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
+import java.util.AbstractList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.RandomAccess;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /** Decoded source texels in glTF UV order (top row first), never resized or flipped. */
-public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int width, int height, List<Integer> pixels) {
+public final class EmbeddedBaseColorTexture {
+    private final int textureIndex;
+    private final int imageIndex;
+    private final int width;
+    private final int height;
+    private final int[] pixels;
+    private final int hashCode;
+
     /**
-     * Creates a new {@code EmbeddedBaseColorTexture} instance.
+     * Creates a new {@code EmbeddedBaseColorTexture} instance from boxed ARGB pixels.
      *
      * @param textureIndex the texture index
      * @param imageIndex the image index
@@ -21,8 +31,31 @@ public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int wid
      * @param height the height
      * @param pixels the pixels
      */
-    public EmbeddedBaseColorTexture {
-        pixels = List.copyOf(pixels);
+    public EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int width, int height, List<Integer> pixels) {
+        this(textureIndex, imageIndex, width, height, toIntArray(pixels), true);
+    }
+
+    /**
+     * Creates a new {@code EmbeddedBaseColorTexture} instance from primitive ARGB pixels.
+     *
+     * @param textureIndex the texture index
+     * @param imageIndex the image index
+     * @param width the width
+     * @param height the height
+     * @param pixels the pixels
+     */
+    public EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int width, int height, int[] pixels) {
+        this(
+                textureIndex,
+                imageIndex,
+                width,
+                height,
+                Objects.requireNonNull(pixels, "pixels").clone(),
+                true);
+    }
+
+    private EmbeddedBaseColorTexture(
+            int textureIndex, int imageIndex, int width, int height, int[] ownedPixels, boolean trusted) {
         if (textureIndex < 0
                 || imageIndex < 0
                 || width <= 0
@@ -30,11 +63,141 @@ public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int wid
                 || (width & (width - 1)) != 0
                 || (height & (height - 1)) != 0
                 || (long) width * height > AuthorizedImageContent.MAX_RGBA_BYTES / 4L
-                || pixels.size() != (long) width * height
-                || pixels.stream().anyMatch(p -> (p >>> 24) != 255)) {
+                || ownedPixels.length != (long) width * height
+                || !allOpaque(ownedPixels)) {
             throw new IllegalArgumentException(
                     "opaque power-of-two base-color textures within the RGBA budget required");
         }
+        this.textureIndex = textureIndex;
+        this.imageIndex = imageIndex;
+        this.width = width;
+        this.height = height;
+        this.pixels = ownedPixels;
+        int h = textureIndex;
+        h = 31 * h + imageIndex;
+        h = 31 * h + width;
+        h = 31 * h + height;
+        h = 31 * h + Arrays.hashCode(ownedPixels);
+        this.hashCode = h;
+    }
+
+    private static int[] toIntArray(List<Integer> pixels) {
+        Objects.requireNonNull(pixels, "pixels");
+        int size = pixels.size();
+        int[] copy = new int[size];
+        for (int i = 0; i < size; i++) {
+            copy[i] = pixels.get(i);
+        }
+        return copy;
+    }
+
+    private static boolean allOpaque(int[] pixels) {
+        for (int p : pixels) {
+            if ((p >>> 24) != 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns the texture index.
+     *
+     * @return the texture index
+     */
+    public int textureIndex() {
+        return textureIndex;
+    }
+
+    /**
+     * Returns the image index.
+     *
+     * @return the image index
+     */
+    public int imageIndex() {
+        return imageIndex;
+    }
+
+    /**
+     * Returns the texture width in pixels.
+     *
+     * @return the texture width
+     */
+    public int width() {
+        return width;
+    }
+
+    /**
+     * Returns the texture height in pixels.
+     *
+     * @return the texture height
+     */
+    public int height() {
+        return height;
+    }
+
+    /**
+     * Returns an unmodifiable list view of the decoded ARGB pixels.
+     *
+     * @return an unmodifiable view of the pixels
+     */
+    public List<Integer> pixels() {
+        return new PixelList(pixels);
+    }
+
+    /**
+     * Returns the packed ARGB pixel at the given linear index without boxing.
+     *
+     * @param index the zero-based pixel index in row-major order
+     * @return the packed ARGB pixel
+     */
+    public int pixelAt(int index) {
+        return pixels[index];
+    }
+
+    /**
+     * Returns a defensive copy of the packed ARGB pixel array.
+     *
+     * @return a copy of the decoded ARGB pixels
+     */
+    public int[] copyPixels() {
+        return pixels.clone();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof EmbeddedBaseColorTexture other)) {
+            return false;
+        }
+        return hashCode == other.hashCode
+                && textureIndex == other.textureIndex
+                && imageIndex == other.imageIndex
+                && width == other.width
+                && height == other.height
+                && Arrays.equals(pixels, other.pixels);
+    }
+
+    @Override
+    public int hashCode() {
+        return hashCode;
+    }
+
+    @Override
+    public String toString() {
+        return "EmbeddedBaseColorTexture[textureIndex="
+                + textureIndex
+                + ", imageIndex="
+                + imageIndex
+                + ", width="
+                + width
+                + ", height="
+                + height
+                + ", pixelCount="
+                + pixels.length
+                + "]";
     }
 
     /**
@@ -90,9 +253,10 @@ public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int wid
                 var decoded = reader.read(0);
                 require(decoded != null, "PNG decode");
                 int w = decoded.getWidth(), h = decoded.getHeight();
-                var pixels = new ArrayList<Integer>(w * h);
-                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) pixels.add(decoded.getRGB(x, y));
-                return new EmbeddedBaseColorTexture(texture, image, w, h, pixels);
+                require(w > 0 && h > 0 && (long) w * h <= AuthorizedImageContent.MAX_RGBA_BYTES / 4L, "PNG dimensions");
+                int[] pixels = new int[w * h];
+                decoded.getRGB(0, 0, w, h, pixels, 0, w);
+                return new EmbeddedBaseColorTexture(texture, image, w, h, pixels, true);
             } finally {
                 reader.dispose();
             }
@@ -103,5 +267,23 @@ public record EmbeddedBaseColorTexture(int textureIndex, int imageIndex, int wid
 
     private static void require(boolean ok, String message) {
         if (!ok) throw new IllegalArgumentException(message);
+    }
+
+    private static final class PixelList extends AbstractList<Integer> implements RandomAccess {
+        private final int[] pixels;
+
+        private PixelList(int[] pixels) {
+            this.pixels = pixels;
+        }
+
+        @Override
+        public Integer get(int index) {
+            return pixels[index];
+        }
+
+        @Override
+        public int size() {
+            return pixels.length;
+        }
     }
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.17` |
+| バージョン | `0.68.18` |
 | プラグイン ID | `dev.turboism.plugin.paletteflyout` |
 | カテゴリ | `workflow` |
 | タグ | palette, flyout, workflow, floating-window |
@@ -91,6 +91,10 @@ interface: embedded
 - プラグインを無効化するとアクティブなフライアウトは即座に閉じられ、元のドックへ復元されます。
 
 ## 変更履歴
+
+### 0.68.18
+
+- 同期トグルとパネルグループ割り当てのデフォルト値を宣言し、インラインおよびページ単位のリセット操作で既定値に戻せるようにしました。
 
 ### 0.68.17
 
