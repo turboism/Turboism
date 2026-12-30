@@ -179,6 +179,109 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void containsPendingPostStateRecursesIntoNestedAndHoistedGroupsWithoutMatchingOtherCodes() {
+        final HistoryEntryDetail pendingLeaf = HistoryEntryDetail.labelOnly(
+                "Pending child", HistoryOrigin.hostUnattributed(), "history.detail.post-state-unavailable");
+        final HistoryEntryDetail afterUnavailableLeaf = HistoryEntryDetail.labelOnly(
+                "Normalized missing", HistoryOrigin.hostUnattributed(), "history.after-value-unavailable");
+        final HistoryEntryDetail fullLeaf = HistoryEntryDetail.labelOnly(
+                "Complete child", HistoryOrigin.hostUnattributed(), "history.detail.native-decoded");
+
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(null));
+        assertTrue(EditorHistorySnapshotSupport.containsPendingPostState(pendingLeaf));
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(afterUnavailableLeaf));
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(fullLeaf));
+
+        final HistoryEntryDetail singleLevelGroup = new HistoryEntryDetail(
+                "Group partial",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(pendingLeaf, fullLeaf), false)),
+                Optional.of("history.detail.group-partial"));
+        assertTrue(EditorHistorySnapshotSupport.containsPendingPostState(singleLevelGroup));
+
+        final HistoryEntryDetail hoistedScopeVaryGroup = new HistoryEntryDetail(
+                "Hoisted scope vary",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(fullLeaf, pendingLeaf), false)),
+                Optional.of("history.detail.group-scope-vary"));
+        assertTrue(EditorHistorySnapshotSupport.containsPendingPostState(hoistedScopeVaryGroup));
+
+        final HistoryEntryDetail nestedGroup = new HistoryEntryDetail(
+                "Outer group",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(singleLevelGroup), false)),
+                Optional.of("history.detail.group-partial"));
+        assertTrue(EditorHistorySnapshotSupport.containsPendingPostState(nestedGroup));
+
+        final HistoryEntryDetail nonPendingGroup = new HistoryEntryDetail(
+                "Non-pending partial group",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(afterUnavailableLeaf, fullLeaf), false)),
+                Optional.of("history.detail.group-partial"));
+        assertFalse(EditorHistorySnapshotSupport.containsPendingPostState(nonPendingGroup));
+    }
+
+    @Test
+    void observedUsableRejectsGroupsContainingPendingPostStateDescendantsEvenWhenSettled() {
+        final Entry entry = new Entry("Grouped edit", true);
+        entry.groupCount = 2;
+        final HistoryEntryDetail pendingLeaf = HistoryEntryDetail.labelOnly(
+                "Pending child", HistoryOrigin.hostUnattributed(), "history.detail.post-state-unavailable");
+        final HistoryEntryDetail completeLeaf = HistoryEntryDetail.labelOnly(
+                "Complete child", HistoryOrigin.hostUnattributed(), "history.detail.native-decoded");
+        final HistoryEntryDetail pendingGroup = new HistoryEntryDetail(
+                "Grouped edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(pendingLeaf, completeLeaf), false)),
+                Optional.of("history.detail.group-values-vary"));
+        final HistoryEntryDetail nestedPendingGroup = new HistoryEntryDetail(
+                "Outer grouped edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(pendingGroup), false)),
+                Optional.of("history.detail.group-partial"));
+        final HistoryEntryDetail stableGroup = new HistoryEntryDetail(
+                "Stable grouped edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(completeLeaf, completeLeaf), false)),
+                Optional.of("history.detail.group-partial"));
+
+        final VerifiedMemberResolver res = resolver();
+        assertFalse(
+                EditorHistorySnapshotSupport.observedUsable(
+                        res, entry, Optional.of(pendingGroup), OptionalInt.of(2), true),
+                "group with pending post-state child must not be reused even when settled");
+        assertFalse(
+                EditorHistorySnapshotSupport.observedUsable(
+                        res, entry, Optional.of(nestedPendingGroup), OptionalInt.of(1), true),
+                "nested group with pending post-state descendant must not be reused");
+        assertTrue(
+                EditorHistorySnapshotSupport.observedUsable(
+                        res, entry, Optional.of(stableGroup), OptionalInt.of(2), true),
+                "group without pending post-state descendants remains usable");
+    }
+
+    @Test
     void assignsStableEntryIdsAndProjectsRegisteredTransactionMetadata() {
         final Manager manager = new Manager();
         final Entry entry = new Entry("Adjust eye glues", true);

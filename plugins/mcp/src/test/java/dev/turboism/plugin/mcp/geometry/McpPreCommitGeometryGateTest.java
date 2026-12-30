@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Deformers;
@@ -26,6 +27,7 @@ import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
@@ -642,7 +644,7 @@ final class McpPreCommitGeometryGateTest {
         final var glueUnrelated =
                 mockGlue("glue-unrelated", "mesh-unrelated", "mesh-unrelated", -1, -1, bindings, unrelatedReads);
 
-        final var model = mockModelWithGlues(
+        final var model = mockModel(
                 List.of(paramX),
                 List.of(warpC),
                 List.of(meshA, meshB, meshC, meshUnrelated),
@@ -753,6 +755,189 @@ final class McpPreCommitGeometryGateTest {
                 "s6", "turboism.parameters.write", Map.of("parameterId", "X", "value", 0.5), writeDescriptor);
         assertFalse(McpTransactionGeometryGateSupport.fromStepPlans(List.of(staticMeshStep, untargetedWriteStep))
                 .hasExplicitTargets());
+    }
+
+    @Test
+    void deformerCaptureSharesLogicWhileRespectingAppearanceAndSyntheticAxisRegistration() {
+        final var warpAxis = new WarpAuthoringSnapshot.Axis(
+                "guid-warp", new ParameterId("WarpParam"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+        final var warpCells = List.of(
+                new WarpAuthoringSnapshot.Cell("w0", List.of(new WarpAuthoringSnapshot.Coordinate("guid-warp", 0f))));
+        final var warpForms =
+                List.of(new WarpAuthoringSnapshot.Form("w0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f)));
+        final var warpSnapshot = new WarpAuthoringSnapshot(
+                new DeformerId("warp-1"), "warp-1-guid", 1, 1, false, List.of(warpAxis), warpCells, warpForms);
+
+        final var rotAxis = new RotationAuthoringSnapshot.Axis(
+                "guid-rot", new ParameterId("RotParam"), -30f, 0f, 30f, List.of(-30f, 0f, 30f));
+        final var rotCells = List.of(new RotationAuthoringSnapshot.Cell(
+                "r0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-rot", 0f))));
+        final var rotForm = new RotationDeformerForm(15f, 10f, 20f, 1f, false, false);
+        final var rotForms = List.of(new RotationAuthoringSnapshot.Form("r0", rotForm, Optional.of(1f)));
+        final var rotSnapshot = new RotationAuthoringSnapshot(
+                new DeformerId("rot-1"), "rot-1-guid", 5.0f, List.of(rotAxis), rotCells, rotForms);
+
+        final var multiply = new Color(0.5f, 0.6f, 0.7f, 1.0f);
+        final var screen = new Color(0.1f, 0.2f, 0.3f, 1.0f);
+        final var appearanceCalls = new AtomicInteger();
+
+        final WarpDeformer warp = proxy(WarpDeformer.class, (method, args) -> switch (method) {
+            case "id" -> new DeformerId("warp-1");
+            case "name" -> "Warp One";
+            case "parentDeformerId" -> Optional.empty();
+            case "parentPartId" -> Optional.empty();
+            case "visibleInHierarchy", "visible" -> {
+                appearanceCalls.incrementAndGet();
+                yield false;
+            }
+            case "getOpacity" -> {
+                appearanceCalls.incrementAndGet();
+                yield 0.4f;
+            }
+            case "multiplyColor" -> {
+                appearanceCalls.incrementAndGet();
+                yield multiply;
+            }
+            case "screenColor" -> {
+                appearanceCalls.incrementAndGet();
+                yield screen;
+            }
+            case "authoringSnapshot" -> warpSnapshot;
+            case "morphSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        final RotationDeformer rot = proxy(RotationDeformer.class, (method, args) -> switch (method) {
+            case "id" -> new DeformerId("rot-1");
+            case "name" -> "Rot One";
+            case "parentDeformerId" -> Optional.of(new DeformerId("warp-1"));
+            case "parentPartId" -> Optional.empty();
+            case "visibleInHierarchy", "visible" -> {
+                appearanceCalls.incrementAndGet();
+                yield false;
+            }
+            case "getOpacity" -> {
+                appearanceCalls.incrementAndGet();
+                yield 0.4f;
+            }
+            case "multiplyColor" -> {
+                appearanceCalls.incrementAndGet();
+                yield multiply;
+            }
+            case "screenColor" -> {
+                appearanceCalls.incrementAndGet();
+                yield screen;
+            }
+            case "authoringSnapshot" -> rotSnapshot;
+            case "morphSnapshot" -> null;
+            case "baseAngle" -> 5.0f;
+            case "form" -> rotForm;
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        final CubismModel model = mockModel(List.of(), List.of(warp, rot), List.of(), List.of());
+
+        final var geometrySnap = McpGeometrySnapshotCapture.captureGeometrySnapshot(model);
+        assertEquals(0, appearanceCalls.get(), "Geometry snapshot mode must not query deformer appearance methods");
+        assertEquals(
+                List.of("WarpParam", "RotParam"),
+                new ArrayList<>(geometrySnap.parametersById().keySet()));
+        assertEquals("WarpParam", geometrySnap.parameterGuidToId().get("guid-warp"));
+        assertEquals("RotParam", geometrySnap.parameterGuidToId().get("guid-rot"));
+
+        final var geomWarp = geometrySnap.deformersById().get("warp-1");
+        final var geomRot = geometrySnap.deformersById().get("rot-1");
+        assertNotNull(geomWarp);
+        assertNotNull(geomRot);
+        assertTrue(geomWarp.visibleInHierarchy());
+        assertEquals(1.0f, geomWarp.opacity());
+        assertNull(geomWarp.multiplyColor());
+        assertNull(geomWarp.screenColor());
+        assertEquals(warpSnapshot, geomWarp.warpSnapshot());
+        assertEquals("warp-1", geomRot.parentDeformerId());
+        assertEquals(5.0f, geomRot.staticBaseAngle());
+        assertEquals(rotForm, geomRot.staticRotationForm());
+        assertEquals(rotSnapshot, geomRot.rotationSnapshot());
+
+        final var poseDeformers = McpPoseSnapshotCapture.captureDeformers(model, true, null, null);
+        assertTrue(appearanceCalls.get() > 0, "Pose snapshot mode must read deformer appearance methods");
+        final var poseWarp = poseDeformers.get("warp-1");
+        final var poseRot = poseDeformers.get("rot-1");
+        assertFalse(poseWarp.visibleInHierarchy());
+        assertEquals(0.4f, poseWarp.opacity(), 1e-6f);
+        assertEquals(multiply, poseWarp.multiplyColor());
+        assertEquals(screen, poseWarp.screenColor());
+        assertEquals(geomWarp.warpSnapshot(), poseWarp.warpSnapshot());
+        assertFalse(poseRot.visibleInHierarchy());
+        assertEquals(0.4f, poseRot.opacity(), 1e-6f);
+        assertEquals(multiply, poseRot.multiplyColor());
+        assertEquals(screen, poseRot.screenColor());
+        assertEquals(geomRot.rotationSnapshot(), poseRot.rotationSnapshot());
+    }
+
+    @Test
+    void glueCaptureResolvesIndexFallbacksClampsIntensityAndSkipsUnresolvedEndpoints() {
+        final var meshA = mockMesh(
+                "mesh-a",
+                null,
+                List.of(),
+                List.of(),
+                List.of(new ArtMeshAuthoringSnapshot.Form("a0", quad(0f, 0f, 50f, 50f), 500, Optional.of(1f))));
+        final var meshB = mockMesh(
+                "mesh-b",
+                null,
+                List.of(),
+                List.of(),
+                List.of(new ArtMeshAuthoringSnapshot.Form("b0", quad(50f, 0f, 100f, 50f), 500, Optional.of(1f))));
+
+        final Glue directGlue = proxy(Glue.class, (method, args) -> switch (method) {
+            case "id" -> new GlueId("glue-direct");
+            case "drawableAId" -> new ArtMeshId("mesh-a");
+            case "drawableBId" -> new ArtMeshId("mesh-b");
+            case "intensity" -> 1.5f;
+            case "vertexBindings" -> List.of();
+            case "authoringSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(method);
+        });
+        final Glue fallbackGlue = proxy(Glue.class, (method, args) -> switch (method) {
+            case "id" -> new GlueId("glue-fallback");
+            case "drawableAId" -> throw new UnsupportedOperationException("id unavailable");
+            case "drawableA" -> 1;
+            case "drawableBId" -> null;
+            case "drawableB" -> 0;
+            case "intensity" -> -0.25f;
+            case "vertexBindings" -> List.of();
+            case "authoringSnapshot" -> null;
+            default -> throw new UnsupportedOperationException(method);
+        });
+        final Glue unresolvedGlue = proxy(Glue.class, (method, args) -> switch (method) {
+            case "id" -> new GlueId("glue-unresolved");
+            case "drawableAId" -> null;
+            case "drawableA" -> 99;
+            case "drawableBId" -> new ArtMeshId("mesh-b");
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        final CubismModel model = mockModel(
+                List.of(), List.of(), List.of(meshA, meshB), List.of(directGlue, fallbackGlue, unresolvedGlue));
+
+        final var geometrySnap = McpGeometrySnapshotCapture.captureGeometrySnapshot(model);
+        final var sharedGlues = McpPoseSnapshotCapture.captureGlues(model, geometrySnap.drawables());
+
+        assertEquals(2, geometrySnap.glues().size());
+        assertEquals(geometrySnap.glues(), sharedGlues);
+
+        final var first = geometrySnap.glues().get(0);
+        assertEquals("glue-direct", first.id());
+        assertEquals("mesh-a", first.drawableAId());
+        assertEquals("mesh-b", first.drawableBId());
+        assertEquals(1.0f, first.baselineIntensity(), 1e-6f);
+
+        final var second = geometrySnap.glues().get(1);
+        assertEquals("glue-fallback", second.id());
+        assertEquals("mesh-b", second.drawableAId());
+        assertEquals("mesh-a", second.drawableBId());
+        assertEquals(0.0f, second.baselineIntensity(), 1e-6f);
     }
 
     // ---- Test fixture helpers -----------------------------------------------
@@ -975,10 +1160,10 @@ final class McpPreCommitGeometryGateTest {
 
     private static CubismModel mockModel(
             final List<Parameter> parameters, final List<Deformer> deformers, final List<Drawable> meshes) {
-        return mockModelWithGlues(parameters, deformers, meshes, List.of());
+        return mockModel(parameters, deformers, meshes, List.of());
     }
 
-    private static CubismModel mockModelWithGlues(
+    private static CubismModel mockModel(
             final List<Parameter> parameters,
             final List<Deformer> deformers,
             final List<Drawable> meshes,

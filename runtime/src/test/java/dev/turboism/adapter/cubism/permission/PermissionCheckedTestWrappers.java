@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.permission;
 
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -9,6 +10,11 @@ import dev.turboism.sdk.cubism.model.ParameterGroup;
 public final class PermissionCheckedTestWrappers {
 
     private PermissionCheckedTestWrappers() {}
+
+    public static AnimationAttribute wrapAnimationAttribute(
+            final PermissionCheckedFacadeSupport facade, final AnimationAttribute delegate) {
+        return new PermissionCheckedAnimationAttribute(facade, delegate);
+    }
 
     public static ArtPath wrapArtPath(
             final PermissionCheckedFacadeSupport facade, final Object wrapperOwner, final ArtPath delegate) {

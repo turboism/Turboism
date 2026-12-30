@@ -1,8 +1,11 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureAxisInterpolations;
+import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureDeformerNode;
+import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.captureGlueNode;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.openReadScope;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.pointsToFloats;
+import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.resolveGlueEndpointId;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.safeCall;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.safeFloatArray;
 import static dev.turboism.plugin.mcp.geometry.McpPoseSnapshotCapture.safeIntArray;
@@ -15,19 +18,12 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Glue;
-import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.RotationDeformer;
-import dev.turboism.sdk.cubism.model.RotationDeformerForm;
-import dev.turboism.sdk.cubism.model.RotationMorphSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.WarpDeformer;
-import dev.turboism.sdk.cubism.model.WarpMorphSnapshot;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -140,8 +136,8 @@ final class McpGeometrySnapshotCapture {
         final List<GlueTopology> glueTopologies = new ArrayList<>(allGlues.size());
         for (Glue glue : allGlues) {
             final String id = glue.id().value();
-            final String drawableAId = resolveGlueEndpointId(glue, true, drawableIdsByIndex);
-            final String drawableBId = resolveGlueEndpointId(glue, false, drawableIdsByIndex);
+            final String drawableAId = resolveGlueEndpointId(glue, true, totalModelDrawables, drawableIdsByIndex::get);
+            final String drawableBId = resolveGlueEndpointId(glue, false, totalModelDrawables, drawableIdsByIndex::get);
             glueTopologies.add(new GlueTopology(id, drawableAId, drawableBId));
         }
 
@@ -156,7 +152,15 @@ final class McpGeometrySnapshotCapture {
                 continue;
             }
             deformersById.put(
-                    id, captureDeformerNode(model, deformer, id, deformerParentById.get(id), paramsById, guidToId));
+                    id,
+                    captureDeformerNode(
+                            model,
+                            deformer,
+                            id,
+                            deformerParentById.get(id),
+                            false,
+                            axes -> registerSyntheticWarpAxes(axes, paramsById, guidToId),
+                            axes -> registerSyntheticRotationAxes(axes, paramsById, guidToId)));
         }
 
         final List<DrawableNode> drawableNodes = new ArrayList<>(
@@ -182,7 +186,7 @@ final class McpGeometrySnapshotCapture {
             if (closure != null && !closure.requiredGlueIds().contains(topo.id())) {
                 continue;
             }
-            glueNodes.add(captureGlueNode(model, allGlues.get(i), topo));
+            glueNodes.add(captureGlueNode(model, allGlues.get(i), topo.id(), topo.drawableAId(), topo.drawableBId()));
         }
 
         return new ModelPoseSnapshot(
@@ -342,21 +346,6 @@ final class McpGeometrySnapshotCapture {
         }
     }
 
-    private static String resolveGlueEndpointId(
-            final Glue glue, final boolean firstEndpoint, final List<String> drawableIdsByIndex) {
-        final String endpointId = firstEndpoint
-                ? safeCall(() -> glue.drawableAId().value(), null)
-                : safeCall(() -> glue.drawableBId().value(), null);
-        if (endpointId != null) {
-            return endpointId;
-        }
-        final int idx = firstEndpoint ? safeCall(glue::drawableA, -1) : safeCall(glue::drawableB, -1);
-        if (idx >= 0 && idx < drawableIdsByIndex.size()) {
-            return drawableIdsByIndex.get(idx);
-        }
-        return null;
-    }
-
     private static void captureParameters(
             final CubismModel model, final Map<String, ParameterSpec> paramsById, final Map<String, String> guidToId) {
         final List<Parameter> allParams = safeCall(() -> model.parameters().all(), List.of());
@@ -382,69 +371,6 @@ final class McpGeometrySnapshotCapture {
                 guidToId.putIfAbsent(guid, id);
             }
         }
-    }
-
-    private static DeformerNode captureDeformerNode(
-            final CubismModel model,
-            final Deformer deformer,
-            final String id,
-            final String parentId,
-            final Map<String, ParameterSpec> paramsById,
-            final Map<String, String> guidToId) {
-        final String name = safeCall(deformer::name, id);
-        final String parentPartId = safeCall(deformer::parentPartId, Optional.<PartId>empty())
-                .map(PartId::value)
-                .orElse(null);
-        WarpAuthoringSnapshot warpSnap = null;
-        WarpMorphSnapshot warpMorphSnap = null;
-        RotationAuthoringSnapshot rotSnap = null;
-        RotationMorphSnapshot rotMorphSnap = null;
-        float staticBaseAngle = 0.0F;
-        RotationDeformerForm staticRotForm = null;
-        Map<String, ParameterInterpolation> interps = Map.of();
-        if (deformer instanceof WarpDeformer warp) {
-            warpSnap = safeCall(warp::authoringSnapshot, null);
-            warpMorphSnap = safeCall(warp::morphSnapshot, null);
-            if (warpSnap != null && !warpSnap.axes().isEmpty()) {
-                registerSyntheticWarpAxes(warpSnap.axes(), paramsById, guidToId);
-                interps = captureAxisInterpolations(
-                        model,
-                        ParameterBindingTarget.warpDeformer(deformer.id()),
-                        warpSnap.axes().stream()
-                                .map(WarpAuthoringSnapshot.Axis::parameterId)
-                                .toList());
-            }
-        } else if (deformer instanceof RotationDeformer rot) {
-            rotSnap = safeCall(rot::authoringSnapshot, null);
-            rotMorphSnap = safeCall(rot::morphSnapshot, null);
-            staticBaseAngle = safeCall(rot::baseAngle, 0.0F);
-            staticRotForm = safeCall(rot::form, null);
-            if (rotSnap != null && !rotSnap.axes().isEmpty()) {
-                registerSyntheticRotationAxes(rotSnap.axes(), paramsById, guidToId);
-                interps = captureAxisInterpolations(
-                        model,
-                        ParameterBindingTarget.rotationDeformer(deformer.id()),
-                        rotSnap.axes().stream()
-                                .map(RotationAuthoringSnapshot.Axis::parameterId)
-                                .toList());
-            }
-        }
-        return new DeformerNode(
-                id,
-                name,
-                parentId,
-                parentPartId,
-                true,
-                1.0F,
-                null,
-                null,
-                warpSnap,
-                warpMorphSnap,
-                rotSnap,
-                rotMorphSnap,
-                staticBaseAngle,
-                staticRotForm,
-                interps);
     }
 
     private static DrawableNode captureDrawableNode(
@@ -507,22 +433,6 @@ final class McpGeometrySnapshotCapture {
                 baselinePos,
                 artSnap,
                 interps);
-    }
-
-    private static GlueNode captureGlueNode(final CubismModel model, final Glue glue, final GlueTopology topo) {
-        final float intensity = McpPoseStageEvaluators.clamp01(safeCall(glue::intensity, 1.0F));
-        final List<GlueVertexBinding> bindings = safeCall(glue::vertexBindings, List.of());
-        final GlueAuthoringSnapshot glueSnap = safeCall(glue::authoringSnapshot, null);
-        final Map<String, ParameterInterpolation> interps =
-                (glueSnap == null || glueSnap.axes().isEmpty())
-                        ? Map.of()
-                        : captureAxisInterpolations(
-                                model,
-                                ParameterBindingTarget.glue(glue.id()),
-                                glueSnap.axes().stream()
-                                        .map(GlueAuthoringSnapshot.Axis::parameterId)
-                                        .toList());
-        return new GlueNode(topo.id(), topo.drawableAId(), topo.drawableBId(), intensity, bindings, glueSnap, interps);
     }
 
     private static void registerSyntheticMeshAxes(
