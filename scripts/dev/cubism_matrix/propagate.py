@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 from .artifacts import artifact_facts, load_source_records
 from .bytecode import JarIndex, verify_selector
@@ -72,6 +73,8 @@ def load_symbol_resolver(module_path: Path | None = None):
     # Python 3.12+, and which pickle consults for its pair-map caches — and
     # silently break any later resolve() in the same process.
     spec = importlib.util.spec_from_file_location(path.stem, path)
+    if spec is None or spec.loader is None:
+        return None
     existing = sys.modules.get(spec.name)
     if existing is not None and getattr(existing, "__file__", None) == str(path):
         # Already loaded from the same file: reuse it. A second exec would
@@ -192,6 +195,8 @@ def propagated_record(
         {},
         ref_dir=ref_dir,
     )
+    if record is None:
+        raise ValueError(f"failed to derive propagated record for {to_version} {family}")
     # derive_record pins the default editor jar; core slices verified against
     # source["artifact"]["name"], so the record must pin that artifact.
     record["artifact"] = artifact_facts(to_version, source["artifact"]["name"], ref_dir=ref_dir)
@@ -322,13 +327,13 @@ def propagate_family(
     candidates = dict(load_family_packs(family, pack_dir=pack_dir))
     if source_pack is not None:
         candidates = {from_version: source_pack, **candidates}
-    results = []
+    results: list[dict[str, Any]] = []
     writes: list[tuple[Path, dict]] = []
     for version in targets:
         if version == from_version:
             results.append({"version": version, "outcome": "self"})
             continue
-        entry = {
+        entry: dict[str, Any] = {
             "version": version,
             "selectorsTotal": len(source["selectors"]),
             "selectorsVerified": 0,
@@ -471,7 +476,7 @@ def matrix_cell(
     jar = jar_for(sources[0][1]["artifact"]["name"])
     if jar is None:
         return {"status": "no-artifact"}
-    best = None
+    best: dict[str, Any] | None = None
     for source_version, source in sources:
         failures = []
         rescued = 0
@@ -493,6 +498,8 @@ def matrix_cell(
                 "failures": failures,
                 "symbolMapRescued": rescued,
             }
+    if best is None:
+        raise ValueError(f"no source records for {family} {version}")
     return {"status": "blocked", **best}
 
 

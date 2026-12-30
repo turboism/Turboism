@@ -12,6 +12,9 @@
 #   8. missing python3             -> non-zero exit with an explicit error
 #   9. --list-files                -> emits tracked scripts including hooks + uninstall.command + gradlew
 #  10. --format                    -> runs shfmt -w on managed scripts excluding gradlew & validation/
+#  11. warning ratchet underused   -> non-zero exit when actual count < baseline ceiling
+#  12. warning ratchet zeroed      -> non-zero exit when a baseline file has 0 warnings
+#  13. warning ratchet missing     -> non-zero exit when a baseline file no longer exists / is unscanned
 #
 # The lint runs against this repository's tracked scripts; the shellcheck and shfmt
 # binaries are replaced with stubs so no real tool versions are required.
@@ -49,10 +52,15 @@ exit 0
 STUB
 chmod +x "${WORK_ROOT}/passing-shfmt"
 
+cat >"${WORK_ROOT}/empty-baseline.json" <<'JSON'
+{"schemaVersion": 1, "maxWarningsByFile": {}}
+JSON
+
 run_lint() {
   local shellcheck_bin="$1"
   local shfmt_bin="${2:-${WORK_ROOT}/passing-shfmt}"
-  (cd "${REPO_ROOT}" && SHELLCHECK_BIN="${shellcheck_bin}" SHFMT_BIN="${shfmt_bin}" bash "${LINT_SCRIPT}")
+  local baseline_file="${3:-${WORK_ROOT}/empty-baseline.json}"
+  (cd "${REPO_ROOT}" && SHELLCHECK_BIN="${shellcheck_bin}" SHFMT_BIN="${shfmt_bin}" SHELLCHECK_WARNING_BASELINE="${baseline_file}" bash "${LINT_SCRIPT}")
 }
 
 # ---------- 1. missing shellcheck fails the gate ----------
@@ -226,6 +234,48 @@ elif grep -Eq -- "(^| )validation/" "${WORK_ROOT}/shfmt-invocation.log"; then
   fail "--format: validation/ scripts must be excluded from shfmt --format"
 else
   pass "--format invokes shfmt -w on managed scripts excluding gradlew and validation/"
+fi
+
+# ---------- 11. warning ratchet fails closed when actual count < baseline ceiling ----------
+TOTAL=$((TOTAL + 1))
+cat >"${WORK_ROOT}/underused-baseline.json" <<'JSON'
+{"schemaVersion": 1, "maxWarningsByFile": {"packaging/java-installer/uninstall.command": 2}}
+JSON
+if run_lint "${WORK_ROOT}/warning-regression-shellcheck" "${WORK_ROOT}/passing-shfmt" "${WORK_ROOT}/underused-baseline.json" >"${WORK_ROOT}/underused.log" 2>&1; then
+  fail "warning ratchet underused: expected non-zero exit when actual count < ceiling"
+elif ! grep -q "warning ratchet baseline is stale" "${WORK_ROOT}/underused.log" ||
+  ! grep -q "lower ceiling to 1" "${WORK_ROOT}/underused.log"; then
+  fail "warning ratchet underused: expected tighten hint, got: $(cat "${WORK_ROOT}/underused.log")"
+else
+  pass "warning ratchet fails closed when actual count is below ceiling"
+fi
+
+# ---------- 12. warning ratchet fails closed when a baseline file has 0 warnings ----------
+TOTAL=$((TOTAL + 1))
+cat >"${WORK_ROOT}/zeroed-baseline.json" <<'JSON'
+{"schemaVersion": 1, "maxWarningsByFile": {"packaging/java-installer/uninstall.command": 1}}
+JSON
+if run_lint "${WORK_ROOT}/passing-shellcheck" "${WORK_ROOT}/passing-shfmt" "${WORK_ROOT}/zeroed-baseline.json" >"${WORK_ROOT}/zeroed.log" 2>&1; then
+  fail "warning ratchet zeroed: expected non-zero exit when baseline file has 0 warnings"
+elif ! grep -q "warning ratchet baseline is stale" "${WORK_ROOT}/zeroed.log" ||
+  ! grep -q "remove zeroed entry" "${WORK_ROOT}/zeroed.log"; then
+  fail "warning ratchet zeroed: expected removal hint, got: $(cat "${WORK_ROOT}/zeroed.log")"
+else
+  pass "warning ratchet fails closed when a baseline file drops to 0 warnings"
+fi
+
+# ---------- 13. warning ratchet fails closed when a baseline file is deleted / unscanned ----------
+TOTAL=$((TOTAL + 1))
+cat >"${WORK_ROOT}/missing-file-baseline.json" <<'JSON'
+{"schemaVersion": 1, "maxWarningsByFile": {"validation/nonexistent-probe/build.sh": 1}}
+JSON
+if run_lint "${WORK_ROOT}/passing-shellcheck" "${WORK_ROOT}/passing-shfmt" "${WORK_ROOT}/missing-file-baseline.json" >"${WORK_ROOT}/missing-file.log" 2>&1; then
+  fail "warning ratchet missing file: expected non-zero exit for deleted baseline file"
+elif ! grep -q "warning ratchet baseline is stale" "${WORK_ROOT}/missing-file.log" ||
+  ! grep -q "does not exist on disk or is not in the scanned shell script list" "${WORK_ROOT}/missing-file.log"; then
+  fail "warning ratchet missing file: expected missing-file hint, got: $(cat "${WORK_ROOT}/missing-file.log")"
+else
+  pass "warning ratchet fails closed when a baseline file does not exist or is unscanned"
 fi
 
 echo "shell lint self-test: $((TOTAL - FAILED))/${TOTAL} cases passed"
