@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.44
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.43` |
+| バージョン | `0.68.44` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 235 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -652,6 +652,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.44
+
+- `turboism.model_objects.read` と `turboism.drawables.read` に、読み取り専用かつリビジョン状態に紐付いた削除影響プレビュー（`preview_delete`、`preview_remove`）および双方向オブジェクト参照グラフ（`relations`）操作を追加しました。
 
 ### 0.68.43
 
