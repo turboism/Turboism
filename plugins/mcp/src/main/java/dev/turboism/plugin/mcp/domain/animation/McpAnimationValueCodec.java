@@ -1,13 +1,17 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
+import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 
@@ -78,6 +82,76 @@ final class McpAnimationValueCodec {
             throw new IllegalArgumentException(name + " must be a boolean");
         }
         return value;
+    }
+
+    static boolean optionalBoolean(final Object raw, final boolean defaultValue) {
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (raw instanceof Boolean value) {
+            return value;
+        }
+        throw new IllegalArgumentException("Expected boolean value");
+    }
+
+    static <E extends Enum<E>> E parseEnum(final Object raw, final Class<E> enumType, final String field) {
+        final String text = requireText(raw, field).toUpperCase(Locale.ROOT);
+        try {
+            return Enum.valueOf(enumType, text);
+        } catch (final IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unsupported " + field + ": " + raw, ex);
+        }
+    }
+
+    static List<Map<String, Object>> encodeKeyframes(final List<AnimationKeyframe> keyframes) {
+        final List<Map<String, Object>> list = new ArrayList<>(keyframes.size());
+        for (final AnimationKeyframe kf : keyframes) {
+            final Map<String, Object> m = new LinkedHashMap<>();
+            m.put("frame", kf.frame());
+            if (kf.value().isPresent()) {
+                m.put("value", kf.value().getAsDouble());
+            }
+            if (kf.pointValue().isPresent()) {
+                m.put("x", kf.pointValue().get().x());
+                m.put("y", kf.pointValue().get().y());
+            }
+            kf.curveType().ifPresent(ct -> m.put("curveType", ct.name()));
+            kf.inHandle().ifPresent(h -> m.put("inHandle", encodeHandle(h)));
+            kf.outHandle().ifPresent(h -> m.put("outHandle", encodeHandle(h)));
+            list.add(m);
+        }
+        return list;
+    }
+
+    static Map<String, Object> encodeHandle(final AnimationBezierHandle handle) {
+        return Map.of("frame", handle.frame(), "value", handle.value(), "corner", handle.corner());
+    }
+
+    static List<Map<String, Object>> encodeIssues(final List<AnimationTimelineEditIssue> issues) {
+        final List<Map<String, Object>> list = new ArrayList<>(issues.size());
+        for (final AnimationTimelineEditIssue issue : issues) {
+            final Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", issue.code().name());
+            m.put("trackGuid", issue.trackGuid().orElse(null));
+            m.put("attributeGuid", issue.attributeGuid().orElse(null));
+            m.put(
+                    "sourceFrame",
+                    issue.sourceFrame().isPresent() ? issue.sourceFrame().getAsInt() : null);
+            m.put(
+                    "targetFrame",
+                    issue.targetFrame().isPresent() ? issue.targetFrame().getAsInt() : null);
+            m.put("message", issue.message());
+            list.add(m);
+        }
+        return list;
+    }
+
+    static Map<String, Object> preflightError(final List<AnimationTimelineEditIssue> issues) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", false);
+        out.put("error", "PREFLIGHT_FAILED");
+        out.put("issues", encodeIssues(issues));
+        return McpWriteResults.envelope(out);
     }
 
     static Map<String, Object> projectTextStyle(final AnimationTextStyle style) {
