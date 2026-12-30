@@ -85,22 +85,23 @@ final class SwingUndoDecoderSupport {
         if (target == null || !resolver.hasAlias(alias)) {
             return Optional.empty();
         }
-        try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.fieldByAlias(alias).read(target)));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return Optional.empty();
-        }
+        return readFieldValue(resolver, alias, target, false);
     }
 
     static Optional<Object> readStaticField(final VerifiedMemberResolver resolver, final String alias) {
         if (resolver == null || !resolver.hasAlias(alias)) {
             return Optional.empty();
         }
+        return readFieldValue(resolver, alias, null, true);
+    }
+
+    private static Optional<Object> readFieldValue(
+            final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.fieldByAlias(alias).readStatic()));
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                final var field = handles.fieldByAlias(alias);
+                return isStatic ? field.readStatic() : field.read(target);
+            }));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
