@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -527,5 +528,34 @@ final class ProjectedSceneTemplateSupport {
             }
         }
         return null;
+    }
+
+    static HashMap<Integer, String> copyMarkers(final EditorTimelineAccessCore core, final Object sceneSource) {
+        final Object raw = core.handles().sceneMovie().sceneSourceMarker().invoke(sceneSource);
+        final HashMap<Integer, String> copy = new HashMap<>();
+        if (raw instanceof Map<?, ?> existing) {
+            for (final Map.Entry<?, ?> entry : existing.entrySet()) {
+                if (entry.getKey() instanceof Integer k && entry.getValue() instanceof String v) {
+                    copy.put(k, v);
+                }
+            }
+        }
+        return copy;
+    }
+
+    static List<?> sceneInstances(final EditorTimelineAccessCore core, final Object sceneSource) {
+        final List<?> instances = core.list(
+                core.handles().sceneMovie().sceneSourceSceneInstances().invoke(sceneSource),
+                "Editor animation scene instances");
+        if (instances.isEmpty()) {
+            throw new IllegalStateException("Editor animation scene has no live instance.");
+        }
+        for (final Object instance : instances) {
+            core.requireInstance(
+                    "cubism.editor-model.scene-instance.class",
+                    instance,
+                    "Editor animation scene instance is invalid.");
+        }
+        return instances;
     }
 }

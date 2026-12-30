@@ -92,6 +92,7 @@ jobs:
               "gradle/test-zero-executed-allowlist.txt",
           }
           non_plugin_shared_prefixes = (
+              "gradle/boundaries/",
               "sdk/api-contracts/",
           )
 

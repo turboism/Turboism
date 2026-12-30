@@ -217,10 +217,18 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
     }
 
     static EditorObjectWriteCallSites bind(final VerifiedMemberResolver resolver) {
+        return bind(resolver, null);
+    }
+
+    static EditorObjectWriteCallSites bind(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedObjectCallSites) {
         return VerifiedCallSiteBundle.build(
                 resolver,
-                bundle ->
-                        new EditorObjectWriteCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
+                bundle -> new EditorObjectWriteCallSites(
+                        bundle,
+                        sharedObjectCallSites != null
+                                ? sharedObjectCallSites
+                                : bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite artMeshSourcePositions() {
@@ -612,12 +620,7 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
                 parameterControllableSourceSetVisible();
             case "cubism.editor-model.parameter-controllable-source.set-locked" ->
                 parameterControllableSourceSetLocked();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported source flag write alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported source flag write alias: " + alias);
         };
     }
 
@@ -627,12 +630,7 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
             case "cubism.editor-model.drawable-form.set-opacity" -> drawableFormSetOpacity();
             case "cubism.editor-model.deformer-form.opacity" -> deformerFormOpacity();
             case "cubism.editor-model.deformer-form.set-opacity" -> deformerFormSetOpacity();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported opacity alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported opacity alias: " + alias);
         };
     }
 
@@ -640,12 +638,7 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.drawable-form.multiply-color" -> drawableFormMultiplyColor();
             case "cubism.editor-model.drawable-form.screen-color" -> drawableFormScreenColor();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Unsupported color alias: " + alias,
-                        null);
+            default -> throw resolutionError(alias, "Unsupported color alias: " + alias);
         };
     }
 
@@ -656,13 +649,13 @@ final class EditorObjectWriteCallSites implements AutoCloseable {
 
     private static <T> T require(final T handle, final String alias) {
         if (handle == null) {
-            throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
+            throw resolutionError(alias, "Verified host selector is unavailable in the access plan.");
         }
         return handle;
+    }
+
+    private static VerifiedAccessException resolutionError(final String alias, final String message) {
+        return new VerifiedAccessException(alias, VerifiedAccessException.FailureKind.RESOLUTION, message, null);
     }
 
     EditorObjectCallSites constructors() {

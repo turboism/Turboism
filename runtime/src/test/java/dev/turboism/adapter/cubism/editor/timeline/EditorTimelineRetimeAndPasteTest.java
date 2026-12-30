@@ -437,7 +437,7 @@ class EditorTimelineRetimeAndPasteTest {
                 Optional.empty());
     }
 
-    private static ProjectedScene scene(
+    static ProjectedScene scene(
             final EditorTimelineAccessCore core, final FakeHost host, final List<AnimationTrack> tracks) {
         return new ProjectedScene(
                 core,
@@ -459,7 +459,7 @@ class EditorTimelineRetimeAndPasteTest {
                 tracks);
     }
 
-    private static ProjectedTrack projectedTrack(
+    static ProjectedTrack projectedTrack(
             final EditorTimelineAccessCore core,
             final FakeHost host,
             final FakeTrackSource trackSource,
@@ -490,7 +490,7 @@ class EditorTimelineRetimeAndPasteTest {
                 Map.copyOf(trackSource.userData));
     }
 
-    private static ProjectedAttribute projectedAttr(
+    static ProjectedAttribute projectedAttr(
             final EditorTimelineAccessCore core,
             final FakeHost host,
             final FakeAttr nativeAttr,
@@ -518,7 +518,7 @@ class EditorTimelineRetimeAndPasteTest {
                 false);
     }
 
-    private static EditorTimelineAccessCore core(final FakeHost host) {
+    static EditorTimelineAccessCore core(final FakeHost host) {
         FakeHost.current = host;
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(StaticSelector.classSelector(
