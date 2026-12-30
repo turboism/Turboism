@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 237,
+  "operationCount": 238,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -184,9 +184,9 @@
     "scopes": [ "all", "read_only", "modeling", "animation" ]
   }, {
     "domain": "animation",
-    "toolCount": 20,
+    "toolCount": 21,
     "readCount": 8,
-    "writeCount": 12,
+    "writeCount": 13,
     "scopes": [ "all", "read_only", "animation" ]
   }, {
     "domain": "files",
@@ -75803,6 +75803,331 @@
             "maximum": 2147483647,
             "minimum": 0,
             "type": "integer"
+          }
+        },
+        "required": [ "action", "dryRun", "ok", "valid" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.animation.loop.phase_offset",
+    "portableName": "turboism_animation_loop_phase_offset",
+    "domain": "animation",
+    "op": "loop.phase_offset",
+    "familyTool": "turboism.family.animation",
+    "title": "Apply cyclic loop phase offset with analytical Bezier splitting",
+    "description": "Atomically shifts cyclic loop animation curves inside [loopStartFrame, loopEndFrame] using analytical de Casteljau cubic Bezier subdivision and wrapping, supporting multi-attribute follow-through cascades (basePhaseOffsetFrames + index * cascadeStepFrames), C1 seam continuity reporting, and single-Undo commit. Set dryRun=true for a read-only preview.",
+    "effect": "UNDOABLE_WRITE",
+    "readOnly": false,
+    "scopes": [ "all", "animation" ],
+    "inputFields": [ {
+      "name": "attributeGuids",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "autoCloseAnchor",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "basePhaseOffsetFrames",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "cascadeStepFrames",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "dryRun",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "loopEndFrame",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "loopStartFrame",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operationId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sceneGuid",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "unclosedLoopPolicy",
+      "type": "any",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attributeGuids": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 512,
+          "minItems": 1,
+          "type": "array"
+        },
+        "autoCloseAnchor": {
+          "enum": [ "MATCH_START", "MATCH_END", "AVERAGE" ]
+        },
+        "basePhaseOffsetFrames": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "cascadeStepFrames": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "loopEndFrame": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "loopStartFrame": {
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "operationId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sceneGuid": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "unclosedLoopPolicy": {
+          "enum": [ "FAIL", "AUTO_CLOSE" ]
+        }
+      },
+      "required": [ "attributeGuids", "basePhaseOffsetFrames", "loopEndFrame", "loopStartFrame" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "affectedAttributes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "affectedCount": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "attributeSummaries": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "basePhaseOffsetFrames": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "boundaryKeyframesInserted": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cascadeStepFrames": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attributeGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "code": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "message": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sourceFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "targetFrame": {
+                  "oneOf": [ {
+                    "maximum": 2147483647,
+                    "minimum": -2147483648,
+                    "type": "integer"
+                  }, {
+                    "type": "null"
+                  } ]
+                },
+                "trackGuid": {
+                  "oneOf": [ {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  }, {
+                    "type": "null"
+                  } ]
+                }
+              },
+              "required": [ "code", "message" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "loopEndFrame": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "loopStartFrame": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "movedKeyframes": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ok": {
+            "const": true
+          },
+          "operationId": {
+            "oneOf": [ {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "valid": {
+            "type": "boolean"
           }
         },
         "required": [ "action", "dryRun", "ok", "valid" ],
