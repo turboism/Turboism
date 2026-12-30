@@ -55,6 +55,7 @@ DEDICATED_UNVERIFIED_TASKS = frozenset(
         "physics-editor-group-batch",
         "physics-gif-recorder",
         "physics-runtime-parameter-monitor",
+        "physics-step-response-diagnostics",
         "parameter-sync",
         "parameter-lock",
         "scene-palette-enhancer",
