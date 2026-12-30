@@ -1292,7 +1292,27 @@
     "supportedVersions": [ ],
     "reason": "Low-level native Cubism Core MOC inspection/loading handle used internally by diagnostics and MOC export verification."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.core.OwnedModel#offscreenRenderings()Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Low-level native Cubism Core MOC inspection/loading handle used internally by diagnostics and MOC export verification."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.core.OwnedModel#parameters()Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Low-level native Cubism Core MOC inspection/loading handle used internally by diagnostics and MOC export verification."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.core.OwnedModel#partialUpdate(Ldev/turboism/sdk/cubism/core/OwnedPartialUpdateRequest;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",

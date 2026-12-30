@@ -4,8 +4,11 @@ import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
 import dev.turboism.mapping.verification.selector.OwnedMocSelectorContract;
+import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Admits an exact-profile Core provider from an already verified resolver.
@@ -187,15 +190,32 @@ public final class CorePublicApiProviderFactory {
             return CoreProviderResult.success(version);
         }
 
+        private static final Set<String> PARTIAL_UPDATE_REQUIRED_ALIASES = Set.of(
+                CorePublicApiSelectorContract.MODEL_CREATE_PARTIAL_UPDATE_MODEL_FACTOR,
+                CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_CLASS,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_PARTS,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DRAWABLES,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DEFORMERS,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_GLUES,
+                CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_RESET_ALL);
+
+        private static final Set<String> OFFSCREEN_PARTIAL_UPDATE_ALIASES =
+                Set.of(CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_OFFSCREEN_RENDERING);
+
         @Override
         public dev.turboism.sdk.cubism.core.CoreCapabilities capabilities() {
-            // Parameter repeats are a 5.3-generation Core surface: the flag follows the
-            // profile's reviewed selector set rather than a hand-maintained version list,
-            // so shared-jar profiles (5.3.00-5.3.03) report the same truth as 5.3.02.
-            final boolean parameterRepeat = CorePublicApiSelectorContract.requiredAliasesFor(artifactProfile)
-                    .map(aliases -> aliases.contains(CorePublicApiSelectorContract.PARAMETERS_GET_REPEATS))
-                    .orElse(false);
-            return new dev.turboism.sdk.cubism.core.CoreCapabilities(parameterRepeat, true, true);
+            // Capability flags follow the profile's reviewed selector set rather than a
+            // hand-maintained version list, so every reviewed profile reports exact truth.
+            final Set<String> aliases = CorePublicApiSelectorContract.requiredAliasesFor(artifactProfile)
+                    .orElse(Set.of());
+            final boolean parameterRepeat = aliases.contains(CorePublicApiSelectorContract.PARAMETERS_GET_REPEATS);
+            final boolean extendedBlendModes = aliases.contains(CorePublicApiSelectorContract.DRAWABLES_BLEND_MODES);
+            final boolean offscreenRendering =
+                    aliases.contains(CorePublicApiSelectorContract.MODEL_GET_OFFSCREEN_RENDERING);
+            final boolean partialUpdate = aliases.contains(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE);
+            return new dev.turboism.sdk.cubism.core.CoreCapabilities(
+                    parameterRepeat, true, true, extendedBlendModes, offscreenRendering, partialUpdate);
         }
 
         @Override
@@ -336,6 +356,91 @@ public final class CorePublicApiProviderFactory {
         }
 
         @Override
+        public CoreProviderResult<Boolean> partialUpdateOwnedModel(
+                final Object model, final OwnedPartialUpdateRequest request) {
+            Objects.requireNonNull(model, "model");
+            Objects.requireNonNull(request, "request");
+            if (!authorizesOwnedMoc() || !authorizesPartialUpdate()) {
+                return failed(
+                        CoreProviderFailure.Code.ADAPTER_UNAVAILABLE,
+                        "Core partial-update selectors are not admitted for this artifact profile.");
+            }
+            final boolean supportsOffscreen = authorizesOffscreenPartialUpdate();
+            if (!supportsOffscreen && !request.offscreenRenderingIndices().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Core offscreen rendering partial update is not supported on this artifact profile.");
+            }
+            try {
+                final Object factor =
+                        resolver.invoke(CorePublicApiSelectorContract.MODEL_CREATE_PARTIAL_UPDATE_MODEL_FACTOR, model);
+                if (!resolver.isInstance(CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_CLASS, factor)) {
+                    return failed(
+                            CoreProviderFailure.Code.INVALID_STRUCTURE,
+                            "Core partial update factor instantiation returned an invalid instance.");
+                }
+                resolver.invoke(CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_RESET_ALL, factor, 0);
+                markPartialUpdateIndices(
+                        factor,
+                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_PARTS,
+                        request.partIndices(),
+                        "partIndices");
+                markPartialUpdateIndices(
+                        factor,
+                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DRAWABLES,
+                        request.drawableIndices(),
+                        "drawableIndices");
+                markPartialUpdateIndices(
+                        factor,
+                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DEFORMERS,
+                        request.deformerIndices(),
+                        "deformerIndices");
+                markPartialUpdateIndices(
+                        factor,
+                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_GLUES,
+                        request.glueIndices(),
+                        "glueIndices");
+                if (supportsOffscreen) {
+                    markPartialUpdateIndices(
+                            factor,
+                            CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_OFFSCREEN_RENDERING,
+                            request.offscreenRenderingIndices(),
+                            "offscreenRenderingIndices");
+                }
+                resolver.invoke(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE, model, factor);
+                return CoreProviderResult.success(true);
+            } catch (IllegalArgumentException exception) {
+                throw exception;
+            } catch (CoreStructuralValidationException exception) {
+                return failed(CoreProviderFailure.Code.INVALID_STRUCTURE, exception.getMessage());
+            } catch (VerifiedAccessException exception) {
+                return verifiedFailure(exception, "Core owned model partial update failed safely.");
+            } catch (RuntimeException exception) {
+                return failed(
+                        CoreProviderFailure.Code.INVOCATION_FAILED,
+                        "Core owned model partial update failed safely: " + exception);
+            }
+        }
+
+        private void markPartialUpdateIndices(
+                final Object factor, final String alias, final List<Integer> indices, final String family) {
+            if (indices.isEmpty()) {
+                return;
+            }
+            final Object rawFlags = resolver.invoke(alias, factor);
+            if (!(rawFlags instanceof int[] flags)) {
+                throw new CoreStructuralValidationException(
+                        "Core partial update factor " + family + " array has an invalid representation.");
+            }
+            for (int index : indices) {
+                if (index < 0 || index >= flags.length) {
+                    throw new IllegalArgumentException(
+                            family + " index out of range: " + index + " (size " + flags.length + ")");
+                }
+                flags[index] = 1;
+            }
+        }
+
+        @Override
         public CoreProviderResult<Boolean> closeOwnedMoc(final Object moc) {
             Objects.requireNonNull(moc, "moc");
             if (!authorizesOwnedMoc()) {
@@ -375,6 +480,20 @@ public final class CorePublicApiProviderFactory {
                     OwnedMocSelectorContract.ADAPTER_SLICE_ID,
                     OwnedMocSelectorContract.CAPABILITY_ID,
                     OwnedMocSelectorContract.REQUIRED_ALIASES);
+        }
+
+        private boolean authorizesPartialUpdate() {
+            return resolver.authorizesFeature(
+                    OwnedMocSelectorContract.ADAPTER_SLICE_ID,
+                    OwnedMocSelectorContract.CAPABILITY_ID,
+                    PARTIAL_UPDATE_REQUIRED_ALIASES);
+        }
+
+        private boolean authorizesOffscreenPartialUpdate() {
+            return resolver.authorizesFeature(
+                    OwnedMocSelectorContract.ADAPTER_SLICE_ID,
+                    OwnedMocSelectorContract.CAPABILITY_ID,
+                    OFFSCREEN_PARTIAL_UPDATE_ALIASES);
         }
 
         private CoreProviderResult<Long> nativeHandle(final String alias, final Object instance) {

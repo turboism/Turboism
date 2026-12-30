@@ -41,12 +41,22 @@ public interface CorePublicApiProvider {
      * @return the capability flags; never null
      */
     default dev.turboism.sdk.cubism.core.CoreCapabilities capabilities() {
+        final String profile = artifactProfile();
         return new dev.turboism.sdk.cubism.core.CoreCapabilities(
                 dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
                                 "host-symbols", "coreParameterRepeat.supportedSince")
-                        .contains(artifactProfile()),
+                        .contains(profile),
                 true,
-                false);
+                false,
+                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                                "host-symbols", "coreExtendedBlendModes.supportedSince")
+                        .contains(profile),
+                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                                "host-symbols", "coreOffscreenRendering.supportedSince")
+                        .contains(profile),
+                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                                "host-symbols", "corePartialUpdate.supportedSince")
+                        .contains(profile));
     }
 
     /**
@@ -148,6 +158,18 @@ public interface CorePublicApiProvider {
     }
 
     /**
+     * Runs a selective Core partial evaluation step on an owned model instance.
+     *
+     * @param model the model
+     * @param request the immutable partial update selection
+     * @return {@code true} on success, or a failed result when partial update selectors are not admitted
+     */
+    default CoreProviderResult<Boolean> partialUpdateOwnedModel(
+            final Object model, final dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest request) {
+        return unavailableOwnedMocOperation();
+    }
+
+    /**
      * Closes an owned MOC instance (Core close semantics).
      *
      * @param moc the moc
@@ -220,6 +242,6 @@ final class UnavailableCorePublicApiProvider implements CorePublicApiProvider {
 
     @Override
     public dev.turboism.sdk.cubism.core.CoreCapabilities capabilities() {
-        return new dev.turboism.sdk.cubism.core.CoreCapabilities(false, false, false);
+        return new dev.turboism.sdk.cubism.core.CoreCapabilities(false, false, false, false, false, false);
     }
 }

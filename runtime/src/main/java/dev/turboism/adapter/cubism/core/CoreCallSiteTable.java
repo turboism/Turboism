@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.core;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
-import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -75,6 +74,9 @@ final class CoreCallSiteTable implements AutoCloseable {
             throw invalid("Core Deformer and Glue call sites are incomplete.");
         }
 
+        final Optional<VerifiedMethodCallSite> offscreenSite =
+                optionalCallSite(CorePublicApiSelectorContract.MODEL_GET_OFFSCREEN_RENDERING);
+
         final CoreCanvasSnapshot canvasSnapshot = readCanvas(canvas);
         final List<CoreParameterDefinition> parameterDefinitions = readParameters(parameters);
         final List<CorePartDefinition> partDefinitions = readParts(parts);
@@ -85,12 +87,17 @@ final class CoreCallSiteTable implements AutoCloseable {
         final List<CoreGlueDefinition> glueDefinitions = gluesSite.isPresent()
                 ? readGlues(requireObject(gluesSite.get().invoke(rawModel), "Core glues are unavailable."))
                 : List.of();
+        final List<CoreOffscreenRenderingDefinition> offscreenDefinitions = offscreenSite.isPresent()
+                ? readOffscreenRenderings(requireObject(
+                        offscreenSite.get().invoke(rawModel), "Core offscreen renderings are unavailable."))
+                : List.of();
         validateReferences(
                 parameterDefinitions.size(),
                 partDefinitions.size(),
                 drawableDefinitions,
                 deformerDefinitions,
-                glueDefinitions);
+                glueDefinitions,
+                offscreenDefinitions);
         return new CoreStructuralSnapshot(
                 generation,
                 modelIdentity,
@@ -101,7 +108,8 @@ final class CoreCallSiteTable implements AutoCloseable {
                 partDefinitions,
                 drawableDefinitions,
                 deformerDefinitions,
-                glueDefinitions);
+                glueDefinitions,
+                offscreenDefinitions);
     }
 
     private CoreCanvasSnapshot readCanvas(final Object canvas) {
@@ -371,11 +379,13 @@ final class CoreCallSiteTable implements AutoCloseable {
         final List<CoreDrawableDefinition> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             validateFlags(constantFlags[index], dynamicFlags[index]);
+            final CoreBlendModeDecoder.DecodedBlendMode decoded = CoreBlendModeDecoder.decodeDrawable(
+                    blendModes[index], constantFlags[index], blendModeCallSite.isPresent());
             values.add(new CoreDrawableDefinition(
                     ids[index],
                     constantFlags[index],
                     dynamicFlags[index],
-                    blendMode(blendModes[index], constantFlags[index], blendModeCallSite.isPresent()),
+                    decoded.blendMode(),
                     textureIndices[index],
                     drawOrders[index],
                     renderOrders[index],
@@ -388,7 +398,9 @@ final class CoreCallSiteTable implements AutoCloseable {
                     color(screenColors[index]),
                     parentParts[index],
                     parentDeformers[index],
-                    ints(parameters[index])));
+                    ints(parameters[index]),
+                    decoded.colorComposition(),
+                    decoded.alphaComposition()));
         }
         return List.copyOf(values);
     }
@@ -455,12 +467,79 @@ final class CoreCallSiteTable implements AutoCloseable {
         return List.copyOf(values);
     }
 
+    private List<CoreOffscreenRenderingDefinition> readOffscreenRenderings(final Object offscreenRenderings) {
+        final int count = count(
+                offscreenRenderings, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_COUNT, "OffscreenRendering");
+        final byte[] constantFlags = exactByteArray(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_CONSTANT_FLAGS)
+                        .invoke(offscreenRenderings),
+                count,
+                "Core OffscreenRendering constant flags have an invalid representation.");
+        final int[] blendModes = exactIntArray(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_BLEND_MODES)
+                        .invoke(offscreenRenderings),
+                count,
+                "Core OffscreenRendering blend modes have an invalid representation.");
+        final float[] opacities = exactFloatArray(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_OPACITIES)
+                        .invoke(offscreenRenderings),
+                count,
+                "Core OffscreenRendering opacities have an invalid representation.");
+        final int[] ownerIndices = exactIndexArray(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_OWNER_INDICES)
+                        .invoke(offscreenRenderings),
+                count,
+                "Core OffscreenRendering owner indices have an invalid representation.");
+        final float[][] multiplyColors = exactNestedFloatArrays(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MULTIPLY_COLORS)
+                        .invoke(offscreenRenderings),
+                count,
+                filled(count, 4),
+                "Core OffscreenRendering multiply colors have an invalid representation.");
+        final float[][] screenColors = exactNestedFloatArrays(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_SCREEN_COLORS)
+                        .invoke(offscreenRenderings),
+                count,
+                filled(count, 4),
+                "Core OffscreenRendering screen colors have an invalid representation.");
+        final int[] maskCounts = exactNonNegativeIntArray(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MASK_COUNTS)
+                        .invoke(offscreenRenderings),
+                count,
+                "Core OffscreenRendering mask counts have an invalid representation.");
+        final int[][] masks = exactNestedIntArrays(
+                callSite(CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MASKS)
+                        .invoke(offscreenRenderings),
+                count,
+                maskCounts,
+                "Core OffscreenRendering masks have an invalid representation.");
+        final List<CoreOffscreenRenderingDefinition> values = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            validateOffscreenConstantFlags(constantFlags[index]);
+            final CoreBlendModeDecoder.DecodedBlendMode decoded =
+                    CoreBlendModeDecoder.decodeOffscreen(blendModes[index]);
+            values.add(new CoreOffscreenRenderingDefinition(
+                    index,
+                    constantFlags[index],
+                    decoded.blendMode(),
+                    decoded.colorComposition(),
+                    decoded.alphaComposition(),
+                    opacities[index],
+                    ownerIndices[index],
+                    color(multiplyColors[index]),
+                    color(screenColors[index]),
+                    ints(masks[index])));
+        }
+        return List.copyOf(values);
+    }
+
     private static void validateReferences(
             final int parameterCount,
             final int partCount,
             final List<CoreDrawableDefinition> drawables,
             final List<CoreDeformerDefinition> deformers,
-            final List<CoreGlueDefinition> glues) {
+            final List<CoreGlueDefinition> glues,
+            final List<CoreOffscreenRenderingDefinition> offscreenRenderings) {
         for (CoreDrawableDefinition drawable : drawables) {
             requireOptionalIndex(
                     drawable.parentPartIndex(), partCount, "Core Drawable parent Part index is out of range.");
@@ -489,6 +568,14 @@ final class CoreCallSiteTable implements AutoCloseable {
             glue.parameters()
                     .forEach(
                             index -> requireIndex(index, parameterCount, "Core Glue parameter index is out of range."));
+        }
+        for (CoreOffscreenRenderingDefinition offscreen : offscreenRenderings) {
+            requireOptionalIndex(
+                    offscreen.ownerIndex(), partCount, "Core OffscreenRendering owner Part index is out of range.");
+            offscreen
+                    .masks()
+                    .forEach(index -> requireIndex(
+                            index, drawables.size(), "Core OffscreenRendering mask index is out of range."));
         }
     }
 
@@ -730,24 +817,14 @@ final class CoreCallSiteTable implements AutoCloseable {
         }
     }
 
-    private static BlendMode blendMode(final int value, final byte constantFlags, final boolean hasBlendModes) {
-        if (!hasBlendModes) {
-            // Exact Core public ConstantFlag values: BLEND_ADDITIVE=1, BLEND_MULTIPLICATIVE=2,
-            // IS_DOUBLE_SIDED=4, and IS_INVERTED_MASK=8.
-            final int flags = Byte.toUnsignedInt(constantFlags);
-            final boolean additive = (flags & 1) != 0;
-            final boolean multiplicative = (flags & 2) != 0;
-            if (additive && multiplicative) {
-                throw invalid("Core Drawable blend flags are contradictory.");
-            }
-            return additive ? BlendMode.ADDITIVE : multiplicative ? BlendMode.MULTIPLICATIVE : BlendMode.NORMAL;
+    private static void validateOffscreenConstantFlags(final byte constantFlags) {
+        if ((Byte.toUnsignedInt(constantFlags) & ~0x0F) != 0) {
+            throw invalid("Core OffscreenRendering constant flags contain unknown bits.");
         }
-        return switch (value) {
-            case 0 -> BlendMode.NORMAL;
-            case 1 -> BlendMode.ADDITIVE;
-            case 2 -> BlendMode.MULTIPLICATIVE;
-            default -> throw invalid("Core Drawable blend mode contains an unknown value.");
-        };
+        final int flags = Byte.toUnsignedInt(constantFlags);
+        if ((flags & 0x03) == 0x03) {
+            throw invalid("Core OffscreenRendering blend flags are contradictory.");
+        }
     }
 
     private static void closeReverse(final List<VerifiedMethodCallSite> callSites) {

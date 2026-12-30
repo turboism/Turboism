@@ -14,8 +14,10 @@ import dev.turboism.sdk.cubism.core.OwnedDrawable;
 import dev.turboism.sdk.cubism.core.OwnedGlue;
 import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.core.OwnedOffscreenRendering;
 import dev.turboism.sdk.cubism.core.OwnedParameter;
 import dev.turboism.sdk.cubism.core.OwnedPart;
+import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -295,7 +297,9 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
                         drawable.screenColor(),
                         drawable.parentPartIndex(),
                         drawable.parentDeformerIndex(),
-                        List.copyOf(drawable.parameters())));
+                        List.copyOf(drawable.parameters()),
+                        drawable.colorComposition(),
+                        drawable.alphaComposition()));
             }
             return List.copyOf(values);
         }
@@ -321,10 +325,43 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
         }
 
         @Override
+        public List<OwnedOffscreenRendering> offscreenRenderings() {
+            final List<OwnedOffscreenRendering> values = new ArrayList<>();
+            for (CoreOffscreenRenderingDefinition offscreen :
+                    offscreenSnapshot().offscreenRenderings()) {
+                values.add(new OwnedOffscreenRendering(
+                        offscreen.index(),
+                        offscreen.constantFlag(),
+                        offscreen.blendMode(),
+                        offscreen.colorComposition(),
+                        offscreen.alphaComposition(),
+                        offscreen.opacity(),
+                        offscreen.ownerIndex(),
+                        offscreen.multiplyColor(),
+                        offscreen.screenColor(),
+                        List.copyOf(offscreen.masks())));
+            }
+            return List.copyOf(values);
+        }
+
+        @Override
         public void update() {
             synchronized (parent) {
                 requireOpen();
                 requireValue(provider.updateOwnedModel(rawModel), "Core owned model update");
+            }
+        }
+
+        @Override
+        public void partialUpdate(final OwnedPartialUpdateRequest request) {
+            final OwnedPartialUpdateRequest nonNullRequest = Objects.requireNonNull(request, "request");
+            synchronized (parent) {
+                requireOpen();
+                if (!provider.capabilities().partialUpdate()) {
+                    throw new UnsupportedOperationException("Core partial update is unavailable on this Core profile.");
+                }
+                requireValue(
+                        provider.partialUpdateOwnedModel(rawModel, nonNullRequest), "Core owned model partial update");
             }
         }
 
@@ -353,6 +390,16 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
                 if (!fullStructureAvailable()) {
                     throw new UnsupportedOperationException(
                             "Core Glue and Deformer relation reads are unavailable on this Core profile.");
+                }
+                return projectSnapshot();
+            });
+        }
+
+        private CoreStructuralSnapshot offscreenSnapshot() {
+            return read(() -> {
+                if (!provider.capabilities().offscreenRendering()) {
+                    throw new UnsupportedOperationException(
+                            "Core OffscreenRendering reads are unavailable on this Core profile.");
                 }
                 return projectSnapshot();
             });
