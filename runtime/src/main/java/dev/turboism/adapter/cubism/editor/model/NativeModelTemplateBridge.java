@@ -32,7 +32,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,16 +58,16 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String MODEL_VIEW = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String COMPANION = "Companion";
-    private static final String INSTANCE_GETTER = hostSymbol("instanceGetter");
-    private static final String CURRENT_VIEW = "getCurrentViewContext";
-    private static final String CURRENT_MODE = "getCurrentEditMode";
-    private static final String GET_DOC = "getDoc";
-    private static final String GET_MODEL = "getModel";
-    private static final String GET_SOURCE = "getSource";
-    private static final String COMPLETE_PACK = "getCompletePack";
-    private static final String ALL_MESHES = "getAllArtMeshes";
-    private static final String ALL_DEFORMERS = "getAllDeformers";
-    private static final String ALL_PARAMETERS = "getAllParameters";
+    static final String INSTANCE_GETTER = hostSymbol("instanceGetter");
+    static final String CURRENT_VIEW = "getCurrentViewContext";
+    static final String CURRENT_MODE = "getCurrentEditMode";
+    static final String GET_DOC = "getDoc";
+    static final String GET_MODEL = "getModel";
+    static final String GET_SOURCE = "getSource";
+    static final String COMPLETE_PACK = "getCompletePack";
+    static final String ALL_MESHES = "getAllArtMeshes";
+    static final String ALL_DEFORMERS = "getAllDeformers";
+    static final String ALL_PARAMETERS = "getAllParameters";
     private static final String GET_ID = "getId";
     private static final String ID_STRING = "getIdString";
     private static final String GET_GUID = "getGuid";
@@ -79,7 +78,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             hostSymbol("textureManager.changeModelTextureInputToModelImage");
     private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
     private static final String WRITE_PNG = hostSymbol("cWritableImage.writeImageAsPng");
-    private static final String IS_EDITING = "isEditing";
+    static final String IS_EDITING = "isEditing";
 
     private static final String LOCAL_PREFIX = "local:";
     private static final String OFFICIAL_PREFIX = "official:";
@@ -88,23 +87,19 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String PNG_SUFFIX = ".png";
     private static final String THUMBNAIL_FILE = "thumbnail.png";
     private static final String TEMPLATE_MODEL_LABEL = "template model";
-    private static final String OPERATION_ID = "cubism.template.apply";
-    private static final String REFUSAL_LABEL = "ModelTemplate.apply";
+    static final String OPERATION_ID = "cubism.template.apply";
+    static final String REFUSAL_LABEL = "ModelTemplate.apply";
     private static final String CREATE_REFUSAL_LABEL = "ModelTemplate.create";
     private static final String EXPORT_REFUSAL_LABEL = "ModelTemplate.export";
-    private static final String UNDO_LABEL = "Turboism Apply Template";
+    static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
     private static final String TEMP_EXPORT_PREFIX = ".turboism-template-export-";
-    private static final String LEGACY_DST_LABEL = "Dst";
-    private static final String LEGACY_SRC_LABEL = "Src";
-    private static final int LEGACY_DST_SIZE = 1500;
-    private static final int LEGACY_SRC_SIZE = 1200;
     private static final int MAX_NAME_LENGTH = 120;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
     private static final int RENDER_DEFAULT_MASK = 31;
     private static final Pattern INVALID_NAME_CHARS = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
 
-    private static final Set<EditorRefreshRequirement> TEMPLATE_APPLY_REFRESH = Set.of(
+    static final Set<EditorRefreshRequirement> TEMPLATE_APPLY_REFRESH = Set.of(
             EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY,
             EditorRefreshRequirement.MODEL_INSTANCES,
             EditorRefreshRequirement.PART_PALETTE,
@@ -123,10 +118,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String KEY_AUTHOR = "Author";
     private static final String KEY_ATTACHMENTS = "AttachmentFiles";
 
-    private static final String UNAVAILABLE = "Native Model Template service is unavailable";
+    static final String UNAVAILABLE = "Native Model Template service is unavailable";
     private static final String WRONG_THREAD = "Model Template operations require the Editor UI thread";
     private static final String NO_ACTIVE_MODEL = "No active modeling document is available";
-    private static final String BUSY = "An Editor edit already owns the Undo group";
+    static final String BUSY = "An Editor edit already owns the Undo group";
     private static final String INVALID_NAME =
             "Template name must be nonblank and contain only safe filename characters";
     private static final String TEMPLATE_EXISTS = "A local template with this name already exists";
@@ -134,7 +129,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String OFFICIAL_READONLY = "Official model templates cannot be deleted";
     private static final String INVALID_CMO3 = "The provided .cmo3 payload is empty, oversized, or invalid";
     private static final String INVALID_MAPPING = "Template ArtMesh mapping references an unknown ArtMesh ID";
-    private static final String HOST_FAILURE = "Native Model Template invocation failed";
+    static final String HOST_FAILURE = "Native Model Template invocation failed";
 
     private static final ReflectCaches.PerClassLoaderCache<LoaderHandles> HANDLES_CACHE =
             ReflectCaches.perClassLoader(LoaderHandles::new);
@@ -681,12 +676,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                     lifecycleEvents.before(op, fileName);
                     boolean succeeded = false;
                     try {
-                        final ModelTemplateService.ApplyResult result;
-                        if (NativeModelTemplateResolver.usesLegacyEngine(this.cubismVersion)) {
-                            result = applyFileLegacy(fileName, templateModelFile);
-                        } else {
-                            result = applyFileModernOrLegacyFallback(fileName, templateModelFile);
-                        }
+                        final ModelTemplateService.ApplyResult result =
+                                NativeLegacyModelTemplateApplier.applyFile(this, fileName, templateModelFile);
                         succeeded = true;
                         lifecycleEvents.on(op, fileName);
                         return result;
@@ -699,129 +690,29 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 Objects::nonNull);
     }
 
-    private ModelTemplateService.ApplyResult applyFileModernOrLegacyFallback(
-            final String fileName, final File templateModelFile) throws ReflectiveOperationException {
-        try {
-            return applyResolvedFile(
-                    hostContext(),
-                    fileName,
-                    templateModelFile,
-                    List.of(),
-                    List.of(),
-                    false,
-                    ModelTemplateService.IdMergeMode.OVERWRITE,
-                    ModelTemplateService.MergeOptions.defaults());
-        } catch (ClassNotFoundException missingModernHost) {
-            if (this.cubismVersion != null && !this.cubismVersion.isBlank()) {
-                throw missingModernHost;
-            }
-            return applyFileLegacy(fileName, templateModelFile);
-        }
+    ClassLoader hostLoader() {
+        return this.hostLoader;
     }
 
-    private ModelTemplateService.ApplyResult applyFileLegacy(final String fileName, final File templateModelFile)
+    String cubismVersion() {
+        return this.cubismVersion;
+    }
+
+    boolean isAmbientScopeActive() {
+        return this.authoringCoordinator.ambientScopeActive();
+    }
+
+    ModelTemplateService.ApplyResult applyModernFile(final String fileName, final File templateModelFile)
             throws ReflectiveOperationException {
-        final LegacyHostContext ctx = legacyHostContext();
-        if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
-            throw new IllegalStateException(BUSY);
-        }
-        ensureModelImageTextureMode(ctx.source());
-
-        final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api = ctx.api();
-        final Object dstModel =
-                HostHandleBinder.newInstance(api.modelCtor(), ctx.source(), null, LEGACY_DST_LABEL, LEGACY_DST_SIZE);
-        final Object srcModel = invoke(
-                api.modelLoadMethod(), api.modelCompanion(), templateModelFile, LEGACY_SRC_LABEL, LEGACY_SRC_SIZE);
-        final Object templateSource = invoke(api.modelSourceGetter(), srcModel);
-        final Object completePack = call(ctx.app(), COMPLETE_PACK);
-        final Object session = HostHandleBinder.newInstance(api.sessionCtor(), completePack, ctx.document());
-        invoke(api.sessionSetDst(), session, dstModel);
-        invoke(api.sessionSetSrc(), session, srcModel);
-        invoke(api.sessionSetFile(), session, templateModelFile);
-        invoke(api.sessionInitPairing(), session);
-
-        final List<ModelTemplateService.ArtMeshMapping> appliedMappings =
-                readLegacyMappings(api, session, templateSource, ctx.source());
-
-        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
-        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
-
-        final AtomicReference<Object> editRef = new AtomicReference<>();
-        final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
-        final AtomicReference<List<String>> parametersAfterRef = new AtomicReference<>();
-        final AtomicReference<List<String>> addedDeformersRef = new AtomicReference<>(List.of());
-        final AtomicReference<List<String>> addedParametersRef = new AtomicReference<>(List.of());
-
-        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
-                .subject("template:" + fileName)
-                .refusalLabel(REFUSAL_LABEL)
-                .admit((edit, transactionLabel) -> {
-                    if (edit == null) {
-                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
-                    }
-                    editRef.set(edit);
-                })
-                .mutate(() -> {
-                    try {
-                        invoke(api.applyEngineMethod(), api.applyEngineSingleton(), session);
-                        final Object templateUndo = invoke(api.sessionUndoGroup(), session);
-                        if (templateUndo != null) {
-                            invoke(api.groupUndoPlusAssign(), editRef.get(), templateUndo);
-                        }
-                        final List<String> deformersAfter = ids(list(ctx.source(), ALL_DEFORMERS));
-                        final List<String> parametersAfter = ids(list(ctx.source(), ALL_PARAMETERS));
-                        deformersAfterRef.set(deformersAfter);
-                        parametersAfterRef.set(parametersAfter);
-                        addedDeformersRef.set(deformersAfter.stream()
-                                .filter(id -> !deformersBefore.contains(id))
-                                .toList());
-                        addedParametersRef.set(parametersAfter.stream()
-                                .filter(id -> !parametersBefore.contains(id))
-                                .toList());
-                    } catch (ReflectiveOperationException | LinkageError failure) {
-                        throw new IllegalStateException(HOST_FAILURE, failure);
-                    }
-                })
-                .verifyApplied(() -> postconditionSatisfied(
-                        deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
-                .restored(() -> templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
-                        && authoringCoordinator.ambientGroupUndoApplied())
-                .refresh(TEMPLATE_APPLY_REFRESH)
-                .build());
-
-        final List<String> deformersAfter = deformersAfterRef.get();
-        final List<String> parametersAfter = parametersAfterRef.get();
-        return new ModelTemplateService.ApplyResult(
+        return applyResolvedFile(
+                hostContext(),
                 fileName,
+                templateModelFile,
+                List.of(),
+                List.of(),
+                false,
                 ModelTemplateService.IdMergeMode.OVERWRITE,
-                appliedMappings,
-                addedDeformersRef.get(),
-                addedParametersRef.get(),
-                deformersAfter == null ? 0 : deformersAfter.size(),
-                parametersAfter == null ? 0 : parametersAfter.size());
-    }
-
-    private static List<ModelTemplateService.ArtMeshMapping> readLegacyMappings(
-            final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api,
-            final Object session,
-            final Object templateSource,
-            final Object targetSource)
-            throws ReflectiveOperationException {
-        final Map<Object, String> templateIdsByGuid = idByGuid(list(templateSource, ALL_MESHES));
-        final Map<Object, String> targetIdsByGuid = idByGuid(list(targetSource, ALL_MESHES));
-        final Map<?, ?> raw = (Map<?, ?>) invoke(api.sessionPairMap(), session);
-        if (raw == null || raw.isEmpty()) {
-            return List.of();
-        }
-        final ArrayList<ModelTemplateService.ArtMeshMapping> result = new ArrayList<>();
-        for (Map.Entry<?, ?> entry : raw.entrySet()) {
-            final String targetId = targetIdsByGuid.get(entry.getKey());
-            final String templateId = templateIdsByGuid.get(entry.getValue());
-            if (targetId != null && templateId != null) {
-                result.add(new ModelTemplateService.ArtMeshMapping(templateId, targetId));
-            }
-        }
-        return List.copyOf(result);
+                ModelTemplateService.MergeOptions.defaults());
     }
 
     private ModelTemplateService.ApplyResult applyResolvedFile(
@@ -844,12 +735,32 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
 
         runApplyEngine(ctx.handles(), ctx.api(), session.session());
 
-        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
-        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
-
         final Object mergeConfig =
                 NativeModelTemplateResolver.buildMergeConfig(ctx.api(), idMergeMode.name(), mergeOptions);
         final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
+        return runApplyTransaction(
+                canonicalId,
+                idMergeMode,
+                ctx.source(),
+                appliedMappings,
+                edit -> invoke(
+                        ctx.api().mergeWrapperApply(), session.mergeWrapper(), edit, pairedTargetGuids, mergeConfig));
+    }
+
+    @FunctionalInterface
+    interface TemplateMutation {
+        Object apply(Object editGroup) throws ReflectiveOperationException;
+    }
+
+    ModelTemplateService.ApplyResult runApplyTransaction(
+            final String canonicalId,
+            final ModelTemplateService.IdMergeMode idMergeMode,
+            final Object source,
+            final List<ModelTemplateService.ArtMeshMapping> appliedMappings,
+            final TemplateMutation mutation)
+            throws ReflectiveOperationException {
+        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(source, ALL_DEFORMERS)));
+        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(source, ALL_PARAMETERS)));
 
         final AtomicReference<Object> editRef = new AtomicReference<>();
         final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
@@ -868,13 +779,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 })
                 .mutate(() -> {
                     try {
-                        final Object merged = invoke(
-                                ctx.api().mergeWrapperApply(),
-                                session.mergeWrapper(),
-                                editRef.get(),
-                                pairedTargetGuids,
-                                mergeConfig);
-                        final Object refreshedSource = merged == null ? ctx.source() : merged;
+                        final Object merged = mutation.apply(editRef.get());
+                        final Object refreshedSource = merged == null ? source : merged;
                         final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
                         final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
                         deformersAfterRef.set(deformersAfter);
@@ -889,9 +795,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                         throw new IllegalStateException(HOST_FAILURE, failure);
                     }
                 })
-                .verifyApplied(() -> postconditionSatisfied(
+                .verifyApplied(() -> NativeLegacyModelTemplateApplier.postconditionSatisfied(
                         deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
-                .restored(() -> templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
+                .restored(() -> NativeLegacyModelTemplateApplier.templateChangesRestored(
+                                source, addedDeformersRef.get(), addedParametersRef.get())
                         && authoringCoordinator.ambientGroupUndoApplied())
                 .refresh(TEMPLATE_APPLY_REFRESH)
                 .build());
@@ -908,41 +815,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 parametersAfter == null ? 0 : parametersAfter.size());
     }
 
-    private static boolean postconditionSatisfied(
-            final Set<String> deformersBefore,
-            final Set<String> parametersBefore,
-            final List<String> deformersAfter,
-            final List<String> parametersAfter) {
-        return deformersAfter != null
-                && parametersAfter != null
-                && deformersAfter.size() >= deformersBefore.size()
-                && parametersAfter.size() >= parametersBefore.size();
-    }
-
-    private static boolean templateChangesRestored(
-            final Object source, final List<String> addedDeformers, final List<String> addedParameters) {
-        try {
-            if (addedDeformers != null && !addedDeformers.isEmpty()) {
-                final Set<String> currentDeformers = new HashSet<>(ids(list(source, ALL_DEFORMERS)));
-                for (String deformerId : addedDeformers) {
-                    if (currentDeformers.contains(deformerId)) {
-                        return false;
-                    }
-                }
-            }
-            if (addedParameters != null && !addedParameters.isEmpty()) {
-                final Set<String> currentParameters = new HashSet<>(ids(list(source, ALL_PARAMETERS)));
-                for (String parameterId : addedParameters) {
-                    if (currentParameters.contains(parameterId)) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            return false;
-        }
-    }
     /** Scans local and official template roots into detached metadata entries. */
     static List<ModelTemplateService.TemplateEntry> scanLibraries(final Path localRoot, final Path officialRoot) {
         final ArrayList<ModelTemplateService.TemplateEntry> entries = new ArrayList<>();
@@ -1223,7 +1095,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         invoke(applyMethod, api.applyEngineSingleton(), session, noopCallback);
     }
 
-    private static void ensureModelImageTextureMode(final Object source) throws ReflectiveOperationException {
+    static void ensureModelImageTextureMode(final Object source) throws ReflectiveOperationException {
         final Object textureManager = call(source, GET_TEXTURE_MANAGER);
         if (textureManager != null) {
             final Method method = HostHandleBinder.findMethod(textureManager.getClass(), CHANGE_TO_MODEL_IMAGE);
@@ -1287,7 +1159,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return map;
     }
 
-    private static Map<Object, String> idByGuid(final List<?> drawables) throws ReflectiveOperationException {
+    static Map<Object, String> idByGuid(final List<?> drawables) throws ReflectiveOperationException {
         final LinkedHashMap<Object, String> map = new LinkedHashMap<>();
         for (Object drawable : drawables) {
             map.put(call(drawable, GET_GUID), id(drawable));
@@ -1295,92 +1167,63 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return map;
     }
 
-    private ExportHostContext exportHostContext() throws ReflectiveOperationException {
-        final ClassLoader loader = this.hostLoader;
-        final LoaderHandles handles = handles();
-        // Verify the host provides Cubism's 5.1.00+ template subsystem via JSON-backed symbol table.
-        NativeModelTemplateResolver.resolveDirectories(loader, this.cubismVersion);
+    record ActiveHostView(Object app, Object document, Object mode, Object model, Object source) {}
+
+    ActiveHostView resolveActiveHostView(final LoaderHandles handles, final boolean requireActiveModel)
+            throws ReflectiveOperationException {
         final HostTypes hostTypes = handles.hostTypes();
-        final Object companion = hostTypes.companionField().get(null);
-        final Object app = call(companion, INSTANCE_GETTER);
-        if (app == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
+        final Object app = call(hostTypes.companionField().get(null), INSTANCE_GETTER);
+        if (app == null) throw new UnsupportedOperationException(UNAVAILABLE);
         final Object view = call(app, CURRENT_VIEW);
         if (view == null || !hostTypes.modelViewType().isInstance(view)) {
-            throw new IllegalStateException(NO_ACTIVE_MODEL);
+            throw requireActiveModel
+                    ? new IllegalStateException(NO_ACTIVE_MODEL)
+                    : new UnsupportedOperationException(UNAVAILABLE);
         }
         final Object mode = call(app, CURRENT_MODE);
         if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
-            throw new IllegalStateException(NO_ACTIVE_MODEL);
+            throw requireActiveModel
+                    ? new IllegalStateException(NO_ACTIVE_MODEL)
+                    : new UnsupportedOperationException(UNAVAILABLE);
         }
         final Object document = call(view, GET_DOC);
-        if (document == null) {
-            throw new IllegalStateException(NO_ACTIVE_MODEL);
-        }
         final Object model = call(view, GET_MODEL);
-        if (model == null) {
+        final Object source = model == null ? null : call(model, GET_SOURCE);
+        if (requireActiveModel && (document == null || model == null || source == null)) {
             throw new IllegalStateException(NO_ACTIVE_MODEL);
         }
-        final Object source = call(model, GET_SOURCE);
-        if (source == null) {
-            throw new IllegalStateException(NO_ACTIVE_MODEL);
-        }
-        final Method saveModelMethod = handles.saveModelMethod(source.getClass());
-        return new ExportHostContext(handles, mode, source, saveModelMethod);
+        return new ActiveHostView(app, document, mode, model, source);
+    }
+
+    private ExportHostContext exportHostContext() throws ReflectiveOperationException {
+        final LoaderHandles handles = handles();
+        // Verify the host provides Cubism's 5.1.00+ template subsystem via JSON-backed symbol table.
+        NativeModelTemplateResolver.resolveDirectories(this.hostLoader, this.cubismVersion);
+        final ActiveHostView active = resolveActiveHostView(handles, true);
+        return new ExportHostContext(
+                handles,
+                active.mode(),
+                active.source(),
+                handles.saveModelMethod(active.source().getClass()));
     }
 
     private HostContext hostContext() throws ReflectiveOperationException {
-        final ClassLoader loader = this.hostLoader;
         final LoaderHandles handles = handles();
         final NativeModelTemplateResolver.ResolvedTemplateApi api =
-                NativeModelTemplateResolver.resolve(loader, this.cubismVersion);
-        final HostTypes hostTypes = handles.hostTypes();
-        final Object companion = hostTypes.companionField().get(null);
-        final Object app = call(companion, INSTANCE_GETTER);
-        if (app == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object view = call(app, CURRENT_VIEW);
-        if (view == null || !hostTypes.modelViewType().isInstance(view)) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object mode = call(app, CURRENT_MODE);
-        if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object document = call(view, GET_DOC);
-        final Object model = call(view, GET_MODEL);
-        final Object source = call(model, GET_SOURCE);
-        return new HostContext(loader, handles, api, app, document, mode, model, source);
+                NativeModelTemplateResolver.resolve(this.hostLoader, this.cubismVersion);
+        final ActiveHostView active = resolveActiveHostView(handles, false);
+        return new HostContext(
+                this.hostLoader,
+                handles,
+                api,
+                active.app(),
+                active.document(),
+                active.mode(),
+                active.model(),
+                active.source());
     }
 
-    private LegacyHostContext legacyHostContext() throws ReflectiveOperationException {
-        final ClassLoader loader = this.hostLoader;
-        final LoaderHandles handles = handles();
-        final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api =
-                NativeModelTemplateResolver.resolveLegacy(loader, this.cubismVersion);
-        final HostTypes hostTypes = handles.hostTypes();
-        final Object companion = hostTypes.companionField().get(null);
-        final Object app = call(companion, INSTANCE_GETTER);
-        if (app == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object view = call(app, CURRENT_VIEW);
-        if (view == null || !hostTypes.modelViewType().isInstance(view)) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object mode = call(app, CURRENT_MODE);
-        if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Object document = call(view, GET_DOC);
-        final Object model = call(view, GET_MODEL);
-        final Object source = call(model, GET_SOURCE);
-        return new LegacyHostContext(api, app, document, mode, source);
-    }
-
-    private LoaderHandles handles() {
+    LoaderHandles handles() {
         LoaderHandles handles = this.cachedHandles;
         if (handles == null) {
             handles = handlesFor(this.hostLoader);
@@ -1427,7 +1270,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return HostClassCache.load(loader, name, false);
     }
 
-    private static Object call(final Object receiver, final String name) throws ReflectiveOperationException {
+    static Object call(final Object receiver, final String name) throws ReflectiveOperationException {
         if (receiver == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
@@ -1438,7 +1281,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return invoke(method, receiver);
     }
 
-    private static Object invoke(final Method method, final Object receiver, final Object... arguments)
+    static Object invoke(final Method method, final Object receiver, final Object... arguments)
             throws ReflectiveOperationException {
         try {
             return HostHandleBinder.invokeMethod(method, receiver, arguments);
@@ -1453,7 +1296,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         }
     }
 
-    private static List<?> list(final Object receiver, final String name) throws ReflectiveOperationException {
+    static List<?> list(final Object receiver, final String name) throws ReflectiveOperationException {
         return (List<?>) call(receiver, name);
     }
 
@@ -1461,7 +1304,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return (String) call(call(value, GET_ID), ID_STRING);
     }
 
-    private static List<String> ids(final List<?> values) throws ReflectiveOperationException {
+    static List<String> ids(final List<?> values) throws ReflectiveOperationException {
         final ArrayList<String> result = new ArrayList<>(values.size());
         for (Object value : values) {
             result.add(id(value));
@@ -1485,9 +1328,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
 
     private record ResolvedTemplateFile(String canonicalId, File modelFile) {}
 
-    private record HostTypes(Field companionField, Class<?> modelViewType, Class<?> mainModeType) {}
+    record HostTypes(Field companionField, Class<?> modelViewType, Class<?> mainModeType) {}
 
-    private static final class LoaderHandles {
+    static final class LoaderHandles {
         private final ClassLoader loader;
         private volatile HostTypes hostTypes;
         private volatile Object noopFunction0Callback;
@@ -1588,13 +1431,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             Object document,
             Object mode,
             Object model,
-            Object source) {}
-
-    private record LegacyHostContext(
-            NativeModelTemplateResolver.ResolvedLegacyTemplateApi api,
-            Object app,
-            Object document,
-            Object mode,
             Object source) {}
 
     private record TemplateSessionHandle(

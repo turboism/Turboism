@@ -298,10 +298,10 @@ class NativeModelTemplateBridgeTest {
         for (String version : List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06")) {
             final Path directory = archive.resolve(version);
             if (!Files.isDirectory(directory)) continue;
-            assertTrue(NativeModelTemplateResolver.usesLegacyEngine(version), version);
+            assertTrue(NativeLegacyModelTemplateResolver.usesLegacyEngine(version), version);
             try (var loader = HostArtifactTestLoader.open(
                     directory, HostArtifactTestLoader.reviewedJogl(archive).orElse(null))) {
-                final var legacy = NativeModelTemplateResolver.resolveLegacy(loader, version);
+                final var legacy = NativeLegacyModelTemplateResolver.resolveLegacy(loader, version);
                 assertNotNull(legacy.modelCtor(), version);
                 assertNotNull(legacy.modelCompanion(), version);
                 assertNotNull(legacy.modelLoadMethod(), version);
@@ -318,15 +318,15 @@ class NativeModelTemplateBridgeTest {
                 assertNotNull(legacy.applyEngineSingleton(), version);
                 assertNotNull(legacy.applyEngineMethod(), version);
                 assertNotNull(legacy.groupUndoPlusAssign(), version);
-                assertSame(legacy, NativeModelTemplateResolver.resolveLegacy(loader, version), version);
+                assertSame(legacy, NativeLegacyModelTemplateResolver.resolveLegacy(loader, version), version);
                 assertThrows(
                         ClassNotFoundException.class,
                         () -> NativeModelTemplateResolver.resolveDirectories(loader, version),
                         version + " must fail closed for 5.1+ template library directories");
             }
         }
-        assertFalse(NativeModelTemplateResolver.usesLegacyEngine("5.1.00"));
-        assertFalse(NativeModelTemplateResolver.usesLegacyEngine("5.3.05"));
+        assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.1.00"));
+        assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.3.05"));
     }
 
     @Test

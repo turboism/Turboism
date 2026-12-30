@@ -284,9 +284,8 @@ def _check_mcp_four_way_consistency(
         failures.append(f"{MCP_VERSION_MATRIX_RELATIVE.as_posix()}: must not contain 'com.live2d'")
 
     op_steps: dict[str, list[str]] = matrix["operationSteps"]  # type: ignore[assignment]
-    template_service_14 = [
-        v for v in ordered_versions if cubism_version_key(v) >= cubism_version_key("5.1.00")
-    ]
+    min_template_ver = cubism_version_key("5.1.00")
+    template_service_14 = [v for v in ordered_versions if cubism_version_key(v) >= min_template_ver]
 
     # 2. Validate mcp-sdk-coverage.json against reviewed versions & matrix boundaries
     ledger_path = root / MCP_SDK_COVERAGE_RELATIVE
