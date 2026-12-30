@@ -133,6 +133,7 @@ interface: embedded
 ### 0.68.9
 
 - 基于更新后的共享 PSD UV 透明度覆盖评估工具重新构建。
+- 更新内置 `:plugins:shared:settings-binding` 辅助组件与插件打包元数据。
 
 ### 0.68.8
 

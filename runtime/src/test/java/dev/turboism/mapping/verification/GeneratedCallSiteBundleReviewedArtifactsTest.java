@@ -43,6 +43,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String CUBISM_JAR = "Live2D_Cubism.jar";
+    private static final String CORE_JAR = "Live2DCubismCore.jar";
 
     @Test
     void everyGeneratedCallSiteBundleEntryResolvesAcrossAllReviewedCubismJars() throws IOException {
@@ -77,11 +78,14 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
             verifiedJars++;
 
             final Map<String, JsonNode> selectors = recordsByVersion.getOrDefault(version, Map.of());
-            try (JarFile jar = new JarFile(jarPath.toFile())) {
+            final Path coreJarPath = refRoot.resolve(version).resolve(CORE_JAR);
+            try (JarFile jar = new JarFile(jarPath.toFile());
+                    JarFile coreJar = Files.isRegularFile(coreJarPath) ? new JarFile(coreJarPath.toFile()) : null) {
+                final List<JarFile> jars = coreJar != null ? List.of(jar, coreJar) : List.of(jar);
                 final Map<String, ClassShape> shapeCache = new HashMap<>();
                 for (final GeneratedCallSiteBundleRegistry.BundleDescriptor bundle : bundles) {
                     for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : bundle.entries()) {
-                        verifyEntryInJar(version, jar, shapeCache, selectors, bundle, entry, failures);
+                        verifyEntryInJars(version, jars, shapeCache, selectors, bundle, entry, failures);
                     }
                 }
             }
@@ -99,9 +103,9 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
                         + String.join("\n  ", failures));
     }
 
-    private static void verifyEntryInJar(
+    private static void verifyEntryInJars(
             final String version,
-            final JarFile jar,
+            final List<JarFile> jars,
             final Map<String, ClassShape> shapeCache,
             final Map<String, JsonNode> selectors,
             final GeneratedCallSiteBundleRegistry.BundleDescriptor bundle,
@@ -120,7 +124,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
         final String owner = selector.path("ownerInternalName").asText();
         final String memberName = selector.path("memberName").asText("");
         final String memberDescriptor = selector.path("descriptor").asText("");
-        final ClassShape ownerShape = loadClassShape(jar, owner, shapeCache);
+        final ClassShape ownerShape = loadClassShape(jars, owner, shapeCache);
         if (ownerShape == null) {
             failures.add(version + " " + bundle.className() + "." + entry.name() + " (" + entry.alias()
                     + "): owner class not found in JAR: " + owner);
@@ -132,7 +136,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
                 // Class existence and valid bytecode already confirmed by loadClassShape.
             }
             case METHOD, STATIC_METHOD -> {
-                final Integer access = findMethodAccess(jar, ownerShape, memberName, memberDescriptor, shapeCache);
+                final Integer access = findMethodAccess(jars, ownerShape, memberName, memberDescriptor, shapeCache);
                 if (access == null) {
                     failures.add(version + " " + bundle.className() + "." + entry.name() + " (" + entry.alias()
                             + "): method " + owner + "#" + memberName + memberDescriptor + " not found in JAR");
@@ -154,7 +158,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
                 }
             }
             case FIELD, WRITABLE_FIELD, STATIC_FIELD -> {
-                final Integer access = findFieldAccess(jar, ownerShape, memberName, memberDescriptor, shapeCache);
+                final Integer access = findFieldAccess(jars, ownerShape, memberName, memberDescriptor, shapeCache);
                 if (access == null) {
                     failures.add(version + " " + bundle.className() + "." + entry.name() + " (" + entry.alias()
                             + "): field " + owner + "#" + memberName + ":" + memberDescriptor + " not found in JAR");
@@ -177,7 +181,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
     }
 
     private static Integer findMethodAccess(
-            final JarFile jar,
+            final List<JarFile> jars,
             final ClassShape start,
             final String name,
             final String descriptor,
@@ -194,13 +198,13 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
             if (access != null) {
                 return access;
             }
-            enqueueSuperTypes(jar, current, queue, visited, cache);
+            enqueueSuperTypes(jars, current, queue, visited, cache);
         }
         return null;
     }
 
     private static Integer findFieldAccess(
-            final JarFile jar,
+            final List<JarFile> jars,
             final ClassShape start,
             final String name,
             final String descriptor,
@@ -217,27 +221,27 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
             if (access != null) {
                 return access;
             }
-            enqueueSuperTypes(jar, current, queue, visited, cache);
+            enqueueSuperTypes(jars, current, queue, visited, cache);
         }
         return null;
     }
 
     private static void enqueueSuperTypes(
-            final JarFile jar,
+            final List<JarFile> jars,
             final ClassShape current,
             final ArrayDeque<ClassShape> queue,
             final Set<String> visited,
             final Map<String, ClassShape> cache)
             throws IOException {
         if (current.superName != null && visited.add(current.superName)) {
-            final ClassShape superShape = loadClassShape(jar, current.superName, cache);
+            final ClassShape superShape = loadClassShape(jars, current.superName, cache);
             if (superShape != null) {
                 queue.add(superShape);
             }
         }
         for (final String iface : current.interfaces) {
             if (visited.add(iface)) {
-                final ClassShape ifaceShape = loadClassShape(jar, iface, cache);
+                final ClassShape ifaceShape = loadClassShape(jars, iface, cache);
                 if (ifaceShape != null) {
                     queue.add(ifaceShape);
                 }
@@ -246,12 +250,22 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
     }
 
     private static ClassShape loadClassShape(
-            final JarFile jar, final String internalName, final Map<String, ClassShape> cache) throws IOException {
+            final List<JarFile> jars, final String internalName, final Map<String, ClassShape> cache)
+            throws IOException {
         if (cache.containsKey(internalName)) {
             return cache.get(internalName);
         }
-        final JarEntry entry = jar.getJarEntry(internalName + ".class");
-        if (entry == null) {
+        JarFile ownerJar = null;
+        JarEntry entry = null;
+        for (final JarFile candidate : jars) {
+            final JarEntry found = candidate.getJarEntry(internalName + ".class");
+            if (found != null) {
+                ownerJar = candidate;
+                entry = found;
+                break;
+            }
+        }
+        if (entry == null || ownerJar == null) {
             cache.put(internalName, null);
             return null;
         }
@@ -259,7 +273,7 @@ final class GeneratedCallSiteBundleReviewedArtifactsTest {
         final Map<String, Integer> fields = new HashMap<>();
         final String[] superHolder = new String[1];
         final List<String> interfaces = new ArrayList<>();
-        try (InputStream in = jar.getInputStream(entry)) {
+        try (InputStream in = ownerJar.getInputStream(entry)) {
             new ClassReader(in)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {

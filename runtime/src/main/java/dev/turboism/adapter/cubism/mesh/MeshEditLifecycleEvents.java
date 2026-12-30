@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
@@ -91,23 +92,27 @@ public final class MeshEditLifecycleEvents {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(succeededPredicate, "succeededPredicate");
         if (isActiveOnCurrentThread()) {
-            return action.get();
+            return DeferredSemanticLifecycleScope.enterIfPresent(action, succeededPredicate);
         }
         if (veto(operation, requestedCount).isPresent()) {
             return onVetoed.get();
         }
-        before(operation, requestedCount);
-        boolean succeeded = false;
-        try {
-            final T result = runWithinActiveScope(action);
-            succeeded = succeededPredicate.test(result);
-            if (succeeded) {
-                on(operation, requestedCount, false);
-            }
-            return result;
-        } finally {
-            after(operation, requestedCount, succeeded, false);
-        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    before(operation, requestedCount);
+                    boolean succeeded = false;
+                    try {
+                        final T result = runWithinActiveScope(action);
+                        succeeded = succeededPredicate.test(result);
+                        if (succeeded) {
+                            on(operation, requestedCount, false);
+                        }
+                        return result;
+                    } finally {
+                        after(operation, requestedCount, succeeded, false);
+                    }
+                },
+                succeededPredicate);
     }
 
     /**

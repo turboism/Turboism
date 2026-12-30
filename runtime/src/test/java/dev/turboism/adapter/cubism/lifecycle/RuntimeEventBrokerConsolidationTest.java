@@ -16,6 +16,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.keybinding.RuntimeKeybindingService;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -402,7 +403,7 @@ final class RuntimeEventBrokerConsolidationTest {
     }
 
     @Test
-    void allElevenMigratedComponentsIsolateSubscriberFailuresAndRecordSubscriberFailedDiagnostic(
+    void allTwelveMigratedComponentsIsolateSubscriberFailuresAndRecordSubscriberFailedDiagnostic(
             @TempDir final Path tempDir) throws Exception {
         final RuntimeScheduler scheduler = scheduler();
         final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
@@ -640,9 +641,50 @@ final class RuntimeEventBrokerConsolidationTest {
                 awaitSubscriberFailed(diagnostics, before);
                 published.close();
             }
+
+            // 12. RuntimeKeybindingService
+            before = subscriberFailedCount(diagnostics);
+            final RuntimeEditorUiActionRouter keybindingRouter = new RuntimeEditorUiActionRouter();
+            keybindingRouter.attachEventBroker(broker);
+            try (RuntimeKeybindingService keybindingService = new RuntimeKeybindingService(
+                    tempDir.resolve("keybindings.properties"),
+                    keybindingRouter,
+                    pluginId -> pluginId,
+                    ignored -> {},
+                    nativeId -> "")) {
+                keybindingService.attachEventBroker(broker);
+                final CountDownLatch keybindingHealthy = new CountDownLatch(1);
+                keybindingService.listen(() -> {
+                    throw new RuntimeException("keybinding boom");
+                });
+                keybindingService.listen(keybindingHealthy::countDown);
+                keybindingService.addNativeCommand("Consolidation Test", "Ctrl+Shift+F9");
+                assertTrue(
+                        keybindingHealthy.await(2, TimeUnit.SECONDS), "RuntimeKeybindingService must isolate failure");
+                awaitSubscriberFailed(diagnostics, before);
+            } finally {
+                keybindingRouter.close();
+            }
         } finally {
             io.shutdownNow();
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void keybindingServiceRetainsNoUnmanagedCopyOnWriteListenerList() throws Exception {
+        for (final Field field : RuntimeKeybindingService.class.getDeclaredFields()) {
+            assertFalse(
+                    CopyOnWriteArrayList.class.isAssignableFrom(field.getType()),
+                    "RuntimeKeybindingService must not retain unmanaged CopyOnWriteArrayList field: "
+                            + field.getName());
+        }
+        final Class<?> listenerRegistryClass = Class.forName("dev.turboism.keybinding.KeybindingChangeListeners");
+        for (final Field field : listenerRegistryClass.getDeclaredFields()) {
+            assertFalse(
+                    CopyOnWriteArrayList.class.isAssignableFrom(field.getType()),
+                    "KeybindingChangeListeners must not retain unmanaged CopyOnWriteArrayList field: "
+                            + field.getName());
         }
     }
 

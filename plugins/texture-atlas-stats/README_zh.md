@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.11` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-stats` |
 | 类别 | `analysis` |
 | 标签 | texture-atlas, metrics, inspection |
@@ -106,6 +106,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.11
+
+- 同步插件发布包中的多语言文档。
 ### 0.68.10
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。

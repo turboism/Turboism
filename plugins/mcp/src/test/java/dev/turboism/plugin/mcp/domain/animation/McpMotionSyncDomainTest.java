@@ -458,6 +458,96 @@ final class McpMotionSyncDomainTest {
         assertEquals(
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 catalog.registration(McpMotionSyncDomain.OW_PREVIEW).effect());
+
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                catalog.registration(McpMotionSyncDomain.ANALYZE_HEADLESS).affinity());
+        assertFalse(catalog.registration(McpMotionSyncDomain.ANALYZE_HEADLESS).transactionEligible());
+        assertEquals(
+                McpOperationEffect.READ,
+                catalog.registration(McpMotionSyncDomain.ANALYZE_HEADLESS).effect());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void analyzeHeadlessSupportsEngineInfoWavGrantPcmAndValidation() throws Exception {
+        final var store = new AtomicReference<List<MotionSyncSettings.Setting>>(List.of());
+        final var revision = new AtomicLong(1L);
+        final var grants = new McpFileGrantDomainTest.Fixture();
+        final byte[] wavPayload = "RIFF-headless-wav".getBytes(StandardCharsets.UTF_8);
+        final UserFileAccessService userFiles = (UserFileAccessService) Proxy.newProxyInstance(
+                UserFileAccessService.class.getClassLoader(),
+                new Class<?>[] {UserFileAccessService.class},
+                (proxy, method, args) -> {
+                    if ("readBytesBounded".equals(method.getName())) {
+                        return CompletableFuture.completedFuture(
+                                new UserFileReadResult<>(Optional.of(wavPayload), Optional.empty(), false));
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final var fakeService = new FakeMotionSyncService(store, revision, true);
+        final var domain = new McpMotionSyncDomain(
+                userFiles,
+                grants.domain,
+                DIRECT,
+                () -> context(modelBackedBy(store, revision, null), revision.get()),
+                () -> fakeService);
+        final McpToolCatalog catalog = domain.tools();
+
+        // 1. engine_info
+        final Map<String, Object> infoResp = unwrap(catalog.call(
+                McpMotionSyncDomain.ANALYZE_HEADLESS,
+                Map.of("operation", McpMotionSyncDomain.OP_HEADLESS_ENGINE_INFO)));
+        assertEquals(Boolean.TRUE, infoResp.get("ok"));
+        assertEquals(Boolean.TRUE, infoResp.get("available"));
+        assertEquals("CRI", infoResp.get("engineType"));
+        final Map<String, Object> version = (Map<String, Object>) infoResp.get("engineVersion");
+        assertEquals("1.3.2", version.get("displayString"));
+
+        // 2. analyze via authorized WAV grant
+        final String wavGrant = issueGrant(grants, "headless-wav", UserFileMode.READ, List.of("wav"));
+        final Map<String, Object> wavResp = unwrap(McpRequestRegistry.inSession(
+                grants.session,
+                () -> catalog.call(
+                        McpMotionSyncDomain.ANALYZE_HEADLESS,
+                        Map.of(
+                                "operation",
+                                McpMotionSyncDomain.OP_HEADLESS_ANALYZE,
+                                "audioGrantId",
+                                wavGrant,
+                                "framesPerSecond",
+                                60.0,
+                                "startFrame",
+                                1,
+                                "frameStep",
+                                2))));
+        assertEquals(Boolean.TRUE, wavResp.get("ok"));
+        assertEquals(Boolean.TRUE, wavResp.get("available"));
+        assertEquals(44100, ((Number) wavResp.get("sampleRate")).intValue());
+        assertEquals(60.0, ((Number) wavResp.get("framesPerSecond")).doubleValue(), 1e-6);
+        final List<Map<String, Object>> frames = (List<Map<String, Object>>) wavResp.get("frames");
+        assertEquals(2, frames.size());
+        assertEquals(1, ((Number) frames.get(0).get("frameIndex")).intValue());
+
+        // 3. analyze via PCM samples
+        final Map<String, Object> pcmResp = unwrap(catalog.call(
+                McpMotionSyncDomain.ANALYZE_HEADLESS,
+                Map.of(
+                        "operation",
+                        McpMotionSyncDomain.OP_HEADLESS_ANALYZE,
+                        "pcmSamples",
+                        List.of(0.1, -0.2, 0.3),
+                        "sampleRate",
+                        44100,
+                        "settingId",
+                        "Default")));
+        assertEquals(Boolean.TRUE, pcmResp.get("ok"));
+        assertEquals(Boolean.TRUE, pcmResp.get("available"));
+
+        // 4. validation rejects missing audio source
+        final Map<String, Object> badResp = unwrap(catalog.call(
+                McpMotionSyncDomain.ANALYZE_HEADLESS, Map.of("operation", McpMotionSyncDomain.OP_HEADLESS_ANALYZE)));
+        assertEquals(Boolean.FALSE, badResp.get("ok"));
     }
 
     @Test
@@ -1228,6 +1318,36 @@ final class McpMotionSyncDomainTest {
                     false,
                     List.of("ParamMouthOpenY"),
                     List.of(new OwAnalyzedFrameSample(0, Map.of("ParamMouthOpenY", 0.75f)))));
+        }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            return new HeadlessEngineInfo(
+                    true,
+                    "CRI LipSync",
+                    "CRI",
+                    Optional.of(new EngineVersion(1, 3, 2, 10302, "1.3.2")),
+                    true,
+                    "Headless native CRI engine ready.");
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            return new HeadlessAnalysisResult(
+                    true,
+                    Optional.of(new EngineVersion(1, 3, 2, 10302, "1.3.2")),
+                    44100,
+                    32,
+                    request.framesPerSecond(),
+                    10,
+                    request.startFrame(),
+                    request.frameStep(),
+                    List.of("ParamMouthOpenY"),
+                    List.of(
+                            new AnalyzedFrame(request.startFrame(), Map.of("ParamMouthOpenY", 0.5f)),
+                            new AnalyzedFrame(
+                                    request.startFrame() + request.frameStep(), Map.of("ParamMouthOpenY", 0.8f))),
+                    "Analyzed.");
         }
     }
 

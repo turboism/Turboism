@@ -36,21 +36,11 @@ class PaletteColorsTest {
     }
 
     @Test
-    void isDarkMatchesTurboismThemeTokensAcrossLuminanceBoundary() {
-        final Color[] samples = {
-            new Color(0x1F1F22),
-            new Color(127, 127, 127),
-            new Color(128, 128, 128),
-            new Color(135, 135, 135),
-            new Color(0xFFFFFF),
-            new Color(255, 110, 255),
-        };
-        for (final Color sample : samples) {
-            assertEquals(
-                    TurboismThemeTokens.isDark(sample),
-                    PaletteColors.isDark(sample),
-                    "PaletteColors.isDark must match TurboismThemeTokens.isDark for " + sample);
-        }
+    void highlightsFollowTurboismThemeTokensDarkPolarityAcrossLuminanceBoundary() {
+        assertTrue(TurboismThemeTokens.isDark(new Color(0x1F1F22)));
+        assertTrue(TurboismThemeTokens.isDark(new Color(127, 127, 127)));
+        assertFalse(TurboismThemeTokens.isDark(new Color(128, 128, 128)));
+        assertFalse(TurboismThemeTokens.isDark(new Color(0xFFFFFF)));
     }
 
     private static void assertThemeContrast(

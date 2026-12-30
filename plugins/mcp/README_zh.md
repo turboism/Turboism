@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.47` |
+| 版本 | `0.68.48` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 240 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 241 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -330,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | 列出、读取、应用与管理原生 Cubism MotionSync 预设。 |
 | `turboism.motion_sync.io` | 通过用户授权的文件句柄导入与导出 `.motionsync3.json` 配置。 |
 | `turboism.motion_sync.ow_preview` | 在 OWViewer 中控制实时 MotionSync 预览播放与诊断。 |
+| `turboism.motion_sync.analyze_headless` | 查询原生 CRI MotionSync 引擎信息，并在不打开 OWViewer 的情况下从 WAV 文件授权或单声道 PCM 采样在非 EDT 线程执行无状态无头音频分析。 |
 | `turboism.auto_yure.read` | 读取原生 Cubism 自动摇动（`AutoYure`）绑定与变形配置（Cubism `5.1.00+`）。 |
 | `turboism.auto_yure.apply` | 带 `expectedState` CAS 校验与独立原生 Undo 应用或移除原生 Cubism 自动摇动（`AutoYure`）绑定（Cubism `5.1.00+`）。 |
 | `turboism.deformer.auto_create` | 在单次原生 Undo 步骤中按选定或指定子对象尺寸自动创建曲面或旋转变形器。 |
@@ -572,7 +573,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 240 个类型化工具工作流。 |
+| `mcp.tools` | 发布 241 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -657,6 +658,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.48
+
+- 新增无状态原生 MotionSync 无头音频分析工具（`turboism.motion_sync.analyze_headless`），支持查询原生 CRI 引擎信息，并在不打开 OWViewer 的情况下从 WAV 文件授权或单声道 PCM 采样在非 EDT 线程执行音频分析。
 
 ### 0.68.47
 

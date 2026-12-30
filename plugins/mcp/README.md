@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.47` |
+| Version | `0.68.48` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 240 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 241 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -346,6 +346,7 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.motion_sync.presets` | Lists, reads, applies, and manages native Cubism MotionSync presets. |
 | `turboism.motion_sync.io` | Imports and exports `.motionsync3.json` configurations through user-authorized file grants. |
 | `turboism.motion_sync.ow_preview` | Controls live MotionSync preview playback and diagnostics in OWViewer. |
+| `turboism.motion_sync.analyze_headless` | Queries the native CRI MotionSync engine and runs stateless headless audio analysis off-EDT from a WAV grant or mono PCM samples without opening OWViewer. |
 | `turboism.auto_yure.read` | Reads native Cubism Auto Sway (`AutoYure`) bindings and deformation configurations (Cubism `5.1.00+`). |
 | `turboism.auto_yure.apply` | Applies or removes native Cubism Auto Sway (`AutoYure`) bindings with `expectedState` CAS validation and standalone native Undo (Cubism `5.1.00+`). |
 | `turboism.deformer.auto_create` | Creates Warp or Rotation deformers sized around selected or specified child objects in one native Undo step. |
@@ -619,7 +620,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 240 typed tool workflows. |
+| `mcp.tools` | Publishes 241 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -704,6 +705,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.48
+
+- Add stateless headless native MotionSync audio analysis tool (`turboism.motion_sync.analyze_headless`) supporting CRI engine inspection and off-EDT analysis from WAV file grants or mono PCM samples without opening OWViewer.
 
 ### 0.68.47
 

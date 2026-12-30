@@ -1,5 +1,7 @@
 package dev.turboism.sdk.ui.window;
 
+import static dev.turboism.sdk.ui.window.TurboismThemeTokenDefaults.*;
+
 import dev.turboism.sdk.ui.UiHostColorMode;
 import java.awt.Color;
 import java.awt.Component;
@@ -15,84 +17,6 @@ import javax.swing.UIManager;
  * the active {@link UIManager} surface luminance or an explicit {@link UiHostColorMode}.</p>
  */
 public final class TurboismThemeTokens {
-
-    private static final int DARK_LUMA_THRESHOLD = 128;
-
-    // Surfaces & inputs
-    private static final Color SURFACE_BG_LIGHT = new Color(0xFFFFFF);
-    private static final Color SURFACE_BG_DARK = new Color(0x202020);
-    private static final Color SURFACE_SUBTLE_BG_LIGHT = new Color(0xF4F5F7);
-    private static final Color SURFACE_SUBTLE_BG_DARK = new Color(0x1B1B1C);
-    private static final Color CARD_BG_LIGHT = new Color(0xF8F9FA);
-    private static final Color CARD_BG_DARK = new Color(0x292A2D);
-    private static final Color CARD_SUBTLE_BG_LIGHT = new Color(0xF1F3F5);
-    private static final Color CARD_SUBTLE_BG_DARK = new Color(0x1F2024);
-    private static final Color INPUT_BG_LIGHT = new Color(0xFFFFFF);
-    private static final Color INPUT_BG_DARK = new Color(0x1B1B1C);
-
-    // Borders
-    private static final Color BORDER_LIGHT = new Color(0xD0D5DD);
-    private static final Color BORDER_DARK = new Color(0x44474F);
-    private static final Color DESTRUCTIVE_BORDER_LIGHT = new Color(0xF1B0B7);
-    private static final Color DESTRUCTIVE_BORDER_DARK = new Color(0x93000A);
-
-    // Text & semantic foregrounds
-    private static final Color TEXT_PRIMARY_LIGHT = new Color(0x1F2937);
-    private static final Color TEXT_PRIMARY_DARK = new Color(0xE5E2E1);
-    private static final Color TEXT_MUTED_LIGHT = new Color(0x5F6368);
-    private static final Color TEXT_MUTED_DARK = new Color(0x9AA0A6);
-    private static final Color LINK_LIGHT = new Color(0x155DFC);
-    private static final Color LINK_DARK = new Color(0x8AB4F8);
-    private static final Color SUCCESS_LIGHT = new Color(0x1A7F37);
-    private static final Color SUCCESS_DARK = new Color(0x93D69A);
-    private static final Color WARNING_LIGHT = new Color(0x8A5A00);
-    private static final Color WARNING_DARK = new Color(0xFFD166);
-    private static final Color ERROR_LIGHT = new Color(0xB00020);
-    private static final Color ERROR_DARK = new Color(0xFFB4AB);
-
-    // Action accents
-    private static final Color PRIMARY_BG_LIGHT = new Color(0x155DFC);
-    private static final Color PRIMARY_FG_LIGHT = Color.WHITE;
-    private static final Color PRIMARY_BG_DARK = new Color(0x0166BC);
-    private static final Color PRIMARY_FG_DARK = new Color(0xD7E5FF);
-    private static final Color SECONDARY_BG_LIGHT = new Color(0xF3F4F6);
-    private static final Color SECONDARY_FG_LIGHT = new Color(0x1F2937);
-    private static final Color SECONDARY_BG_DARK = new Color(0x353535);
-    private static final Color SECONDARY_FG_DARK = new Color(0xE5E2E1);
-
-    // Status banners
-    private static final BannerColors INFO_BANNER_LIGHT =
-            new BannerColors(new Color(0xEFF6FF), new Color(0x1E3A8A), new Color(0x93C5FD));
-    private static final BannerColors INFO_BANNER_DARK =
-            new BannerColors(new Color(0x1F2A38), new Color(0xE5E2E1), new Color(0x4590FD));
-    private static final BannerColors SUCCESS_BANNER_LIGHT =
-            new BannerColors(new Color(0xECFDF5), new Color(0x166534), new Color(0x86EFAC));
-    private static final BannerColors SUCCESS_BANNER_DARK =
-            new BannerColors(new Color(0x1A3324), new Color(0xA7F3D0), new Color(0x2E6F40));
-    private static final BannerColors WARNING_BANNER_LIGHT =
-            new BannerColors(new Color(0xFFFBEB), new Color(0x8A5A00), new Color(0xF5D08A));
-    private static final BannerColors WARNING_BANNER_DARK =
-            new BannerColors(new Color(0x4A3200), new Color(0xFFD166), new Color(0x7A5600));
-    private static final BannerColors ERROR_BANNER_LIGHT =
-            new BannerColors(new Color(0xFEF2F2), new Color(0x991B1B), new Color(0xFCA5A5));
-    private static final BannerColors ERROR_BANNER_DARK =
-            new BannerColors(new Color(0x3A1B1E), new Color(0xFFB4AB), new Color(0x8B3A3E));
-
-    // Table highlight pairs
-    private static final HighlightColors TABLE_HIGHLIGHT_LIGHT =
-            new HighlightColors(new Color(0xFFF4C8), new Color(0x1F2937));
-    private static final HighlightColors TABLE_HIGHLIGHT_DARK =
-            new HighlightColors(new Color(0x4A3B12), new Color(0xFFF3C4));
-
-    // HTML / CSS hex helpers
-    private static final String CODE_BG_LIGHT_HEX = "#f3f4f6";
-    private static final String CODE_BG_DARK_HEX = "#34373b";
-    private static final String TABLE_BORDER_LIGHT_HEX = "#d0d5dd";
-    private static final String TABLE_BORDER_DARK_HEX = "#636870";
-    private static final String BLOCKQUOTE_LIGHT_HEX = "#5f6368";
-    private static final String BLOCKQUOTE_DARK_HEX = "#c3c7cc";
-    private static final String LINK_LIGHT_HEX = "#155dfc";
-    private static final String LINK_DARK_HEX = "#8ab4f8";
 
     /**
      * Semantic color triplet for status banners.
@@ -970,5 +894,52 @@ public final class TurboismThemeTokens {
     public static String toHex(final Color color) {
         Objects.requireNonNull(color, "color");
         return String.format("#%06x", color.getRGB() & 0xffffff);
+    }
+
+    /**
+     * Linearly blends two opaque RGB colors using {@code firstWeight} clamped to {@code [0.0, 1.0]}.
+     *
+     * <p>A weight of {@code 1.0} returns {@code first} (opaque RGB) and a weight of {@code 0.0}
+     * returns {@code second} (opaque RGB).</p>
+     *
+     * @param first the first color to blend
+     * @param second the second color to blend
+     * @param firstWeight weight applied to {@code first}, clamped to {@code [0.0, 1.0]}
+     * @return the blended opaque RGB color
+     */
+    public static Color blend(final Color first, final Color second, final double firstWeight) {
+        Objects.requireNonNull(first, "first");
+        Objects.requireNonNull(second, "second");
+        final double clamped = Math.max(0.0, Math.min(1.0, firstWeight));
+        final double secondWeight = 1.0 - clamped;
+        final int r = (int) Math.round(first.getRed() * clamped + second.getRed() * secondWeight);
+        final int g = (int) Math.round(first.getGreen() * clamped + second.getGreen() * secondWeight);
+        final int b = (int) Math.round(first.getBlue() * clamped + second.getBlue() * secondWeight);
+        return new Color(Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b)));
+    }
+
+    /**
+     * Resolves a semantic color from {@link UIManager}, trying {@code primaryKey}, then
+     * {@code fallbackKey}, and finally returning {@code defaultValue} when neither is defined.
+     *
+     * @param primaryKey preferred {@link UIManager} color key, or {@code null}
+     * @param fallbackKey secondary {@link UIManager} color key, or {@code null}
+     * @param defaultValue fallback color returned when neither key resolves
+     * @return the resolved color, or {@code defaultValue}
+     */
+    public static Color resolveColor(final String primaryKey, final String fallbackKey, final Color defaultValue) {
+        if (primaryKey != null) {
+            final Color primary = UIManager.getColor(primaryKey);
+            if (primary != null) {
+                return primary;
+            }
+        }
+        if (fallbackKey != null) {
+            final Color fallback = UIManager.getColor(fallbackKey);
+            if (fallback != null) {
+                return fallback;
+            }
+        }
+        return defaultValue;
     }
 }

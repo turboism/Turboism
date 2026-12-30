@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -25,7 +25,7 @@ currently supported hosts (see the compatibility block below).
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, polygon, auto-layout |
@@ -212,6 +212,10 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
+
+### 0.68.10
+
+- Migrate settings persistence to the shared `:plugins:shared:settings-binding` module.
 ### 0.68.9
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.

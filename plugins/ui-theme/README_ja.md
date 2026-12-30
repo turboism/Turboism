@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.uitheme` |
 | カテゴリー | `appearance` |
 | タグ | theme, colors, user-interface |
@@ -110,6 +110,10 @@ interface: none
 
 ## 変更履歴
 
+
+### 0.68.9
+
+- 設定の永続化を共有 `:plugins:shared:settings-binding` モジュールに移行しました。
 ### 0.68.8
 
 - 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
