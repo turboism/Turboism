@@ -307,8 +307,12 @@ final class MainViewImeLockPluginTest {
         assertNotNull(toggle);
         assertNotNull(scopeChoice);
         assertEquals(Boolean.TRUE, toggle.binding().read());
+        assertEquals(Optional.of(Boolean.TRUE), toggle.binding().defaultValue());
         assertEquals(
                 Scope.MAIN_WINDOW_NON_TEXT.configValue(), scopeChoice.binding().read());
+        assertEquals(
+                Optional.of(Scope.MAIN_WINDOW_NON_TEXT.configValue()),
+                scopeChoice.binding().defaultValue());
         assertEquals(3, scopeChoice.options().size());
 
         scopeChoice.binding().write(Scope.CANVAS_ONLY.configValue());
@@ -322,6 +326,12 @@ final class MainViewImeLockPluginTest {
         toggle.binding().write(Boolean.FALSE);
         assertEquals("false", harness.configValues.get(MainViewImeLockSettings.ENABLED_KEY));
         assertEquals(Boolean.FALSE, toggle.binding().read());
+
+        scopeChoice.binding().write(scopeChoice.binding().defaultValue().orElseThrow());
+        toggle.binding().write(toggle.binding().defaultValue().orElseThrow());
+        assertEquals(
+                Scope.MAIN_WINDOW_NON_TEXT.configValue(), scopeChoice.binding().read());
+        assertEquals(Boolean.TRUE, toggle.binding().read());
 
         plugin.disable();
         assertTrue(harness.teardownCount.get() >= 1);
