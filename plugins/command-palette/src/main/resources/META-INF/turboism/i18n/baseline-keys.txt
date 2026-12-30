@@ -189,11 +189,11 @@ command.show.parts.palette
 command.show.popup.hovering.object
 command.show.project.palette
 command.show.scene.palette
-command.show.template.palette
 command.show.temp.snap.shot0
 command.show.temp.snap.shot1
 command.show.temp.snap.shot2
 command.show.temp.snap.shot3
+command.show.template.palette
 command.show.timeline.palette
 command.show.tool.palette
 command.show.tutorial.video

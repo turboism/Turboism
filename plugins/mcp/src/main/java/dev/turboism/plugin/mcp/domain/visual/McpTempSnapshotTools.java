@@ -14,6 +14,7 @@ import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult;
+import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotSlotState;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotState;
 import java.util.LinkedHashMap;
@@ -127,11 +128,12 @@ public final class McpTempSnapshotTools {
                 default -> throw new IllegalArgumentException("Unsupported action: " + action);
             };
         }
+        final TempSnapshotOperationStatus status = result.status();
         final Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", result.succeeded());
         body.put("message", result.detail());
         body.put("action", action);
-        body.put("status", result.status().name());
+        body.put("status", status.name());
         body.put("succeeded", result.succeeded());
         body.put("slotIndex", result.slotIndex());
         body.put("detail", result.detail());
