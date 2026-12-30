@@ -26,8 +26,7 @@ public final class MeshMirrorHookContributor implements HookContributor {
     /** Policy kill-switch identifier for this hook. */
     public static final String HOOK_ID = "cubism.mesh.mirror-axis";
     /** Active premain installer reference. */
-    public static final AtomicReference<VerifiedMeshMirrorHookInstaller> CURRENT =
-            VerifiedMeshMirrorHookInstaller.CURRENT;
+    public static final AtomicReference<AutoCloseable> CURRENT = VerifiedMeshMirrorHookInstaller.CURRENT;
 
     private final AtomicReference<VerifiedMeshMirrorHookInstaller> installer = new AtomicReference<>();
 

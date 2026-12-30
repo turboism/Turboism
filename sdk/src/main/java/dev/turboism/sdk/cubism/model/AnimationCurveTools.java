@@ -1,6 +1,8 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -701,6 +703,18 @@ public final class AnimationCurveTools {
      */
     public static AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPastePlanRequest request) {
         return AnimationBezierKeyPastePlanner.plan(request);
+    }
+
+    /**
+     * Computes a side-effect-free cyclic loop phase-wrapping offset plan across {@code [loopStartFrame, loopEndFrame]}.
+     *
+     * @param request non-null cyclic phase offset planning snapshot
+     * @return deterministic plan with per-attribute mutations, continuity reports, and any issues
+     * @throws NullPointerException when {@code request} is {@code null}
+     */
+    public static AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(
+            final AnimationCyclicPhaseOffsetPlanRequest request) {
+        return AnimationCyclicPhaseOffsetPlan.compute(request);
     }
 
     private static List<AnimationKeyframe> sortScalarKeyframes(final List<AnimationKeyframe> keyframes) {

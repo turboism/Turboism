@@ -162,6 +162,50 @@ final class McpPluginSettingsTest {
                 Boolean.toString(settings.defaultStrictScope())));
         assertEquals(3, liveUpdates.get());
 
+        // Every editable control declares its default and writing defaultValue() restores the setting.
+        assertEquals(
+                Optional.of(Integer.toString(McpServerDefaults.DEFAULT_REQUESTS_PER_MINUTE)),
+                rateControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(Integer.toString(McpServerDefaults.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES)),
+                idleControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ),
+                authControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(Integer.toString(McpServerDefaults.DEFAULT_PORT)),
+                portControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK),
+                fallbackControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(McpServerDefaults.DEFAULT_TOOL_SHAPE),
+                shapeControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(McpServerDefaults.DEFAULT_TOOL_SCOPE),
+                scopeControl.binding().defaultValue());
+        assertEquals(
+                Optional.of(McpServerDefaults.DEFAULT_STRICT_SCOPE),
+                strictControl.binding().defaultValue());
+
+        rateControl.binding().write(rateControl.binding().defaultValue().orElseThrow());
+        idleControl.binding().write(idleControl.binding().defaultValue().orElseThrow());
+        authControl.binding().write(authControl.binding().defaultValue().orElseThrow());
+        portControl.binding().write(portControl.binding().defaultValue().orElseThrow());
+        fallbackControl.binding().write(fallbackControl.binding().defaultValue().orElseThrow());
+        shapeControl.binding().write(shapeControl.binding().defaultValue().orElseThrow());
+        scopeControl.binding().write(scopeControl.binding().defaultValue().orElseThrow());
+        strictControl.binding().write(strictControl.binding().defaultValue().orElseThrow());
+
+        assertEquals(McpServerDefaults.DEFAULT_REQUESTS_PER_MINUTE, settings.requestsPerMinute());
+        assertEquals(McpServerDefaults.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES, settings.sessionIdleTimeoutMinutes());
+        assertEquals(McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ, settings.requireAuthForRead());
+        assertEquals(McpServerDefaults.DEFAULT_PORT, settings.port());
+        assertEquals(McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK, settings.autoPortFallback());
+        assertEquals(McpServerDefaults.DEFAULT_TOOL_SHAPE, settings.defaultToolShape());
+        assertEquals(McpServerDefaults.DEFAULT_TOOL_SCOPE, settings.defaultToolScope());
+        assertEquals(McpServerDefaults.DEFAULT_STRICT_SCOPE, settings.defaultStrictScope());
+
         // Invalid persisted values must safely fall back to defaults.
         store.put(McpPluginSettings.CONFIG_FILE + ":" + McpPluginSettings.KEY_DEFAULT_TOOL_SHAPE, "unknown-shape");
         store.put(McpPluginSettings.CONFIG_FILE + ":" + McpPluginSettings.KEY_DEFAULT_TOOL_SCOPE, "invalid-scope");

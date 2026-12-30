@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
@@ -16,11 +16,11 @@ interface: swing
 
 > **Turboism 공식 플러그인** · **상태: 프리뷰**
 
-모델을 수정하지 않고 클립 마스크 관계, 중복 항목, 순서 충돌 및 관련 ArtMesh를 검사합니다.
+클립 마스크 관계, 중복 항목, 순서 충돌 및 관련 ArtMesh를 검사하며, Cubism Editor와의 양방향 선택 동기화 및 실행 취소 가능한 정규화·정리 기능을 제공합니다.
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.69.0` |
 | 플러그인 ID | `dev.turboism.plugin.clipmask-viewer` |
 | 카테고리 | `analysis` |
 | 태그 | clip-mask, viewer, graph |
@@ -32,7 +32,8 @@ interface: swing
 
 - Turboism 패널에 전용 섹션을 추가하고 Turboism 메뉴에 뷰어 열기 액션을 제공합니다.
 - 필터링, 확대/축소, 새로 고침을 지원하는 그래프 보기, 마스크 중심 표 보기, 사용자 중심 표 보기를 제공합니다.
-- 에디터 선택 항목을 강조 표시하며 선택한 GUID를 시스템 클립보드로 복사할 수 있습니다.
+- Cubism Editor 선택 항목을 양방향으로 강조 표시·동기화(선택적 뷰포트 포커스 지원)하며, 선택한 GUID를 시스템 클립보드로 복사할 수 있습니다.
+- 원클릭 실행 취소 가능한 순서 충돌 정규화, 인라인 단일 마스크 제거, 반전 마스크 전환, 전체 마스크 해제 트랜잭션 편집을 제공합니다.
 
 ## 요구 사항 및 호환성
 
@@ -55,13 +56,15 @@ interface: swing
 
 1. Turboism 패널 섹션이나 Turboism 메뉴에서 **클립 마스크 뷰어**를 엽니다.
 2. 그래프 또는 표 보기를 선택한 뒤 필터링과 무관 노드 숨기기 토글로 결과를 좁힙니다.
-3. 행이나 노드를 선택해 관계를 확인하고, 필요할 때 복사 액션으로 GUID를 클립보드에 복사합니다.
+3. 행이나 노드를 선택해 관계를 확인하고 Cubism Editor와 선택을 동기화합니다(더블 클릭 또는 뷰포트 포커스 활성화 시 포커스). 작업 표시줄이나 컨텍스트 메뉴에서 복사, 일괄 선택, 정규화, 정리 작업을 실행할 수 있습니다.
 
 ## 기능
 
 | 선언된 기능 | 사용자 효과 |
 |---|---|
 | `cubism.clipmask.read` | 클립 마스크 및 ArtMesh 관계 스냅샷을 읽습니다. |
+| `cubism.clipmask.replace-ordered-sources` | 정규화 및 인라인 편집을 위해 순서가 지정된 클립 마스크 교체를 적용합니다. |
+| `cubism.transaction.real-write-undo` | 클립 마스크 편집을 실행 취소 가능한 Cubism Editor 트랜잭션으로 감쌉니다. |
 | `ui.embedded-panel.contribute` | Turboism 패널에 실행 섹션을 추가합니다. |
 | `ui.menu.contribute` | Turboism 메뉴에 뷰어 명령을 추가합니다. |
 | `ui.status.notify` | 호스트 상태 알림을 통해 클립보드 복사 및 뷰어 결과를 보고합니다. |
@@ -71,6 +74,8 @@ interface: swing
 | 권한 | 범위 | 요청 사유 |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 중복 검사기 및 뷰어를 위해 클립 마스크·ArtMesh 스냅샷과 에디터 선택 상태를 읽습니다. |
+| `turboism.cubism.model.write` | `application` | Cubism Editor에서 ArtMesh를 선택하고 실행 취소 가능한 클립 마스크 순서 정규화 및 정리 편집을 커밋합니다. |
+| `turboism.cubism.mesh.read` | `application` | 양방향 선택 동기화 및 클립 마스크 편집을 위해 ArtMesh 식별자를 확인합니다. |
 | `turboism.ui.panel.contribute` | `application` | Turboism 패널에 접이식 클립 마스크 뷰어 섹션을 삽입합니다. |
 | `turboism.action.register` | `application` | 탭 버튼과 메뉴 항목에 연결되는 `clipmask-viewer.open.viewer` 액션을 등록합니다. |
 | `turboism.ui.menu.contribute` | `application` | Turboism 메뉴에 클립 마스크 중복 검사기 항목을 추가합니다. |
@@ -95,8 +100,8 @@ interface: swing
 ## 상태 및 제한 사항
 
 - **상태:** 프리뷰.
-- 읽기 전용으로, 클립 마스크 할당이나 모델 객체를 변경하지 않습니다.
-- 검토된 클립 마스크 및 선택 읽기 서비스가 필요하며 헤드리스 JVM에서는 Swing 뷰어를 열 수 없습니다.
+- 선택 또는 쓰기 서비스/권한을 사용할 수 없는 경우 읽기 전용 검사 모드로 안전하게 전환됩니다.
+- 검토된 클립 마스크 및 선택 서비스가 필요하며 헤드리스 JVM에서는 Swing 뷰어를 열 수 없습니다.
 
 ## 문제 해결
 
@@ -107,6 +112,11 @@ interface: swing
 | 창이 열리지 않음 | 헤드리스 환경이 아닌지, 로그에 클립 마스크 읽기 기능 불가 경고가 없는지 확인하십시오. |
 
 ## 변경 이력
+
+### 0.69.0
+
+- 선택적 뷰포트 포커스 및 에코 루프 방지 기능을 갖춘 Cubism Editor 양방향 선택 동기화를 추가했습니다.
+- 순서 충돌 그룹화, 원클릭 실행 취소 가능한 순서 정규화, 인라인 단일 마스크 제거·반전 전환·전체 해제 기능(읽기 전용 폴백 포함)을 추가했습니다.
 
 ### 0.68.9
 

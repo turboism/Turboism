@@ -537,7 +537,7 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                             // still see that paused state after a restart. A slow read never wins
                             // over edits the operator already made in this session.
                             if (data != null) {
-                                set.applyLoadedState(data.synchronizedParameterIds(), data.globalEnabled());
+                                set.applyLoadedState(data.rules(), data.globalEnabled());
                             }
                             loadedGuids.add(guid);
                             return set;
@@ -562,7 +562,7 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         }
         loadedGuids.add(modelGuid);
         final ParameterSyncData data =
-                ParameterSyncData.of(modelGuid, ruleSet.isGlobalEnabled(), ruleSet.synchronizedIds());
+                ParameterSyncData.ofRules(modelGuid, ruleSet.isGlobalEnabled(), ruleSet.allRules());
         final CompletableFuture<Boolean> save = storage.save(data).toCompletableFuture();
         pendingSaves.add(save);
         save.whenComplete((ignored, failure) -> pendingSaves.remove(save));

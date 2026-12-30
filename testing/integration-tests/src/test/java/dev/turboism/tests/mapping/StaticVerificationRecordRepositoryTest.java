@@ -95,7 +95,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "5.3.02",
                                     SliceKind.PROJECT_WORKSPACE),
                             "build/generated/verification/cubism-5.2.03-core-model-read.json",
-                            coreExpectation("5.2.03", "5.2.03", 80, "5.2.03"),
+                            coreExpectation("5.2.03", "5.2.03", 92, "5.2.03"),
                             "build/generated/verification/cubism-5.3.02-clipmask.json",
                             new SliceExpectation(
                                     ClipMaskVerificationManifest.RECORD_5_3_02.verificationId(),
@@ -186,7 +186,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2420,
+                                    2438,
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.2.03-editor-model.json"),
@@ -210,7 +210,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2513,
+                                    2531,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
@@ -221,7 +221,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "5.3.02",
                                     SliceKind.EDITOR_MODEL),
                             "build/generated/verification/cubism-5.3.02-core-model-read.json",
-                            coreExpectation("5.3.02", "5.3.02", 82, "5.3.02"))))))))))))));
+                            coreExpectation("5.3.02", "5.3.02", 107, "5.3.02"))))))))))))));
 
     /**
      * Registers one repository expectation per emitted exact-version record not covered by

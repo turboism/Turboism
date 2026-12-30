@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -56,7 +57,8 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     private final VerifiedMemberResolver modelingCommandResolver;
     private VerifiedModelingScaleCallSites scaleCallSites;
     private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
-            (operation, commandId, action) -> action.get();
+            (operation, commandId, action) -> DeferredSemanticLifecycleScope.enterIfPresent(
+                    action, result -> result != null && result.executed());
 
     VerifiedModelingMeshCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
@@ -142,7 +144,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
-                VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
                 Aliases.MODELING_DEFORMER_SOURCE_CLASS,
                 Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
                 Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
@@ -176,10 +177,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
         final VerifiedModelingScaleCallSites scaleSites = scaleCallSites();
 
-        // Native CUB3-2246 guard: FormAnimationView extends ModelingView and must be rejected.
-        if (scaleSites.viewContextFormAnimationViewClass().isInstance(context.viewContext())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }

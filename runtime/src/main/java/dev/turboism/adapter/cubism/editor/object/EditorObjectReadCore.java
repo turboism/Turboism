@@ -69,11 +69,32 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish,
             final EditorAuthoringTransactionCoordinator coordinator) {
+        this(resolver, currentGuard, evaluatedJoin, lazyPublish, coordinator, null);
+    }
+
+    /**
+     * Creates a new editor object read core instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param evaluatedJoin evaluated join
+     * @param lazyPublish lazy publish
+     * @param coordinator coordinator
+     * @param sharedObjectCallSites optional shared object call sites owned by the caller
+     */
+    public EditorObjectReadCore(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final java.util.function.Function<String, Boolean> lazyPublish,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final EditorObjectCallSites sharedObjectCallSites) {
         this.coordinator = coordinator;
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.evaluatedJoin = evaluatedJoin;
         this.lazyPublish = lazyPublish;
+        this.sharedObjectCallSites = sharedObjectCallSites;
     }
 
     /** Releases any prebound native call-site handles held by this read core. */
@@ -499,6 +520,32 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
+     * Finds a deformer reference by its identifier, using the active read-snapshot hash index when
+     * a read scope is open.
+     *
+     * @param identity document identity
+     * @param source model source
+     * @param model live host model
+     * @param deformerId deformer identifier string
+     * @return matching deformer reference, or empty if absent
+     */
+    public Optional<DeformerRef> findDeformerRefById(
+            final String identity, final Object source, final Object model, final String deformerId) {
+        Objects.requireNonNull(deformerId, "deformerId");
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            final List<DeformerRef> refs = deformerRefs(identity, source, model);
+            return Optional.ofNullable(scope.deformerRefById(refs).get(deformerId));
+        }
+        for (DeformerRef ref : deformerRefs(identity, source, model)) {
+            if (ref.id().equals(deformerId)) {
+                return Optional.of(ref);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Performs glue refs on the active editor adapter.
      *
      * @param identity identity
@@ -585,49 +632,6 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      */
     public record ArtPathRef(String id, Object source) {}
 
-    record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
-        boolean contains(final Object source) {
-            return instancesBySource.containsKey(source);
-        }
-
-        Object instance(final Object source) {
-            return instancesBySource.get(source);
-        }
-    }
-
-    record DeformerSnapshot(
-            List<?> sources,
-            IdentityHashMap<Object, Object> instancesBySource,
-            IdentityHashMap<Object, Kind> kindsBySource) {
-        boolean contains(final Object source) {
-            return instancesBySource.containsKey(source);
-        }
-
-        Object instance(final Object source) {
-            return instancesBySource.get(source);
-        }
-
-        Kind kind(final Object source) {
-            return kindsBySource.get(source);
-        }
-    }
-
-    record GlueSnapshot(List<?> sources, IdentityHashMap<Object, Boolean> sourceIdentities) {
-        boolean contains(final Object source) {
-            return sourceIdentities.containsKey(source);
-        }
-    }
-
-    record ArtPathSnapshot(List<?> sources, IdentityHashMap<Object, Integer> indexBySource) {
-        boolean contains(final Object source) {
-            return indexBySource.containsKey(source);
-        }
-
-        Integer index(final Object source) {
-            return indexBySource.get(source);
-        }
-    }
-
     final class ExplicitScope implements ReadSnapshotScope {
         final ExplicitScope parent;
         final ReadSnapshotState state = new ReadSnapshotState();
@@ -683,6 +687,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         DeformerSnapshot deformerSnapshot;
         List<DeformerRef> deformerRefs;
+        Map<String, DeformerRef> deformerRefById;
         IdentityHashMap<Object, DeformerRef> deformerRefBySource;
         IdentityHashMap<Object, Integer> deformerIndexBySource;
         Map<String, Object> warpDeformerSourceById;
@@ -752,6 +757,17 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
                 deformerRefBySource = map;
             }
             return deformerRefBySource;
+        }
+
+        Map<String, DeformerRef> deformerRefById(final List<DeformerRef> refs) {
+            if (deformerRefById == null) {
+                final HashMap<String, DeformerRef> map = new HashMap<>(Math.max(16, (int) (refs.size() / 0.75F) + 1));
+                for (DeformerRef ref : refs) {
+                    map.putIfAbsent(ref.id(), ref);
+                }
+                deformerRefById = map;
+            }
+            return deformerRefById;
         }
 
         IdentityHashMap<Object, Integer> deformerIndexBySource(final List<DeformerRef> refs) {
@@ -942,6 +958,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             artMeshSourceById = null;
             deformerSnapshot = null;
             deformerRefs = null;
+            deformerRefById = null;
             deformerRefBySource = null;
             deformerIndexBySource = null;
             warpDeformerSourceById = null;

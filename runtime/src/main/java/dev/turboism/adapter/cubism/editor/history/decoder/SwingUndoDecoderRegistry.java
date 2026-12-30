@@ -53,6 +53,43 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
     private static final String DEFAULT_PRESENTATION_NAME = "History entry";
 
     /**
+     * Execution context governing whether Tier-2 Swing undo decoders may invoke authorized
+     * read-only getters on live host targets to reconstruct lazily populated post-state fields.
+     */
+    public enum SwingUndoDecodeContext {
+        /**
+         * Decoding an edit as it is pushed onto the tip of a Swing {@code UndoManager} via
+         * {@code addEdit}. The live host target reflects this edit's post-state, so authorized
+         * read-only live-target getters may be used when the edit's own {@code after} field has not
+         * yet been populated by {@code undo()}.
+         */
+        ADD_EDIT_TIP(true),
+
+        /**
+         * Decoding an edit during snapshot projection or historical stack inspection. Live host
+         * targets may have diverged from this edit's post-state, so live-target reads are
+         * forbidden.
+         */
+        SNAPSHOT_PROJECTION(false);
+
+        private final boolean allowLiveTargetPostState;
+
+        SwingUndoDecodeContext(final boolean allowLiveTargetPostState) {
+            this.allowLiveTargetPostState = allowLiveTargetPostState;
+        }
+
+        /**
+         * Returns whether Tier-2 decoders may read live host targets to reconstruct lazily
+         * populated post-state fields.
+         *
+         * @return {@code true} only for {@link #ADD_EDIT_TIP}
+         */
+        public boolean allowLiveTargetPostState() {
+            return allowLiveTargetPostState;
+        }
+    }
+
+    /**
      * Projected result for one Swing {@link UndoableEdit}.
      *
      * @param label presentation label for the edit
@@ -60,9 +97,16 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
      * @param domain normalized domain token
      * @param detail structured history entry detail
      * @param tier2 whether a Tier-2 semantic decoder handled the edit
+     * @param lazyPostStatePending whether the edit has lazily populated post-state that could not
+     *     yet be resolved and should be refreshed after {@code undo()}
      */
     public record SwingDecodeResult(
-            String label, boolean significant, String domain, HistoryEntryDetail detail, boolean tier2) {
+            String label,
+            boolean significant,
+            String domain,
+            HistoryEntryDetail detail,
+            boolean tier2,
+            boolean lazyPostStatePending) {
         /**
          * Validates non-null components of a decoded Swing undo result.
          *
@@ -71,11 +115,44 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
          * @param domain normalized domain token
          * @param detail structured history entry detail
          * @param tier2 whether a Tier-2 semantic decoder handled the edit
+         * @param lazyPostStatePending whether lazy post-state is still pending {@code undo()}
          */
         public SwingDecodeResult {
             label = Objects.requireNonNull(label, "label");
             domain = Objects.requireNonNull(domain, "domain");
             detail = Objects.requireNonNull(detail, "detail");
+        }
+
+        /**
+         * Creates a decoded Swing undo result with {@code lazyPostStatePending = false}.
+         *
+         * @param label presentation label for the edit
+         * @param significant whether the edit is marked significant
+         * @param domain normalized domain token
+         * @param detail structured history entry detail
+         * @param tier2 whether a Tier-2 semantic decoder handled the edit
+         */
+        public SwingDecodeResult(
+                final String label,
+                final boolean significant,
+                final String domain,
+                final HistoryEntryDetail detail,
+                final boolean tier2) {
+            this(label, significant, domain, detail, tier2, false);
+        }
+    }
+
+    record Tier2Decode(HistoryEntryDetail detail, boolean lazyPostStatePending) {
+        Tier2Decode {
+            detail = Objects.requireNonNull(detail, "detail");
+        }
+
+        static Tier2Decode of(final HistoryEntryDetail detail) {
+            return new Tier2Decode(detail, false);
+        }
+
+        static Tier2Decode pendingLazy(final HistoryEntryDetail detail) {
+            return new Tier2Decode(detail, true);
         }
     }
 
@@ -85,11 +162,18 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
     }
 
     @FunctionalInterface
-    interface Tier2RouteRegistrar {
-        void register(String classAlias, Set<String> requiredAliases, Tier2Handler handler);
+    interface ContextualTier2Handler {
+        Optional<Tier2Decode> decode(
+                VerifiedMemberResolver resolver, Object edit, String label, SwingUndoDecodeContext context);
     }
 
-    private record Tier2Route(Set<String> requiredAliases, Tier2Handler handler) {}
+    interface Tier2RouteRegistrar {
+        void register(String classAlias, Set<String> requiredAliases, Tier2Handler handler);
+
+        void registerContextual(String classAlias, Set<String> requiredAliases, ContextualTier2Handler handler);
+    }
+
+    private record Tier2Route(Set<String> requiredAliases, ContextualTier2Handler handler) {}
 
     private record Tier2Binding(Map<String, Tier2Route> routes, HistoryDecoderCallSites handles) {}
 
@@ -181,19 +265,33 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
     /**
      * Decodes one Swing {@link UndoableEdit} using Tier-2 decoders when matched and Tier-1
-     * universal projection otherwise.
+     * universal projection otherwise, defaulting to {@link SwingUndoDecodeContext#SNAPSHOT_PROJECTION}.
      *
      * @param resolver verified {@code editor-swing-history} resolver
      * @param edit host Swing {@code UndoableEdit} instance
      * @return projected label, significance, domain, and {@link HistoryEntryDetail}
      */
     public SwingDecodeResult decode(final VerifiedMemberResolver resolver, final Object edit) {
+        return decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+    }
+
+    /**
+     * Decodes one Swing {@link UndoableEdit} in the specified {@link SwingUndoDecodeContext}.
+     *
+     * @param resolver verified {@code editor-swing-history} resolver
+     * @param edit host Swing {@code UndoableEdit} instance
+     * @param context decode context governing live-target post-state reads
+     * @return projected label, significance, domain, and {@link HistoryEntryDetail}
+     */
+    public SwingDecodeResult decode(
+            final VerifiedMemberResolver resolver, final Object edit, final SwingUndoDecodeContext context) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(edit, "edit");
+        final SwingUndoDecodeContext decodeContext = Objects.requireNonNull(context, "context");
         final Tier2Binding binding = tier2Binding(resolver);
         final DecodeBudget budget = new DecodeBudget();
         return HistoryDecoderCallSites.runWithScope(
-                resolver, binding.handles(), ignored -> decodeInternal(resolver, edit, budget, 0));
+                resolver, binding.handles(), ignored -> decodeInternal(resolver, edit, decodeContext, budget, 0));
     }
 
     @Override
@@ -214,7 +312,11 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
     }
 
     private SwingDecodeResult decodeInternal(
-            final VerifiedMemberResolver resolver, final Object edit, final DecodeBudget budget, final int depth) {
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoDecodeContext context,
+            final DecodeBudget budget,
+            final int depth) {
         final boolean significant = isSignificant(edit);
         final String domain = SwingUndoDomainClassifier.classify(resolver, edit);
         final String label = normalizedSummary(domain);
@@ -232,7 +334,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         try {
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
                 final Optional<CompoundProjection> compound =
-                        decodeCompound(resolver, edit, domain, label, budget, depth);
+                        decodeCompound(resolver, edit, domain, label, context, budget, depth);
                 if (compound.isPresent()) {
                     final CompoundProjection projected = compound.orElseThrow();
                     return new SwingDecodeResult(
@@ -240,15 +342,18 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                             significant,
                             projected.domain(),
                             projected.detail(),
-                            true);
+                            true,
+                            projected.lazyPostStatePending());
                 }
             }
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
-                final Optional<HistoryEntryDetail> nestedManager =
-                        decodeNestedManager(resolver, edit, label, budget, depth);
+                final Optional<CompoundProjection> nestedManager =
+                        decodeNestedManager(resolver, edit, label, context, budget, depth);
                 if (nestedManager.isPresent()) {
-                    return new SwingDecodeResult(label, significant, domain, nestedManager.orElseThrow(), true);
+                    final CompoundProjection projected = nestedManager.orElseThrow();
+                    return new SwingDecodeResult(
+                            label, significant, domain, projected.detail(), true, projected.lazyPostStatePending());
                 }
             }
 
@@ -267,21 +372,24 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
             if (tableBatchEdits.isPresent()) {
                 final Optional<CompoundProjection> projected = projectChildGroup(
-                        resolver, tableBatchEdits.orElseThrow(), domain, label, budget, depth, false, false);
+                        resolver, tableBatchEdits.orElseThrow(), domain, label, context, budget, depth, false, false);
                 if (projected.isPresent()) {
+                    final CompoundProjection group = projected.orElseThrow();
                     return new SwingDecodeResult(
-                            label, significant, domain, projected.orElseThrow().detail(), true);
+                            label, significant, domain, group.detail(), true, group.lazyPostStatePending());
                 }
             }
 
             final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
             if (legacyDelegate.isPresent()) {
-                return decodeInternal(resolver, legacyDelegate.orElseThrow(), budget, depth + 1);
+                return decodeInternal(resolver, legacyDelegate.orElseThrow(), context, budget, depth + 1);
             }
 
-            final Optional<HistoryEntryDetail> tier2 = decodeTier2(resolver, edit, label);
+            final Optional<Tier2Decode> tier2 = decodeTier2(resolver, edit, label, context);
             if (tier2.isPresent()) {
-                return new SwingDecodeResult(label, significant, domain, tier2.orElseThrow(), true);
+                final Tier2Decode decoded = tier2.orElseThrow();
+                return new SwingDecodeResult(
+                        label, significant, domain, decoded.detail(), true, decoded.lazyPostStatePending());
             }
 
             return new SwingDecodeResult(label, significant, domain, tier1Detail(label, domain), false);
@@ -297,8 +405,11 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         }
     }
 
-    private Optional<HistoryEntryDetail> decodeTier2(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Optional<Tier2Decode> decodeTier2(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Class<?> editClass = edit.getClass();
         if (editClass.getClassLoader() != resolver.hostClassLoader()) {
             return Optional.empty();
@@ -307,7 +418,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         if (route == null || !SwingUndoDecoderSupport.authorized(resolver, route.requiredAliases())) {
             return Optional.empty();
         }
-        return route.handler().decode(resolver, edit, label);
+        return route.handler().decode(resolver, edit, label, context);
     }
 
     private Map<String, Tier2Route> tier2DispatchTable(final VerifiedMemberResolver resolver) {
@@ -337,16 +448,30 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
     private Map<String, Tier2Route> buildTier2DispatchTable(final VerifiedMemberResolver resolver) {
         final Map<String, Tier2Route> routes = new HashMap<>();
-        final Tier2RouteRegistrar registrar = (classAlias, requiredAliases, handler) -> {
-            if (!hasAllAliases(resolver, requiredAliases) || !resolver.hasAlias(classAlias)) {
-                return;
+        final Tier2RouteRegistrar registrar = new Tier2RouteRegistrar() {
+            @Override
+            public void register(
+                    final String classAlias, final Set<String> requiredAliases, final Tier2Handler handler) {
+                registerContextual(
+                        classAlias,
+                        requiredAliases,
+                        (res, edit, label, context) ->
+                                handler.decode(res, edit, label).map(Tier2Decode::of));
             }
-            final StaticSelector selector = resolver.verifiedSelector(classAlias);
-            if (selector.kind() != StaticSelector.Kind.CLASS) {
-                return;
+
+            @Override
+            public void registerContextual(
+                    final String classAlias, final Set<String> requiredAliases, final ContextualTier2Handler handler) {
+                if (!hasAllAliases(resolver, requiredAliases) || !resolver.hasAlias(classAlias)) {
+                    return;
+                }
+                final StaticSelector selector = resolver.verifiedSelector(classAlias);
+                if (selector.kind() != StaticSelector.Kind.CLASS) {
+                    return;
+                }
+                routes.putIfAbsent(
+                        selector.ownerInternalName().replace('/', '.'), new Tier2Route(requiredAliases, handler));
             }
-            routes.putIfAbsent(
-                    selector.ownerInternalName().replace('/', '.'), new Tier2Route(requiredAliases, handler));
         };
 
         physics.registerExactRoutes(registrar);
@@ -379,13 +504,14 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         return SwingUndoDomainClassifier.UNKNOWN_DOMAIN;
     }
 
-    private record CompoundProjection(HistoryEntryDetail detail, String domain) {}
+    private record CompoundProjection(HistoryEntryDetail detail, String domain, boolean lazyPostStatePending) {}
 
     private Optional<CompoundProjection> decodeCompound(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String domain,
             final String label,
+            final SwingUndoDecodeContext context,
             final DecodeBudget budget,
             final int depth) {
         final Optional<Object> rawList =
@@ -393,13 +519,14 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
             return Optional.empty();
         }
-        return projectChildGroup(resolver, childEdits, domain, label, budget, depth, false, true);
+        return projectChildGroup(resolver, childEdits, domain, label, context, budget, depth, false, true);
     }
 
-    private Optional<HistoryEntryDetail> decodeNestedManager(
+    private Optional<CompoundProjection> decodeNestedManager(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String label,
+            final SwingUndoDecodeContext context,
             final DecodeBudget budget,
             final int depth) {
         if (!authorized(
@@ -414,15 +541,15 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             return Optional.empty();
         }
         return projectChildGroup(
-                        resolver,
-                        childEdits,
-                        SwingUndoDomainClassifier.UNKNOWN_DOMAIN,
-                        label,
-                        budget,
-                        depth,
-                        true,
-                        false)
-                .map(CompoundProjection::detail);
+                resolver,
+                childEdits,
+                SwingUndoDomainClassifier.UNKNOWN_DOMAIN,
+                label,
+                context,
+                budget,
+                depth,
+                true,
+                false);
     }
 
     private Optional<HistoryEntryDetail> decodeNativeBridge(
@@ -471,6 +598,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final List<?> childEdits,
             final String parentDomain,
             final String label,
+            final SwingUndoDecodeContext context,
             final DecodeBudget budget,
             final int depth,
             final boolean allowEmptyGroup,
@@ -490,13 +618,15 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                             List.of(),
                             Optional.of(emptyGroup),
                             Optional.of("history.swing.compound-partial")),
-                    parentDomain));
+                    parentDomain,
+                    false));
         }
         final int limit = Math.min(total, MAX_CHILDREN);
         final List<HistoryEntryDetail> projected = new ArrayList<>(limit);
         SwingDecodeResult singleChildResult = null;
         boolean truncated = total > limit;
         boolean allFull = true;
+        boolean anyLazyPending = false;
         for (int index = 0; index < limit; index++) {
             final Object child = childEdits.get(index);
             if (child == null) {
@@ -504,9 +634,12 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 allFull = false;
                 continue;
             }
-            final SwingDecodeResult childResult = decodeInternal(resolver, child, budget, depth + 1);
+            final SwingDecodeResult childResult = decodeInternal(resolver, child, context, budget, depth + 1);
             if (total == 1) {
                 singleChildResult = childResult;
+            }
+            if (childResult.lazyPostStatePending()) {
+                anyLazyPending = true;
             }
             final HistoryEntryDetail childDetail = childResult.detail();
             if (childDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
@@ -541,7 +674,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                                 childDetail.changes(),
                                 Optional.of(group),
                                 childDetail.degradationCode()),
-                        hoistedDomain));
+                        hoistedDomain,
+                        singleChildResult.lazyPostStatePending()));
             }
         }
         if (allFull && !truncated && !projected.isEmpty()) {
@@ -554,7 +688,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                             List.of(),
                             Optional.of(group),
                             Optional.empty()),
-                    parentDomain));
+                    parentDomain,
+                    anyLazyPending));
         }
         return Optional.of(new CompoundProjection(
                 new HistoryEntryDetail(
@@ -565,7 +700,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                         List.of(),
                         Optional.of(group),
                         Optional.of("history.swing.compound-partial")),
-                parentDomain));
+                parentDomain,
+                anyLazyPending));
     }
 
     private static HistoryEntryDetail tier1Detail(final String label, final String domain) {

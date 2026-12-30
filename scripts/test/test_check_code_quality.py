@@ -833,75 +833,6 @@ def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
     )
 
 
-def run_ratchet(
-    root: Path,
-    maximum: int | None = None,
-    *,
-    rules: str | None = "javadoc,naming,assets,edt-dispatch,controlchars,startup-dialogs",
-    constructor_maximum: int | None = None,
-    member_maximum: int | None = None,
-    tag_maximum: int | None = None,
-    package_info_maximum: int | None = None,
-) -> subprocess.CompletedProcess[str]:
-    command = [sys.executable, str(CHECKER), str(root), "--ratchet"]
-    if rules is not None:
-        command += ["--rules", rules]
-    if maximum is not None:
-        command += ["--backlog-maximum", str(maximum)]
-    if constructor_maximum is not None:
-        command += ["--constructor-backlog-maximum", str(constructor_maximum)]
-    if member_maximum is not None:
-        command += ["--member-backlog-maximum", str(member_maximum)]
-    if tag_maximum is not None:
-        command += ["--tag-backlog-maximum", str(tag_maximum)]
-    if package_info_maximum is not None:
-        command += ["--package-info-backlog-maximum", str(package_info_maximum)]
-    return subprocess.run(command, capture_output=True, text=True)
-
-
-def case_ratchet_blocks_new_undocumented_api(root: Path) -> None:
-    """A tree with more findings than the maximum must fail."""
-    for index in range(3):
-        write(
-            root,
-            f"sdk/src/main/java/dev/turboism/sample/Gap{index}.java",
-            f"package dev.turboism.sample;\n\npublic final class Gap{index} {{ }}\n",
-        )
-    result = run_ratchet(root, maximum=2)
-    assert result.returncode == 1, "exceeding the maximum must fail"
-    assert "new undocumented public API" in result.stdout
-
-
-def case_ratchet_holds_when_backlog_matches(root: Path) -> None:
-    """Sitting exactly at the maximum passes."""
-    write(
-        root,
-        "sdk/src/main/java/dev/turboism/sample/Gap.java",
-        "package dev.turboism.sample;\n\npublic final class Gap { }\n",
-    )
-    result = run_ratchet(root, maximum=1)
-    assert result.returncode == 0, f"holding at the maximum must pass, got:\n{result.stdout}"
-
-
-def case_ratchet_demands_lowering_when_backlog_shrinks(root: Path) -> None:
-    """Dropping below the maximum must demand it be lowered, so the ratchet keeps holding."""
-    result = run_ratchet(root, maximum=5)
-    assert result.returncode == 1, "a shrunken backlog must demand the maximum be lowered"
-    assert "lower" in result.stdout.lower()
-
-
-def case_ratchet_still_enforces_other_rules(root: Path) -> None:
-    """Ratchet mode relaxes javadoc only; the other rules stay absolute."""
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/sample/ThingManifest52.java",
-        "package dev.turboism.sample;\n\n/** Doc. */\npublic final class ThingManifest52 { }\n",
-    )
-    result = run_ratchet(root)
-    assert result.returncode == 1, "a naming violation must fail even in ratchet mode"
-    assert "encodes a Cubism version" in result.stdout
-
-
 def case_startup_dialog_forked_responder(root: Path) -> None:
     """License/warning answering outside NativeFreeStartup must fail."""
     write(
@@ -1172,64 +1103,6 @@ def case_package_info_check(root: Path) -> None:
     assert result.returncode == 0, f"documented package-info.java must pass, got:\n{result.stdout}"
 
 
-def case_depth_ratchet_ceilings(root: Path) -> None:
-    """Depth ratchets fail above ceiling, hold at ceiling, demand lowering below, and fail in strict mode."""
-    write(
-        root,
-        "sdk/src/main/java/dev/turboism/sample/Sample.java",
-        "package dev.turboism.sample;\n\n"
-        "/** Documented. */\n"
-        "public final class Sample {\n"
-        "    public static final int UNDOC_FIELD = 1;\n"
-        "    public Sample() { }\n"
-        "    /** Documented method without return tag. */\n"
-        "    public int value() { return 1; }\n"
-        "}\n",
-    )
-    rules = "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages"
-    # Exact match holds.
-    hold = run_ratchet(
-        root,
-        rules=rules,
-        maximum=0,
-        constructor_maximum=1,
-        member_maximum=1,
-        tag_maximum=1,
-        package_info_maximum=1,
-    )
-    assert hold.returncode == 0, f"matching depth ceilings must pass, got:\n{hold.stdout}"
-
-    # Exceeding constructor ceiling fails.
-    exceed = run_ratchet(
-        root,
-        rules=rules,
-        maximum=0,
-        constructor_maximum=0,
-        member_maximum=1,
-        tag_maximum=1,
-        package_info_maximum=1,
-    )
-    assert exceed.returncode == 1, "exceeding constructor ceiling must fail"
-    assert "new javadoc-constructors finding(s)" in exceed.stdout
-
-    # Lowering below package-info ceiling demands lowering the recorded constant.
-    lower = run_ratchet(
-        root,
-        rules=rules,
-        maximum=0,
-        constructor_maximum=1,
-        member_maximum=1,
-        tag_maximum=1,
-        package_info_maximum=2,
-    )
-    assert lower.returncode == 1, "shrunken package-info backlog must demand lowering constant"
-    assert "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM" in lower.stdout
-
-    # Strict mode (no --ratchet) fails on any remaining backlog.
-    strict = run(root, rules)
-    assert strict.returncode == 1, "strict mode must bypass ratchets and fail on remaining backlog"
-
-
 def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
     samples = [
         (
@@ -1358,6 +1231,31 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    }\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedTryAcquireBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Semaphore;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class TimedTryAcquireBad {\n"
+            "    private final Semaphore signal = new Semaphore(0);\n"
+            "    long intervalMillis() { return 50L; }\n"
+            "    void poll() throws InterruptedException {\n"
+            "        signal.tryAcquire(intervalMillis(), TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedTryAcquirePermitsBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Semaphore;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class TimedTryAcquirePermitsBad {\n"
+            "    private final Semaphore signal = new Semaphore(0);\n"
+            "    boolean poll() throws InterruptedException {\n"
+            "        return signal.tryAcquire(2, 50L, TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1382,6 +1280,10 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "    void awaitSignal() throws InterruptedException {\n"
         "        synchronized (monitor) { monitor.wait(); }\n"
         "    }\n"
+        "    boolean nonBlockingTryAcquire(java.util.concurrent.Semaphore s) {\n"
+        "        return s.tryAcquire() && s.tryAcquire(2) && checkPair(s.tryAcquire(), 1);\n"
+        "    }\n"
+        "    boolean checkPair(boolean ok, int n) { return ok && n > 0; }\n"
         "    void triggerZeroArg(Runnable r) { this.schedule(); }\n"
         "    void schedule() {}\n"
         "}\n",
@@ -1615,274 +1517,6 @@ def case_no_timers_python_allowlist_ratchet_and_syntax_error_fail_closed(root: P
     )
 
 
-def case_per_module_depth_ratchets(root: Path) -> None:
-    """Per-module ratchets isolate modules: a regression in sdk fails even if runtime improves."""
-    import json
-
-    write(
-        root,
-        "sdk/src/main/java/dev/turboism/sample/Sample.java",
-        "package dev.turboism.sample;\n\n"
-        "/** Documented. */\n"
-        "public final class Sample {\n"
-        "    /** Documented constructor. */\n"
-        "    public Sample() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/internal/Legacy.java",
-        "package dev.turboism.internal;\n\n"
-        "/** Documented. */\n"
-        "public final class Legacy {\n"
-        "    public Legacy() { }\n"
-        "}\n",
-    )
-    overrides = json.dumps({"javadoc-constructors": {"sdk": 0, "runtime": 1}})
-    hold = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors",
-            "--module-backlog-maximums",
-            overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert hold.returncode == 0, f"per-module match must pass, got:\n{hold.stdout}\n{hold.stderr}"
-
-    # Adding an undocumented constructor in sdk must fail even if runtime drops from 1 to 0.
-    write(
-        root,
-        "sdk/src/main/java/dev/turboism/sample/Sample.java",
-        "package dev.turboism.sample;\n\n"
-        "/** Documented. */\n"
-        "public final class Sample {\n"
-        "    public Sample() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/internal/Legacy.java",
-        "package dev.turboism.internal;\n\n"
-        "/** Documented. */\n"
-        "public final class Legacy {\n"
-        "    /** Documented constructor. */\n"
-        "    public Legacy() { }\n"
-        "}\n",
-    )
-    regressed = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors",
-            "--module-backlog-maximums",
-            overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert regressed.returncode == 1, "sdk regression must fail even when total count is unchanged"
-    assert "new javadoc-constructors finding(s) in sdk" in regressed.stdout
-    assert "JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE['runtime']" in regressed.stdout
-
-
-def case_runtime_subdomain_depth_ratchets(root: Path) -> None:
-    """Runtime subdomain ratchets isolate top-level :runtime packages from each other."""
-    import json
-
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/adapter/AdapterThing.java",
-        "package dev.turboism.adapter;\n\n"
-        "/** Documented. */\n"
-        "public final class AdapterThing {\n"
-        "    public AdapterThing() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/ui/UiThing.java",
-        "package dev.turboism.ui;\n\n"
-        "/** Documented. */\n"
-        "public final class UiThing {\n"
-        "    /** Documented constructor. */\n"
-        "    public UiThing() { }\n"
-        "}\n",
-    )
-    mod_overrides = json.dumps({"javadoc-constructors": {"runtime": 1}})
-    sub_overrides = json.dumps({"javadoc-constructors": {"adapter": 1, "ui": 0}})
-    hold = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors",
-            "--module-backlog-maximums",
-            mod_overrides,
-            "--runtime-subdomain-backlog-maximums",
-            sub_overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert hold.returncode == 0, f"subdomain match must pass, got:\n{hold.stdout}\n{hold.stderr}"
-
-    # Adding an undocumented constructor in runtime/ui must fail even if runtime/adapter drops to 0.
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/adapter/AdapterThing.java",
-        "package dev.turboism.adapter;\n\n"
-        "/** Documented. */\n"
-        "public final class AdapterThing {\n"
-        "    /** Documented constructor. */\n"
-        "    public AdapterThing() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "runtime/src/main/java/dev/turboism/ui/UiThing.java",
-        "package dev.turboism.ui;\n\n"
-        "/** Documented. */\n"
-        "public final class UiThing {\n"
-        "    public UiThing() { }\n"
-        "}\n",
-    )
-    regressed = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors",
-            "--module-backlog-maximums",
-            mod_overrides,
-            "--runtime-subdomain-backlog-maximums",
-            sub_overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert regressed.returncode == 1, (
-        "ui subdomain regression must fail even when runtime total is unchanged"
-    )
-    assert "new javadoc-constructors finding(s) in runtime/ui" in regressed.stdout
-    assert "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['adapter']" in regressed.stdout
-
-
-def case_plugin_depth_and_package_ratchets(root: Path) -> None:
-    """Per-plugin ratchets isolate plugins and shared plugin libraries from each other."""
-    import json
-
-    write(
-        root,
-        "sdk/src/main/java/dev/turboism/sample/package-info.java",
-        "/** Sample package. */\npackage dev.turboism.sample;\n",
-    )
-    write(
-        root,
-        "plugins/alpha/src/main/java/dev/turboism/alpha/AlphaThing.java",
-        "package dev.turboism.alpha;\n\n"
-        "/** Documented. */\n"
-        "public final class AlphaThing {\n"
-        "    public AlphaThing() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/PsdThing.java",
-        "package dev.turboism.plugin.psd;\n\n"
-        "/** Documented. */\n"
-        "public final class PsdThing {\n"
-        "    /** Documented constructor. */\n"
-        "    public PsdThing() { }\n"
-        "}\n",
-    )
-    mod_overrides = json.dumps(
-        {"javadoc-constructors": {"plugins": 1}, "javadoc-packages": {"plugins": 2}}
-    )
-    plug_overrides = json.dumps(
-        {
-            "javadoc-constructors": {"alpha": 1, "shared/psd": 0},
-            "javadoc-packages": {"alpha": 1, "shared/psd": 1},
-        }
-    )
-    hold = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors,javadoc-packages",
-            "--module-backlog-maximums",
-            mod_overrides,
-            "--plugin-backlog-maximums",
-            plug_overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert hold.returncode == 0, f"per-plugin match must pass, got:\n{hold.stdout}\n{hold.stderr}"
-
-    # Moving the undocumented constructor from alpha to shared/psd must fail even with total=1.
-    write(
-        root,
-        "plugins/alpha/src/main/java/dev/turboism/alpha/AlphaThing.java",
-        "package dev.turboism.alpha;\n\n"
-        "/** Documented. */\n"
-        "public final class AlphaThing {\n"
-        "    /** Documented constructor. */\n"
-        "    public AlphaThing() { }\n"
-        "}\n",
-    )
-    write(
-        root,
-        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/PsdThing.java",
-        "package dev.turboism.plugin.psd;\n\n"
-        "/** Documented. */\n"
-        "public final class PsdThing {\n"
-        "    public PsdThing() { }\n"
-        "}\n",
-    )
-    regressed = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors,javadoc-packages",
-            "--module-backlog-maximums",
-            mod_overrides,
-            "--plugin-backlog-maximums",
-            plug_overrides,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert regressed.returncode == 1, (
-        "shared/psd regression must fail even when total plugins count is unchanged"
-    )
-    assert "new javadoc-constructors finding(s) in plugins/shared/psd" in regressed.stdout
-    assert "plugins['alpha']['constructors']" in regressed.stdout
-
-    # --report must list per-plugin counts.
-    report = run(root, "javadoc-constructors,javadoc-packages", extra=["--report"])
-    assert report.returncode == 0, f"--report must exit 0, got:\n{report.stderr}"
-    assert "plugins/shared/psd:" in report.stdout
-
-
 def case_buildsrc_javadoc_and_package_info_zero_ceiling(root: Path) -> None:
     """buildSrc/src/main/java is enforced at zero debt for package-info and Javadoc rules."""
     write(
@@ -1912,10 +1546,8 @@ def case_buildsrc_javadoc_and_package_info_zero_ceiling(root: Path) -> None:
     missing_pkg = run(
         root,
         "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        extra=["--ratchet"],
     )
     assert missing_pkg.returncode == 1, "missing buildSrc package-info.java must fail closed"
-    assert "new javadoc-packages finding(s) in buildSrc" in missing_pkg.stdout
     assert "buildSrc/src/main/java/dev/turboism/gradle/internal" in missing_pkg.stdout
 
     write(
@@ -1926,13 +1558,12 @@ def case_buildsrc_javadoc_and_package_info_zero_ceiling(root: Path) -> None:
     clean = run(
         root,
         "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        extra=["--ratchet"],
     )
     assert clean.returncode == 0, f"documented buildSrc package must pass, got:\n{clean.stdout}"
 
 
 def case_scripts_templates_javadoc_zero_ceiling(root: Path) -> None:
-    """scripts/verification-sources/templates is enforced at zero debt under default --ratchet."""
+    """scripts/verification-sources/templates is enforced at zero debt."""
     write(
         root,
         "sdk/src/main/java/dev/turboism/sample/package-info.java",
@@ -1960,13 +1591,10 @@ def case_scripts_templates_javadoc_zero_ceiling(root: Path) -> None:
     regressed = run(
         root,
         "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        extra=["--ratchet"],
     )
-    assert regressed.returncode == 1, (
-        "undocumented template field/package must fail at zero ceiling"
-    )
-    assert "new javadoc-members finding(s) in scripts" in regressed.stdout
-    assert "new javadoc-packages finding(s) in scripts" in regressed.stdout
+    assert regressed.returncode == 1, "undocumented template field/package must fail at zero debt"
+    assert "undocumented public field SLICE_ID" in regressed.stdout
+    assert "missing package-info.java" in regressed.stdout
 
     write(
         root,
@@ -1987,80 +1615,119 @@ def case_scripts_templates_javadoc_zero_ceiling(root: Path) -> None:
     clean = run(
         root,
         "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        extra=["--ratchet"],
     )
     assert clean.returncode == 0, (
         f"documented verification template must pass, got:\n{clean.stdout}"
     )
 
 
-def case_tighten_ratchet_lowers_and_rejects_increases(root: Path) -> None:
-    """--tighten-ratchet lowers ceilings to measured counts and refuses any ceiling increase."""
+def case_installer_and_test_support_javadoc_coverage(root: Path) -> None:
+    """packaging/java-installer/listener-src and testing/test-support/src/main/java are enforced."""
     write(
         root,
-        "scripts/test/check_code_quality.py",
-        "\n".join(
-            [
-                "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
-                '    "config": 3,',
-                '    "other": 0,',
-                "}",
-                "JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
-                '    "config": 0,',
-                '    "other": 0,',
-                "}",
-                "JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {",
-                '    "config": 0,',
-                '    "other": 0,',
-                "}",
-                "",
-            ]
-        ),
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/** Sample package. */\npackage dev.turboism.sample;\n",
     )
-
-    tighten = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--tighten-ratchet",
-            "--rules",
-            "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert tighten.returncode == 0, (
-        f"expected tighten pass, got:\n{tighten.stdout}\n{tighten.stderr}"
-    )
-    updated_checker = (root / "scripts/test/check_code_quality.py").read_text(encoding="utf-8")
-    assert '"config": 0,' in updated_checker
-
-    # Introducing a new undocumented constructor in runtime/config must fail closed without editing.
     write(
         root,
-        "runtime/src/main/java/dev/turboism/config/Cfg.java",
-        "package dev.turboism.config;\n/** Config. */\npublic class Cfg {\n    public Cfg() {}\n}\n",
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Sample. */\n"
+        "public final class Sample {\n"
+        "    private Sample() {}\n"
+        "}\n",
     )
-    regressed = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--tighten-ratchet",
-            "--rules",
-            "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
-        ],
-        capture_output=True,
-        text=True,
+    write(
+        root,
+        "packaging/java-installer/listener-src/dev/turboism/installer/InstallerHook.java",
+        "package dev.turboism.installer;\n\npublic final class InstallerHook {}\n",
     )
-    assert regressed.returncode == 1, "tighten must reject ceiling increases"
-    assert "refusing to raise JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['config']" in (
-        regressed.stdout
+    write(
+        root,
+        "testing/test-support/src/main/java/dev/turboism/test/FixtureHelper.java",
+        "package dev.turboism.test;\n\npublic final class FixtureHelper {}\n",
     )
-    assert '"config": 0,' in (root / "scripts/test/check_code_quality.py").read_text(
-        encoding="utf-8"
+    rules = "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages"
+    failed = run(root, rules)
+    assert failed.returncode == 1, "undocumented installer and test-support types must fail"
+    assert "packaging/java-installer/listener-src/dev/turboism/installer/InstallerHook.java" in (
+        failed.stdout
     )
+    assert "testing/test-support/src/main/java/dev/turboism/test/FixtureHelper.java" in (
+        failed.stdout
+    )
+
+    write(
+        root,
+        "packaging/java-installer/listener-src/dev/turboism/installer/package-info.java",
+        "/** Installer hooks. */\npackage dev.turboism.installer;\n",
+    )
+    write(
+        root,
+        "packaging/java-installer/listener-src/dev/turboism/installer/InstallerHook.java",
+        "package dev.turboism.installer;\n\n/** Installer hook. */\npublic final class InstallerHook {\n"
+        "    private InstallerHook() {}\n}\n",
+    )
+    write(
+        root,
+        "testing/test-support/src/main/java/dev/turboism/test/package-info.java",
+        "/** Test fixtures. */\npackage dev.turboism.test;\n",
+    )
+    write(
+        root,
+        "testing/test-support/src/main/java/dev/turboism/test/FixtureHelper.java",
+        "package dev.turboism.test;\n\n/** Fixture helper. */\npublic final class FixtureHelper {\n"
+        "    private FixtureHelper() {}\n}\n",
+    )
+    clean = run(root, rules)
+    assert clean.returncode == 0, (
+        f"documented installer and test-support must pass:\n{clean.stdout}"
+    )
+
+
+def case_buildsrc_kdoc_rule(root: Path) -> None:
+    """kdoc enforces KDoc on public Kotlin types/functions in buildSrc/src/main/kotlin."""
+    write(
+        root,
+        "buildSrc/src/main/kotlin/dev/turboism/gradle/SampleTask.kt",
+        "package dev.turboism.gradle\n\n"
+        "abstract class SampleTask {\n"
+        "    fun executeWork() {}\n"
+        "    private fun internalHelper() {}\n"
+        '    override fun toString(): String = "SampleTask"\n'
+        "}\n",
+    )
+    # Convention scripts (*.gradle.kts) are outside kdoc scope.
+    write(
+        root,
+        "buildSrc/src/main/kotlin/turboism.sample.gradle.kts",
+        "fun helperInScript() {}\n",
+    )
+    failed = run(root, "kdoc")
+    assert failed.returncode == 1, "undocumented public Kotlin class/fun must fail"
+    assert "undocumented public Kotlin class SampleTask" in failed.stdout
+    assert "undocumented public Kotlin fun executeWork" in failed.stdout
+    assert "internalHelper" not in failed.stdout
+    assert "toString" not in failed.stdout
+    assert "helperInScript" not in failed.stdout
+
+    write(
+        root,
+        "buildSrc/src/main/kotlin/dev/turboism/gradle/SampleTask.kt",
+        "package dev.turboism.gradle\n\n"
+        "/** Sample Gradle task. */\n"
+        '@Suppress("unused")\n'
+        "abstract class SampleTask {\n"
+        "    /** Runs the task work. */\n"
+        '    @Deprecated("example")\n'
+        "    fun executeWork() {}\n"
+        "    private fun internalHelper() {}\n"
+        "    internal fun moduleOnly() {}\n"
+        '    override fun toString(): String = "SampleTask"\n'
+        "}\n",
+    )
+    clean = run(root, "kdoc")
+    assert clean.returncode == 0, f"documented Kotlin declarations must pass:\n{clean.stdout}"
 
 
 def case_python_runtime_docstrings(root: Path) -> None:
@@ -3513,6 +3180,85 @@ def case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet(root
     assert "refusing to raise PYTHON_DOCSTRING_BACKLOG_BY_DIR['<root>']" in refused.stdout
 
 
+def case_python_docstrings_covers_packaging_plugins_testing(root: Path) -> None:
+    """Verify python-runtime-docstrings covers packaging/, plugins/, and testing/ while excluding validation/."""
+    # validation/ remains excluded from active docstring scans.
+    write(root, "validation/legacy_probe.py", "def ignored_probe() -> int:\n    return 1\n")
+
+    # Missing module docstring in packaging/ fails closed in both strict and --ratchet modes.
+    write(
+        root,
+        "packaging/windows-installer/no_mod_doc.py",
+        'def documented_fn() -> int:\n    """Has doc."""\n    return 1\n',
+    )
+    ratchet_mod = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"packaging": 0}'],
+    )
+    assert ratchet_mod.returncode == 1, (
+        f"missing module docstring in packaging/ must fail in --ratchet mode:\n{ratchet_mod.stdout}"
+    )
+    assert (
+        "missing Python module docstring: packaging/windows-installer/no_mod_doc.py:1"
+        in ratchet_mod.stdout
+    )
+
+    # Add module docstrings + 1 undocumented public function in each of packaging/, plugins/, testing/.
+    write(
+        root,
+        "packaging/windows-installer/no_mod_doc.py",
+        '"""Installer helper."""\n\ndef undoc_pkg_fn() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "plugins/sample-plugin/artwork/gen.py",
+        '"""Plugin artwork."""\n\ndef undoc_plugin_fn() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "testing/host-validation/bench.py",
+        '"""Benchmark helper."""\n\ndef undoc_testing_fn() -> int:\n    return 1\n',
+    )
+
+    hold = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 1, "plugins": 1, "testing": 1}',
+        ],
+    )
+    assert hold.returncode == 0, (
+        f"expected ratchet pass at exact counts:\n{hold.stdout}\n{hold.stderr}"
+    )
+
+    exceed = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 1, "plugins": 0, "testing": 1}',
+        ],
+    )
+    assert exceed.returncode == 1, f"expected ratchet failure on overflow:\n{exceed.stdout}"
+    assert "plugins/" in exceed.stdout
+
+    stale = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 2, "plugins": 1, "testing": 1}',
+        ],
+    )
+    assert stale.returncode == 1, f"expected ratchet failure on stale ceiling:\n{stale.stdout}"
+    assert "PYTHON_DOCSTRING_BACKLOG_BY_DIR['packaging']" in stale.stdout
+
+
 def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     """Verify shared-utils rejects duplicate Python sha256, comment-stripping, and JSON helpers."""
     write(
@@ -3538,22 +3284,28 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     assert "turboism_dev.java_source" in res.stdout, res.stdout
     assert "turboism_dev.json_io" in res.stdout, res.stdout
 
-    # Canonical turboism_dev modules, self-contained preview scripts, and test files are exempt.
+    # Preview scripts are enforced by shared-utils just like other production scripts.
     (root / "scripts/dup_helper.py").unlink()
     write(
         root,
         "scripts/preview/standalone_probe.py",
         "import hashlib\ndef sha256_file(p):\n    return hashlib.sha256(p.read_bytes()).hexdigest()\n",
     )
+    res = run(root, "shared-utils")
+    assert res.returncode == 1, (
+        f"expected failure for duplicate helper in scripts/preview:\n{res.stdout}\n{res.stderr}"
+    )
+    assert "scripts/preview/standalone_probe.py" in res.stdout, res.stdout
+
+    # Canonical turboism_dev modules and test files remain exempt.
+    (root / "scripts/preview/standalone_probe.py").unlink()
     write(
         root,
         "scripts/test/test_helper_fixture.py",
         "import hashlib\ndef sha256_file(p):\n    return hashlib.sha256(p.read_bytes()).hexdigest()\n",
     )
     res = run(root, "shared-utils")
-    assert res.returncode == 0, (
-        f"expected pass for preview and test files:\n{res.stdout}\n{res.stderr}"
-    )
+    assert res.returncode == 0, f"expected pass for test files:\n{res.stdout}\n{res.stderr}"
 
 
 CASES = (
@@ -3594,10 +3346,6 @@ CASES = (
     case_plugin_invoke_and_wait_rejected_and_javadoc_allowed,
     case_edt_dispatch_handles_java_text_blocks,
     case_invoke_and_wait_exemption_and_async_post,
-    case_ratchet_blocks_new_undocumented_api,
-    case_ratchet_holds_when_backlog_matches,
-    case_ratchet_demands_lowering_when_backlog_shrinks,
-    case_ratchet_still_enforces_other_rules,
     case_startup_dialog_forked_responder,
     case_startup_dialog_actuation_variants,
     case_startup_dialog_markers_or_clicks_alone_pass,
@@ -3606,13 +3354,10 @@ CASES = (
     case_undocumented_enum_constants_and_fields,
     case_missing_param_and_return_tags,
     case_package_info_check,
-    case_depth_ratchet_ceilings,
-    case_per_module_depth_ratchets,
-    case_runtime_subdomain_depth_ratchets,
-    case_plugin_depth_and_package_ratchets,
     case_buildsrc_javadoc_and_package_info_zero_ceiling,
     case_scripts_templates_javadoc_zero_ceiling,
-    case_tighten_ratchet_lowers_and_rejects_increases,
+    case_installer_and_test_support_javadoc_coverage,
+    case_buildsrc_kdoc_rule,
     case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
@@ -3640,6 +3385,7 @@ CASES = (
     case_shared_utils_allowlist_and_stale_entry_rejection,
     case_python_docstrings_covers_turboism_dev_and_sdk_api,
     case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet,
+    case_python_docstrings_covers_packaging_plugins_testing,
     case_shared_utils_rejects_python_duplicate_helpers,
 )
 

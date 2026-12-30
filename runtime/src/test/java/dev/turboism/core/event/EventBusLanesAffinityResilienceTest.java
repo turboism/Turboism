@@ -9,7 +9,10 @@ import dev.turboism.core.descriptor.CorePluginDescriptor;
 import dev.turboism.core.event.failure.ExceptionAdvice;
 import dev.turboism.core.event.failure.FailureContext;
 import dev.turboism.core.event.failure.HandlesException;
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.WorkBudgetPolicy;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorExitResult;
@@ -718,6 +721,397 @@ final class EventBusLanesAffinityResilienceTest {
                     throw new AssertionError("factory must not be invoked");
                 }));
         scheduler.shutdown();
+    }
+
+    @Test
+    void consecutiveUiDeliveriesDrainOnSingleEdtHandoffInLanePriorityAndFifoOrderWithoutSchedulerRoundTrips()
+            throws Exception {
+        final String subscriberPluginId = "dev.example.ui.batch";
+        final AtomicInteger eventDrainSubmissions = new AtomicInteger();
+        final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.batch.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
+            final CountDownLatch blockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseBlocker = new CountDownLatch(1);
+            final CountDownLatch allUiDelivered = new CountDownLatch(12);
+            final List<String> deliveryOrder = new CopyOnWriteArrayList<>();
+            final AtomicBoolean allRanOnEdt = new AtomicBoolean(true);
+
+            broker.subscribe(
+                    subscriber.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        blockerEntered.countDown();
+                        await(releaseBlocker);
+                    });
+            broker.subscribe(
+                    subscriber.key(),
+                    EditorStartupEvent.After.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.UI,
+                    event -> {
+                        allRanOnEdt.compareAndSet(true, SwingUtilities.isEventDispatchThread());
+                        deliveryOrder.add("critical:editor-startup");
+                        allUiDelivered.countDown();
+                    });
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                allRanOnEdt.compareAndSet(true, SwingUtilities.isEventDispatchThread());
+                deliveryOrder.add("normal:" + event.value());
+                allUiDelivered.countDown();
+            });
+            broker.subscribe(
+                    subscriber.key(),
+                    SelectionChangedEvent.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.UI,
+                    event -> {
+                        allRanOnEdt.compareAndSet(true, SwingUtilities.isEventDispatchThread());
+                        deliveryOrder.add("coalesced:"
+                                + event.currentSelection()
+                                        .selectedParameterIds()
+                                        .get(0)
+                                        .value());
+                        allUiDelivered.countDown();
+                    });
+            publisher.activate();
+            subscriber.activate();
+
+            broker.publish(publisher.key(), new BlockerEvent("hold-worker"));
+            assertTrue(blockerEntered.await(2, TimeUnit.SECONDS));
+
+            for (int i = 1; i <= 10; i++) {
+                broker.publish(publisher.key(), new TestEvent("ui-" + i));
+            }
+            broker.publishRuntime(selectionChanged("Param_1"));
+            broker.publishRuntime(selectionChanged("Param_2"));
+            broker.publishRuntime(editorStartupAfter());
+
+            releaseBlocker.countDown();
+            assertTrue(allUiDelivered.await(3, TimeUnit.SECONDS), "all queued UI events must deliver");
+            subscriber.beginClosing();
+            assertTrue(subscriber.awaitQuiescence(Duration.ofSeconds(2)));
+
+            assertTrue(allRanOnEdt.get(), "every UI-affinity delivery must execute on Swing EDT");
+            assertEquals(
+                    List.of(
+                            "critical:editor-startup",
+                            "normal:ui-1",
+                            "normal:ui-2",
+                            "normal:ui-3",
+                            "normal:ui-4",
+                            "normal:ui-5",
+                            "normal:ui-6",
+                            "normal:ui-7",
+                            "normal:ui-8",
+                            "normal:ui-9",
+                            "normal:ui-10",
+                            "coalesced:Param_2"),
+                    deliveryOrder,
+                    "consecutive UI deliveries must preserve lane priority and FIFO order");
+            assertEquals(
+                    1,
+                    eventDrainSubmissions.get(),
+                    "consecutive UI deliveries must drain in one EDT hand-off without per-event scheduler round-trips");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void mixedUiAndAsyncEventsPreserveStrictFifoOrderAcrossEdtAndWorkerHandoffs() throws Exception {
+        final String subscriberPluginId = "dev.example.ui.mixed";
+        final AtomicInteger eventDrainSubmissions = new AtomicInteger();
+        final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.mixed.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
+            final CountDownLatch blockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseBlocker = new CountDownLatch(1);
+            final CountDownLatch allDelivered = new CountDownLatch(5);
+            final List<String> deliveryOrder = new CopyOnWriteArrayList<>();
+
+            broker.subscribe(
+                    subscriber.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        blockerEntered.countDown();
+                        await(releaseBlocker);
+                    });
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                assertTrue(SwingUtilities.isEventDispatchThread());
+                deliveryOrder.add("ui:" + event.value());
+                allDelivered.countDown();
+            });
+            broker.subscribe(
+                    subscriber.key(),
+                    CubismLogBatchEvent.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.ASYNC,
+                    event -> {
+                        assertFalse(SwingUtilities.isEventDispatchThread());
+                        deliveryOrder.add("async:" + event.entries().get(0).message());
+                        allDelivered.countDown();
+                    });
+            publisher.activate();
+            subscriber.activate();
+
+            broker.publish(publisher.key(), new BlockerEvent("hold-worker"));
+            assertTrue(blockerEntered.await(2, TimeUnit.SECONDS));
+
+            broker.publish(publisher.key(), new TestEvent("1"));
+            broker.publish(publisher.key(), new TestEvent("2"));
+            broker.publishRuntime(logBatch("mid", 1L));
+            broker.publish(publisher.key(), new TestEvent("3"));
+            broker.publish(publisher.key(), new TestEvent("4"));
+
+            releaseBlocker.countDown();
+            assertTrue(allDelivered.await(3, TimeUnit.SECONDS));
+            subscriber.beginClosing();
+            assertTrue(subscriber.awaitQuiescence(Duration.ofSeconds(2)));
+
+            assertEquals(
+                    List.of("ui:1", "ui:2", "async:mid", "ui:3", "ui:4"),
+                    deliveryOrder,
+                    "mixed UI and ASYNC events must never reorder across EDT/worker transitions");
+            assertEquals(
+                    2,
+                    eventDrainSubmissions.get(),
+                    "mailbox should only return to RuntimeScheduler when head transitions back to ASYNC");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void uiBurstExceedingEdtTurnBudgetYieldsEdtAndContinuesWithoutReturningToScheduler() throws Exception {
+        final String subscriberPluginId = "dev.example.ui.yield";
+        final AtomicInteger eventDrainSubmissions = new AtomicInteger();
+        final RuntimeScheduler scheduler = countingEventScheduler(subscriberPluginId, eventDrainSubmissions);
+        final int totalUiEvents = EventDeliveryPipeline.MAX_UI_DELIVERIES_PER_EDT_TURN + 10;
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {});
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.ui.yield.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit(subscriberPluginId);
+            final CountDownLatch blockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseBlocker = new CountDownLatch(1);
+            final CountDownLatch allEventsAndProbeDone = new CountDownLatch(totalUiEvents + 1);
+            final List<String> timeline = new CopyOnWriteArrayList<>();
+
+            broker.subscribe(
+                    subscriber.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        blockerEntered.countDown();
+                        await(releaseBlocker);
+                    });
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                assertTrue(SwingUtilities.isEventDispatchThread());
+                if ("0".equals(event.value())) {
+                    SwingUtilities.invokeLater(() -> {
+                        timeline.add("edt-probe");
+                        allEventsAndProbeDone.countDown();
+                    });
+                }
+                timeline.add("ui:" + event.value());
+                allEventsAndProbeDone.countDown();
+            });
+            publisher.activate();
+            subscriber.activate();
+
+            broker.publish(publisher.key(), new BlockerEvent("hold-worker"));
+            assertTrue(blockerEntered.await(2, TimeUnit.SECONDS));
+
+            for (int i = 0; i < totalUiEvents; i++) {
+                broker.publish(publisher.key(), new TestEvent(Integer.toString(i)));
+            }
+
+            releaseBlocker.countDown();
+            assertTrue(allEventsAndProbeDone.await(3, TimeUnit.SECONDS));
+            subscriber.beginClosing();
+            assertTrue(subscriber.awaitQuiescence(Duration.ofSeconds(2)));
+
+            final int probeIndex = timeline.indexOf("edt-probe");
+            assertTrue(
+                    probeIndex > 0 && probeIndex <= EventDeliveryPipeline.MAX_UI_DELIVERIES_PER_EDT_TURN,
+                    () -> "EDT must yield after fairness budget so interleaved invokeLater probe runs before tail; "
+                            + "probeIndex=" + probeIndex + ", timeline=" + timeline);
+
+            final List<String> uiOrder =
+                    timeline.stream().filter(entry -> entry.startsWith("ui:")).toList();
+            assertEquals(totalUiEvents, uiOrder.size());
+            for (int i = 0; i < totalUiEvents; i++) {
+                assertEquals("ui:" + i, uiOrder.get(i));
+            }
+            assertEquals(
+                    1,
+                    eventDrainSubmissions.get(),
+                    "yielding at the EDT turn budget must continue directly on EDT without returning to scheduler");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void midBatchPermissionRevocationAndSlowQuarantineSuppressRemainingUiDeliveriesAndQuiesceCleanly()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
+        try {
+            // Part 1: mid-batch permission revocation during consecutive UI drain.
+            final List<RuntimeEventBroker.DeliveryDiagnostic> revokeDiagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker revokeBroker = new RuntimeEventBroker(scheduler, 64, revokeDiagnostics::add);
+            final RuntimeEventBroker.Owner revokeOwner = revokeBroker.admit("dev.example.ui.revoke");
+            final AtomicBoolean logPermissionGranted = new AtomicBoolean(true);
+            final PermissionChecker dynamicChecker = (permissionId, operation) -> {
+                if (PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE.equals(permissionId) && !logPermissionGranted.get()) {
+                    throw new CubismPermissionException("revoked " + permissionId);
+                }
+            };
+            final EventBus revokeBus = new PluginEventBus(revokeBroker, revokeOwner.key(), dynamicChecker);
+            final CountDownLatch revokeBlockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseRevokeBlocker = new CountDownLatch(1);
+            final List<String> deliveredLogs = new CopyOnWriteArrayList<>();
+
+            revokeBus.subscribe(BlockerEvent.class, EventThreadAffinity.ASYNC, event -> {
+                revokeBlockerEntered.countDown();
+                await(releaseRevokeBlocker);
+            });
+            revokeBus.subscribe(CubismLogBatchEvent.class, EventThreadAffinity.UI, event -> {
+                final String msg = event.entries().get(0).message();
+                deliveredLogs.add(msg);
+                if ("log-2".equals(msg)) {
+                    logPermissionGranted.set(false);
+                }
+            });
+            revokeOwner.activate();
+
+            revokeBus.publish(new BlockerEvent("hold-revoke"));
+            assertTrue(revokeBlockerEntered.await(2, TimeUnit.SECONDS));
+            for (int i = 1; i <= 5; i++) {
+                revokeBroker.publishRuntime(logBatch("log-" + i, i));
+            }
+            releaseRevokeBlocker.countDown();
+
+            Await.condition(
+                    "mid-batch UI permission denial diagnostic emitted",
+                    () -> revokeDiagnostics.stream()
+                            .anyMatch(d ->
+                                    d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.DELIVERY_PERMISSION_DENIED),
+                    Duration.ofSeconds(3));
+            revokeBroker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            revokeOwner.beginClosing();
+            assertTrue(revokeOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            assertEquals(List.of("log-1", "log-2"), deliveredLogs);
+
+            // Part 2: mid-batch slow-route quarantine during consecutive UI drain.
+            final List<RuntimeEventBroker.DeliveryDiagnostic> quarantineDiagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker quarantineBroker = new RuntimeEventBroker(
+                    scheduler, 64, quarantineDiagnostics::add, ignored -> {}, Duration.ofMillis(25));
+            final RuntimeEventBroker.Owner publisher = quarantineBroker.admit("dev.example.ui.quarantine.publisher");
+            final RuntimeEventBroker.Owner slowUiOwner = quarantineBroker.admit("dev.example.ui.quarantine");
+            final CountDownLatch quarantineBlockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseQuarantineBlocker = new CountDownLatch(1);
+            final AtomicInteger slowUiCalls = new AtomicInteger();
+            final CountDownLatch criticalUiDelivered = new CountDownLatch(1);
+
+            quarantineBroker.subscribe(
+                    slowUiOwner.key(), BlockerEvent.class, EventPriority.NORMAL, EventThreadAffinity.ASYNC, event -> {
+                        quarantineBlockerEntered.countDown();
+                        await(releaseQuarantineBlocker);
+                    });
+            quarantineBroker.subscribe(
+                    slowUiOwner.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        sleepQuietly(35L);
+                        slowUiCalls.incrementAndGet();
+                    });
+            quarantineBroker.subscribe(
+                    slowUiOwner.key(),
+                    EditorStartupEvent.After.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.UI,
+                    event -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        criticalUiDelivered.countDown();
+                    });
+            publisher.activate();
+            slowUiOwner.activate();
+
+            quarantineBroker.publish(publisher.key(), new BlockerEvent("hold-quarantine"));
+            assertTrue(quarantineBlockerEntered.await(2, TimeUnit.SECONDS));
+            for (int i = 0; i < 6; i++) {
+                quarantineBroker.publish(publisher.key(), new TestEvent("slow-ui-" + i));
+            }
+            releaseQuarantineBlocker.countDown();
+
+            Await.condition(
+                    "UI slow route quarantined",
+                    () -> quarantineDiagnostics.stream()
+                            .anyMatch(
+                                    d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED),
+                    Duration.ofSeconds(3));
+            quarantineBroker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(3, slowUiCalls.get(), "remaining queued UI events must be dropped once route is quarantined");
+
+            quarantineBroker.publishRuntime(editorStartupAfter());
+            assertTrue(
+                    criticalUiDelivered.await(2, TimeUnit.SECONDS),
+                    "critical UI event must still deliver on EDT after non-critical route quarantine");
+            slowUiOwner.beginClosing();
+            assertTrue(slowUiOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void awaitPendingDeliveriesAndAwaitQuiescenceOnEdtDrainUiBurstExceedingTurnBudgetWithoutDeadlock()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 8);
+        final int totalUiEvents = EventDeliveryPipeline.MAX_UI_DELIVERIES_PER_EDT_TURN + 15;
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 128, ignored -> {});
+            final RuntimeEventBroker.Owner publisher = broker.admit("dev.example.edt.burst.publisher");
+            final RuntimeEventBroker.Owner subscriber = broker.admit("dev.example.edt.burst.subscriber");
+            final List<String> delivered = new CopyOnWriteArrayList<>();
+
+            broker.subscribe(subscriber.key(), TestEvent.class, EventPriority.NORMAL, EventThreadAffinity.UI, event -> {
+                assertTrue(SwingUtilities.isEventDispatchThread());
+                delivered.add(event.value());
+            });
+            publisher.activate();
+            subscriber.activate();
+
+            final AtomicBoolean quiesced = new AtomicBoolean();
+            SwingUtilities.invokeAndWait(() -> {
+                for (int i = 0; i < totalUiEvents; i++) {
+                    broker.publish(publisher.key(), new TestEvent("burst-" + i));
+                }
+                broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+                subscriber.beginClosing();
+                quiesced.set(subscriber.awaitQuiescence(Duration.ofSeconds(2)));
+            });
+
+            // Flush Swing EventQueue to verify all invokeLater continuations are idempotent no-ops.
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertTrue(quiesced.get(), "awaitQuiescence on EDT must complete cleanly after > budget UI burst");
+            assertEquals(totalUiEvents, delivered.size(), "every UI event in burst must deliver exactly once");
+            for (int i = 0; i < totalUiEvents; i++) {
+                assertEquals("burst-" + i, delivered.get(i));
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static RuntimeScheduler countingEventScheduler(
+            final String trackedPluginId, final AtomicInteger eventDrainSubmissions) {
+        final WorkBudgetPolicy delegate = new DefaultWorkBudgetPolicy();
+        final WorkBudgetPolicy countingPolicy = task -> {
+            if ("event.subscribe".equals(task.taskType()) && trackedPluginId.equals(task.pluginId())) {
+                eventDrainSubmissions.incrementAndGet();
+            }
+            return delegate.classify(task);
+        };
+        return new RuntimeScheduler(
+                countingPolicy, new PluginWorkExecutorRegistry(1, 8, ignored -> {}, CLOCK), ignored -> {});
     }
 
     public static final class InvalidUiRootSubscriber {

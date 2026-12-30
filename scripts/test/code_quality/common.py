@@ -47,9 +47,6 @@ EDT_DISPATCH_SCAN_ROOT = "runtime/src/main/java"
 EDT_DISPATCH_EXEMPT = "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java"
 EDT_DISPATCH_TOKEN = re.compile(r"\binvokeAndWait\b")
 
-# All legacy m14/m15 DRAFT mapping-pack files have been retired into draft-src/.
-GRANDFATHERED_ASSETS: tuple[str, ...] = ()
-
 # A Cubism version fused into a type name appears as a digit run shaped like the governed
 # versions: "52"/"53" encode major.minor and may be followed by a one- or two-digit patch
 # ("520", "5203", "5302", "5303"). Runs of other shapes are not version claims and stay
@@ -72,6 +69,7 @@ ALL_RULES = (
     "javadoc-members",
     "javadoc-tags",
     "javadoc-packages",
+    "kdoc",
     "naming",
     "assets",
     "edt-dispatch",
@@ -86,12 +84,28 @@ ALL_RULES = (
 )
 
 
-# All production, plugin, verification-template, and buildSrc Javadoc backlogs are closed and held
-# at zero. Any undocumented public type, non-@Override public method, constructor, enum constant,
-# public field, @param/@return tag, or missing package-info.java fails immediately.
-JAVADOC_BACKLOG_MAXIMUM = 0
-JAVADOC_SCAN_ROOTS = PRODUCTION_ROOTS + (PLUGIN_ROOT, "buildSrc/src/main/java")
-JAVADOC_MODULES = ("sdk", "core", "bootstrap", "runtime", "plugins", "scripts", "buildSrc")
+# All production, plugin, verification-template, installer, test-support, and buildSrc Javadoc
+# backlogs are closed and held at zero. Any undocumented public type, non-@Override public method,
+# constructor, enum constant, public field, @param/@return tag, or missing package-info.java fails
+# immediately.
+JAVADOC_SCAN_ROOTS = PRODUCTION_ROOTS + (
+    PLUGIN_ROOT,
+    "buildSrc/src/main/java",
+    "packaging/java-installer/listener-src",
+    "testing/test-support/src/main/java",
+)
+JAVADOC_MODULES = (
+    "sdk",
+    "core",
+    "bootstrap",
+    "runtime",
+    "plugins",
+    "scripts",
+    "buildSrc",
+    "packaging",
+    "testing",
+)
+KDOC_SCAN_ROOTS = ("buildSrc/src/main/kotlin",)
 RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
     "adapter",
     "ui",

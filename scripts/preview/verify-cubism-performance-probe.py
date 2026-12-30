@@ -21,9 +21,30 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+if (_SCRIPTS_DIR / "turboism_dev").is_dir() and str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
 import reviewed_host_artifacts  # noqa: E402
+
+try:
+    from turboism_dev.json_io import read_json as _read_json  # noqa: E402
+except ModuleNotFoundError:  # pragma: no cover - flat task directory staging
+
+    def _read_json(
+        path: Path | str,
+        *,
+        encoding: str = "utf-8",
+        object_pairs_hook: Callable[[list[tuple[Any, Any]]], Any] | None = None,
+    ) -> Any:
+        with open(path, encoding=encoding) as source:
+            return json.load(source, object_pairs_hook=object_pairs_hook)
+
 
 CUBISM_VERSION = "5.3.02"
 ARTIFACT_SHA256 = reviewed_host_artifacts.sha256(CUBISM_VERSION)
@@ -170,8 +191,7 @@ def fail(reason):
 
 def load_json(path, label):
     try:
-        with open(path, encoding="utf-8") as source:
-            return json.load(source)
+        return _read_json(path)
     except (OSError, ValueError) as error:
         fail(f"{label} {path} is not readable JSON: {error}")
 

@@ -6,6 +6,9 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
@@ -1044,32 +1047,11 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     }
 
     private HashMap<Integer, String> copyMarkers() {
-        final Object raw = core.handles().sceneMovie().sceneSourceMarker().invoke(sceneSource);
-        final HashMap<Integer, String> copy = new HashMap<>();
-        if (raw instanceof Map<?, ?> existing) {
-            for (Map.Entry<?, ?> entry : existing.entrySet()) {
-                if (entry.getKey() instanceof Integer k && entry.getValue() instanceof String v) {
-                    copy.put(k, v);
-                }
-            }
-        }
-        return copy;
+        return ProjectedSceneTemplateSupport.copyMarkers(core, sceneSource);
     }
 
     private List<?> sceneInstances() {
-        final List<?> instances = core.list(
-                core.handles().sceneMovie().sceneSourceSceneInstances().invoke(sceneSource),
-                "Editor animation scene instances");
-        if (instances.isEmpty()) {
-            throw new IllegalStateException("Editor animation scene has no live instance.");
-        }
-        for (Object instance : instances) {
-            core.requireInstance(
-                    "cubism.editor-model.scene-instance.class",
-                    instance,
-                    "Editor animation scene instance is invalid.");
-        }
-        return instances;
+        return ProjectedSceneTemplateSupport.sceneInstances(core, sceneSource);
     }
 
     private Object firstSceneInstance() {
@@ -1126,5 +1108,15 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
         return ProjectedScenePasteSupport.pasteKeysWithCurves(this, request);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return ProjectedSceneRetimeSupport.planCyclicPhaseOffset(this, request);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return ProjectedSceneRetimeSupport.applyCyclicPhaseOffset(this, request);
     }
 }

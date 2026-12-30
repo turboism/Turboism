@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
@@ -22,6 +23,8 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedFadeCommandCallSites>
+            fadeCallSitesByResolver = new java.util.IdentityHashMap<>();
     private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandKeyformCallSites>
             keyformCallSitesByResolver = new java.util.IdentityHashMap<>();
     private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandDomainCallSites>
@@ -31,6 +34,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final java.util.List<AutoCloseable> ownedCloseables = new java.util.ArrayList<>();
     private final String appInstanceAlias;
     private final ActiveSceneContextResolver sceneContext;
+    private volatile VerifiedClassCheck formAnimationViewClass;
 
     VerifiedCommandSupport(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
@@ -279,6 +283,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
         requireResolvable(
                 Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                 Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_FORM_ANIMATION_VIEW,
                 Aliases.CANVAS_MODELING_DOC,
                 Aliases.CANVAS_EDIT_MODE,
                 Aliases.CANVAS_EDIT_MODE_MAIN,
@@ -378,51 +383,15 @@ final class VerifiedCommandSupport implements AutoCloseable {
             final String undoLabel,
             final ModelingEditAction action,
             final String... extraModelingAliases) {
-        return executeModelWideModelingEdit(
-                modelingCommandResolver, commandId, undoLabel, false, action, extraModelingAliases);
-    }
-
-    EditorCommandResult executeModelWideModelingEditRejectingFormAnimationView(
-            final VerifiedMemberResolver modelingCommandResolver,
-            final String commandId,
-            final String undoLabel,
-            final ModelingEditAction action,
-            final String... extraModelingAliases) {
-        return executeModelWideModelingEdit(
-                modelingCommandResolver, commandId, undoLabel, true, action, extraModelingAliases);
-    }
-
-    private EditorCommandResult executeModelWideModelingEdit(
-            final VerifiedMemberResolver modelingCommandResolver,
-            final String commandId,
-            final String undoLabel,
-            final boolean rejectFormAnimationView,
-            final ModelingEditAction action,
-            final String... extraModelingAliases) {
         requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
         requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
-        if (rejectFormAnimationView) {
-            requireResolvable(modelingCommandResolver, ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS);
-        }
         final ModelingContext context = openModelingContext();
-        if (rejectFormAnimationView) {
-            rejectFormAnimationView(modelingCommandResolver, context.viewContext());
-        }
         if (isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         return executeModelingEditTransaction(
                 modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
-    }
-
-    void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
-        if (keyformCallSites(modelingCommandResolver)
-                .reverseAllKeys()
-                .modelingFormAnimationViewClass()
-                .isInstance(viewContext)) {
-            throw new VerifiedTypedEditorCommandOperations.InvalidState();
-        }
     }
 
     EditorCommandResult executeMeshEditorEdit(
@@ -624,9 +593,20 @@ final class VerifiedCommandSupport implements AutoCloseable {
     }
 
     ModelingContext openModelingContext() {
+        return openModelingContext(false);
+    }
+
+    ModelingContext openModelingContextAllowingFormAnimationView() {
+        return openModelingContext(true);
+    }
+
+    private ModelingContext openModelingContext(final boolean allowFormAnimationView) {
         final Object viewContext =
                 callSites(resolver).canvasCurrentViewContext().invoke(appInstance());
         if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+        }
+        if (!allowFormAnimationView && formAnimationViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
         final Object document = callSites(resolver).canvasModelingDoc().invoke(viewContext);
@@ -638,6 +618,15 @@ final class VerifiedCommandSupport implements AutoCloseable {
         final Object canvas = callSites(resolver).canvasCanvas().invoke(modelSource);
         final Object model = callSites(resolver).canvasModel().invoke(viewContext);
         return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
+    }
+
+    private VerifiedClassCheck formAnimationViewClass() {
+        VerifiedClassCheck check = formAnimationViewClass;
+        if (check == null) {
+            check = resolver.bindClass(Aliases.CANVAS_FORM_ANIMATION_VIEW);
+            formAnimationViewClass = check;
+        }
+        return check;
     }
 
     @FunctionalInterface
@@ -662,6 +651,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
         return callSitesByResolver.computeIfAbsent(
                 Objects.requireNonNull(targetResolver, "resolver"),
                 r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
+    }
+
+    synchronized GeneratedFadeCommandCallSites fadeCallSites(final VerifiedMemberResolver targetResolver) {
+        return fadeCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedFadeCommandCallSites::bind);
     }
 
     synchronized GeneratedCommandKeyformCallSites keyformCallSites(final VerifiedMemberResolver targetResolver) {
@@ -749,6 +743,27 @@ final class VerifiedCommandSupport implements AutoCloseable {
             }
         }
         callSitesByResolver.clear();
+        for (final GeneratedFadeCommandCallSites sites : fadeCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        fadeCallSitesByResolver.clear();
+        try {
+            sceneContext.close();
+        } catch (RuntimeException failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                first.addSuppressed(failure);
+            }
+        }
         if (first != null) {
             throw first;
         }

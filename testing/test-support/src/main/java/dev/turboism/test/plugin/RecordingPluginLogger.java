@@ -10,7 +10,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class RecordingPluginLogger implements PluginLogger {
 
+    /**
+     * Immutable captured log entry.
+     *
+     * @param level log severity level name
+     * @param message logged message text
+     * @param throwable optional associated failure, or {@code null}
+     */
     public record LogRecord(String level, String message, Throwable throwable) {
+        /**
+         * Validates required log record fields.
+         *
+         * @param level log severity level name
+         * @param message logged message text
+         * @param throwable optional associated failure, or {@code null}
+         */
         public LogRecord {
             Objects.requireNonNull(level, "level");
             Objects.requireNonNull(message, "message");
@@ -18,6 +32,8 @@ public class RecordingPluginLogger implements PluginLogger {
     }
 
     private final List<LogRecord> records = new CopyOnWriteArrayList<>();
+
+    /** Captured non-null throwables logged via {@link #error(String, Throwable)}. */
     public final List<Throwable> failures = new CopyOnWriteArrayList<>();
 
     @Override
@@ -48,18 +64,34 @@ public class RecordingPluginLogger implements PluginLogger {
         records.add(new LogRecord("ERROR", message, throwable));
     }
 
+    /**
+     * Returns an immutable snapshot of all captured log records.
+     *
+     * @return captured log records
+     */
     public List<LogRecord> records() {
         return List.copyOf(records);
     }
 
+    /**
+     * Returns an immutable snapshot of all captured error throwables.
+     *
+     * @return captured throwables
+     */
     public List<Throwable> failures() {
         return List.copyOf(failures);
     }
 
+    /**
+     * Returns the message text of every captured log record in order.
+     *
+     * @return captured log messages
+     */
     public List<String> messages() {
         return records.stream().map(LogRecord::message).toList();
     }
 
+    /** Clears all captured log records. */
     public void clear() {
         records.clear();
     }

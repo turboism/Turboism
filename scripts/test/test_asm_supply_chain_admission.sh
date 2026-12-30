@@ -9,7 +9,10 @@ ROOT="${TURBOISM_ADMISSION_ROOT:-$(git rev-parse --show-toplevel)}"
 GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
 HELPER="$ROOT/scripts/test/asm_admission_gate.py"
 
-fail() { printf 'ASM supply-chain admission selftest: %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'ASM supply-chain admission selftest: %s\n' "$*" >&2
+  exit 1
+}
 
 BASE_SOURCE_TREE="$(mktemp -d)"
 trap 'rm -rf "$BASE_SOURCE_TREE"' EXIT
@@ -31,7 +34,7 @@ if [[ "${TURBOISM_SKIP_GRADLE_MODEL:-0}" != 1 ]]; then
 fi
 
 if [[ -n "${TURBOISM_PRODUCTION_CLASSES_DIRS:-}" ]]; then
-  IFS=: read -r -a class_roots <<< "$TURBOISM_PRODUCTION_CLASSES_DIRS"
+  IFS=: read -r -a class_roots <<<"$TURBOISM_PRODUCTION_CLASSES_DIRS"
 else
   worktree_id="${TURBOISM_WORKTREE_ID:-$("$ROOT/scripts/dev/worktree-id.sh")}"
   mapfile -t class_roots < <(
@@ -43,19 +46,25 @@ python3 "$HELPER" api "${class_roots[@]}"
 
 copy_build_scripts() {
   local destination="$1"
-  git -C "$ROOT" ls-files -z -- '*.gradle' '*.gradle.kts' '**/libs.versions.toml' | \
+  git -C "$ROOT" ls-files -z -- '*.gradle' '*.gradle.kts' '**/libs.versions.toml' |
     tar -C "$ROOT" --null -T - -cf - | tar -C "$destination" -xf -
 }
 
 mutation() {
   local name="$1" expected="$2" setup="$3" sandbox log
-  sandbox="$(mktemp -d)"; log="$(mktemp)"
+  sandbox="$(mktemp -d)"
+  log="$(mktemp)"
   copy_build_scripts "$sandbox"
   eval "$setup"
   if TURBOISM_ADMISSION_ROOT="$sandbox" python3 "$HELPER" static --root "$sandbox" >"$log" 2>&1; then
-    rm -rf "$sandbox" "$log"; fail "mutation unexpectedly passed: $name"
+    rm -rf "$sandbox" "$log"
+    fail "mutation unexpectedly passed: $name"
   fi
-  grep -qiE "$expected" "$log" || { cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "wrong failure for mutation: $name"; }
+  grep -qiE "$expected" "$log" || {
+    cat "$log" >&2
+    rm -rf "$sandbox" "$log"
+    fail "wrong failure for mutation: $name"
+  }
   rm -rf "$sandbox" "$log"
 }
 
@@ -84,33 +93,44 @@ mutation 'untracked repository call' 'repository calls are forbidden' \
 
 api_tmp="$(mktemp -d)"
 mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
-printf 'package org.objectweb.asm; public class Type {}\n' > "$api_tmp/src/org/objectweb/asm/Type.java"
-printf 'package example; import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Marker { Class<?> value() default org.objectweb.asm.Type.class; }\n' > "$api_tmp/src/example/Marker.java"
-printf 'package example; @Marker(org.objectweb.asm.Type.class) public class Leaky<T extends org.objectweb.asm.Type> { @Marker(org.objectweb.asm.Type.class) public org.objectweb.asm.Type field; protected org.objectweb.asm.Type method(@Marker(org.objectweb.asm.Type.class) org.objectweb.asm.Type p) throws org.objectweb.asm.TypeException { return p; } }\n' > "$api_tmp/src/example/Leaky.java"
-printf 'package org.objectweb.asm; public class TypeException extends Exception {}\n' > "$api_tmp/src/org/objectweb/asm/TypeException.java"
+printf 'package org.objectweb.asm; public class Type {}\n' >"$api_tmp/src/org/objectweb/asm/Type.java"
+printf 'package example; import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface Marker { Class<?> value() default org.objectweb.asm.Type.class; }\n' >"$api_tmp/src/example/Marker.java"
+printf 'package example; @Marker(org.objectweb.asm.Type.class) public class Leaky<T extends org.objectweb.asm.Type> { @Marker(org.objectweb.asm.Type.class) public org.objectweb.asm.Type field; protected org.objectweb.asm.Type method(@Marker(org.objectweb.asm.Type.class) org.objectweb.asm.Type p) throws org.objectweb.asm.TypeException { return p; } }\n' >"$api_tmp/src/example/Leaky.java"
+printf 'package org.objectweb.asm; public class TypeException extends Exception {}\n' >"$api_tmp/src/org/objectweb/asm/TypeException.java"
 mapfile -t api_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
 javac -parameters -d "$api_tmp/classes" "${api_java_sources[@]}"
-if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'annotation/signature API mutation unexpectedly passed'; fi
-rm -rf "$api_tmp/src" "$api_tmp/classes"; mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
-printf 'package org.objectweb.asm; public @interface Leak {}\n' > "$api_tmp/src/org/objectweb/asm/Leak.java"
-printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.CLASS) public @interface InvisibleTypeUse { Class<?> value(); }\n' > "$api_tmp/src/example/InvisibleTypeUse.java"
-printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.RUNTIME) public @interface VisibleTypeUse { Class<?> value(); }\n' > "$api_tmp/src/example/VisibleTypeUse.java"
-printf 'package example; import java.util.List; public class TypeUseLeaky<T extends @InvisibleTypeUse(org.objectweb.asm.Leak.class) Number> { public @VisibleTypeUse(org.objectweb.asm.Leak.class) String field; public @InvisibleTypeUse(org.objectweb.asm.Leak.class) String method(@VisibleTypeUse(org.objectweb.asm.Leak.class) String p) { return p; } public List<@InvisibleTypeUse(org.objectweb.asm.Leak.class) String> generic; }\n' > "$api_tmp/src/example/TypeUseLeaky.java"
+if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then
+  rm -rf "$api_tmp"
+  fail 'annotation/signature API mutation unexpectedly passed'
+fi
+rm -rf "$api_tmp/src" "$api_tmp/classes"
+mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
+printf 'package org.objectweb.asm; public @interface Leak {}\n' >"$api_tmp/src/org/objectweb/asm/Leak.java"
+printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.CLASS) public @interface InvisibleTypeUse { Class<?> value(); }\n' >"$api_tmp/src/example/InvisibleTypeUse.java"
+printf 'package example; import java.lang.annotation.*; @Target(ElementType.TYPE_USE) @Retention(RetentionPolicy.RUNTIME) public @interface VisibleTypeUse { Class<?> value(); }\n' >"$api_tmp/src/example/VisibleTypeUse.java"
+printf 'package example; import java.util.List; public class TypeUseLeaky<T extends @InvisibleTypeUse(org.objectweb.asm.Leak.class) Number> { public @VisibleTypeUse(org.objectweb.asm.Leak.class) String field; public @InvisibleTypeUse(org.objectweb.asm.Leak.class) String method(@VisibleTypeUse(org.objectweb.asm.Leak.class) String p) { return p; } public List<@InvisibleTypeUse(org.objectweb.asm.Leak.class) String> generic; }\n' >"$api_tmp/src/example/TypeUseLeaky.java"
 mapfile -t api_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
 javac -d "$api_tmp/classes" "${api_java_sources[@]}"
-if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'visible/invisible TYPE_USE API mutation unexpectedly passed'; fi
+if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then
+  rm -rf "$api_tmp"
+  fail 'visible/invisible TYPE_USE API mutation unexpectedly passed'
+fi
 record_mutation() {
   local name="$1" record_source="$2"
-  rm -rf "$api_tmp/src" "$api_tmp/classes"; mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
-  printf 'package org.objectweb.asm; public class Leak {}\n' > "$api_tmp/src/org/objectweb/asm/Leak.java"
-  printf 'package org.objectweb.asm; public @interface LeakAnnotation { Class<?> value() default Leak.class; }\n' > "$api_tmp/src/org/objectweb/asm/LeakAnnotation.java"
-  printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.RUNTIME) public @interface Visible { Class<?> value(); }\n' > "$api_tmp/src/example/Visible.java"
-  printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.CLASS) public @interface Invisible { Class<?> value(); }\n' > "$api_tmp/src/example/Invisible.java"
-  printf '%s\n' "$record_source" > "$api_tmp/src/example/LeakyRecord.java"
+  rm -rf "$api_tmp/src" "$api_tmp/classes"
+  mkdir -p "$api_tmp/src/org/objectweb/asm" "$api_tmp/src/example" "$api_tmp/classes"
+  printf 'package org.objectweb.asm; public class Leak {}\n' >"$api_tmp/src/org/objectweb/asm/Leak.java"
+  printf 'package org.objectweb.asm; public @interface LeakAnnotation { Class<?> value() default Leak.class; }\n' >"$api_tmp/src/org/objectweb/asm/LeakAnnotation.java"
+  printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.RUNTIME) public @interface Visible { Class<?> value(); }\n' >"$api_tmp/src/example/Visible.java"
+  printf 'package example; import java.lang.annotation.*; @Target({ElementType.RECORD_COMPONENT,ElementType.TYPE_USE}) @Retention(RetentionPolicy.CLASS) public @interface Invisible { Class<?> value(); }\n' >"$api_tmp/src/example/Invisible.java"
+  printf '%s\n' "$record_source" >"$api_tmp/src/example/LeakyRecord.java"
   local record_java_sources
   mapfile -t record_java_sources < <(find "$api_tmp/src" -name '*.java' -print)
   javac -d "$api_tmp/classes" "${record_java_sources[@]}"
-  if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail "$name record mutation unexpectedly passed"; fi
+  if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then
+    rm -rf "$api_tmp"
+    fail "$name record mutation unexpectedly passed"
+  fi
 }
 record_mutation 'descriptor' 'package example; public record LeakyRecord(org.objectweb.asm.Leak component) {}'
 record_mutation 'Signature' 'package example; import java.util.List; public record LeakyRecord(List<org.objectweb.asm.Leak> component) {}'
@@ -118,10 +138,14 @@ record_mutation 'RuntimeVisibleAnnotations' 'package example; public record Leak
 record_mutation 'RuntimeInvisibleAnnotations' 'package example; public record LeakyRecord(@Invisible(org.objectweb.asm.Leak.class) String component) {}'
 record_mutation 'RuntimeVisibleTypeAnnotations' 'package example; public record LeakyRecord(java.util.List<@Visible(org.objectweb.asm.Leak.class) String> component) {}'
 record_mutation 'RuntimeInvisibleTypeAnnotations' 'package example; public record LeakyRecord(java.util.List<@Invisible(org.objectweb.asm.Leak.class) String> component) {}'
-rm -rf "$api_tmp/src" "$api_tmp/classes"; mkdir -p "$api_tmp/src/example" "$api_tmp/classes"
-printf 'package example; public class Constants { public static final String VALUE = "safe"; public static final int NUMBER = 7; }\n' > "$api_tmp/src/example/Constants.java"
+rm -rf "$api_tmp/src" "$api_tmp/classes"
+mkdir -p "$api_tmp/src/example" "$api_tmp/classes"
+printf 'package example; public class Constants { public static final String VALUE = "safe"; public static final int NUMBER = 7; }\n' >"$api_tmp/src/example/Constants.java"
 javac -d "$api_tmp/classes" "$api_tmp/src/example/Constants.java"
-python3 "$HELPER" api "$api_tmp/classes" >/dev/null || { rm -rf "$api_tmp"; fail 'legal ConstantValue class unexpectedly failed'; }
+python3 "$HELPER" api "$api_tmp/classes" >/dev/null || {
+  rm -rf "$api_tmp"
+  fail 'legal ConstantValue class unexpectedly failed'
+}
 python3 - "$api_tmp/classes/example/Constants.class" <<'PY'
 from pathlib import Path
 import struct, sys
@@ -160,31 +184,49 @@ for _ in range(u2()):
         pos += n
 raise SystemExit('String ConstantValue not found')
 PY
-if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'malformed CONSTANT_String.string_index mutation unexpectedly passed'; fi
-if python3 "$HELPER" api "$api_tmp/missing" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'missing classesDir mutation unexpectedly passed'; fi
+if python3 "$HELPER" api "$api_tmp/classes" >/dev/null 2>&1; then
+  rm -rf "$api_tmp"
+  fail 'malformed CONSTANT_String.string_index mutation unexpectedly passed'
+fi
+if python3 "$HELPER" api "$api_tmp/missing" >/dev/null 2>&1; then
+  rm -rf "$api_tmp"
+  fail 'missing classesDir mutation unexpectedly passed'
+fi
 mkdir -p "$api_tmp/empty"
-if python3 "$HELPER" api "$api_tmp/empty" >/dev/null 2>&1; then rm -rf "$api_tmp"; fail 'zero classes mutation unexpectedly passed'; fi
+if python3 "$HELPER" api "$api_tmp/empty" >/dev/null 2>&1; then
+  rm -rf "$api_tmp"
+  fail 'zero classes mutation unexpectedly passed'
+fi
 rm -rf "$api_tmp"
 
 source_api_mutations() {
   local sandbox log wt
-  sandbox="$(mktemp -d)"; log="$(mktemp)"; wt="bt4-api-leak"
+  sandbox="$(mktemp -d)"
+  log="$(mktemp)"
+  wt="bt4-api-leak"
   copy_source_tree "$sandbox"
   for module in sdk runtime; do
     mkdir -p "$sandbox/$module/src/main/java/org/objectweb/asm" "$sandbox/$module/src/main/java/dev/turboism/bt4mutation/$module"
-    printf 'package org.objectweb.asm; public @interface Leak {}\n' > "$sandbox/$module/src/main/java/org/objectweb/asm/Leak.java"
+    printf 'package org.objectweb.asm; public @interface Leak {}\n' >"$sandbox/$module/src/main/java/org/objectweb/asm/Leak.java"
     printf 'package dev.turboism.bt4mutation.%s; @org.objectweb.asm.Leak public class ProductionLeak {}\n' "$module" \
-      > "$sandbox/$module/src/main/java/dev/turboism/bt4mutation/$module/ProductionLeak.java"
+      >"$sandbox/$module/src/main/java/dev/turboism/bt4mutation/$module/ProductionLeak.java"
   done
   if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :sdk:classes :runtime:classes --offline --no-build-cache -p "$sandbox" >"$log" 2>&1; then
-    cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "clean sandbox source mutation did not compile"
+    cat "$log" >&2
+    rm -rf "$sandbox" "$log"
+    fail "clean sandbox source mutation did not compile"
   fi
   for module in sdk runtime; do
     classes="$sandbox/build/worktree/$wt/$module/classes/java/main"
     if python3 "$HELPER" api "$classes" >"$log" 2>&1; then
-      rm -rf "$sandbox" "$log"; fail "$module real production source API leak mutation unexpectedly passed"
+      rm -rf "$sandbox" "$log"
+      fail "$module real production source API leak mutation unexpectedly passed"
     fi
-    grep -q 'exposes ASM' "$log" || { cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "$module source mutation failed for wrong reason"; }
+    grep -q 'exposes ASM' "$log" || {
+      cat "$log" >&2
+      rm -rf "$sandbox" "$log"
+      fail "$module source mutation failed for wrong reason"
+    }
   done
   rm -rf "$sandbox" "$log"
 }
@@ -192,51 +234,69 @@ source_api_mutations
 
 exempt_package_mutations() {
   local sandbox log wt classes helper
-  sandbox="$(mktemp -d)"; log="$(mktemp)"; wt="bt4-api-exempt"
+  sandbox="$(mktemp -d)"
+  log="$(mktemp)"
+  wt="bt4-api-exempt"
   copy_source_tree "$sandbox"
   mkdir -p "$sandbox/runtime/src/main/java/dev/turboism/adapter/cubism/optimization/neighbor"
   printf 'package dev.turboism.adapter.cubism.optimization.neighbor; public class NeighborLeak { public org.objectweb.asm.Type field; }\n' \
-    > "$sandbox/runtime/src/main/java/dev/turboism/adapter/cubism/optimization/neighbor/NeighborLeak.java"
+    >"$sandbox/runtime/src/main/java/dev/turboism/adapter/cubism/optimization/neighbor/NeighborLeak.java"
   if ! TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q :runtime:classes --offline --no-build-cache -p "$sandbox" >"$log" 2>&1; then
-    cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "exempt-package neighbor mutation did not compile"
+    cat "$log" >&2
+    rm -rf "$sandbox" "$log"
+    fail "exempt-package neighbor mutation did not compile"
   fi
   classes="$sandbox/build/worktree/$wt/runtime/classes/java/main"
   if python3 "$HELPER" api "$classes" >"$log" 2>&1; then
-    rm -rf "$sandbox" "$log"; fail 'ASM API exemption spread to a neighbor class unexpectedly passed'
+    rm -rf "$sandbox" "$log"
+    fail 'ASM API exemption spread to a neighbor class unexpectedly passed'
   fi
-  grep -q 'exposes ASM' "$log" || { cat "$log" >&2; rm -rf "$sandbox" "$log"; fail 'neighbor exemption failure had the wrong reason'; }
+  grep -q 'exposes ASM' "$log" || {
+    cat "$log" >&2
+    rm -rf "$sandbox" "$log"
+    fail 'neighbor exemption failure had the wrong reason'
+  }
   rm -rf "$classes/dev/turboism/adapter/cubism/optimization/neighbor"
   helper="$sandbox/scripts/test/asm_admission_gate.py"
   perl -pi -e 's#"dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",#"dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",\n    "dev/turboism/adapter/cubism/optimization/AbsentPrimitive",#' "$helper"
   if python3 "$helper" api "$classes" >"$log" 2>&1; then
-    rm -rf "$sandbox" "$log"; fail 'stale ASM API exemption unexpectedly passed'
+    rm -rf "$sandbox" "$log"
+    fail 'stale ASM API exemption unexpectedly passed'
   fi
-  grep -q 'no longer exposes ASM' "$log" || { cat "$log" >&2; rm -rf "$sandbox" "$log"; fail 'stale exemption failure had the wrong reason'; }
+  grep -q 'no longer exposes ASM' "$log" || {
+    cat "$log" >&2
+    rm -rf "$sandbox" "$log"
+    fail 'stale exemption failure had the wrong reason'
+  }
   rm -rf "$sandbox" "$log"
 }
 exempt_package_mutations
 
 resolved_graph_mutations() {
   local sandbox log wt repo_dir source_jar
-  sandbox="$(mktemp -d)"; log="$(mktemp)"; wt="bt4-resolved-graph"; repo_dir="$sandbox/mutation-repo"
+  sandbox="$(mktemp -d)"
+  log="$(mktemp)"
+  wt="bt4-resolved-graph"
+  repo_dir="$sandbox/mutation-repo"
   copy_source_tree "$sandbox"
   source_jar="$(find "$GRADLE_HOME/caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1" -name 'asm-9.7.1.jar' -print -quit)"
   for spec in \
     'org.ow2.asm:asm-tree:9.7.1:core-contract' \
     'org.ow2.asm:asm:9.7:sdk' \
     'net.bytebuddy:byte-buddy:1.15.0:runtime'; do
-    IFS=: read -r group module version target_dir <<< "$spec"
+    IFS=: read -r group module version target_dir <<<"$spec"
     mkdir -p "$repo_dir/${group//.//}/$module/$version"
     cp "$source_jar" "$repo_dir/${group//.//}/$module/$version/$module-$version.jar"
     printf '<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></project>\n' \
-      "$group" "$module" "$version" > "$repo_dir/${group//.//}/$module/$version/$module-$version.pom"
+      "$group" "$module" "$version" >"$repo_dir/${group//.//}/$module/$version/$module-$version.pom"
     target_build="$sandbox/${target_dir/core-contract/core\/contract}/build.gradle.kts"
     printf '\nrepositories { maven { url = uri("%s") } }\ndependencies { implementation("%s:%s:%s") }\n' \
-      "$repo_dir" "$group" "$module" "$version" >> "$target_build"
+      "$repo_dir" "$group" "$module" "$version" >>"$target_build"
   done
   if TURBOISM_WORKTREE_ID="$wt" "$sandbox/gradlew" -q checkResolvedBytecodeDependencyGraph --offline --no-build-cache \
-      --dependency-verification lenient -p "$sandbox" >"$log" 2>&1; then
-    rm -rf "$sandbox" "$log"; fail "resolved graph mutations unexpectedly passed"
+    --dependency-verification lenient -p "$sandbox" >"$log" 2>&1; then
+    rm -rf "$sandbox" "$log"
+    fail "resolved graph mutations unexpectedly passed"
   fi
   for spec in \
     'ASM tree module|:core-contract:.*unadmitted org\.ow2\.asm:asm-tree:9\.7\.1' \
@@ -244,7 +304,11 @@ resolved_graph_mutations() {
     'Byte Buddy|:runtime:.*forbidden net\.bytebuddy:byte-buddy:1\.15\.0'; do
     name="${spec%%|*}"
     expected="${spec#*|}"
-    grep -qiE "$expected" "$log" || { cat "$log" >&2; rm -rf "$sandbox" "$log"; fail "wrong resolved graph failure: $name"; }
+    grep -qiE "$expected" "$log" || {
+      cat "$log" >&2
+      rm -rf "$sandbox" "$log"
+      fail "wrong resolved graph failure: $name"
+    }
   done
   rm -rf "$sandbox" "$log"
 }
@@ -252,7 +316,9 @@ resolved_graph_mutations
 
 fake_cache_mutation() {
   local name="$1" setup="$2" sandbox fake log source_cache
-  sandbox="$(mktemp -d)"; fake="$(mktemp -d)"; log="$(mktemp)"
+  sandbox="$(mktemp -d)"
+  fake="$(mktemp -d)"
+  log="$(mktemp)"
   mkdir -p "$sandbox/validation/supply-chain" "$fake/caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1"
   cp "$ROOT/validation/supply-chain/asm-9.7.1-supply-chain-admission.tsv" "$sandbox/validation/supply-chain/"
   source_cache="$GRADLE_HOME/caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1"
@@ -265,7 +331,8 @@ fake_cache_mutation() {
       "$sandbox/validation/supply-chain/asm-9.7.1-supply-chain-admission.tsv"
   fi
   if python3 "$HELPER" evidence --root "$sandbox" --gradle-home "$fake" >"$log" 2>&1; then
-    rm -rf "$sandbox" "$fake" "$log"; fail "fake cache mutation unexpectedly passed: $name"
+    rm -rf "$sandbox" "$fake" "$log"
+    fail "fake cache mutation unexpectedly passed: $name"
   fi
   rm -rf "$sandbox" "$fake" "$log"
 }

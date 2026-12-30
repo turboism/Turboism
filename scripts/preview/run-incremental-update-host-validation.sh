@@ -20,14 +20,26 @@ mode="$1"
 version="$2"
 shift 2
 case "$mode" in
-  off) enabled=false; probe=false ;;
-  probe) enabled=true; probe=true ;;
-  on) enabled=true; probe=false ;;
-  *) echo "usage: run-incremental-update-host-validation.sh <off|probe|on> $(turboism_task_versions_usage incremental-update) [run-label] [runner-options...]" >&2; exit 2 ;;
+off)
+  enabled=false
+  probe=false
+  ;;
+probe)
+  enabled=true
+  probe=true
+  ;;
+on)
+  enabled=true
+  probe=false
+  ;;
+*)
+  echo "usage: run-incremental-update-host-validation.sh <off|probe|on> $(turboism_task_versions_usage incremental-update) [run-label] [runner-options...]" >&2
+  exit 2
+  ;;
 esac
 turboism_require_task_version incremental-update "$version" || exit 2
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 run_label="$mode"
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   run_label="$1"
@@ -55,7 +67,10 @@ fi
 # after QUEUE_RUN_ID is selected, so prepared and executed tasks agree.
 fixture_suffix='incremental-update.cmo3'
 driver="$repo_root/scripts/preview/fps-resize-driver.sh"
-[ -r "$driver" ] || { echo "error: resize driver is missing at $driver; cannot produce repaint evidence" >&2; exit 1; }
+[ -r "$driver" ] || {
+  echo "error: resize driver is missing at $driver; cannot produce repaint evidence" >&2
+  exit 1
+}
 
 # The probe mismatch report lives inside the isolated Turboism home so it is
 # collected with the run evidence; it is written only when a narrowed-epoch

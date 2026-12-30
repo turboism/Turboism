@@ -355,7 +355,6 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.update-manager.update-deformer",
             "cubism.editor-command.extended.update-manager.update-parameter",
             "cubism.editor-command.extended.app-ctrl.show-viewer",
-            "cubism.editor-command.extended.view-context.form-animation-view",
             "cubism.editor-command.extended.controllable.get-guid",
             "cubism.editor-command.extended.controllable.get-id",
             "cubism.editor-command.extended.model.get-object",
@@ -418,7 +417,16 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.controllable-instance.get-interpolated-form",
             "cubism.editor-command.extended.copyable.copy-default",
             "cubism.editor-command.extended.form.property-enum",
-            "cubism.editor-command.extended.form.apply-blending");
+            "cubism.editor-command.extended.form.apply-blending",
+            "cubism.editor-command.extended.model-handler.validate-id",
+            "cubism.editor-command.extended.model-handler.get-id-map",
+            "cubism.editor-command.extended.model-handler.id-check-ok",
+            "cubism.editor-command.extended.model-source.update-param-instance",
+            "cubism.editor-command.extended.morph-target-utils.instance",
+            "cubism.editor-command.extended.morph-target-utils.is-supported",
+            "cubism.editor-command.extended.morph-target-parameter-utils.instance",
+            "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
+            "cubism.editor-command.extended.morph-constraint-set.create-undo-default");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",

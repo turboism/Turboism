@@ -17,6 +17,33 @@ final class MediaExportContractCatalogTest {
         final Optional<MediaExportContractCatalog.MediaExportProfile> v51 =
                 MediaExportContractCatalog.instance().forVersion("5.1.03");
         assertTrue(v51.isPresent());
+        final MediaExportContractCatalog.RenderContextContract rc5 = v51.get().renderContext();
+        assertEquals(5, rc5.parameterCount());
+        assertFalse(rc5.hasExtraBooleanArg());
+        assertFalse(rc5.hasPhysicsMotionSyncArg());
+        assertEquals(0, rc5.sceneDocArgIndex());
+        assertEquals(1, rc5.widthArgIndex());
+        assertEquals(2, rc5.heightArgIndex());
+        assertEquals(-1, rc5.physicsMotionSyncArgIndex());
+        assertEquals(-1, rc5.physicsMotionSyncLocalSlot());
+        assertEquals(3, rc5.showCanvasBackgroundArgIndex());
+        assertEquals(4, rc5.showCanvasBackgroundLocalSlot());
+        assertTrue(rc5.invertTransparentBackground());
+        assertEquals(4, rc5.showWatermarkArgIndex());
+        assertEquals(5, rc5.showWatermarkLocalSlot());
+
+        final Object doc = new Object();
+        final Object[] rc5TransparentArgs = rc5.buildArguments(doc, 640, 480, true, false, false);
+        assertEquals(5, rc5TransparentArgs.length);
+        assertEquals(doc, rc5TransparentArgs[0]);
+        assertEquals(640, rc5TransparentArgs[1]);
+        assertEquals(480, rc5TransparentArgs[2]);
+        assertEquals(Boolean.FALSE, rc5TransparentArgs[3]);
+        assertEquals(Boolean.FALSE, rc5TransparentArgs[4]);
+        final Object[] rc5OpaqueArgs = rc5.buildArguments(doc, 640, 480, false, false, false);
+        assertEquals(Boolean.TRUE, rc5OpaqueArgs[3]);
+        assertEquals(Boolean.FALSE, rc5OpaqueArgs[4]);
+
         final MediaExportContractCatalog.GifExportContract gif19 = v51.get().gifExport();
         assertEquals(19, gif19.parameterCount());
         assertFalse(gif19.hasExtraBooleanArg());
@@ -41,6 +68,34 @@ final class MediaExportContractCatalogTest {
         final Optional<MediaExportContractCatalog.MediaExportProfile> v53 =
                 MediaExportContractCatalog.instance().forVersion("5.3.05");
         assertTrue(v53.isPresent());
+        final MediaExportContractCatalog.RenderContextContract rc6 = v53.get().renderContext();
+        assertEquals(6, rc6.parameterCount());
+        assertTrue(rc6.hasExtraBooleanArg());
+        assertTrue(rc6.hasPhysicsMotionSyncArg());
+        assertEquals(0, rc6.sceneDocArgIndex());
+        assertEquals(1, rc6.widthArgIndex());
+        assertEquals(2, rc6.heightArgIndex());
+        assertEquals(3, rc6.physicsMotionSyncArgIndex());
+        assertEquals(4, rc6.physicsMotionSyncLocalSlot());
+        assertEquals(4, rc6.showCanvasBackgroundArgIndex());
+        assertEquals(5, rc6.showCanvasBackgroundLocalSlot());
+        assertTrue(rc6.invertTransparentBackground());
+        assertEquals(5, rc6.showWatermarkArgIndex());
+        assertEquals(6, rc6.showWatermarkLocalSlot());
+
+        final Object[] rc6Args = rc6.buildArguments(doc, 1280, 720, false, true, false);
+        assertEquals(6, rc6Args.length);
+        assertEquals(doc, rc6Args[0]);
+        assertEquals(1280, rc6Args[1]);
+        assertEquals(720, rc6Args[2]);
+        assertEquals(Boolean.TRUE, rc6Args[3]);
+        assertEquals(Boolean.TRUE, rc6Args[4]);
+        assertEquals(Boolean.FALSE, rc6Args[5]);
+        final Object[] rc6TransparentArgs = rc6.buildArguments(doc, 1280, 720, true, false, false);
+        assertEquals(Boolean.FALSE, rc6TransparentArgs[3]);
+        assertEquals(Boolean.FALSE, rc6TransparentArgs[4]);
+        assertEquals(Boolean.FALSE, rc6TransparentArgs[5]);
+
         final MediaExportContractCatalog.GifExportContract gif20 = v53.get().gifExport();
         assertEquals(20, gif20.parameterCount());
         assertTrue(gif20.hasExtraBooleanArg());
@@ -117,6 +172,38 @@ final class MediaExportContractCatalogTest {
     }
 
     @Test
+    void parseRejectsInvalidRenderContextSlotsAndLocalSlots() {
+        // Out of bounds arg index
+        assertTrue(parseJson(validSingleProfileJson()
+                        .replace("\"showWatermarkArgIndex\": 4", "\"showWatermarkArgIndex\": 5"))
+                .forVersion("5.1.00")
+                .isEmpty());
+        // Overlapping arg indices
+        assertTrue(parseJson(validSingleProfileJson()
+                        .replace("\"showWatermarkArgIndex\": 4", "\"showWatermarkArgIndex\": 3"))
+                .forVersion("5.1.00")
+                .isEmpty());
+        // Unassigned renderContext slot gap
+        assertTrue(parseJson(validSingleProfileJson().replace("\"parameterCount\": 5", "\"parameterCount\": 6"))
+                .forVersion("5.1.00")
+                .isEmpty());
+        // physicsMotionSyncArgIndex != -1 when hasExtraBooleanArg is false
+        assertTrue(parseJson(validSingleProfileJson()
+                        .replaceFirst("\"physicsMotionSyncArgIndex\": -1", "\"physicsMotionSyncArgIndex\": 3"))
+                .forVersion("5.1.00")
+                .isEmpty());
+        // Overlapping local slots
+        assertTrue(parseJson(validSingleProfileJson()
+                        .replace("\"showWatermarkLocalSlot\": 5", "\"showWatermarkLocalSlot\": 4"))
+                .forVersion("5.1.00")
+                .isEmpty());
+        // Missing invertTransparentBackground fails closed
+        assertTrue(parseJson(validSingleProfileJson().replace("        \"invertTransparentBackground\": true,\n", ""))
+                .forVersion("5.1.00")
+                .isEmpty());
+    }
+
+    @Test
     void parseRejectsOverlappingProfileVersionRanges() {
         final String json = """
                 {
@@ -125,7 +212,20 @@ final class MediaExportContractCatalogTest {
                   "profiles": [
                     {
                       "versions": "5.0.00..5.2.00",
-                      "renderContext": { "hasExtraBooleanArg": false },
+                      "renderContext": {
+                        "parameterCount": 5,
+                        "hasExtraBooleanArg": false,
+                        "sceneDocArgIndex": 0,
+                        "widthArgIndex": 1,
+                        "heightArgIndex": 2,
+                        "physicsMotionSyncArgIndex": -1,
+                        "physicsMotionSyncLocalSlot": -1,
+                        "showCanvasBackgroundArgIndex": 3,
+                        "showCanvasBackgroundLocalSlot": 4,
+                        "invertTransparentBackground": true,
+                        "showWatermarkArgIndex": 4,
+                        "showWatermarkLocalSlot": 5
+                      },
                       "gifExport": {
                         "parameterCount": 19,
                         "hasExtraBooleanArg": false,
@@ -155,7 +255,20 @@ final class MediaExportContractCatalogTest {
                     },
                     {
                       "versions": "5.2.00..5.3.05",
-                      "renderContext": { "hasExtraBooleanArg": true },
+                      "renderContext": {
+                        "parameterCount": 6,
+                        "hasExtraBooleanArg": true,
+                        "sceneDocArgIndex": 0,
+                        "widthArgIndex": 1,
+                        "heightArgIndex": 2,
+                        "physicsMotionSyncArgIndex": 3,
+                        "physicsMotionSyncLocalSlot": 4,
+                        "showCanvasBackgroundArgIndex": 4,
+                        "showCanvasBackgroundLocalSlot": 5,
+                        "invertTransparentBackground": true,
+                        "showWatermarkArgIndex": 5,
+                        "showWatermarkLocalSlot": 6
+                      },
                       "gifExport": {
                         "parameterCount": 20,
                         "hasExtraBooleanArg": true,
@@ -215,7 +328,20 @@ final class MediaExportContractCatalogTest {
                   "profiles": [
                     {
                       "versions": "5.0.00..5.1.03",
-                      "renderContext": { "hasExtraBooleanArg": false },
+                      "renderContext": {
+                        "parameterCount": 5,
+                        "hasExtraBooleanArg": false,
+                        "sceneDocArgIndex": 0,
+                        "widthArgIndex": 1,
+                        "heightArgIndex": 2,
+                        "physicsMotionSyncArgIndex": -1,
+                        "physicsMotionSyncLocalSlot": -1,
+                        "showCanvasBackgroundArgIndex": 3,
+                        "showCanvasBackgroundLocalSlot": 4,
+                        "invertTransparentBackground": true,
+                        "showWatermarkArgIndex": 4,
+                        "showWatermarkLocalSlot": 5
+                      },
                       "gifExport": {
                         "parameterCount": 19,
                         "hasExtraBooleanArg": false,

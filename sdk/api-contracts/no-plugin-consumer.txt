@@ -33,8 +33,10 @@ dev.turboism.sdk.cubism.core.OwnedDrawable
 dev.turboism.sdk.cubism.core.OwnedGlue
 dev.turboism.sdk.cubism.core.OwnedMoc
 dev.turboism.sdk.cubism.core.OwnedModel
+dev.turboism.sdk.cubism.core.OwnedOffscreenRendering
 dev.turboism.sdk.cubism.core.OwnedParameter
 dev.turboism.sdk.cubism.core.OwnedPart
+dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest
 dev.turboism.sdk.cubism.edit.CancelSource
 dev.turboism.sdk.cubism.edit.DeformerOps
 dev.turboism.sdk.cubism.edit.EditAlphaBlend
@@ -157,7 +159,6 @@ dev.turboism.sdk.permission.RequiresPermission
 dev.turboism.sdk.plugin.PluginDescriptor
 dev.turboism.sdk.plugin.PluginPaths
 dev.turboism.sdk.plugin.PluginService
-dev.turboism.sdk.plugin.PluginServiceDirectory
 dev.turboism.sdk.plugin.PluginServiceUnavailableException
 dev.turboism.sdk.plugin.PluginServices
 dev.turboism.sdk.plugin.TaskCanceledException
@@ -213,5 +214,3 @@ dev.turboism.sdk.ui.settings.SettingsDecisionAction
 dev.turboism.sdk.ui.settings.SettingsLink
 dev.turboism.sdk.ui.settings.SettingsRegistry
 dev.turboism.sdk.ui.settings.SettingsSnapshot
-dev.turboism.sdk.ui.workspace.WorkspaceId
-dev.turboism.sdk.ui.workspace.WorkspaceOperationResult

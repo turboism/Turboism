@@ -33,7 +33,7 @@ make_driver_sandbox() {
   mkdir -p "$sandbox/scripts/preview"
   cp "$driver_source" "$sandbox/scripts/preview/run-external-psd-edit-persist-validation.sh"
   chmod +x "$sandbox/scripts/preview/run-external-psd-edit-persist-validation.sh"
-  cat > "$sandbox/scripts/preview/run-external-psd-edit-host-validation.sh" <<'STUB'
+  cat >"$sandbox/scripts/preview/run-external-psd-edit-host-validation.sh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -312,18 +312,18 @@ run_driver_case() {
   [ "$mode" = dry-run ] && driver_args+=(--dry-run)
   mkdir -p "$case_root"
   make_driver_sandbox "$sandbox"
-  : > "$log"
+  : >"$log"
   set +e
   DRIVER_STUB_MODE="$mode" \
     DRIVER_STUB_HOST_ROOT="$host_root" \
     DRIVER_STUB_LOG="$log" \
     bash "$sandbox/scripts/preview/run-external-psd-edit-persist-validation.sh" \
     "${driver_args[@]}" \
-    > "$output" 2>&1
+    >"$output" 2>&1
   status=$?
   set -e
   if [ "$status" -ne "$expected_status" ]; then
-    record_failure "$mode returned $status, expected $expected_status; output: $(tr '\n' ' ' < "$output")"
+    record_failure "$mode returned $status, expected $expected_status; output: $(tr '\n' ' ' <"$output")"
   fi
   printf '%s\n' "$status"
 }
@@ -402,7 +402,7 @@ assert_logged_result_is_crlf() {
     record_failure "$description (result path was not logged)"
     return
   fi
-  if ! python3 - "$result_path" <<'PY'
+  if ! python3 - "$result_path" <<'PY'; then
 import sys
 from pathlib import Path
 
@@ -412,7 +412,6 @@ if b"\r\n" not in raw:
 if b"\n" in raw.replace(b"\r\n", b""):
     raise SystemExit("result contains a bare LF line ending")
 PY
-  then
     record_failure "$description (result is not CRLF)"
   fi
 }
@@ -505,9 +504,9 @@ run_host_wrapper_forwarding_case() {
   cp "$repo_root/scripts/preview/host-validation-env.sh" "$root/scripts/preview/host-validation-env.sh"
   cp /bin/true "$root/build/external-psd-edit-host-probe.jar"
   cp /etc/hosts "$fixture"
-  printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\\n" fake-id' > "$root/scripts/dev/worktree-id.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\\n" fake-id' >"$root/scripts/dev/worktree-id.sh"
   chmod +x "$root/scripts/dev/worktree-id.sh"
-  cat > "$root/scripts/preview/run-cubism-host-validation.sh" <<'RUNNER'
+  cat >"$root/scripts/preview/run-cubism-host-validation.sh" <<'RUNNER'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$@" > "${DRIVER_STUB_ARG_LOG:?}"
@@ -523,11 +522,11 @@ RUNNER
     EXTERNAL_PSD_POSTEDITTARGETRGBSHA256="$target_hash" \
     DRIVER_STUB_ARG_LOG="$args" \
     bash "$root/scripts/preview/run-external-psd-edit-host-validation.sh" --dry-run \
-    > "$output" 2>&1
+    >"$output" 2>&1
   status=$?
   set -e
   if [ "$status" -ne 0 ]; then
-    record_failure "host wrapper forwarding returned $status; output: $(tr '\n' ' ' < "$output")"
+    record_failure "host wrapper forwarding returned $status; output: $(tr '\n' ' ' <"$output")"
     return
   fi
   python3 - "$args" "$fixture" <<'PY' || record_failure 'host wrapper did not preserve spaced fixture/hash JVM arguments'
@@ -565,9 +564,9 @@ run_resume_case() {
   [ "$mode" != content ] || fixture_mode=target-unchanged
   DRIVER_STUB_MODE="$fixture_mode" DRIVER_STUB_HOST_ROOT="$host_root" DRIVER_STUB_LOG="$log" \
     EXTERNAL_PSD_PHASE=pipeline \
-    bash "$sandbox/scripts/preview/run-external-psd-edit-host-validation.sh" > "$case_root/existing-a.json"
+    bash "$sandbox/scripts/preview/run-external-psd-edit-host-validation.sh" >"$case_root/existing-a.json"
   # Prepare the existing task once, then observe only calls made by the recovery.
-  : > "$log"
+  : >"$log"
   python3 - "$case_root" "$mode" <<'PY'
 import json
 import sys
@@ -593,7 +592,7 @@ jobs = [] if mode == "missing-job" else [job, job] if mode == "ambiguous" else [
 response = {"schemaVersion": 2 if mode == "schema" else 1, "jobs": jobs}
 (root / "status.json").write_text("invalid-json" if mode == "malformed" else json.dumps(response))
 PY
-  cat > "$sandbox/scripts/preview/host_validation.py" <<'PY'
+  cat >"$sandbox/scripts/preview/host_validation.py" <<'PY'
 import os
 import sys
 from pathlib import Path
@@ -607,20 +606,20 @@ if os.environ["DRIVER_RESUME_MODE"] == "query-failed":
 print(Path(os.environ["DRIVER_STATUS_FILE"]).read_text())
 PY
   case "$mode" in
-    dry-run) args+=(--dry-run) ;;
-    missing-arg) args=(--resume-stage-a) ;;
-    invalid-arg) args=(--resume-stage-a --dry-run) ;;
-    duplicate-arg) args+=(--resume-stage-a job-a) ;;
+  dry-run) args+=(--dry-run) ;;
+  missing-arg) args=(--resume-stage-a) ;;
+  invalid-arg) args=(--resume-stage-a --dry-run) ;;
+  duplicate-arg) args+=(--resume-stage-a job-a) ;;
   esac
   set +e
   DRIVER_STUB_HOST_ROOT="$host_root" DRIVER_STUB_LOG="$log" \
     DRIVER_RESUME_MODE="$mode" DRIVER_STATUS_FILE="$case_root/status.json" \
     bash "$sandbox/scripts/preview/run-external-psd-edit-persist-validation.sh" "${args[@]}" \
-    > "$output" 2>&1
+    >"$output" 2>&1
   status=$?
   set -e
   if [ "$status" -ne "$expected_status" ]; then
-    record_failure "resume-$mode returned $status, expected $expected_status; output: $(tr '\n' ' ' < "$output")"
+    record_failure "resume-$mode returned $status, expected $expected_status; output: $(tr '\n' ' ' <"$output")"
   fi
   assert_file_not_contains "$log" 'phase=pipeline' "resume-$mode must never rerun A"
   assert_file_not_contains "$log" 'queue-submit-called' "resume-$mode must never resubmit A"
@@ -635,9 +634,9 @@ PY
     assert_file_not_contains "$log" 'phase=reopen' "resume-$mode must not start B"
   fi
   case "$mode" in
-    dry-run|missing-arg|invalid-arg|duplicate-arg)
-      assert_file_not_contains "$log" 'status-called' "resume-$mode must reject before querying"
-      ;;
+  dry-run | missing-arg | invalid-arg | duplicate-arg)
+    assert_file_not_contains "$log" 'status-called' "resume-$mode must reject before querying"
+    ;;
   esac
 }
 

@@ -134,7 +134,7 @@ public final class OptimizationPlan {
      * @param entry a declared optimization
      * @return the refusing relation's decision, or empty when no relation refuses this launch
      */
-    Optional<Decision.Refused> relationRefusal(final Optimization entry) {
+    public Optional<Decision.Refused> relationRefusal(final Optimization entry) {
         return decision(entry) instanceof Decision.Refused refused
                         && refused.cause().isPresent()
                 ? Optional.of(refused)

@@ -50,11 +50,6 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             "Turboism: Generate Raw Images From Texture Atlas";
     private static final Set<Integer> ALLOWED_PREVIEW_REDUCTION_RATIOS = Set.of(1, 2, 4, 8);
 
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-
     private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
     private static final String RAW_IMAGES = "cubism.editor-model.texture-manager.raw-images";
     private static final String MODEL_IMAGE_GROUPS = "cubism.editor-model.texture-manager.model-image-groups";
@@ -64,42 +59,14 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private static final String PREVIEW_REDUCTION_RATIO = "cubism.editor-model.texture-manager.preview-reduction-ratio";
     private static final String SET_PREVIEW_REDUCTION_RATIO =
             "cubism.editor-model.texture-manager.set-preview-reduction-ratio";
-    private static final String CHANGE_INPUT_TO_MODEL_IMAGE =
-            "cubism.editor-model.texture-manager.change-input-to-model-image";
-    private static final String CHANGE_INPUT_TO_ATLAS = "cubism.editor-model.texture-manager.change-input-to-atlas";
-
-    private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
-    private static final String LAYERED_IMAGE_CLASS = "cubism.editor-model.layered-image.class";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
-    private static final String MODEL_IMAGE_GROUP_CLASS = "cubism.editor-model.model-image-group.class";
-    private static final String MODEL_IMAGE_GROUP_NAME = "cubism.editor-model.model-image-group.group-name";
-    private static final String TEXTURE_ATLAS_CLASS = "cubism.editor-model.texture-atlas.class";
-    private static final String TEXTURE_ATLAS_GUID = "cubism.editor-model.texture-atlas.guid";
-    private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
-    private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";
 
     private static final String ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
-    private static final String ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
-    private static final String SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String LOCKED_IN_HIERARCHY =
-            "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
-    private static final String ID_VALUE = "cubism.editor-model.id.value";
-    private static final String MESH_TEXTURE_INPUT = "cubism.editor-model.art-mesh-source.texture-input-extension";
-    private static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
-    private static final String ATLAS_REGION_INPUT_CLASS =
-            "cubism.editor-model.texture-input-texture-atlas-region.class";
-    private static final String ATLAS_REGION_GUID = "cubism.editor-model.texture-atlas-guid";
 
     private static final String GENERATE_RAW_IMAGES_FROM_ATLAS =
             "cubism.editor-model.texture-handler.generate-raw-images-from-atlas";
 
-    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String UU_UNDO_INSTANCE = "cubism.editor-model.uu-undo.instance";
     private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
-    private static final String UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;

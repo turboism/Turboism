@@ -135,6 +135,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationParameterGroup.class.getName() + "#getOrCreateFrameStepAttribute",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
+            AnimationScene.class.getName() + "#applyCyclicPhaseOffset",
             AnimationScene.class.getName() + "#applyKeyframeBatch",
             AnimationScene.class.getName() + "#applyTemplate",
             AnimationScene.class.getName() + "#pasteKeysWithCurves",
@@ -1060,6 +1061,10 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         }
         if (iface == AnimationKeyframeBatchOperation.class) {
             return new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-1", 0);
+        }
+        if (iface == Deformer.OriginalShape.class) {
+            return new Deformer.OriginalShape.Warp(
+                    List.of(), Optional.empty(), true, Deformer.OriginalShape.CreationMethod.MANUAL, true, 0, 0);
         }
         return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
     }

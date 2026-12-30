@@ -140,6 +140,11 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterMappingValidator",
     "method": "validateAll",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
@@ -148,6 +153,11 @@
     "owner": "dev/turboism/sdk/cubism/model/RotationChainPoseService",
     "method": "forModel",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest",
+    "method": "forUserFile",
+    "requiredAllPermissions": [ "turboism.file.read" ],
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFocusEvent",

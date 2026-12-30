@@ -146,8 +146,12 @@ _REQUIRED_AST_RULE_KEYS = (
     "processModules",
     "osLikeModules",
     "ioLikeModules",
+    "partialSensitiveModules",
     "ioOpenAttrs",
     "asyncioProcessAttrs",
+    "asyncioNetworkAttrs",
+    "sysDynamicAttrs",
+    "operatorDynamicAttrs",
     "tempfileWriteAttrs",
     "osProcessAttrs",
     "filesystemModules",
@@ -252,6 +256,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.ui.canvas.hint",
         "turboism.ui.appearance.modify",
         "turboism.ui.appearance.observe",
+        "turboism.ui.workspace.modify",
         "turboism.config.plugin.read",
         "turboism.config.plugin.write",
         "turboism.cubism.project.read",
@@ -392,35 +397,22 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): "
             f"expected schemaVersion {_AST_RULES_SCHEMA_VERSION}"
         )
-    quotas = data.get("quotas")
-    capabilities = data.get("capabilities")
-    rules = data.get("rules")
-    if not isinstance(quotas, dict):
-        raise ValueError(f"Malformed Python AST rules ({source_label}): missing quotas object")
-    if not isinstance(capabilities, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): missing capabilities object"
-        )
-    if not isinstance(rules, dict):
-        raise ValueError(f"Malformed Python AST rules ({source_label}): missing rules object")
-    missing_quotas = [k for k in _REQUIRED_AST_QUOTA_KEYS if k not in quotas]
-    if missing_quotas:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing quotas keys {', '.join(missing_quotas)}"
-        )
-    missing_caps = [k for k in _REQUIRED_AST_CAPABILITY_KEYS if k not in capabilities]
-    if missing_caps:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities keys {', '.join(missing_caps)}"
-        )
-    missing_rules = [k for k in _REQUIRED_AST_RULE_KEYS if k not in rules]
-    if missing_rules:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing rules keys {', '.join(missing_rules)}"
-        )
+    sections = (
+        ("quotas", _REQUIRED_AST_QUOTA_KEYS),
+        ("capabilities", _REQUIRED_AST_CAPABILITY_KEYS),
+        ("rules", _REQUIRED_AST_RULE_KEYS),
+    )
+    for name, _ in sections:
+        if not isinstance(data.get(name), dict):
+            raise ValueError(f"Malformed Python AST rules ({source_label}): missing {name} object")
+    for name, required_keys in sections:
+        missing = [k for k in required_keys if k not in data[name]]
+        if missing:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): "
+                f"missing {name} keys {', '.join(missing)}"
+            )
+    quotas, capabilities, rules = data["quotas"], data["capabilities"], data["rules"]
 
     def _is_positive_int(val: Any) -> bool:
         return isinstance(val, int) and not isinstance(val, bool) and val > 0
@@ -446,39 +438,27 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): quotas.pythonSourceExtensions must be a non-empty list of strings"
         )
 
-    categories = capabilities["categories"]
-    if not isinstance(categories, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.categories must be an object"
-        )
-    missing_cat_keys = [k for k in _REQUIRED_AST_CATEGORY_KEYS if k not in categories]
-    if missing_cat_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.categories keys {', '.join(missing_cat_keys)}"
-        )
-    for key in _REQUIRED_AST_CATEGORY_KEYS:
-        if not isinstance(categories[key], str) or not categories[key]:
+    def _require_cap_str_map(name: str, required_keys: tuple[str, ...]) -> None:
+        obj = capabilities[name]
+        if not isinstance(obj, dict):
             raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.categories.{key} must be a non-empty string"
+                f"Malformed Python AST rules ({source_label}): capabilities.{name} must be an object"
             )
+        missing = [k for k in required_keys if k not in obj]
+        if missing:
+            raise ValueError(
+                f"Malformed Python AST rules ({source_label}): "
+                f"missing capabilities.{name} keys {', '.join(missing)}"
+            )
+        for key in required_keys:
+            if not isinstance(obj[key], str) or not obj[key]:
+                raise ValueError(
+                    f"Malformed Python AST rules ({source_label}): "
+                    f"capabilities.{name}.{key} must be a non-empty string"
+                )
 
-    risk_levels = capabilities["riskLevels"]
-    if not isinstance(risk_levels, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.riskLevels must be an object"
-        )
-    missing_risk_keys = [k for k in _REQUIRED_AST_RISK_LEVEL_KEYS if k not in risk_levels]
-    if missing_risk_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.riskLevels keys {', '.join(missing_risk_keys)}"
-        )
-    for key in _REQUIRED_AST_RISK_LEVEL_KEYS:
-        if not isinstance(risk_levels[key], str) or not risk_levels[key]:
-            raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.riskLevels.{key} must be a non-empty string"
-            )
+    _require_cap_str_map("categories", _REQUIRED_AST_CATEGORY_KEYS)
+    _require_cap_str_map("riskLevels", _REQUIRED_AST_RISK_LEVEL_KEYS)
 
     if not _is_str_list(capabilities["highRiskCategories"]):
         raise ValueError(
@@ -493,22 +473,7 @@ def _validate_python_ast_rules_doc(data: Any, source_label: str) -> dict[str, An
             f"Malformed Python AST rules ({source_label}): capabilities.undeclaredHighRiskCountThreshold must be a positive integer"
         )
 
-    permissions = capabilities["permissions"]
-    if not isinstance(permissions, dict):
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): capabilities.permissions must be an object"
-        )
-    missing_perm_keys = [k for k in _REQUIRED_AST_PERMISSION_KEYS if k not in permissions]
-    if missing_perm_keys:
-        raise ValueError(
-            f"Malformed Python AST rules ({source_label}): "
-            f"missing capabilities.permissions keys {', '.join(missing_perm_keys)}"
-        )
-    for key in _REQUIRED_AST_PERMISSION_KEYS:
-        if not isinstance(permissions[key], str) or not permissions[key]:
-            raise ValueError(
-                f"Malformed Python AST rules ({source_label}): capabilities.permissions.{key} must be a non-empty string"
-            )
+    _require_cap_str_map("permissions", _REQUIRED_AST_PERMISSION_KEYS)
 
     rec_perms = capabilities["recommendedPermissionsByCategory"]
     if not isinstance(rec_perms, dict):
@@ -674,8 +639,12 @@ _RECOMMENDED_PERMS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
 _PROCESS_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["processModules"])
 _OS_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["osLikeModules"])
 _IO_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["ioLikeModules"])
+_PARTIAL_SENSITIVE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["partialSensitiveModules"])
 _IO_OPEN_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["ioOpenAttrs"])
 _ASYNCIO_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioProcessAttrs"])
+_ASYNCIO_NETWORK_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioNetworkAttrs"])
+_SYS_DYNAMIC_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sysDynamicAttrs"])
+_OPERATOR_DYNAMIC_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["operatorDynamicAttrs"])
 _TEMPFILE_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["tempfileWriteAttrs"])
 _OS_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osProcessAttrs"])
 _FILESYSTEM_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["filesystemModules"])
@@ -794,13 +763,7 @@ def _is_normalized_resource_root(value: Any) -> bool:
         or value.lower().startswith(RESERVED_RESOURCE_PREFIX)
     ):
         return False
-    parts = value.split("/")
-    for idx, part in enumerate(parts):
-        if part == "" and idx == len(parts) - 1:
-            continue
-        if part in ("", ".", ".."):
-            return False
-    return True
+    return all(part not in ("", ".", "..") for part in value[:-1].split("/"))
 
 
 def _is_normalized_resource_base_name(value: Any) -> bool:
@@ -921,10 +884,7 @@ def _is_safe_archive_path(raw_name: str, is_dir: bool) -> bool:
         return False
     if "\x00" in name or any(ord(ch) < 32 for ch in name):
         return False
-    for segment in name.split("/"):
-        if segment in ("", ".", ".."):
-            return False
-    return True
+    return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
 def _normalize_relative_path(raw_path: str) -> str | None:
@@ -1004,9 +964,7 @@ def _top_level_ast_symbols(
             filename,
             time.monotonic() + _AST_SCAN_FILE_TIMEOUT_SECONDS,
         )
-    except (RecursionError, MemoryError, OverflowError):
-        return None, None, True
-    except _PythonAstTimeoutError:
+    except (RecursionError, MemoryError, OverflowError, _PythonAstTimeoutError):
         return None, None, True
     except SyntaxError as exc:
         return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}", False

@@ -34,7 +34,6 @@ from code_quality.common import (
     EDT_DISPATCH_EXEMPT,
     EDT_DISPATCH_SCAN_ROOT,
     EDT_DISPATCH_TOKEN,
-    GRANDFATHERED_ASSETS,
     JAVA_TYPE_DECLARATION,
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
@@ -87,6 +86,7 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bScheduledThreadPoolExecutor\b"
     r"|\bLockSupport\.parkNanos\s*\("
     r"|\.wait\s*\((?=\s*[^)\s])"
+    r"|\.tryAcquire\s*\((?=[^;()]*(?:\([^;()]*\)[^;()]*)*,)"
 )
 PYTHON_TIMER_RUNTIME_ROOT = "scripts/python_sdk_template"
 PYTHON_TIMER_EXCLUDED_PLUGIN_DIRS = frozenset(
@@ -179,8 +179,6 @@ def check_assets(root: Path) -> list[str]:
     failures = []
     for asset in sorted(base.rglob("*.json")):
         relative = asset.relative_to(root).as_posix()
-        if relative in GRANDFATHERED_ASSETS:
-            continue
         parts = asset.stem.lower().split("-")
         if any(token in part for part in parts for token in RETIRED_ASSET_TOKENS):
             failures.append(f"retired governance token in asset name: {relative}")
@@ -677,7 +675,6 @@ def _check_python_shared_utils(root: Path) -> list[str]:
         if (
             rel_path.startswith("scripts/turboism_dev/")
             or rel_path.startswith("scripts/python_sdk_template/")
-            or rel_path.startswith("scripts/preview/")
             or path.name.startswith("test_")
             or "selftest" in path.name
             or "fixture" in path.name
@@ -778,7 +775,7 @@ def _is_split_submodule_facade(entry_file: Path, rel_label: str) -> bool:
 
 
 def check_python_runtime_docstrings(root: Path) -> list[str]:
-    """Require non-empty module docstrings and public class/callable docstrings across all non-test ``scripts/`` Python modules."""
+    """Require non-empty module docstrings and public class/callable docstrings across active Python directories."""
     candidate_files: list[Path] = []
     seen_candidates: set[Path] = set()
 
@@ -815,14 +812,17 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
         except (FileNotFoundError, ValueError) as error:
             raise QualityToolError(str(error)) from error
 
-    scripts_dir = root / "scripts"
-    if scripts_dir.is_dir():
-        for path in sorted(scripts_dir.rglob("*.py")):
+    for dir_name in ("scripts", "packaging", "plugins", "testing"):
+        base_dir = root / dir_name
+        if not base_dir.is_dir():
+            continue
+        for path in sorted(base_dir.rglob("*.py")):
             if not path.is_file() or "__pycache__" in path.parts:
                 continue
-            rel_scripts = path.relative_to(scripts_dir)
-            if rel_scripts.parts[0] == "test" or path.name.startswith("test_"):
-                continue
+            if dir_name == "scripts":
+                rel_scripts = path.relative_to(base_dir)
+                if rel_scripts.parts[0] == "test" or path.name.startswith("test_"):
+                    continue
             _add_candidate(path)
 
     candidate_files.sort(key=lambda p: p.relative_to(root).as_posix())

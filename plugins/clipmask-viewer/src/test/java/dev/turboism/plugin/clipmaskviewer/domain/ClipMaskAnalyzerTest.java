@@ -85,6 +85,42 @@ class ClipMaskAnalyzerTest {
         assertEquals(List.of("user-1", "user-2"), List.copyOf(index.keySet()));
     }
 
+    @Test
+    void buildNormalizationPlanIdentifiesConflictGroupsAndCanonicalOrder() {
+        final List<ClipMaskRecord> records = List.of(
+                record("user-1", "ArtMesh_1", false, "mask-1", "mask-2"),
+                record("user-2", "ArtMesh_2", false, "mask-2", "mask-1"),
+                record("user-3", "ArtMesh_3", false, "mask-1", "mask-2"),
+                record("user-4", "ArtMesh_4", true, "mask-1", "mask-2"),
+                record("user-5", "ArtMesh_5", true, "mask-2", "mask-1"),
+                record("user-6", "ArtMesh_6", false, "mask-9"),
+                record("user-7", "ArtMesh_7", false, "mask-9"));
+
+        final ClipMaskAnalyzer.NormalizationPlan plan = ClipMaskAnalyzer.buildNormalizationPlan(records);
+
+        assertEquals(2, plan.conflictGroups().size());
+        assertEquals(2, plan.affectedCount());
+        assertEquals(List.of("mask-1", "mask-2"), plan.conflictGroups().get(0).canonicalMaskGuids());
+        assertEquals("user-2", plan.entries().get(0).target().guid());
+        assertEquals(List.of("mask-1", "mask-2"), plan.entries().get(0).canonicalMaskGuids());
+        assertEquals("user-5", plan.entries().get(1).target().guid());
+        assertEquals(List.of("mask-1", "mask-2"), plan.entries().get(1).canonicalMaskGuids());
+        assertEquals(
+                List.of("user-1", "user-2", "user-3", "user-4", "user-5"),
+                plan.allConflictMembers().stream().map(ClipMaskRecord::guid).toList());
+    }
+
+    @Test
+    void buildNormalizationPlanIsEmptyWhenAllBucketsAgreeOrEmpty() {
+        assertTrue(ClipMaskAnalyzer.buildNormalizationPlan((List<ClipMaskRecord>) null)
+                .isEmpty());
+        assertTrue(ClipMaskAnalyzer.buildNormalizationPlan(List.of()).isEmpty());
+        assertTrue(ClipMaskAnalyzer.buildNormalizationPlan(List.of(
+                        record("user-1", "A", false, "mask-1", "mask-2"),
+                        record("user-2", "B", false, "mask-1", "mask-2")))
+                .isEmpty());
+    }
+
     private static ClipMaskRecord record(
             final String guid, final String id, final boolean inverted, final String... masks) {
         return new ClipMaskRecord(guid, id, guid, inverted, List.of(masks));

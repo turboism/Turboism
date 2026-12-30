@@ -48,75 +48,18 @@ import java.util.function.LongSupplier;
  * typed unavailable result; it is never represented as an available empty graph.</p>
  */
 final class EditorTextureRelationsAccess {
-    private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
-    private static final String RAW_IMAGES = "cubism.editor-model.texture-manager.raw-images";
-    private static final String MODEL_IMAGE_GROUPS = "cubism.editor-model.texture-manager.model-image-groups";
-    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
-    private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
-    private static final String ART_MESH_USABLE_GROUPS =
-            "cubism.editor-model.texture-manager.art-mesh-usable-model-image-groups";
-    private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
-    private static final String WRAPPER_IMPORT_TIME = "cubism.editor-model.layered-image-wrapper.import-time";
-    private static final String WRAPPER_MODIFIED_TIME = "cubism.editor-model.layered-image-wrapper.modified-time";
-    private static final String WRAPPER_REPLACED = "cubism.editor-model.layered-image-wrapper.replaced";
     private static final String LAYERED_IMAGE_CLASS = "cubism.editor-model.layered-image.class";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
-    private static final String LAYERED_IMAGE_NAME = "cubism.editor-model.layered-image.name";
-    private static final String LAYERED_IMAGE_WIDTH = "cubism.editor-model.layered-image.width";
-    private static final String LAYERED_IMAGE_HEIGHT = "cubism.editor-model.layered-image.height";
-    private static final String LAYERED_IMAGE_PSD_DOC = "cubism.editor-model.layered-image.psd-doc";
-    private static final String LAYERED_IMAGE_CHILDREN = "cubism.editor-model.layered-image.children";
     private static final String LAYER_ENTRY_CLASS = "cubism.editor-model.layer-entry.class";
-    private static final String LAYER_ENTRY_GUID = "cubism.editor-model.layer-entry.guid";
-    private static final String LAYER_ENTRY_NAME = "cubism.editor-model.layer-entry.name";
-    private static final String LAYER_GROUP_CLASS = "cubism.editor-model.layer-group.class";
-    private static final String LAYER_GROUP_CHILDREN = "cubism.editor-model.layer-group.children";
     private static final String MODEL_IMAGE_CLASS = "cubism.editor-model.model-image.class";
-    private static final String MODEL_IMAGE_GUID = "cubism.editor-model.model-image.guid";
-    private static final String MODEL_IMAGE_NAME = "cubism.editor-model.model-image.name";
-    private static final String MODEL_IMAGE_WIDTH = "cubism.editor-model.model-image.width";
-    private static final String MODEL_IMAGE_HEIGHT = "cubism.editor-model.model-image.height";
     private static final String MODEL_IMAGE_MEMO = "cubism.editor-model.model-image.memo";
-    private static final String MODEL_IMAGE_LINKED_RAW = "cubism.editor-model.model-image.linked-raw-image-guids";
-    private static final String MODEL_IMAGE_INPUT_FILTER_ENV = "cubism.editor-model.model-image.input-filter-env";
     private static final String FILTER_ENV_CLASS = "cubism.editor-model.model-image-filter-env.class";
-    private static final String FILTER_ENV_HAS_LAYER_INPUT =
-            "cubism.editor-model.model-image-filter-env.has-layer-input-data";
-    private static final String FILTER_ENV_LAYER_INPUT = "cubism.editor-model.model-image-filter-env.layer-input-data";
-    private static final String FILTER_ENV_HAS_CURRENT =
-            "cubism.editor-model.model-image-filter-env.has-current-image-guid";
-    private static final String FILTER_ENV_CURRENT = "cubism.editor-model.model-image-filter-env.current-image-guid";
     private static final String SELECTOR_MAP_CLASS = "cubism.editor-model.layer-selector-map.class";
-    private static final String SELECTOR_MAP_IMAGE_INPUTS =
-            "cubism.editor-model.layer-selector-map.image-to-layer-input";
     private static final String LAYER_INPUT_CLASS = "cubism.editor-model.layer-input-data.class";
-    private static final String LAYER_INPUT_LAYER = "cubism.editor-model.layer-input-data.layer";
-    private static final String LAYER_INPUT_AFFINE = "cubism.editor-model.layer-input-data.affine";
-    private static final String LAYER_INPUT_CLIPPING = "cubism.editor-model.layer-input-data.clipping-on-texture-px";
     private static final String GROUP_CLASS = "cubism.editor-model.model-image-group.class";
-    private static final String GROUP_NAME = "cubism.editor-model.model-image-group.group-name";
-    private static final String GROUP_MEMO = "cubism.editor-model.model-image-group.memo";
-    private static final String GROUP_IMAGES = "cubism.editor-model.model-image-group.model-images";
-    private static final String GROUP_LINKED_RAW = "cubism.editor-model.model-image-group.linked-raw-image-guids";
     private static final String ATLAS_CLASS = "cubism.editor-model.texture-atlas.class";
-    private static final String ATLAS_GUID = "cubism.editor-model.texture-atlas.guid";
     private static final String EXTENSION_CLASS = "cubism.editor-model.texture-input-extension.class";
-    private static final String EXTENSION_INPUTS = "cubism.editor-model.texture-input-extension.texture-inputs";
-    private static final String EXTENSION_CURRENT =
-            "cubism.editor-model.texture-input-extension.current-texture-input-data";
-    private static final String MODEL_INPUT_CLASS = "cubism.editor-model.texture-input-model-image.class";
-    private static final String MODEL_INPUT_GUID = "cubism.editor-model.texture-input-model-image.model-image-guid";
-    private static final String ATLAS_INPUT_CLASS = "cubism.editor-model.texture-input-texture-atlas-region.class";
-    private static final String ATLAS_INPUT_GUID =
-            "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid";
-    private static final String ALL_ART_MESH_SOURCES = "cubism.editor-model.model-source.all-art-meshes";
-    private static final String ALL_ART_MESHES = "cubism.editor-model.model.all-art-meshes";
     private static final String ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String ART_MESH_CLASS = "cubism.editor-model.art-mesh.class";
-    private static final String ART_MESH_SOURCE = "cubism.editor-model.art-mesh.source";
-    private static final String OBJECT_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String OBJECT_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private final VerifiedMemberResolver resolver;
     private final EditorTextureCallSites callSites;

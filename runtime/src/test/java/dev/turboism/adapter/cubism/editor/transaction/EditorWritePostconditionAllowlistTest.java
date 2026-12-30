@@ -80,11 +80,13 @@ class EditorWritePostconditionAllowlistTest {
             "NativeDeformerLifecycleBridge#cubism.deformer.add-rotation-parameter",
             "NativeDeformerLifecycleBridge#cubism.deformer.auto-create",
             "NativeDeformerLifecycleBridge#cubism.deformer.delete-and-reflect",
-            "NativeDeformerLifecycleBridge#cubism.deformer.delete-original-shape",
             "NativeDeformerLifecycleBridge#cubism.deformer.reshape",
-            "NativeDeformerLifecycleBridge#cubism.deformer.restore-original-shape",
             "NativeDeformerLifecycleBridge#cubism.deformer.smart-expand",
-            "NativeDeformerLifecycleBridge#cubism.deformer.update-original-shape",
+            "NativeDeformerOriginalShapeBridge#cubism.deformer.delete-original-shape",
+            "NativeDeformerOriginalShapeBridge#cubism.deformer.original-shape.lock-auto-refresh",
+            "NativeDeformerOriginalShapeBridge#cubism.deformer.original-shape.set-auto-refresh",
+            "NativeDeformerOriginalShapeBridge#cubism.deformer.restore-original-shape",
+            "NativeDeformerOriginalShapeBridge#cubism.deformer.update-original-shape",
             "NativeEffectParameterGroupsBridge#cubism.model.effect-parameter-groups.replace",
             "NativeMirrorOperations#turboism.cubism.mirror.duplicate-mirrored",
             "NativeMirrorOperations#turboism.cubism.mirror.sync-now",
@@ -309,6 +311,12 @@ class EditorWritePostconditionAllowlistTest {
                     .matcher(csSource);
             while (bindMatcher.find()) {
                 map.put(bindMatcher.group(1), bindMatcher.group(2));
+            }
+            final Matcher lazyMatcher = Pattern.compile(
+                            "VerifiedMethodCallSite\\s+(\\w+)\\s*\\(\\s*\\)\\s*\\{\\s*return\\s+table\\.require(?:Static)?Method\\(\"([^\"]+)\"\\);\\s*\\}")
+                    .matcher(csSource);
+            while (lazyMatcher.find()) {
+                map.put(lazyMatcher.group(1), lazyMatcher.group(2));
             }
         }
         final Pattern preboundInvoke = Pattern.compile("\\.(\\w+)\\(\\)\\s*\\.invoke(?:Static)?\\s*\\(");

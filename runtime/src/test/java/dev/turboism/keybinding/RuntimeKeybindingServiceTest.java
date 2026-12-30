@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.action.RuntimeActionRegistry;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -14,13 +15,21 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
+import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -542,6 +551,175 @@ class RuntimeKeybindingServiceTest {
         throwingReg.close();
         service.bind(pluginRow, "Ctrl+Shift+J");
         assertEquals(8, healthyCalls.get(), "closed listener must stop receiving notifications");
+        service.close();
+    }
+
+    @Test
+    void attachEventBrokerMigratesListenersIsolatesPluginFailuresAndRecordsQuarantine() throws Exception {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        final CountDownLatch migratedInternalCalls = new CountDownLatch(3);
+        service.listen(migratedInternalCalls::countDown);
+
+        final List<RuntimeEventBroker.DeliveryDiagnostic> deliveryDiagnostics = new CopyOnWriteArrayList<>();
+        final List<RuntimeEventBroker.SubscriberFailure> subscriberFailures = new CopyOnWriteArrayList<>();
+        final CountDownLatch quarantinedLatch = new CountDownLatch(1);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                64,
+                diag -> {
+                    deliveryDiagnostics.add(diag);
+                    if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                            && "dev.example.faulty".equals(diag.owner().pluginId())) {
+                        quarantinedLatch.countDown();
+                    }
+                },
+                subscriberFailures::add,
+                Duration.ofNanos(1));
+        service.attachEventBroker(broker);
+
+        final RuntimeEventBroker.Owner faultyOwner = broker.admit("dev.example.faulty");
+        final RuntimeEventBroker.Owner healthyOwner = broker.admit("dev.example.healthy");
+        final AtomicInteger faultyCalls = new AtomicInteger();
+        final CountDownLatch healthyCalls = new CountDownLatch(3);
+        service.listen(faultyOwner.key(), () -> {
+            faultyCalls.incrementAndGet();
+            throw new IllegalStateException("faulty plugin shortcut boom");
+        });
+        service.listen(healthyOwner.key(), healthyCalls::countDown);
+        faultyOwner.activate();
+        healthyOwner.activate();
+
+        final String pluginRow = "plugin:" + PLUGIN_ID + "/example.run";
+        service.bind(pluginRow, "Ctrl+Shift+1");
+        service.bind(pluginRow, "Ctrl+Shift+2");
+        service.bind(pluginRow, "Ctrl+Shift+3");
+
+        assertTrue(healthyCalls.await(3, TimeUnit.SECONDS), "healthy plugin must keep receiving notifications");
+        assertTrue(
+                migratedInternalCalls.await(3, TimeUnit.SECONDS),
+                "internal listener registered before attachEventBroker must migrate");
+        assertTrue(
+                quarantinedLatch.await(3, TimeUnit.SECONDS),
+                "repeated slow/failing plugin deliveries must emit SUBSCRIBER_QUARANTINED");
+        assertEquals(3, faultyCalls.get());
+        assertTrue(
+                subscriberFailures.stream()
+                        .anyMatch(f -> "dev.example.faulty".equals(f.owner().pluginId())
+                                && "java.lang.IllegalStateException".equals(f.exceptionType())),
+                "subscriberFailureSink must record failure attributed to faulty plugin: " + subscriberFailures);
+        assertTrue(
+                deliveryDiagnostics.stream()
+                        .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED
+                                && "dev.example.faulty".equals(d.owner().pluginId())),
+                "deliveryDiagnostics must record SUBSCRIBER_FAILED for faulty plugin");
+
+        // Verify subsequent notification is dropped for quarantined faultyOwner while a fresh healthy route receives
+        // it.
+        final CountDownLatch postQuarantineHealthy = new CountDownLatch(1);
+        service.listen(healthyOwner.key(), postQuarantineHealthy::countDown);
+        service.bind(pluginRow, "Ctrl+Shift+4");
+        assertTrue(
+                postQuarantineHealthy.await(3, TimeUnit.SECONDS),
+                "healthy subscriber must still receive notifications after faulty plugin is quarantined");
+        assertEquals(3, faultyCalls.get(), "quarantined faulty plugin must not receive further deliveries");
+
+        faultyOwner.beginClosing();
+        assertTrue(faultyOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        faultyOwner.close();
+        healthyOwner.beginClosing();
+        assertTrue(healthyOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        healthyOwner.close();
+        service.close();
+    }
+
+    @Test
+    void closingBrokerOwnerStopsShortcutDeliveriesWithoutClosingRegistration() throws Exception {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        service.attachEventBroker(broker);
+
+        final RuntimeEventBroker.Owner ephemeralOwner = broker.admit("dev.example.ephemeral");
+        final RuntimeEventBroker.Owner sentinelOwner = broker.admit("dev.example.sentinel");
+        final AtomicInteger ephemeralCalls = new AtomicInteger();
+        final CountDownLatch firstDelivery = new CountDownLatch(1);
+        final CountDownLatch secondSentinelDelivery = new CountDownLatch(2);
+
+        // Intentionally do not store or close the returned Registration.
+        service.listen(ephemeralOwner.key(), () -> {
+            ephemeralCalls.incrementAndGet();
+            firstDelivery.countDown();
+        });
+        service.listen(sentinelOwner.key(), secondSentinelDelivery::countDown);
+        ephemeralOwner.activate();
+        sentinelOwner.activate();
+
+        final String pluginRow = "plugin:" + PLUGIN_ID + "/example.run";
+        service.bind(pluginRow, "Ctrl+Shift+A");
+        assertTrue(firstDelivery.await(3, TimeUnit.SECONDS));
+        assertEquals(1, ephemeralCalls.get());
+
+        ephemeralOwner.beginClosing();
+        assertTrue(ephemeralOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        ephemeralOwner.close();
+
+        service.bind(pluginRow, "Ctrl+Shift+B");
+        assertTrue(secondSentinelDelivery.await(3, TimeUnit.SECONDS));
+        assertEquals(1, ephemeralCalls.get(), "closed broker owner must stop receiving shortcut changes");
+
+        sentinelOwner.beginClosing();
+        assertTrue(sentinelOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        sentinelOwner.close();
+        service.close();
+    }
+
+    @Test
+    void dispatchKeyEventRescanNativeDeliversPluginCallbacksAsynchronouslyOffEdt() throws Exception {
+        catalog.set(List.of());
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        service.attachEventBroker(broker);
+
+        final RuntimeEventBroker.Owner pluginOwner = broker.admit("dev.example.edt-check");
+        final AtomicBoolean callbackRanOnEdt = new AtomicBoolean(true);
+        final CountDownLatch edtReturned = new CountDownLatch(1);
+        final CountDownLatch callbackDone = new CountDownLatch(1);
+        service.listen(pluginOwner.key(), () -> {
+            callbackRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+            try {
+                // Verify dispatchKeyEvent on the EDT does not block waiting for this callback.
+                if (edtReturned.await(3, TimeUnit.SECONDS)) {
+                    callbackDone.countDown();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        pluginOwner.activate();
+
+        // Populate late native menu shortcuts so the next key event triggers rescanNative -> notifyListeners.
+        catalog.set(List.of(catalogRow("save", "File › Save", "Ctrl+S", 0)));
+
+        final KeyEvent keyEvent =
+                new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_A, 'a');
+        SwingUtilities.invokeAndWait(() -> service.dispatchKeyEvent(keyEvent));
+        edtReturned.countDown();
+
+        assertTrue(callbackDone.await(3, TimeUnit.SECONDS), "async plugin listener must be delivered off-EDT");
+        assertFalse(callbackRanOnEdt.get(), "plugin shortcut listener must not execute on the Swing EDT");
+
+        pluginOwner.beginClosing();
+        assertTrue(pluginOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        pluginOwner.close();
         service.close();
     }
 }

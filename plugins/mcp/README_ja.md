@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.43` |
+| バージョン | `0.68.48` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 235 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 239 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -316,6 +316,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.animation.keyframe.batch_write` | 1 つのネイティブ Undo ステップで複数トラックにまたがるアニメーションキーフレーム・カーブ・属性を一括書き込みします。 |
 | `turboism.animation.selection.retime` | 1 つのネイティブ Undo ステップで複数トラックの明示選択キーフレーム・シーンマーカー・ユーザーデータイベントを `EARLIEST`/`LATEST` 基準でリタイムします（`dryRun` プレビュー対応）。 |
 | `turboism.animation.keyframe.paste` | 1 つのネイティブ Undo ステップでインカミングベジェセグメントまたはイージングプリセット付きキーフレームをオフセット貼り付けし、不足パラメータ属性を自動作成/有効化します（`dryRun` プレビュー対応）。 |
+| `turboism.animation.loop.phase_offset` | 1 つのネイティブ Undo ステップで `[loopStartFrame, loopEndFrame]` 内のループカーブを解析的 de Casteljau ベジェ分割で巡回位相オフセットし、複数属性のカスケード位相差も一括適用します（`dryRun` プレビュー対応）。 |
 | `turboism.animation.effects.read` | `.can3` シーン上のアクティブなアニメーショントラックエフェクト（まばたき、リップシンク、MotionSync 再生バインディング）を読み取ります。 |
 | `turboism.animation.effects.write` | ネイティブ Undo 対応で `.can3` シーン上のアニメーショントラックエフェクト設定を更新します。 |
 | `turboism.animation.bookmark.read` | アクティブな `.can3` アニメーションシーン上のタイムラインブックマークとマーカーを読み取ります。 |
@@ -329,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | ネイティブ Cubism MotionSync プリセットの一覧取得・読み取り・適用・管理を行います。 |
 | `turboism.motion_sync.io` | ユーザー承認済みファイルグラント経由で `.motionsync3.json` 設定をインポートおよびエクスポートします。 |
 | `turboism.motion_sync.ow_preview` | OWViewer でのライブ MotionSync プレビュー再生および診断を制御します。 |
+| `turboism.motion_sync.analyze_headless` | ネイティブ CRI MotionSync エンジンの情報を取得し、OWViewer を開かずに WAV 許可またはモノラル PCM サンプルから EDT 外でステートレスなヘッドレス音声解析を実行します。 |
 | `turboism.auto_yure.read` | ネイティブ Cubism 自動揺れ（`AutoYure`）バインディングと変形設定を読み取ります（Cubism `5.1.00+`）。 |
 | `turboism.auto_yure.apply` | `expectedState` CAS 検証と独立ネイティブ Undo で自動揺れ（`AutoYure`）バインディングを適用または削除します（Cubism `5.1.00+`）。 |
 | `turboism.deformer.auto_create` | 1 つのネイティブ Undo ステップで選択または指定された子オブジェクトを囲むサイズの Warp または Rotation デフォーマを作成します。 |
@@ -349,6 +351,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.authoring.blend_shapes.read` | オーサリングスナップショットからブレンドシェイプのパラメーター定義、ウェイト、保存済み形状を読み取ります。 |
 | `turboism.authoring.blend_shapes.apply` | ネイティブ Undo 付きで型付きブレンドシェイプのパラメーターウェイトと形状更新を適用します。 |
 | `turboism.authoring.head3d.load` | 1 回限りの READ グラントからユーザー承認済み `.glb` または `.obj` 3D 頭部参照メッシュを現在の MCP セッションへ読み込みます。 |
+| `turboism.authoring.intent.compile` | 宣言的な `axis` または `physics` オーサリング意図を、モデルや Undo 履歴を変更せずに任意の `expectedState` 検証付きでスキーマ検証済みトランザクション `steps` にコンパイルします。 |
+| `turboism.authoring.intent.apply` | `expectedState` CAS 検証と `geometrySafety`（`enforce` または `warn_only`）ゲート付きで、宣言的な `axis` または `physics` オーサリング意図を単一の名前付き Undo トランザクションでコンパイル・適用します。 |
 | `turboism.authoring.keyforms.manage` | ネイティブ Undo 対応で ArtMesh・Warp Deformer・Rotation Deformer の通常キーフォームエントリを追加・削除・コピー・反転・正規化します。 |
 | `turboism.authoring.masks.import_psd` | 承認済み PSD からクリッピングマスク関係をプレビュー（`dryRun: true`）またはネイティブ Undo 付きでアクティブモデルへインポートします。 |
 | `turboism.authoring.meshes.inspect_texture` | ArtMesh の切り抜き PNG テクスチャ（任意のワイヤーフレーム重ね合わせ）、座標アフィン変換、およびアルファ輪郭を返します。 |
@@ -567,7 +571,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 235 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 239 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -636,7 +640,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 - **ステータス:** プレビュー。
 - 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call`、`resources/read`、およびディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）にも Bearer トークンが必須になります。
 - `GET /mcp` SSE ストリーム、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` リプレイ（`EVENT_GAP`）、非同期ジョブの `notifications/turboism/job_completed` / `awaitTimeoutMs` をサポートしています。進行状況通知、`tools`/`prompts` のリスト変更通知、および MCP Tasks は未実装です。
-- ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
+- MCP プラグインは `turboism.ui.workspace.modify` を宣言していないため、ワークスペース切り替えおよびデフォルトレイアウトの変更は MCP 経由では意図的に利用不可です。
 - ハンドルベースの `EditorFileCommandRequest` ワークフロー（`.cmo3`/`.can3` を開く、PSD インポート、別名保存、CSV 入出力、テンプレート入出力、物理演算エクスポート、バンドルスコープ書き込み付与による組み込み MOC3 エクスポート、アニメーションシーンインポート、モーションエクスポート、モデル置換）は、生のファイルパスを受け取らずに `turboism.files.request_grant` からの 1 回限り `UserFileHandle` 認可を使用する専用の `turboism.documents.*` ツールとして公開されています。このうち `turboism.documents.import_scene_from_animation` は単一のアニメーションドキュメント Undo グループにまとめられますが、外部ファイルへの副作用は Undo 不可であり、ネイティブ `EXECUTED` はディスク永続化や再オープン確認の証明ではありません。
 - 汎用 SDK 呼び出し、リフレクション、任意のネイティブメンバー、シェル実行、生のパス、ダイアログ自動化、ライフサイクル登録 API は公開されません。
 - パフォーマンスサンプリング、キャンバス/プロファイル、テクスチャのピクセル入力、スクリーンショット、バイナリリソースは、独自の権限および正確なホスト証跡要件を持つ独立した将来の機能のままです。テクスチャライブラリの追加・削除、物理演算プリセット/シミュレーション、アニメーション編集/エクスポート、アトラス配置計画・適用は上記の型付きツールで提供されます。
@@ -652,6 +656,27 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.48
+
+- OWViewer を開かずにネイティブ CRI MotionSync エンジンの情報を取得し、WAV ファイル許可またはモノラル PCM サンプルから EDT 外でステートレスなヘッドレス音声解析を実行するツール（`turboism.motion_sync.analyze_headless`）を追加しました。
+
+### 0.68.47
+
+- 宣言的オーサリング意図の読み取り専用コンパイラ（`turboism.authoring.intent.compile`）と単一トランザクション適用ツール（`turboism.authoring.intent.apply`）を追加し、`axis`・`physics` 意図、`expectedState` CAS 検証、`geometrySafety` ゲートに対応しました。
+
+### 0.68.46
+
+- `turboism.ui.workspace.modify` 権限（正規 `PermissionIds` 83 件）に合わせて同梱のプラグイン開発ガイドと MCP ヘルプカタログを更新しました。
+
+### 0.68.45
+
+- `turboism.model_objects.read` と `turboism.drawables.read` に、読み取り専用かつリビジョン状態に紐付いた削除影響プレビュー（`preview_delete`、`preview_remove`）および双方向オブジェクト参照グラフ（`relations`）操作を追加しました。
+
+### 0.68.44
+
+- Cubism 5.3.00+ 向けに `fade_setting`（`-1` 継承値および任意の `scope`）と `reflect_fade`（任意の `sourceModelTrackName` および `targetSceneNames`）の MCP パラメータ化コマンド契約を拡張しました。
+- `EditorSceneExportScope` を通じて、MCP のモーション・動画・アニメーション GIF・PNG 連番エクスポートオプションで任意の `sceneScope`（`ACTIVE_SCENE`、`EXPORT_FLAGGED_SCENES`、`EXPLICIT_SCENES`）に対応しました。
 
 ### 0.68.43
 

@@ -80,8 +80,8 @@ final class AcpStreamDispatch {
                     if (label != null) controller.view.clearTranscript();
                     onComplete.run();
                     if (activeGeneration(load.source(), load.sessionId(), generation)) {
-                        controller.view.showCommands(
-                                load.source().commands(load.sessionId()),
+                        controller.view.showCommandDescriptors(
+                                load.source().commandDescriptors(load.sessionId()),
                                 load.source().nativeCodex());
                     }
                     if (label != null) controller.view.showHistory(saved, label);
@@ -175,7 +175,7 @@ final class AcpStreamDispatch {
         if (source == null || !activeSession(source, sessionId)) return;
         ui(() -> {
             if (activeSession(source, sessionId)) {
-                controller.view.showCommands(source.commands(sessionId), source.nativeCodex());
+                controller.view.showCommandDescriptors(source.commandDescriptors(sessionId), source.nativeCodex());
             }
         });
     }

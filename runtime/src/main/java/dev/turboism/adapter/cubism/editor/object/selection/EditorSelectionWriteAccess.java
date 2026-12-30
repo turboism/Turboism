@@ -68,9 +68,6 @@ public final class EditorSelectionWriteAccess implements ModelSelectionWritePort
     private static final String PARAMETER_PALETTE_VIEW_OPERATION =
             "cubism.editor-model.parameter-palette-view.operation";
     private static final String PARAMETER_OPERATION_ROWS = "cubism.editor-model.parameter-operation.rows";
-    private static final String PARAMETER_OPERATION_ROW_LAYOUT = "cubism.editor-model.parameter-operation.row-layout";
-    private static final String PARAMETER_ROW_CONTAINER_CHILDREN =
-            "cubism.editor-model.parameter-row-container.children";
     private static final String PARAMETER_GROUP_ROW_LAYOUT = "cubism.editor-model.parameter-group-row.layout";
     private static final String PARAMETER_OPERATION_CLEAR_SELECTION =
             "cubism.editor-model.parameter-operation.clear-selection";

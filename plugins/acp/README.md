@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.37
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.37` |
+| Version | `0.68.40` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -158,6 +158,21 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 - **Session could not be loaded**: the stored durable session may be stale; the plugin automatically falls back to a new session.
 
 ## Changelog
+
+### 0.68.40
+
+- Enhance inline `/` slash completion with case-insensitive fuzzy matching across unified Agent, Local, and Quick commands, preserving ACP command descriptions and input hints, mid-draft token replacement, and `<...>` placeholder selection.
+- Add real-time search and an **Insert** action to the Quick Commands dialog, refresh inline completions immediately on save/delete, and allow sending quick commands with staged attachments while idle.
+
+### 0.68.39
+
+- Require confirmation before deleting a session from the context menu or swipe-left action, showing a pinned-session warning when applicable and defaulting to Cancel.
+- Prompt before overwriting an existing file when exporting a session transcript to Markdown.
+- Add a **Clear search** button to the sidebar search empty state so users can quickly reset a non-matching query.
+
+### 0.68.38
+
+- Replace background descendant polling and grace-period polling in `AcpProcessTransport` with POSIX process-group isolation and event-driven teardown.
 
 ### 0.68.37
 

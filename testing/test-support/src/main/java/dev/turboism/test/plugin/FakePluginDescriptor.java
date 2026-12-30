@@ -15,6 +15,14 @@ public final class FakePluginDescriptor implements PluginDescriptor {
     private final String version;
     private final String description;
 
+    /**
+     * Creates a synthetic plugin descriptor with the given metadata.
+     *
+     * @param id unique plugin identifier
+     * @param name human-readable plugin display name
+     * @param version plugin version string
+     * @param description short plugin description
+     */
     public FakePluginDescriptor(final String id, final String name, final String version, final String description) {
         this.id = Objects.requireNonNull(id, "id");
         this.name = Objects.requireNonNull(name, "name");
@@ -22,6 +30,12 @@ public final class FakePluginDescriptor implements PluginDescriptor {
         this.description = Objects.requireNonNull(description, "description");
     }
 
+    /**
+     * Creates a default test descriptor for the supplied plugin identifier.
+     *
+     * @param id unique plugin identifier
+     * @return synthetic descriptor with default version and description
+     */
     public static FakePluginDescriptor testDescriptor(final String id) {
         return new FakePluginDescriptor(id, id, "1.0.0", "Test plugin " + id);
     }

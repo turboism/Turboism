@@ -20,6 +20,8 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -56,9 +58,53 @@ final class AcpChatDialogs {
     private static final String DIALOG_CANCEL_NAME = CUSTOM_MODEL_DIALOG_NAME + ".cancel";
     private static final String DIALOG_CONFIRM_NAME = CUSTOM_MODEL_DIALOG_NAME + ".confirm";
     final AcpChatWindow window;
+    private final List<JDialog> activeDialogs = new ArrayList<>();
+    private AcpGuideWindow guideWindow;
+    private Window guideOwner;
 
     AcpChatDialogs(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    AcpGuideWindow guideWindowForTesting() {
+        return guideWindow;
+    }
+
+    void trackActiveDialog(final JDialog dialog) {
+        if (dialog != null && !activeDialogs.contains(dialog)) {
+            activeDialogs.add(dialog);
+        }
+    }
+
+    void untrackActiveDialog(final JDialog dialog) {
+        activeDialogs.remove(dialog);
+    }
+
+    void refreshActiveDialogs(final Consumer<Component> themeApplier) {
+        for (JDialog dialog : List.copyOf(activeDialogs)) {
+            themeApplier.accept(dialog.getContentPane());
+        }
+    }
+
+    void repaintActiveDialogs() {
+        for (JDialog dialog : List.copyOf(activeDialogs)) {
+            dialog.repaint();
+        }
+    }
+
+    void disposeActiveDialogs() {
+        for (JDialog dialog : List.copyOf(activeDialogs)) {
+            dialog.dispose();
+        }
+        activeDialogs.clear();
+    }
+
+    void disposeGuideWindow() {
+        if (guideWindow != null) {
+            guideWindow.dispose();
+            guideWindow = null;
+            guideOwner = null;
+        }
     }
 
     /** Opens or focuses the ACP onboarding guide relative to the visible ACP frame. */
@@ -76,19 +122,19 @@ final class AcpChatDialogs {
      */
     void showGuide(final Window anchor) {
         if (!window.acceptingEvents.get()) return;
-        if (window.guideWindow != null && window.guideWindow.isShowing()) {
-            window.guideWindow.focus();
+        if (guideWindow != null && guideWindow.isShowing()) {
+            guideWindow.focus();
             return;
         }
-        if (window.guideWindow != null && window.guideOwner != anchor) {
-            window.guideWindow.dispose();
-            window.guideWindow = null;
+        if (guideWindow != null && guideOwner != anchor) {
+            guideWindow.dispose();
+            guideWindow = null;
         }
-        if (window.guideWindow == null) {
-            window.guideOwner = anchor;
-            window.guideWindow = new AcpGuideWindow(anchor, window.localization, window.onGuideDismissed);
+        if (guideWindow == null) {
+            guideOwner = anchor;
+            guideWindow = new AcpGuideWindow(anchor, window.localization, window.onGuideDismissed);
         }
-        window.guideWindow.show();
+        guideWindow.show();
     }
 
     AcpListener.PermissionDecision requestPermission(final AcpListener.PermissionRequest request) {
@@ -205,12 +251,12 @@ final class AcpChatDialogs {
         final AtomicBoolean approved = new AtomicBoolean(false);
         final JDialog dialog = createCustomCommandDialog(owner, command, approved);
         if (dialog == null) return false;
-        window.activeCustomCommandDialog = dialog;
+        trackActiveDialog(dialog);
         try {
             dialog.setVisible(true);
             return approved.get();
         } finally {
-            window.activeCustomCommandDialog = null;
+            untrackActiveDialog(dialog);
             dialog.dispose();
         }
     }
@@ -547,7 +593,7 @@ final class AcpChatDialogs {
         final JDialog dialog =
                 TurboismWindowFactory.dialog(window.agentFrame, window.localization.text("permission.title"), true);
         if (dialog == null) return AcpListener.PermissionDecision.CANCELLED;
-        window.activePermissionDialog = dialog;
+        trackActiveDialog(dialog);
         final var cancellation = request.cancellation().onCancel(() -> SwingUtilities.invokeLater(dialog::dispose));
         AcpThemeControls.CollapsibleStripPanel detailContainer = null;
         try {
@@ -729,7 +775,7 @@ final class AcpChatDialogs {
             return request.cancellation().isCancelled() ? AcpListener.PermissionDecision.CANCELLED : decision.get();
         } finally {
             if (detailContainer != null) detailContainer.stopAnimations();
-            window.activePermissionDialog = null;
+            untrackActiveDialog(dialog);
             cancellation.close();
             dialog.dispose();
         }

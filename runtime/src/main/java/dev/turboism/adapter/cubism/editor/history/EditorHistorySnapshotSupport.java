@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
@@ -15,12 +16,51 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.undo.UndoableEdit;
 
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
     private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private EditorHistorySnapshotSupport() {}
+
+    /**
+     * Reports whether {@code detail} or any descendant in its bounded {@link HistoryGroup} subtree
+     * carries {@code history.detail.post-state-unavailable}, meaning a later {@code undo()} can
+     * still populate missing redo post-state.
+     */
+    static boolean containsPendingPostState(final HistoryEntryDetail detail) {
+        if (detail == null) {
+            return false;
+        }
+        if (detail.degradationCode().filter(POST_STATE_UNAVAILABLE::equals).isPresent()) {
+            return true;
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (containsPendingPostState(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean canReuseSettledEntry(
+            final HistorySnapshot previousSnapshot,
+            final List<java.lang.ref.WeakReference<Object>> previousNativeEntries,
+            final int settledPrefixLimit,
+            final int index,
+            final Object entry) {
+        return index < settledPrefixLimit
+                && previousNativeEntries.get(index).get() == entry
+                && !containsPendingPostState(
+                        previousSnapshot.entries().get(index).detail());
+    }
 
     static boolean isVerifiedInterfaceManager(final Object manager, final VerifiedMemberResolver swingResolver) {
         if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)
@@ -60,11 +100,34 @@ final class EditorHistorySnapshotSupport {
             final Object edit,
             final SwingUndoDecoderRegistry.SwingDecodeResult cached,
             final boolean settled) {
+        return swingObservedUsable(swingResolver, edit, cached, settled, false);
+    }
+
+    static boolean swingObservedUsable(
+            final VerifiedMemberResolver swingResolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled,
+            final boolean undoObservedSinceCache) {
         if (cached.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isPresent()) {
             return false;
+        }
+        if (cached.lazyPostStatePending()) {
+            if (undoObservedSinceCache) {
+                return false;
+            }
+            if (edit instanceof UndoableEdit undoable) {
+                try {
+                    if (undoable.canRedo()) {
+                        return false;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Fail closed: keep cached state when host canRedo() throws.
+                }
+            }
         }
         final Optional<HistoryGroup> group = cached.detail().group();
         if (group.isPresent()) {
@@ -298,10 +361,7 @@ final class EditorHistorySnapshotSupport {
             final OptionalInt observedNativeGroupCount,
             final boolean settled) {
         if (observed.isEmpty()) return false;
-        if (observed.orElseThrow()
-                .degradationCode()
-                .filter("history.detail.post-state-unavailable"::equals)
-                .isPresent()) {
+        if (containsPendingPostState(observed.orElseThrow())) {
             return false;
         }
         final Optional<HistoryGroup> group = observed.orElseThrow().group();
@@ -317,6 +377,33 @@ final class EditorHistorySnapshotSupport {
         } catch (RuntimeException unavailable) {
             return true;
         }
+    }
+
+    static SwingUndoDecoderRegistry.SwingDecodeResult resolveSwingDecode(
+            final VerifiedMemberResolver swingResolver,
+            final SwingUndoDecoderRegistry swingDecoders,
+            final AtomicLong swingDecodeCount,
+            final Object edit,
+            final EditorHistoryMetadataRegistry.EntryMetadata metadata,
+            final boolean settled) {
+        final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
+        final boolean undoObservedSinceCache =
+                metadata.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+        if (cached.isPresent()
+                && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled, undoObservedSinceCache)) {
+            return cached.orElseThrow();
+        }
+        swingDecodeCount.incrementAndGet();
+        final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
+                swingDecoders.decode(swingResolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        if (decoded.detail()
+                .degradationCode()
+                .filter("history.swing.decoder-failed"::equals)
+                .isEmpty()) {
+            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
+            return EditorHistoryMetadataRegistry.observedSwing(edit).orElse(decoded);
+        }
+        return decoded;
     }
 
     static boolean entriesEqual(final List<HistoryEntry> left, final List<HistoryEntry> right) {

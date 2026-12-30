@@ -20,7 +20,7 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
 fi
 
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
 bundle_root="$repo_root/build/manual-test/$worktree_id/windows-plugin-management-chooser-validation"
@@ -73,7 +73,8 @@ bash "$runner" \
 
 # Under the single-session queue the runner owns evidence placement and ignores
 # --local-evidence-dir; recover the stage task dir from the emitted job record.
-stage_task_dir="$(python3 - "$stage_log" <<'PY'
+stage_task_dir="$(
+  python3 - "$stage_log" <<'PY'
 import json
 import sys
 
@@ -101,7 +102,7 @@ PY
 
 mkdir -p "$resume_root/state/runtime/plugin-management"
 if [ "$dry_run" -eq 1 ]; then
-  printf '{}\n' > "$resume_root/state/runtime/plugin-management/pending.json"
+  printf '{}\n' >"$resume_root/state/runtime/plugin-management/pending.json"
 else
   [ -n "$stage_task_dir" ] || {
     echo "error: stage task dir was not reported by the runner" >&2

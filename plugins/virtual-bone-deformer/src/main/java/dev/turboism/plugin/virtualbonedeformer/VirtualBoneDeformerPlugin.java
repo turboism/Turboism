@@ -29,6 +29,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObjectRegistry;
@@ -593,6 +594,25 @@ public final class VirtualBoneDeformerPlugin implements CubismPlugin {
             uiHost.notifyStatus(new StatusNotification(STATUS_ID, severity, message));
         } catch (final UnsupportedOperationException ignored) {
             // Headless or test host without status bar surface.
+        }
+    }
+
+    boolean confirmDialog(final String dialogId, final String title, final String body) {
+        if (uiHost == null || !uiHost.isAvailable()) {
+            notifyStatus("ERROR", i18n.text("status.confirmation_unavailable"));
+            return false;
+        }
+        try {
+            return uiHost.confirmDialog(new DialogRequest(dialogId, title, body));
+        } catch (final RuntimeException unavailable) {
+            notifyStatus("ERROR", i18n.text("status.confirmation_unavailable"));
+            return false;
+        }
+    }
+
+    void syncTrees(final String modelGuid) {
+        if (treeCoordinator != null && modelGuid != null && !modelGuid.isBlank()) {
+            treeCoordinator.syncTrees(modelGuid);
         }
     }
 

@@ -81,8 +81,8 @@ settle_child() {
     echo "performance probe cleanup: invalid recorded identity for $label (pid=$child_pid ticks=$expected_ticks); not signaling" >&2
     return 1
   fi
-  while [[ "$waited" -lt "$term_grace" ]] \
-    && probe_pid_start_ticks_match "$child_pid" "$expected_ticks"; do
+  while [[ "$waited" -lt "$term_grace" ]] &&
+    probe_pid_start_ticks_match "$child_pid" "$expected_ticks"; do
     sleep 1
     waited=$((waited + 1))
   done
@@ -90,8 +90,8 @@ settle_child() {
     echo "performance probe cleanup: terminating $label (pid $child_pid)" >&2
     kill -TERM "$child_pid" 2>/dev/null || true
     waited=0
-    while [[ "$waited" -lt "$kill_grace" ]] \
-      && probe_pid_start_ticks_match "$child_pid" "$expected_ticks"; do
+    while [[ "$waited" -lt "$kill_grace" ]] &&
+      probe_pid_start_ticks_match "$child_pid" "$expected_ticks"; do
       sleep 1
       waited=$((waited + 1))
     done

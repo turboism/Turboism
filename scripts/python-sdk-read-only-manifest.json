@@ -567,6 +567,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/core/OwnedModel",
+    "method": "offscreenRenderings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/core/OwnedModel",
     "method": "parameters",
     "readOnly": true
   }, {
@@ -2843,6 +2847,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "adaptType",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "applyCurveType",
     "readOnly": false
   }, {
@@ -2868,6 +2876,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "fadeOutMillis",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "freezeMode",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
@@ -2911,12 +2923,56 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "readOnly",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "repeat",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "repeatMax",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "repeatMin",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "scaleKeyframeTimes",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setAdaptType",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setFreezeMode",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "setKeyframes",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setReadOnly",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setRepeat",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setRepeatRange",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "setShyMode",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "shyMode",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "assessLoopSeamContinuity",
@@ -2948,6 +3004,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
     "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "planCyclicPhaseOffset",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
@@ -3151,28 +3211,12 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "applyCyclicPhaseOffset",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyKeyframeBatch",
     "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
-    "method": "pasteKeysWithCurves",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
-    "method": "planBezierKeyPaste",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
-    "method": "planSelectionRetime",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
-    "method": "retimeSelection",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/AnimationTimelineEditException",
-    "method": "issues",
-    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "applyTemplate",
@@ -3279,11 +3323,31 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "pasteKeysWithCurves",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planBezierKeyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planCyclicPhaseOffset",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "planSelectionRetime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "playheadFrame",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "previewBakeParameterControllers",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "retimeSelection",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
@@ -3340,6 +3404,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "workspaceStartFrame",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTimelineEditException",
+    "method": "issues",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
@@ -4191,6 +4259,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer",
+    "method": "originalShape",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer",
     "method": "parameterIds",
     "readOnly": true
   }, {
@@ -4252,6 +4324,26 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
     "method": "validateWarp",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
+    "method": "autoRefreshAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
+    "method": "available",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
+    "method": "creationMethod",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
+    "method": "lastUpdatedTime",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
+    "method": "positions",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformers",
@@ -4718,6 +4810,26 @@
     "method": "committedReference",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "findNode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "previewDelete",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "queryRelations",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "unavailableExtractors",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
     "method": "create",
     "readOnly": false
@@ -4728,6 +4840,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
     "method": "list",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
+    "method": "previewDelete",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
+    "method": "queryRelations",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
@@ -5711,6 +5831,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadless",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadlessAsync",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "controlOwAudio",
     "readOnly": false
   }, {
@@ -5738,6 +5866,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "exportPresetsXml",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "headlessEngineInfo",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",

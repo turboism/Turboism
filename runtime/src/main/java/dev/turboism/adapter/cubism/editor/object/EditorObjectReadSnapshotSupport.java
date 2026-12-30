@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +67,8 @@ abstract class EditorObjectReadSnapshotSupport {
 
     EditorAuthoringTransactionCoordinator coordinator;
 
+    EditorObjectCallSites sharedObjectCallSites;
+
     final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
     volatile EditorObjectReadCallSites callSites;
@@ -86,7 +89,7 @@ abstract class EditorObjectReadSnapshotSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectReadCallSites.bind(resolver);
+                current = EditorObjectReadCallSites.bind(resolver, sharedObjectCallSites);
                 callSites = current;
             }
             return current;
@@ -898,4 +901,47 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the deformer refs
      */
     public abstract List<DeformerRef> deformerRefs(final String identity, final Object source, final Object model);
+
+    record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
+        boolean contains(final Object source) {
+            return instancesBySource.containsKey(source);
+        }
+
+        Object instance(final Object source) {
+            return instancesBySource.get(source);
+        }
+    }
+
+    record DeformerSnapshot(
+            List<?> sources,
+            IdentityHashMap<Object, Object> instancesBySource,
+            IdentityHashMap<Object, Kind> kindsBySource) {
+        boolean contains(final Object source) {
+            return instancesBySource.containsKey(source);
+        }
+
+        Object instance(final Object source) {
+            return instancesBySource.get(source);
+        }
+
+        Kind kind(final Object source) {
+            return kindsBySource.get(source);
+        }
+    }
+
+    record GlueSnapshot(List<?> sources, IdentityHashMap<Object, Boolean> sourceIdentities) {
+        boolean contains(final Object source) {
+            return sourceIdentities.containsKey(source);
+        }
+    }
+
+    record ArtPathSnapshot(List<?> sources, IdentityHashMap<Object, Integer> indexBySource) {
+        boolean contains(final Object source) {
+            return indexBySource.containsKey(source);
+        }
+
+        Integer index(final Object source) {
+            return indexBySource.get(source);
+        }
+    }
 }

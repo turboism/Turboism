@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
@@ -44,6 +45,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1229,7 +1231,6 @@ class VerifiedWave1Wave2ExecutorsTest {
         // beginEdit.
         host.app.vc = host.viewContext;
         for (String requiredAlias : List.of(
-                ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
                 ReverseAllKeysSupport.MODELING_MODEL_SOURCE_ALL_OBJECTS,
                 ReverseAllKeysSupport.MODELING_MORPH_TARGET_SET_CONTAINS_PARAMETER,
                 ReverseAllKeysSupport.MODELING_MORPH_TARGET_UTILS_CHANGE_PARAMETER,
@@ -2083,49 +2084,114 @@ class VerifiedWave1Wave2ExecutorsTest {
         VerifiedEditorCommandAdapter adapter52 = host.adapter("5.2.03");
         VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
 
-        // FADE_SETTING & REFLECT_FADE execute across all reviewed versions 5.0.00-5.3.05.
-        final int dirtyBeforeFade50 = host.sceneDoc.dirtyCount;
-        final int repaintBeforeFade50 = host.updateManager.repaintCount;
-        final int undoPosBeforeFade50 = host.undoManager.pos;
+        // FADE_SETTING & REFLECT_FADE are version-gated to 5.3.00+ (UNSUPPORTED_VERSION on 5.0.00-5.2.03).
         assertEquals(
-                EditorCommandResult.Status.EXECUTED,
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter50.execute(new EditorFadeSettingRequest(150, 300)).status());
-        assertEquals(150, host.movieInfo.fadeIn);
-        assertEquals(300, host.movieInfo.fadeOut);
-        assertEquals(dirtyBeforeFade50 + 1, host.sceneDoc.dirtyCount, "fadeSetting must mark scene dirty");
-        assertEquals(repaintBeforeFade50 + 1, host.updateManager.repaintCount, "fadeSetting must repaint timeline");
-        assertEquals(undoPosBeforeFade50 + 1, host.undoManager.pos, "fadeSetting must register native undo");
-
-        // Undo/Redo round-trip on FADE_SETTING (backed by native GroupUndo + ACUndoable).
-        host.undoManager.undo();
-        assertEquals(0, host.movieInfo.fadeIn);
-        assertEquals(0, host.movieInfo.fadeOut);
-        host.undoManager.redo();
-        assertEquals(150, host.movieInfo.fadeIn);
-        assertEquals(300, host.movieInfo.fadeOut);
-
-        // FADE_SETTING & REFLECT_FADE also execute on 5.2.03 and 5.3.05.
         assertEquals(
-                EditorCommandResult.Status.EXECUTED,
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter50.execute(new EditorReflectFadeRequest(true, true)).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter52.execute(new EditorFadeSettingRequest(200, 400)).status());
-        assertEquals(200, host.movieInfo.fadeIn);
-        assertEquals(400, host.movieInfo.fadeOut);
         assertEquals(
-                EditorCommandResult.Status.EXECUTED,
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter52.execute(new EditorReflectFadeRequest(true, false)).status());
-        assertEquals(200, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        host.undoManager.undo();
-        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
+        assertEquals(0, host.sceneDoc.dirtyCount, "unsupported version must not mark scene dirty");
+        assertEquals(0, host.undoManager.pos, "unsupported version must not push undo");
 
+        // FADE_SETTING (SCENE scope) executes on 5.3.05, supports -1 inherit, marks dirty/repaints, Undo/Redo.
         final int dirtyBeforeFadeSetting = host.sceneDoc.dirtyCount;
         final int repaintBeforeFadeSetting = host.updateManager.repaintCount;
+        final int undoPosBeforeFadeSetting = host.undoManager.pos;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorFadeSettingRequest(250, 500)).status());
         assertEquals(250, host.movieInfo.fadeIn);
         assertEquals(500, host.movieInfo.fadeOut);
-        assertEquals(dirtyBeforeFadeSetting + 1, host.sceneDoc.dirtyCount);
-        assertEquals(repaintBeforeFadeSetting + 1, host.updateManager.repaintCount);
+        assertEquals(dirtyBeforeFadeSetting + 1, host.sceneDoc.dirtyCount, "fadeSetting must mark scene dirty");
+        assertEquals(
+                repaintBeforeFadeSetting + 1, host.updateManager.repaintCount, "fadeSetting must repaint timeline");
+        assertEquals(undoPosBeforeFadeSetting + 1, host.undoManager.pos, "fadeSetting must register native undo");
+
+        // Undo/Redo round-trip on FADE_SETTING (SCENE).
+        host.undoManager.undo();
+        assertEquals(0, host.movieInfo.fadeIn);
+        assertEquals(0, host.movieInfo.fadeOut);
+        host.undoManager.redo();
+        assertEquals(250, host.movieInfo.fadeIn);
+        assertEquals(500, host.movieInfo.fadeOut);
+
+        // -1 (INHERIT_MILLIS) is accepted on SCENE scope.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                EditorFadeSettingRequest.INHERIT_MILLIS, 500, EditorFadeSettingRequest.FadeScope.SCENE))
+                        .status());
+        assertEquals(-1, host.movieInfo.fadeIn);
+        assertEquals(500, host.movieInfo.fadeOut);
+        host.undoManager.undo();
+        assertEquals(250, host.movieInfo.fadeIn);
+        assertEquals(500, host.movieInfo.fadeOut);
+
+        // FADE_SETTING (SELECTED_PARAMETERS): requires single selected track and non-empty editable selected attrs.
+        host.editMode.selector.selectedGuids.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                120, 240, EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        host.editMode.selector.selectedGuids.addAll(List.of(host.modelTrackA.getGuid(), host.modelTrackB.getGuid()));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                120, 240, EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        host.editMode.selector.selectedGuids.clear();
+        host.editMode.selector.selectedGuids.add(host.modelTrackA.getGuid());
+        host.sceneSource.timelineInfo.activeTrack = host.modelTrackA;
+        host.sceneSource.timelineInfo.selectedAttrs.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                120, 240, EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        host.sceneSource.timelineInfo.selectedAttrs.addAll(
+                List.of(host.modelTrackA.mouthOpenAttr, host.modelTrackA.readOnlyAttr));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                120,
+                                EditorFadeSettingRequest.INHERIT_MILLIS,
+                                EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        assertEquals(120, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(-1, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(null, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(null, host.modelTrackA.readOnlyAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        host.undoManager.undo();
+        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        host.undoManager.redo();
+        assertEquals(120, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+
+        // FADE_SETTING (ALL_TRACK_PARAMETERS): writes all editable attrs on single selected model track.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                333, 444, EditorFadeSettingRequest.FadeScope.ALL_TRACK_PARAMETERS))
+                        .status());
+        assertEquals(333, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(444, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(333, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(444, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(null, host.modelTrackA.readOnlyAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(null, host.modelTrackB.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
 
         // Negative & regression guard: non-scene view context or raw FakeSceneDoc must fail closed with INVALID_STATE.
         host.app.viewContext = new Object();
@@ -2141,37 +2207,124 @@ class VerifiedWave1Wave2ExecutorsTest {
                 adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
         host.app.viewContext = host.sceneView;
 
-        final int dirtyBeforeReflect = host.sceneDoc.dirtyCount;
-        final int repaintBeforeReflect = host.updateManager.repaintCount;
-        final int undoPosBeforeReflect = host.undoManager.pos;
+        // REFLECT_FADE (CUB3-4178): 0 selected, >1 selected, or non-Live2D-model track selected -> INVALID_STATE.
+        host.editMode.selector.selectedGuids.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+        host.editMode.selector.selectedGuids.addAll(List.of(host.modelTrackA.getGuid(), host.modelTrackB.getGuid()));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+        host.editMode.selector.selectedGuids.clear();
+        host.editMode.selector.selectedGuids.add(host.audioTrack.getGuid());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+
+        // REFLECT_FADE across scenes: syncs CMvMovieInfo + CAttrId-matched editable attrs on matching model tracks.
+        host.editMode.selector.selectedGuids.clear();
+        host.editMode.selector.selectedGuids.add(host.modelTrackA.getGuid());
+        final int target1DirtyBefore = host.targetScene1.sceneDoc.dirtyCount;
+        final int target2DirtyBefore = host.targetScene2.sceneDoc.dirtyCount;
+        final int target1UndoBefore = host.targetScene1.undoManager.pos;
+        final int target2UndoBefore = host.targetScene2.undoManager.pos;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
-        assertEquals(250, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(500, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
-        assertEquals(250, host.modelTrackB.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(500, host.modelTrackB.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
-        assertEquals(null, host.modelTrackA.readOnlyAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(dirtyBeforeReflect + 1, host.sceneDoc.dirtyCount);
-        assertEquals(repaintBeforeReflect + 1, host.updateManager.repaintCount);
-        assertEquals(undoPosBeforeReflect + 1, host.undoManager.pos);
+        assertEquals(250, host.targetScene1.movieInfo.fadeIn);
+        assertEquals(500, host.targetScene1.movieInfo.fadeOut);
+        assertEquals(250, host.targetScene2.movieInfo.fadeIn);
+        assertEquals(500, host.targetScene2.movieInfo.fadeOut);
+        assertEquals(333, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(444, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(333, host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(444, host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(
+                null,
+                host.targetScene1.modelTrackA.readOnlyAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN),
+                "read-only target attr must remain untouched");
+        assertEquals(
+                null,
+                host.targetScene1.modelTrackB.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN),
+                "non-matching model track in target scene must remain untouched");
+        assertEquals(
+                null,
+                host.modelTrackB.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN),
+                "non-selected model track in source scene must remain untouched");
+        assertEquals(target1DirtyBefore + 1, host.targetScene1.sceneDoc.dirtyCount);
+        assertEquals(target2DirtyBefore + 1, host.targetScene2.sceneDoc.dirtyCount);
+        assertEquals(target1UndoBefore + 1, host.targetScene1.undoManager.pos);
+        assertEquals(target2UndoBefore + 1, host.targetScene2.undoManager.pos);
 
-        // Undo/Redo round-trip on REFLECT_FADE.
-        host.undoManager.undo();
-        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
-        host.undoManager.redo();
-        assertEquals(250, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(500, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
+        // Undo/Redo round-trip on target scenes after REFLECT_FADE.
+        host.targetScene1.undoManager.undo();
+        assertEquals(10, host.targetScene1.movieInfo.fadeIn);
+        assertEquals(20, host.targetScene1.movieInfo.fadeOut);
+        assertEquals(null, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        host.targetScene1.undoManager.redo();
+        assertEquals(250, host.targetScene1.movieInfo.fadeIn);
+        assertEquals(500, host.targetScene1.movieInfo.fadeOut);
+        assertEquals(333, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
 
-        // Partial reflectFade (fade-in only) leaves fade-out unchanged.
+        // Partial reflectFade (fade-in only) with explicit targetSceneNames & sourceModelTrackName (no UI selection).
+        host.editMode.selector.selectedGuids.clear();
         host.movieInfo.fadeIn = 120;
         host.movieInfo.fadeOut = 999;
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, 77);
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, 88);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                adapter53.execute(new EditorReflectFadeRequest(true, false)).status());
-        assertEquals(120, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(500, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
+                adapter53
+                        .execute(new EditorReflectFadeRequest(true, false, Optional.of("HeroModel"), List.of("Scene2")))
+                        .status());
+        assertEquals(120, host.targetScene1.movieInfo.fadeIn);
+        assertEquals(500, host.targetScene1.movieInfo.fadeOut);
+        assertEquals(77, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(444, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(250, host.targetScene2.movieInfo.fadeIn, "unselected target scene Scene3 must remain untouched");
+        assertEquals(333, host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+
+        // Unknown targetSceneName returns INVALID_STATE.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorReflectFadeRequest(
+                                true, true, Optional.of("HeroModel"), List.of("NoSuchScene")))
+                        .status());
+
+        // Pre-flight isEditing check on ANY target scene returns INVALID_STATE without mutating Scene2.
+        host.targetScene2.editMode.editing = true;
+        final int scene1FadeBeforePreFlight = host.targetScene1.movieInfo.fadeIn;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorReflectFadeRequest(true, true, Optional.of("HeroModel"), List.of()))
+                        .status());
+        assertEquals(scene1FadeBeforePreFlight, host.targetScene1.movieInfo.fadeIn);
+        host.targetScene2.editMode.editing = false;
+
+        // Atomic multi-scene rollback: failure on Scene3 rolls back BOTH Scene3 and already-committed Scene2.
+        host.movieInfo.fadeIn = 600;
+        host.movieInfo.fadeOut = 700;
+        final int s1UndoBeforeFail = host.targetScene1.undoManager.pos;
+        final int s2UndoBeforeFail = host.targetScene2.undoManager.pos;
+        final int s1FadeInBeforeFail = host.targetScene1.movieInfo.fadeIn;
+        final int s2FadeInBeforeFail = host.targetScene2.movieInfo.fadeIn;
+        host.targetScene2.failOnSetFadeOut = true;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorReflectFadeRequest(true, true, Optional.of("HeroModel"), List.of()))
+                        .status());
+        host.targetScene2.failOnSetFadeOut = false;
+        assertEquals(s1UndoBeforeFail, host.targetScene1.undoManager.pos, "Scene2 undo pos must roll back");
+        assertEquals(s2UndoBeforeFail, host.targetScene2.undoManager.pos, "Scene3 undo pos must roll back");
+        assertEquals(s1FadeInBeforeFail, host.targetScene1.movieInfo.fadeIn, "Scene2 fadeIn must roll back");
+        assertEquals(s2FadeInBeforeFail, host.targetScene2.movieInfo.fadeIn, "Scene3 fadeIn must roll back");
+
+        // Restore selection for subsequent tests.
+        host.editMode.selector.selectedGuids.add(host.modelTrackA.getGuid());
 
         // Active edit returns INVALID_STATE.
         host.editMode.editing = true;
@@ -2325,10 +2478,12 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(undoPosBeforeMissing, host.undoManager.pos);
 
-        // MOC3 track implementing IMotion3Exportable supports LIPSYNC (with parameters) and REFLECT_FADE.
+        // MOC3 track implementing IMotion3Exportable supports LIPSYNC (with parameters), while
+        // REFLECT_FADE is strictly Live2D model track (CMvTrack_Live2DModel_Source) per Cubism 5.3 native semantics.
         final FakeMoc3Track moc3Track = new FakeMoc3Track("Moc3Avatar", new FakeLipSync());
         final FakeAnimationHost moc3Host =
                 new FakeAnimationHost(List.of(new FakeAudioTrack("voice.wav", "audio-guid-moc3"), moc3Track));
+        moc3Host.editMode.selector.selectedGuids.add(moc3Track.getGuid());
         final VerifiedEditorCommandAdapter moc3Adapter = moc3Host.adapter("5.3.05");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -2342,13 +2497,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                 moc3Track.lipSync.getEffectParameterAttrIds().stream()
                         .map(id -> ((FakeAttrId) id).getIdString())
                         .toList());
-        moc3Host.movieInfo.fadeIn = 250;
-        moc3Host.movieInfo.fadeOut = 500;
         assertEquals(
-                EditorCommandResult.Status.EXECUTED,
+                EditorCommandResult.Status.INVALID_STATE,
                 moc3Adapter.execute(new EditorReflectFadeRequest(true, true)).status());
-        assertEquals(250, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
-        assertEquals(500, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
         FakeAnimationHost.CURRENT = host;
 
         // Duplicate model track names (ambiguous) return INVALID_STATE without empty Undo.
@@ -2638,6 +2789,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + vcC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, vcC),
+                    StaticSelector.classSelector(
+                            Aliases.CANVAS_FORM_ANIMATION_VIEW, internalName(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, vcC, "modelingDoc", "()L" + docC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_EDIT_MODE, docC, "editMode", "()L" + editBaseC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, editC),
@@ -3190,9 +3343,6 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "getAllObjects",
                             "()Ljava/util/List;",
                             PUB),
-                    StaticSelector.classSelector(
-                            ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
-                            internalName(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, pC, "getGuid", "()L" + pGuidC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_ID, pC, "getId", "()L" + idC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_ID_STRING, idC, "getIdString", "()Ljava/lang/String;", PUB),
@@ -6238,6 +6388,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeModelTrack modelTrackB;
         final FakeSceneSource sceneSource;
         final FakeSceneDoc sceneDoc;
+        final FakeTargetScene targetScene1;
+        final FakeTargetScene targetScene2;
+        final FakeAnimationContent animationContent;
         final FakeSceneViewContext sceneView;
         final FakeAnimUpdateManager updateManager = new FakeAnimUpdateManager();
         final FakeAnimCompletePack completePack = new FakeAnimCompletePack(updateManager);
@@ -6248,26 +6401,41 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         FakeAnimationHost() {
             this.audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-1");
-            this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync());
-            this.modelTrackB = new FakeModelTrack("SidekickModel", new FakeLipSync());
+            this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync(), new File("/models/hero.cmo3"));
+            this.modelTrackB =
+                    new FakeModelTrack("SidekickModel", new FakeLipSync(), new File("/models/sidekick.cmo3"));
             this.undoManager = new FakeAnimUndoManager();
             this.editMode = new FakeSceneEditMode(undoManager);
-            this.movieInfo = new FakeMovieInfo(this);
-            this.sceneSource = new FakeSceneSource(movieInfo, List.of(audioTrack, modelTrackA, modelTrackB));
-            this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
+            this.movieInfo = new FakeMovieInfo(() -> this.failOnSetFadeOut);
+            this.sceneSource = new FakeSceneSource(
+                    "Scene1", "scene-guid-1", movieInfo, List.of(audioTrack, modelTrackA, modelTrackB));
+            this.targetScene1 = new FakeTargetScene("Scene2", "scene-guid-2", 10, 20);
+            this.targetScene2 = new FakeTargetScene("Scene3", "scene-guid-3", 30, 40);
+            this.animationContent = new FakeAnimationContent();
+            this.sceneDoc = new FakeSceneDoc(editMode, sceneSource, animationContent);
+            this.targetScene1.sceneDoc.animationContent = animationContent;
+            this.targetScene2.sceneDoc.animationContent = animationContent;
+            this.animationContent.sceneDocs.addAll(List.of(sceneDoc, targetScene1.sceneDoc, targetScene2.sceneDoc));
             this.sceneView = new FakeSceneViewContext(sceneDoc);
             this.app = new FakeAnimApp(sceneView, completePack);
         }
 
         FakeAnimationHost(final List<FakeTrackBase> tracks) {
             this.audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-1");
-            this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync());
-            this.modelTrackB = new FakeModelTrack("SidekickModel", new FakeLipSync());
+            this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync(), new File("/models/hero.cmo3"));
+            this.modelTrackB =
+                    new FakeModelTrack("SidekickModel", new FakeLipSync(), new File("/models/sidekick.cmo3"));
             this.undoManager = new FakeAnimUndoManager();
             this.editMode = new FakeSceneEditMode(undoManager);
-            this.movieInfo = new FakeMovieInfo(this);
-            this.sceneSource = new FakeSceneSource(movieInfo, tracks);
-            this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
+            this.movieInfo = new FakeMovieInfo(() -> this.failOnSetFadeOut);
+            this.sceneSource = new FakeSceneSource("Scene1", "scene-guid-1", movieInfo, tracks);
+            this.targetScene1 = new FakeTargetScene("Scene2", "scene-guid-2", 10, 20);
+            this.targetScene2 = new FakeTargetScene("Scene3", "scene-guid-3", 30, 40);
+            this.animationContent = new FakeAnimationContent();
+            this.sceneDoc = new FakeSceneDoc(editMode, sceneSource, animationContent);
+            this.targetScene1.sceneDoc.animationContent = animationContent;
+            this.targetScene2.sceneDoc.animationContent = animationContent;
+            this.animationContent.sceneDocs.addAll(List.of(sceneDoc, targetScene1.sceneDoc, targetScene2.sceneDoc));
             this.sceneView = new FakeSceneViewContext(sceneDoc);
             this.app = new FakeAnimApp(sceneView, completePack);
         }
@@ -6349,6 +6517,11 @@ class VerifiedWave1Wave2ExecutorsTest {
             String listC = internalName(FakeCArrayList.class);
             String lsC = internalName(FakeLipSync.class);
             String lsCompC = internalName(FakeLipSyncCompanion.class);
+            String contentC = internalName(FakeAnimationContent.class);
+            String timelineC = internalName(FakeTimelineInfo.class);
+            String selC = internalName(FakeTrackSelector.class);
+            String l2dTrkC = internalName(FakeModelTrack.class);
+            String effCompC = internalName(FakeEffectCompanion.class);
             List<StaticSelector> selectors = List.of(
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_DOC_EDIT_MODE, docC, "editMode", "()L" + editC + ";", PUB),
@@ -6357,9 +6530,96 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY, docC, "updateLastModifiedTime", "()V", PUB),
                     StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_DOC_ANIMATION_CONTENT,
+                            docC,
+                            "getAnimationContent",
+                            "()L" + contentC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_CONTENT_SCENE_DOCS,
+                            contentC,
+                            "getSceneDocs",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
                             Aliases.ANIMATION_SCENE_SOURCE_MOVIE_INFO, srcC, "movieInfo", "()L" + miC + ";", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS, srcC, "allTracks", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_SCENE_NAME,
+                            srcC,
+                            "getSceneName",
+                            "()Ljava/lang/String;",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_GUID,
+                            srcC,
+                            "getGuid",
+                            "()Ljava/lang/String;",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_TIMELINE_INFO,
+                            srcC,
+                            "getTimelineInfo",
+                            "()L" + timelineC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_SOURCE_GET_TRACK_SOURCE,
+                            srcC,
+                            "getTrackSource",
+                            "(L" + trkGuidC + ";)L" + trkBaseC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_SCENE_EDIT_MODE_SELECTOR,
+                            editC,
+                            "getSelector",
+                            "()L" + selC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_TRACK_SELECTOR_SELECTED_GUIDS,
+                            selC,
+                            "getSelectedGuids",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.classSelector(VerifiedFadeCommandAliases.ANIMATION_TRACK_GUID_CLASS, trkGuidC),
+                    StaticSelector.classSelector(
+                            VerifiedFadeCommandAliases.ANIMATION_LIVE2D_MODEL_TRACK_CLASS, l2dTrkC),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_LIVE2D_MODEL_TRACK_MODEL_SOURCE_FILE,
+                            l2dTrkC,
+                            "getModelSourceFile",
+                            "()Ljava/io/File;",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_TIMELINE_INFO_ACTIVE_TRACK,
+                            timelineC,
+                            "q",
+                            "()L" + trkBaseC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_TIMELINE_INFO_SELECTED_ATTRS,
+                            timelineC,
+                            "d",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.field(
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION,
+                            kpC,
+                            "Companion",
+                            "L" + effCompC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_IN,
+                            effCompC,
+                            "c",
+                            "()Ljava/lang/String;",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedFadeCommandAliases.ANIMATION_EFFECT_COMPANION_KEY_ATTR_FADE_OUT,
+                            effCompC,
+                            "d",
+                            "()Ljava/lang/String;",
+                            PUB),
                     StaticSelector.method(Aliases.ANIMATION_SCENE_EDIT_MODE_IS_EDITING, editC, "isEditing", "()Z", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT,
@@ -6649,14 +6909,82 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeTargetScene {
+        final FakeAnimUndoManager undoManager = new FakeAnimUndoManager();
+        final FakeSceneEditMode editMode = new FakeSceneEditMode(undoManager);
+        final FakeModelTrack modelTrackA =
+                new FakeModelTrack("HeroModel", new FakeLipSync(), new File("/models/hero.cmo3"));
+        final FakeModelTrack modelTrackB =
+                new FakeModelTrack("SidekickModel", new FakeLipSync(), new File("/models/sidekick.cmo3"));
+        final FakeMovieInfo movieInfo;
+        final FakeSceneSource sceneSource;
+        final FakeSceneDoc sceneDoc;
+        boolean failOnSetFadeOut;
+
+        FakeTargetScene(final String name, final String guid, final int initialFadeIn, final int initialFadeOut) {
+            this.movieInfo = new FakeMovieInfo(() -> this.failOnSetFadeOut);
+            this.movieInfo.fadeIn = initialFadeIn;
+            this.movieInfo.fadeOut = initialFadeOut;
+            this.sceneSource = new FakeSceneSource(name, guid, movieInfo, List.of(modelTrackA, modelTrackB));
+            this.sceneDoc = new FakeSceneDoc(editMode, sceneSource, null);
+        }
+    }
+
+    public static final class FakeAnimationContent {
+        final List<FakeSceneDoc> sceneDocs = new ArrayList<>();
+
+        public List<FakeSceneDoc> getSceneDocs() {
+            return sceneDocs;
+        }
+    }
+
+    public static final class FakeTrackSelector {
+        final List<Object> selectedGuids = new ArrayList<>();
+
+        public List<Object> getSelectedGuids() {
+            return selectedGuids;
+        }
+    }
+
+    public static final class FakeTimelineInfo {
+        FakeTrackBase activeTrack;
+        final List<FakeAttr> selectedAttrs = new ArrayList<>();
+
+        public FakeTrackBase q() {
+            return activeTrack;
+        }
+
+        public List<FakeAttr> d() {
+            return selectedAttrs;
+        }
+    }
+
+    public static final class FakeEffectCompanion {
+        static final String KEY_FADE_IN = "KEY_ATTR_FADE_IN";
+        static final String KEY_FADE_OUT = "KEY_ATTR_FADE_OUT";
+
+        public String c() {
+            return KEY_FADE_IN;
+        }
+
+        public String d() {
+            return KEY_FADE_OUT;
+        }
+    }
+
     public static final class FakeSceneDoc {
         private final FakeSceneEditMode editMode;
         private final FakeSceneSource sceneSource;
+        FakeAnimationContent animationContent;
         int dirtyCount;
 
-        FakeSceneDoc(final FakeSceneEditMode editMode, final FakeSceneSource sceneSource) {
+        FakeSceneDoc(
+                final FakeSceneEditMode editMode,
+                final FakeSceneSource sceneSource,
+                final FakeAnimationContent animationContent) {
             this.editMode = editMode;
             this.sceneSource = sceneSource;
+            this.animationContent = animationContent;
         }
 
         public FakeSceneEditMode editMode() {
@@ -6667,6 +6995,10 @@ class VerifiedWave1Wave2ExecutorsTest {
             return sceneSource;
         }
 
+        public FakeAnimationContent getAnimationContent() {
+            return animationContent;
+        }
+
         public void updateLastModifiedTime() {
             dirtyCount++;
         }
@@ -6674,11 +7006,16 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeSceneEditMode {
         private final FakeAnimUndoManager undoManager;
+        final FakeTrackSelector selector = new FakeTrackSelector();
         private FakeAnimGroupUndo activeGroup;
         boolean editing;
 
         FakeSceneEditMode(final FakeAnimUndoManager undoManager) {
             this.undoManager = undoManager;
+        }
+
+        public FakeTrackSelector getSelector() {
+            return selector;
         }
 
         public boolean isEditing() {
@@ -6716,12 +7053,29 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeSceneSource {
+        private final String sceneName;
+        private final String guid;
         private final FakeMovieInfo movieInfo;
         final List<FakeTrackBase> tracks;
+        final FakeTimelineInfo timelineInfo = new FakeTimelineInfo();
 
-        FakeSceneSource(final FakeMovieInfo movieInfo, final List<FakeTrackBase> tracks) {
+        FakeSceneSource(
+                final String sceneName,
+                final String guid,
+                final FakeMovieInfo movieInfo,
+                final List<FakeTrackBase> tracks) {
+            this.sceneName = sceneName;
+            this.guid = guid;
             this.movieInfo = movieInfo;
             this.tracks = new ArrayList<>(tracks);
+        }
+
+        public String getSceneName() {
+            return sceneName;
+        }
+
+        public String getGuid() {
+            return guid;
         }
 
         public FakeMovieInfo movieInfo() {
@@ -6731,15 +7085,28 @@ class VerifiedWave1Wave2ExecutorsTest {
         public List<FakeTrackBase> allTracks() {
             return tracks;
         }
+
+        public FakeTimelineInfo getTimelineInfo() {
+            return timelineInfo;
+        }
+
+        public FakeTrackBase getTrackSource(final FakeTrackGuid trackGuid) {
+            for (FakeTrackBase track : tracks) {
+                if (Objects.equals(track.getGuid(), trackGuid)) {
+                    return track;
+                }
+            }
+            return null;
+        }
     }
 
     public static final class FakeMovieInfo {
-        private final FakeAnimationHost host;
+        private final java.util.function.BooleanSupplier failOnSetFadeOut;
         int fadeIn;
         int fadeOut;
 
-        FakeMovieInfo(final FakeAnimationHost host) {
-            this.host = host;
+        FakeMovieInfo(final java.util.function.BooleanSupplier failOnSetFadeOut) {
+            this.failOnSetFadeOut = failOnSetFadeOut;
         }
 
         public int getFadeIn() {
@@ -6755,7 +7122,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public void setFadeOut(final int v) {
-            if (host.failOnSetFadeOut) {
+            if (failOnSetFadeOut.getAsBoolean()) {
                 throw new IllegalStateException("simulated fade-out failure");
             }
             fadeOut = v;
@@ -6812,6 +7179,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeModelTrack extends FakeTrackBase implements FakeMotionExportableTrack {
         final FakeLipSync lipSync;
+        final File modelSourceFile;
         final FakeAttr mouthOpenAttr = new FakeAttr("live2dParam_ParamMouthOpenY", true);
         final FakeAttr mouthFormAttr = new FakeAttr("live2dParam_ParamMouthForm", true);
         final FakeAttr readOnlyAttr = new FakeAttr("live2dParam_ParamLocked", false);
@@ -6819,8 +7187,17 @@ class VerifiedWave1Wave2ExecutorsTest {
                 new FakeKeyParamEffect(new FakeAttr[] {mouthOpenAttr, mouthFormAttr, readOnlyAttr});
 
         FakeModelTrack(final String name, final FakeLipSync lipSync) {
+            this(name, lipSync, null);
+        }
+
+        FakeModelTrack(final String name, final FakeLipSync lipSync, final File modelSourceFile) {
             super(name, "model-guid-" + name);
             this.lipSync = lipSync;
+            this.modelSourceFile = modelSourceFile;
+        }
+
+        public File getModelSourceFile() {
+            return modelSourceFile;
         }
 
         @Override
@@ -6856,6 +7233,7 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeKeyParamEffect {
+        public static final FakeEffectCompanion Companion = new FakeEffectCompanion();
         private final FakeAttr[] attrs;
 
         FakeKeyParamEffect(final FakeAttr[] attrs) {

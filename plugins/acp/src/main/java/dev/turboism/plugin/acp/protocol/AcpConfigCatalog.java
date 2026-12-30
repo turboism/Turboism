@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp.protocol;
 
+import static dev.turboism.plugin.acp.protocol.AcpPayloadCodec.*;
+
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,14 +49,14 @@ final class AcpConfigCatalog {
     }
 
     static List<AcpConfigOption> parseConfigOptions(final Object value) {
-        final List<Object> entries = AcpClient.list(value);
+        final List<Object> entries = list(value);
         final ArrayList<AcpConfigOption> options = new ArrayList<>();
         for (Object entry : entries) {
-            final Map<String, Object> option = AcpClient.object(entry);
-            if (!SELECT_TYPE.equals(AcpClient.string(option.get(TYPE_KEY)))) continue;
+            final Map<String, Object> option = object(entry);
+            if (!SELECT_TYPE.equals(string(option.get(TYPE_KEY)))) continue;
             final String id = configId(option);
-            final String name = AcpClient.string(option.get(NAME_KEY));
-            final String current = AcpClient.string(option.get("currentValue"));
+            final String name = string(option.get(NAME_KEY));
+            final String current = string(option.get("currentValue"));
             if (id == null
                     || id.isBlank()
                     || id.length() > MAX_CONFIG_VALUE_CHARS
@@ -65,24 +67,22 @@ final class AcpConfigCatalog {
                     || current.isBlank()
                     || current.length() > MAX_CONFIG_VALUE_CHARS) continue;
             final ArrayList<AcpConfigOption.Choice> choices = new ArrayList<>();
-            for (Object rawChoice : AcpClient.list(option.get(CONFIG_CHOICES_KEY))) {
-                final Map<String, Object> choice = AcpClient.object(rawChoice);
-                if (AcpClient.string(choice.get(CONFIG_CHOICE_GROUP_KEY)) == null) {
+            for (Object rawChoice : list(option.get(CONFIG_CHOICES_KEY))) {
+                final Map<String, Object> choice = object(rawChoice);
+                if (string(choice.get(CONFIG_CHOICE_GROUP_KEY)) == null) {
                     addConfigChoice(choices, choice);
                     continue;
                 }
-                for (Object item : AcpClient.list(choice.get(CONFIG_CHOICES_KEY))) {
-                    addConfigChoice(choices, AcpClient.object(item));
+                for (Object item : list(choice.get(CONFIG_CHOICES_KEY))) {
+                    addConfigChoice(choices, object(item));
                 }
             }
             if (!choices.isEmpty()) {
                 options.add(new AcpConfigOption(
                         id,
-                        AcpClient.redactedUi(name, AcpClient.MAX_UI_METADATA_CHARS),
-                        AcpClient.redactedUi(
-                                AcpClient.display(option.get("category")), AcpClient.MAX_UI_METADATA_CHARS),
-                        AcpClient.redactedUi(
-                                AcpClient.display(option.get("description")), AcpClient.MAX_UI_METADATA_CHARS),
+                        redactedUi(name, MAX_UI_METADATA_CHARS),
+                        redactedUi(display(option.get("category")), MAX_UI_METADATA_CHARS),
+                        redactedUi(display(option.get("description")), MAX_UI_METADATA_CHARS),
                         current,
                         choices));
             }
@@ -121,32 +121,31 @@ final class AcpConfigCatalog {
 
     private static LegacyModels parseLegacyModels(final Object value) {
         if (!(value instanceof Map<?, ?>)) return null;
-        final Map<String, Object> models = AcpClient.object(value);
+        final Map<String, Object> models = object(value);
         final Object rawAvailable = models.get(AVAILABLE_MODELS_KEY);
         if (!(rawAvailable instanceof List<?>)) return null;
         final ArrayList<AcpConfigOption.Choice> choices = new ArrayList<>();
         final LinkedHashMap<String, AcpConfigOption.Choice> unique = new LinkedHashMap<>();
-        for (Object raw : AcpClient.list(rawAvailable)) {
+        for (Object raw : list(rawAvailable)) {
             if (!(raw instanceof Map<?, ?>)) continue;
-            final Map<String, Object> entry = AcpClient.object(raw);
-            final String modelId = AcpClient.string(entry.get(MODEL_ID_KEY));
+            final Map<String, Object> entry = object(raw);
+            final String modelId = string(entry.get(MODEL_ID_KEY));
             if (modelId == null
                     || modelId.isBlank()
                     || modelId.length() > MAX_CONFIG_VALUE_CHARS
                     || modelId.indexOf('\0') >= 0) {
                 continue;
             }
-            final String rawName = AcpClient.string(entry.get(NAME_KEY));
+            final String rawName = string(entry.get(NAME_KEY));
             final String name = rawName == null || rawName.isBlank() ? modelId : rawName;
             final AcpConfigOption.Choice choice = new AcpConfigOption.Choice(
                     modelId,
-                    AcpClient.redactedUi(name, AcpClient.MAX_UI_METADATA_CHARS),
-                    AcpClient.redactedUi(
-                            AcpClient.display(entry.get(DESCRIPTION_KEY)), AcpClient.MAX_UI_METADATA_CHARS));
+                    redactedUi(name, MAX_UI_METADATA_CHARS),
+                    redactedUi(display(entry.get(DESCRIPTION_KEY)), MAX_UI_METADATA_CHARS));
             if (unique.putIfAbsent(modelId, choice) == null) choices.add(choice);
         }
         if (choices.isEmpty()) return null;
-        String current = AcpClient.string(models.get(CURRENT_MODEL_ID_KEY));
+        String current = string(models.get(CURRENT_MODEL_ID_KEY));
         if (current == null
                 || current.isBlank()
                 || current.length() > MAX_CONFIG_VALUE_CHARS
@@ -157,16 +156,14 @@ final class AcpConfigCatalog {
     }
 
     private static void addConfigChoice(final List<AcpConfigOption.Choice> choices, final Map<String, Object> choice) {
-        final String value = AcpClient.string(choice.get(VALUE_KEY));
-        final String rawName = AcpClient.string(choice.get(NAME_KEY));
+        final String value = string(choice.get(VALUE_KEY));
+        final String rawName = string(choice.get(NAME_KEY));
         if (value == null || value.isBlank() || value.length() > MAX_CONFIG_VALUE_CHARS) return;
         final String name = rawName == null || rawName.isBlank() ? value : rawName;
-        final String safeName = AcpClient.redactedUi(name, AcpClient.MAX_UI_METADATA_CHARS);
+        final String safeName = redactedUi(name, MAX_UI_METADATA_CHARS);
         if (safeName.isBlank()) return;
         choices.add(new AcpConfigOption.Choice(
-                value,
-                safeName,
-                AcpClient.redactedUi(AcpClient.display(choice.get(DESCRIPTION_KEY)), AcpClient.MAX_UI_METADATA_CHARS)));
+                value, safeName, redactedUi(display(choice.get(DESCRIPTION_KEY)), MAX_UI_METADATA_CHARS)));
     }
 
     static void dispatchAgentChunk(
@@ -177,18 +174,18 @@ final class AcpConfigCatalog {
         if (isThoughtContentBlock(content)) {
             final String thought = thoughtBlockText(content);
             if (thought != null) {
-                listener.agentThought(client, sessionId, AcpClient.redactedUi(thought, AcpClient.MAX_UI_CONTENT_CHARS));
+                listener.agentThought(client, sessionId, redactedUi(thought, MAX_UI_CONTENT_CHARS));
             }
             return;
         }
-        final String text = AcpClient.string(content.get("text"));
+        final String text = string(content.get("text"));
         if (text != null) {
-            listener.agentText(client, sessionId, AcpClient.redactedUi(text, AcpClient.MAX_UI_CONTENT_CHARS));
+            listener.agentText(client, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
         }
     }
 
     static boolean isThoughtContentBlock(final Map<String, Object> content) {
-        final String type = AcpClient.string(content.get(TYPE_KEY));
+        final String type = string(content.get(TYPE_KEY));
         return "thinking".equalsIgnoreCase(type)
                 || "thought".equalsIgnoreCase(type)
                 || "reasoning".equalsIgnoreCase(type);
@@ -196,7 +193,7 @@ final class AcpConfigCatalog {
 
     static String thoughtBlockText(final Map<String, Object> content) {
         for (String key : List.of("text", "thinking", "thought", "reasoning_content", "reasoning")) {
-            final String value = AcpClient.string(content.get(key));
+            final String value = string(content.get(key));
             if (value != null && !value.isEmpty()) return value;
         }
         return null;
@@ -204,8 +201,8 @@ final class AcpConfigCatalog {
 
     private static String configId(final Map<String, Object> option) {
         // The ACP v1 schema used "id" while later revisions renamed the field to "configId".
-        final String renamed = AcpClient.string(option.get(CONFIG_ID_KEY));
-        return renamed == null ? AcpClient.string(option.get(ID_KEY)) : renamed;
+        final String renamed = string(option.get(CONFIG_ID_KEY));
+        return renamed == null ? string(option.get(ID_KEY)) : renamed;
     }
 
     record SessionCatalog(List<AcpConfigOption> options, LegacyModels legacy) {}

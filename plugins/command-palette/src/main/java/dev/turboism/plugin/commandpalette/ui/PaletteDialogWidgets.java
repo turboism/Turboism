@@ -38,6 +38,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListModel;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -355,6 +356,10 @@ final class PaletteDialogWidgets {
                     : text.apply("palette.source.project.model", "Recent Model");
         } else if (entry.kind() == CommandMatcher.Kind.MODEL_ENTITY) {
             source = entitySourceLabel(entry.entityKind(), text);
+        } else if (entry.kind() == CommandMatcher.Kind.WORKSPACE) {
+            source = entry.activeWorkspace()
+                    ? text.apply("palette.source.workspace.active", "Active Workspace")
+                    : text.apply("palette.source.workspace", "Workspace");
         } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
             source = text.apply("palette.source.shell", "Core Shell");
         } else {
@@ -392,6 +397,74 @@ final class PaletteDialogWidgets {
             @Override
             public void changedUpdate(final DocumentEvent event) {
                 listener.run();
+            }
+        });
+    }
+
+    static void runOnEdt(final Runnable task) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            task.run();
+        } else {
+            SwingUtilities.invokeLater(task);
+        }
+    }
+
+    static void updateEmptyState(
+            final String query,
+            final boolean hasActiveModel,
+            final JLabel emptyTitleLabel,
+            final JLabel emptyHintLabel,
+            final BiFunction<String, String, String> text) {
+        if (CommandMatcher.isEntityPrefixed(query)) {
+            if (hasActiveModel) {
+                emptyTitleLabel.setText(text.apply("palette.empty.entity.title", "No matching model entities"));
+                emptyHintLabel.setText(text.apply(
+                        "palette.empty.entity.hint",
+                        "Try another keyword or filter with @mesh, @def, @part, or @param."));
+            } else {
+                emptyTitleLabel.setText(text.apply("palette.empty.entity.no-model.title", "No active model document"));
+                emptyHintLabel.setText(text.apply(
+                        "palette.empty.entity.no-model.hint",
+                        "Open a .cmo3 model to search ArtMesh, Deformer, Part, and Parameter entities."));
+            }
+        } else {
+            emptyTitleLabel.setText(text.apply("palette.empty.title", "No matching commands"));
+            emptyHintLabel.setText(text.apply("palette.empty.hint", "Try a different keyword or clear the search."));
+        }
+    }
+
+    static void installListMouseHandler(
+            final JList<PaletteRow> list,
+            final ListModel<PaletteRow> model,
+            final Consumer<MouseEvent> onContextMenu,
+            final Runnable onExecute) {
+        list.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(final MouseEvent event) {
+                if (event.isPopupTrigger()) {
+                    onContextMenu.accept(event);
+                }
+            }
+
+            @Override
+            public void mouseReleased(final MouseEvent event) {
+                if (event.isPopupTrigger()) {
+                    onContextMenu.accept(event);
+                }
+            }
+
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                if (!SwingUtilities.isLeftMouseButton(event) || event.isPopupTrigger()) {
+                    return;
+                }
+                final int index = list.locationToIndex(event.getPoint());
+                if (index >= 0
+                        && index < model.getSize()
+                        && model.getElementAt(index).isSelectable()) {
+                    list.setSelectedIndex(index);
+                    onExecute.run();
+                }
             }
         });
     }

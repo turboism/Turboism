@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.SoftReference;
@@ -43,7 +46,6 @@ import org.objectweb.asm.Opcodes;
  * Verifies O(1) {@code CImageResource.cacheList} add/remove parity, drift recovery, concurrency
  * safety, fail-closed patching, and real Cubism host execution across versions 5.0.00-5.3.05.
  */
-@HostAppLibArtifactTest(reason = "Requires Cubism app/lib jdom (org.jdom.Element) for live host cache list execution.")
 final class ImageCacheListOptimizationTest {
 
     private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";
@@ -205,14 +207,13 @@ final class ImageCacheListOptimizationTest {
     }
 
     @Test
-    void patchesAllTwentyOneCubismJarsAndExecutesLiveCacheListOperations(@TempDir final Path tempDir) throws Exception {
+    @ReviewedCubismArtifactTest
+    void patchesAllTwentyOneCubismJarsIdempotentlyWithFastBridge() throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
         Assumptions.assumeTrue(
                 jars.size() == EXPECTED_TOTAL_JARS,
                 "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
 
-        byte[] latestPatched = null;
-        Path latestJarPath = null;
         for (final Path jarPath : jars) {
             try (JarFile jar = new JarFile(jarPath.toFile(), false);
                     URLClassLoader hostLoader = new URLClassLoader(
@@ -232,9 +233,31 @@ final class ImageCacheListOptimizationTest {
                 assertTrue(
                         HostClassWriters.callsOwner(new ClassReader(patched), CACHE_BRIDGE_OWNER),
                         "Expected ImageCacheListFastBridge calls in " + jarPath);
-                latestPatched = patched;
-                latestJarPath = jarPath;
             }
+        }
+    }
+
+    @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib jdom (org.jdom.Element) for live host cache list execution.")
+    void executesLiveCacheListOperationsOnPatchedHost(@TempDir final Path tempDir) throws Exception {
+        final Path latestJarPath = Path.of(System.getProperty("user.home")).resolve(JAR_5305_REL);
+        Assumptions.assumeTrue(
+                Files.isRegularFile(latestJarPath),
+                "Full Cubism 5.3.05 app/lib installation not present locally: " + latestJarPath);
+
+        final byte[] latestPatched;
+        try (JarFile jar = new JarFile(latestJarPath.toFile(), false);
+                URLClassLoader hostLoader = new URLClassLoader(
+                        new URL[] {latestJarPath.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            final JarEntry entry = jar.getJarEntry(ImageDecodePatcher.IMAGE_RESOURCE + CLASS_SUFFIX);
+            assertNotNull(entry, "Missing CImageResource in " + latestJarPath);
+            final byte[] original;
+            try (InputStream in = jar.getInputStream(entry)) {
+                original = in.readAllBytes();
+            }
+            latestPatched = ImageDecodePatcher.tryPatch(ImageDecodePatcher.IMAGE_RESOURCE, hostLoader, original);
+            assertNotNull(latestPatched, "Expected CImageResource patch for " + latestJarPath);
         }
 
         final Path outFile = tempDir.resolve(ImageDecodePatcher.IMAGE_RESOURCE + CLASS_SUFFIX);
@@ -301,24 +324,17 @@ final class ImageCacheListOptimizationTest {
         return false;
     }
 
-    private static List<Path> discoverAllTwentyOneJars() throws IOException {
+    private static List<Path> discoverAllTwentyOneJars() {
         final List<Path> jars = new ArrayList<>();
         final Path home = Path.of(System.getProperty("user.home"));
-        final Path artifacts = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
-                home.resolve(ARTIFACTS_DIR_NAME));
+        final Path artifacts = ReviewedCubismArtifactRoots.resolveOrDefault(home.resolve(ARTIFACTS_DIR_NAME));
         if (Files.isDirectory(artifacts)) {
-            try (var stream = Files.list(artifacts)) {
-                stream.filter(Files::isDirectory).sorted().forEach(dir -> {
-                    final Path jar = dir.resolve(JAR_NAME);
-                    if (Files.isRegularFile(jar)) {
-                        jars.add(jar);
-                    }
-                });
+            for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+                final Path jar = artifacts.resolve(version).resolve(JAR_NAME);
+                if (Files.isRegularFile(jar)) {
+                    jars.add(jar);
+                }
             }
-        }
-        final Path j5305 = home.resolve(JAR_5305_REL);
-        if (Files.isRegularFile(j5305)) {
-            jars.add(j5305);
         }
         return jars;
     }

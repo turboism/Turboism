@@ -19,7 +19,6 @@ import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
@@ -73,13 +72,6 @@ public final class AcpChatWindow implements AcpChatController.View {
     final JPanel conversation = new AcpChatLayoutBuilder.PaperPanel(new BorderLayout());
 
     final JFrame settingsFrame;
-    JDialog activePermissionDialog;
-    JDialog activeCustomCommandDialog;
-    JDialog activeRenameDialog;
-    TurboismProgressDialog sessionCreateProgress;
-    boolean creatingSession;
-    AcpGuideWindow guideWindow;
-    Window guideOwner;
     final JComboBox<AgentItem> agentSelector = new JComboBox<>();
     final JTextField customCommand = new JTextField(30);
     final JTextField proxyAddress = new JTextField(30);
@@ -105,7 +97,6 @@ public final class AcpChatWindow implements AcpChatController.View {
     final AcpTranscriptInteractions.MessageRail messageRail;
     final AcpAnimatedSessionList sessionList = new AcpAnimatedSessionList(sessions);
     final AcpComposerPanel.PromptSearchField sessionSearch;
-    final JLabel sessionEmptyState = new JLabel();
     final CardLayout sessionListCards = new CardLayout();
     final JPanel sessionListContainer = new JPanel(sessionListCards);
     final JButton newSession = new JButton();
@@ -128,10 +119,6 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     final JTextArea prompt = new AcpComposerPanel.PromptArea();
     final AcpSlashCommands slashCommands = new AcpSlashCommands(prompt);
-
-    final Map<String, JButton> localCommands = new LinkedHashMap<>();
-    List<String> agentCommands = List.of();
-    boolean nativeCodex;
     final JButton send = new JButton();
     final JButton waitToSend = new JButton();
     final JButton sendNow = new JButton();
@@ -484,7 +471,7 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     /** Test seam: exposes the lazily created onboarding guide window. */
     AcpGuideWindow guideWindowForTesting() {
-        return guideWindow;
+        return dialogs.guideWindowForTesting();
     }
 
     /**
@@ -843,6 +830,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showCommands(final List<String> commands, final boolean codex) {
         composerInput.showCommands(commands, codex);
+    }
+
+    @Override
+    public void showCommandDescriptors(
+            final List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> commands,
+            final boolean codex) {
+        composerInput.showCommandDescriptors(commands, codex);
     }
 
     /**

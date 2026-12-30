@@ -84,6 +84,7 @@ def dependency_graph(bodies: dict[str, list[str]]) -> dict[str, set[str]]:
 
 
 GATES_MANIFEST = Path("gradle/gates.txt")
+MAIN_RULESET_CONFIG = Path("tooling/rulesets/main-ruleset.json")
 # A first-party plugin module in settings.gradle.kts, and the two distribution rosters that decide
 # where it ships. The market manifest must select the same plugins as the market roster. Includes
 # are written without a leading colon (`"plugins:demo"`); rosters always carry one.
@@ -840,6 +841,9 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
     assert '"gradle/gates.txt"' in scope_run and "non_plugin_gradle_exact" in scope_run, (
         "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all"
     )
+    assert '"gradle/boundaries/"' in scope_run and "non_plugin_shared_prefixes" in scope_run, (
+        "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/boundaries/ from mode=all"
+    )
 
     shared_exact, shared_prefixes = _extract_scope_shared_inputs(scope_run)
     _check_shared_inputs_covered(
@@ -1200,6 +1204,114 @@ def check_history_gate(root: Path) -> None:
         assert fingerprint in restore, (
             f"{name} boundary cache must restore by the rules fingerprint"
         )
+
+
+def check_main_ruleset_merge_queue_contract(
+    root: Path,
+    ruleset_config: dict | None = None,
+    workflows: dict[str, dict] | None = None,
+) -> None:
+    """Every required status check in protect-main must have an unfiltered merge_group workflow."""
+    if ruleset_config is None:
+        ruleset_path = root / MAIN_RULESET_CONFIG
+        assert ruleset_path.is_file(), (
+            f"missing declarative main ruleset config: {MAIN_RULESET_CONFIG}"
+        )
+        ruleset_config = json.loads(ruleset_path.read_text(encoding="utf-8"))
+
+    baseline = ruleset_config.get("baseline") or {}
+    assert baseline.get("ruleset_name") == "protect-main", (
+        f"{MAIN_RULESET_CONFIG} must declare ruleset_name='protect-main'"
+    )
+    assert baseline.get("enforcement") == "active", (
+        f"{MAIN_RULESET_CONFIG} must keep protect-main enforcement='active'"
+    )
+    assert baseline.get("bypass_actors") == [], (
+        f"{MAIN_RULESET_CONFIG} must preserve zero bypass actors (bypass_actors: [])"
+    )
+
+    rules_by_type = {
+        rule["type"]: rule
+        for rule in baseline.get("rules") or []
+        if isinstance(rule, dict) and rule.get("type")
+    }
+    assert "merge_queue" in rules_by_type, (
+        f"{MAIN_RULESET_CONFIG} must declare an active merge_queue rule"
+    )
+    mq_params = rules_by_type["merge_queue"].get("parameters") or {}
+    assert mq_params.get("grouping_strategy") == "ALLGREEN", (
+        f"protect-main merge_queue must use grouping_strategy='ALLGREEN', "
+        f"got {mq_params.get('grouping_strategy')!r}"
+    )
+    mq_timeout = mq_params.get("check_response_timeout_minutes")
+    assert isinstance(mq_timeout, int) and not isinstance(mq_timeout, bool) and mq_timeout > 0, (
+        f"protect-main merge_queue must set positive check_response_timeout_minutes, got {mq_timeout!r}"
+    )
+    min_entries = mq_params.get("min_entries_to_merge")
+    max_build = mq_params.get("max_entries_to_build")
+    max_merge = mq_params.get("max_entries_to_merge")
+    assert isinstance(min_entries, int) and not isinstance(min_entries, bool) and min_entries >= 1
+    assert isinstance(max_build, int) and not isinstance(max_build, bool) and max_build >= 1
+    assert (
+        isinstance(max_merge, int) and not isinstance(max_merge, bool) and max_merge >= min_entries
+    )
+
+    assert "required_status_checks" in rules_by_type, (
+        f"{MAIN_RULESET_CONFIG} must declare required_status_checks"
+    )
+    required_checks = (rules_by_type["required_status_checks"].get("parameters") or {}).get(
+        "required_status_checks"
+    ) or []
+    assert required_checks, f"{MAIN_RULESET_CONFIG} required_status_checks must not be empty"
+
+    if workflows is None:
+        workflows = {
+            path.name: yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            for path in sorted((root / ".github/workflows").glob("*.yml"))
+        }
+
+    jobs_by_context: dict[str, list[tuple[str, str, dict, dict]]] = {}
+    for wf_name, wf_doc in workflows.items():
+        for job_id, job_doc in (wf_doc.get("jobs") or {}).items():
+            if not isinstance(job_doc, dict):
+                continue
+            context = str(job_doc.get("name") or job_id)
+            jobs_by_context.setdefault(context, []).append((wf_name, job_id, job_doc, wf_doc))
+
+    for check in required_checks:
+        context = str(check.get("context", "")).strip()
+        assert context, f"{MAIN_RULESET_CONFIG} contains a required status check with empty context"
+        matches = jobs_by_context.get(context) or []
+        assert matches, (
+            f"protect-main required status check {context!r} has no matching job in "
+            f".github/workflows/*.yml; add a workflow job named {context!r} with an unfiltered "
+            f"`merge_group:` trigger before requiring it in {MAIN_RULESET_CONFIG}"
+        )
+        for wf_name, job_id, job_doc, wf_doc in matches:
+            triggers = wf_doc.get("on", wf_doc.get(True)) or {}
+            assert "merge_group" in triggers, (
+                f"workflow {wf_name} owns required check {context!r} (job {job_id}) but does not "
+                f"declare a `merge_group:` trigger; without `merge_group:` the merge queue will "
+                f"stall waiting for {context!r}"
+            )
+            assert not triggers["merge_group"], (
+                f"workflow {wf_name} owns required check {context!r} (job {job_id}) and must not "
+                f"filter `merge_group:` (got {triggers['merge_group']!r})"
+            )
+            concurrency = wf_doc.get("concurrency")
+            if isinstance(concurrency, dict) and "cancel-in-progress" in concurrency:
+                cancel = concurrency["cancel-in-progress"]
+                assert cancel is False or cancel == PR_CONCURRENCY_CANCEL, (
+                    f"workflow {wf_name} owns required check {context!r} and must not cancel "
+                    f"merge_group runs (set concurrency.cancel-in-progress to "
+                    f"{PR_CONCURRENCY_CANCEL!r} or false; got {cancel!r})"
+                )
+            job_timeout = job_doc.get("timeout-minutes")
+            if isinstance(job_timeout, int) and not isinstance(job_timeout, bool):
+                assert job_timeout <= mq_timeout, (
+                    f"workflow {wf_name} job {job_id} ({context!r}) timeout-minutes={job_timeout} "
+                    f"exceeds protect-main merge_queue check_response_timeout_minutes={mq_timeout}"
+                )
 
 
 def build_script_bodies(root: Path) -> dict[str, list[str]]:
@@ -2275,6 +2387,18 @@ def self_test_affected_selector() -> None:
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:acp:javadoc",
+        ":plugins:acp:test",
+        ":plugins:atlas-bitmask-nesting:javadoc",
+        ":plugins:atlas-bitmask-nesting:test",
+        ":plugins:atlas-dalsoo-polygon:javadoc",
+        ":plugins:atlas-dalsoo-polygon:test",
+        ":plugins:atlas-folder-layout:javadoc",
+        ":plugins:atlas-folder-layout:test",
+        ":plugins:atlas-maxrects-bssf:javadoc",
+        ":plugins:atlas-maxrects-bssf:test",
+        ":plugins:boundingbox-warp-mirror:javadoc",
+        ":plugins:boundingbox-warp-mirror:test",
         ":plugins:external-psd-edit:javadoc",
         ":plugins:external-psd-edit:test",
         ":plugins:main-view-ime-lock:javadoc",
@@ -2287,6 +2411,8 @@ def self_test_affected_selector() -> None:
         ":plugins:protected-export:test",
         ":plugins:shared:settings-binding:javadoc",
         ":plugins:shared:settings-binding:test",
+        ":plugins:ui-theme:javadoc",
+        ":plugins:ui-theme:test",
         ":plugins:webdav-backup:javadoc",
         ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
@@ -3264,6 +3390,102 @@ def self_test_affected_selector() -> None:
             "dropping adapter-reflection-guardrail-allowlist.json from checkCodeQuality inputs was silently accepted"
         )
 
+    # Negative contract checks for protect-main merge_queue <-> workflow merge_group coupling.
+    real_main_ruleset = json.loads((ROOT / MAIN_RULESET_CONFIG).read_text(encoding="utf-8"))
+    real_workflows = {
+        path.name: yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
+    }
+    check_main_ruleset_merge_queue_contract(ROOT, real_main_ruleset, real_workflows)
+
+    # 1. Adding a required check whose workflow lacks `merge_group:` must fail closed.
+    missing_mg_ruleset = json.loads(json.dumps(real_main_ruleset))
+    for rule in missing_mg_ruleset["baseline"]["rules"]:
+        if rule["type"] == "required_status_checks":
+            rule["parameters"]["required_status_checks"].append(
+                {"context": "missing-merge-group-check", "integration_id": 15368}
+            )
+    missing_mg_workflows = dict(real_workflows)
+    missing_mg_workflows["synthetic-pr-only.yml"] = {
+        "on": {"pull_request": None},
+        "jobs": {
+            "check": {
+                "name": "missing-merge-group-check",
+                "runs-on": "ubuntu-24.04",
+                "timeout-minutes": 10,
+            }
+        },
+    }
+    try:
+        check_main_ruleset_merge_queue_contract(ROOT, missing_mg_ruleset, missing_mg_workflows)
+    except AssertionError as err:
+        assert "merge_group" in str(err) and "missing-merge-group-check" in str(err), str(err)
+    else:
+        raise AssertionError(
+            "required check backed by a workflow without merge_group trigger was silently accepted"
+        )
+
+    # 2. A required check with filtered `merge_group:` must fail closed.
+    filtered_mg_workflows = dict(real_workflows)
+    filtered_mg_workflows["synthetic-pr-only.yml"] = {
+        "on": {"pull_request": None, "merge_group": {"types": ["checks_requested"]}},
+        "jobs": {
+            "check": {
+                "name": "missing-merge-group-check",
+                "runs-on": "ubuntu-24.04",
+                "timeout-minutes": 10,
+            }
+        },
+    }
+    try:
+        check_main_ruleset_merge_queue_contract(ROOT, missing_mg_ruleset, filtered_mg_workflows)
+    except AssertionError as err:
+        assert "must not filter" in str(err), str(err)
+    else:
+        raise AssertionError(
+            "required check with filtered merge_group trigger was silently accepted"
+        )
+
+    # 3. A required check whose workflow cancels merge_group runs in concurrency must fail closed.
+    unsafe_cancel_workflows = dict(real_workflows)
+    unsafe_cancel_workflows["synthetic-pr-only.yml"] = {
+        "on": {"pull_request": None, "merge_group": None},
+        "concurrency": {"group": "synthetic-${{ github.ref }}", "cancel-in-progress": True},
+        "jobs": {
+            "check": {
+                "name": "missing-merge-group-check",
+                "runs-on": "ubuntu-24.04",
+                "timeout-minutes": 10,
+            }
+        },
+    }
+    try:
+        check_main_ruleset_merge_queue_contract(ROOT, missing_mg_ruleset, unsafe_cancel_workflows)
+    except AssertionError as err:
+        assert "must not cancel" in str(err), str(err)
+    else:
+        raise AssertionError("required check with cancel-in-progress: true was silently accepted")
+
+    # 4. A required check with no matching workflow job must fail closed.
+    try:
+        check_main_ruleset_merge_queue_contract(ROOT, missing_mg_ruleset, real_workflows)
+    except AssertionError as err:
+        assert "no matching job" in str(err), str(err)
+    else:
+        raise AssertionError("required check without a matching workflow job was silently accepted")
+
+    # 5. Dropping merge_queue from protect-main baseline must fail closed.
+    no_mq_ruleset = json.loads(json.dumps(real_main_ruleset))
+    no_mq_ruleset["baseline"]["rules"] = [
+        r for r in no_mq_ruleset["baseline"]["rules"] if r["type"] != "merge_queue"
+    ]
+    try:
+        check_main_ruleset_merge_queue_contract(ROOT, no_mq_ruleset, real_workflows)
+    except AssertionError as err:
+        assert "merge_queue" in str(err), str(err)
+    else:
+        raise AssertionError("dropping merge_queue from main-ruleset.json was silently accepted")
+
 
 def _extract_default_code_quality_rules(gradle_source: str) -> tuple[str, ...]:
     """Extract the comma-separated DEFAULT_CODE_QUALITY_RULES string from code-quality.gradle.kts."""
@@ -3318,6 +3540,7 @@ def contract(root: Path) -> None:
     manifest = load_manifest(root)
     gates = workflow_gates(root, gate_options(manifest))
     check_workflow(root, gates)
+    check_main_ruleset_merge_queue_contract(root)
     check_declarations(root, manifest)
     check_gate_ownership(root, manifest, gates)
     check_via_owners(manifest)

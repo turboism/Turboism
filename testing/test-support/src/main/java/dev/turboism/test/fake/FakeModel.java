@@ -73,57 +73,122 @@ public class FakeModel implements CubismModel {
     /** Number of {@link #update()} invocations. */
     public final AtomicInteger updateCalls = new AtomicInteger();
 
+    /** Creates an empty fake model with default identifier and name. */
     public FakeModel() {}
 
+    /**
+     * Factory method returning a new empty fake model.
+     *
+     * @return new fake model instance
+     */
     public static FakeModel create() {
         return new FakeModel();
     }
 
-    /** Resolves a parameter fixture by display id. */
+    /**
+     * Resolves a parameter fixture by display id.
+     *
+     * @param parameterId parameter identifier string
+     * @return matching {@link FakeParameter}
+     */
     public FakeParameter parameter(final String parameterId) {
         return (FakeParameter) parameters().find(new ParameterId(parameterId));
     }
 
+    /**
+     * Appends a parameter to this model.
+     *
+     * @param parameter parameter to add
+     * @return this fake model
+     */
     public FakeModel addParameter(final Parameter parameter) {
         parameters.add(Objects.requireNonNull(parameter, "parameter"));
         return this;
     }
 
+    /**
+     * Appends a glue entry to this model.
+     *
+     * @param glue glue to add
+     * @return this fake model
+     */
     public FakeModel addGlue(final Glue glue) {
         glues.add(Objects.requireNonNull(glue, "glue"));
         return this;
     }
 
+    /**
+     * Configures the texture library returned by {@link #textures()}.
+     *
+     * @param newTextures model textures facade
+     * @return this fake model
+     */
     public FakeModel withTextures(final ModelTextures newTextures) {
         this.textures = newTextures;
         return this;
     }
 
+    /**
+     * Configures the batch parameter-binding facade returned by {@link #parameterBindingBatch()}.
+     *
+     * @param batch batch parameter-binding operations
+     * @return this fake model
+     */
     public FakeModel withParameterBindingBatch(final ParameterBindingBatchOperations batch) {
         this.parameterBindingBatch = batch;
         return this;
     }
 
+    /**
+     * Configures the factory backing {@link #parameterBindings(ParameterId)}.
+     *
+     * @param factory per-parameter binding operations factory
+     * @return this fake model
+     */
     public FakeModel withParameterBindings(final Function<ParameterId, ParameterBindingOperations> factory) {
         this.parameterBindingsFactory = factory;
         return this;
     }
 
+    /**
+     * Overrides the {@link Parts} view returned by {@link #parts()}.
+     *
+     * @param newParts custom parts view
+     * @return this fake model
+     */
     public FakeModel withParts(final Parts newParts) {
         this.partsOverride = newParts;
         return this;
     }
 
+    /**
+     * Overrides the {@link Drawables} view returned by {@link #drawables()}.
+     *
+     * @param newDrawables custom drawables view
+     * @return this fake model
+     */
     public FakeModel withDrawables(final Drawables newDrawables) {
         this.drawablesOverride = newDrawables;
         return this;
     }
 
+    /**
+     * Sets a callback invoked whenever {@link #update()} runs.
+     *
+     * @param action update hook callback
+     * @return this fake model
+     */
     public FakeModel withUpdateAction(final Runnable action) {
         this.updateAction = Objects.requireNonNull(action, "action");
         return this;
     }
 
+    /**
+     * Sets the supplier for {@link Glues#providerVersion()}.
+     *
+     * @param supplier provider version supplier
+     * @return this fake model
+     */
     public FakeModel withGlueProviderVersion(final Supplier<Optional<String>> supplier) {
         this.glueProviderVersion = Objects.requireNonNull(supplier, "supplier");
         return this;

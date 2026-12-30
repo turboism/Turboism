@@ -9,6 +9,7 @@ import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +60,21 @@ public interface AcpChatView {
      * @param nativeCodex the native codex
      */
     default void showCommands(List<String> commands, boolean nativeCodex) {}
+
+    /**
+     * Handles show structured slash command descriptors.
+     *
+     * @param commands the structured command descriptors
+     * @param nativeCodex the native codex
+     */
+    default void showCommandDescriptors(
+            final List<AcpSlashCommandSupport.CommandDescriptor> commands, final boolean nativeCodex) {
+        showCommands(
+                commands.stream()
+                        .map(AcpSlashCommandSupport.CommandDescriptor::name)
+                        .toList(),
+                nativeCodex);
+    }
 
     /**
      * Handles show config updating.

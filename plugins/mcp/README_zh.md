@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.43` |
+| 版本 | `0.68.48` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 235 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 239 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -316,6 +316,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.animation.keyframe.batch_write` | 在单次原生 Undo 中跨轨道批量写入动画关键帧、曲线更新与属性编辑。 |
 | `turboism.animation.selection.retime` | 在单次原生 Undo 中围绕 `EARLIEST` 或 `LATEST` 锚点对跨轨道显式关键帧选区、场景标记与用户数据事件执行局部仿射重定时，支持 `dryRun` 预检。 |
 | `turboism.animation.keyframe.paste` | 在单次原生 Undo 中按时间偏移粘贴带入向贝塞尔曲线段或缓动预设的关键帧，按策略自动创建或激活缺失参数轨道，支持 `dryRun` 预检。 |
+| `turboism.animation.loop.phase_offset` | 在单次原生 Undo 中通过解析 de Casteljau 贝塞尔分割对 `[loopStartFrame, loopEndFrame]` 内的循环动画曲线执行巡回相位偏移并支持多属性级联延迟，支持 `dryRun` 预检。 |
 | `turboism.animation.effects.read` | 读取 `.can3` 场景上活动的动画轨道效果（眼部闪烁、口型同步与 MotionSync 播放绑定）。 |
 | `turboism.animation.effects.write` | 带原生 Undo 更新 `.can3` 场景的动画轨道效果设置。 |
 | `turboism.animation.bookmark.read` | 读取活动 `.can3` 动画场景上的时间轴书签与标记。 |
@@ -329,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | 列出、读取、应用与管理原生 Cubism MotionSync 预设。 |
 | `turboism.motion_sync.io` | 通过用户授权的文件句柄导入与导出 `.motionsync3.json` 配置。 |
 | `turboism.motion_sync.ow_preview` | 在 OWViewer 中控制实时 MotionSync 预览播放与诊断。 |
+| `turboism.motion_sync.analyze_headless` | 查询原生 CRI MotionSync 引擎信息，并在不打开 OWViewer 的情况下从 WAV 文件授权或单声道 PCM 采样在非 EDT 线程执行无状态无头音频分析。 |
 | `turboism.auto_yure.read` | 读取原生 Cubism 自动摇动（`AutoYure`）绑定与变形配置（Cubism `5.1.00+`）。 |
 | `turboism.auto_yure.apply` | 带 `expectedState` CAS 校验与独立原生 Undo 应用或移除原生 Cubism 自动摇动（`AutoYure`）绑定（Cubism `5.1.00+`）。 |
 | `turboism.deformer.auto_create` | 在单次原生 Undo 步骤中按选定或指定子对象尺寸自动创建曲面或旋转变形器。 |
@@ -349,6 +351,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.authoring.blend_shapes.read` | 从创作快照读取融合变形参数定义、权重与存储形状。 |
 | `turboism.authoring.blend_shapes.apply` | 带原生 Undo 应用类型化融合变形参数权重与形状更新。 |
 | `turboism.authoring.head3d.load` | 通过一次性 READ 授权将用户批准的 `.glb` 或 `.obj` 3D 头部参考网格加载到当前 MCP 会话。 |
+| `turboism.authoring.intent.compile` | 将声明式 `axis` 或 `physics` 创作意图只读编译为经 Schema 校验的标准事务 `steps`，支持可选 `expectedState` 校验且不修改模型或 Undo 历史。 |
+| `turboism.authoring.intent.apply` | 在单个命名 Undo 事务内编译并原子应用声明式 `axis` 或 `physics` 创作意图，支持 `expectedState` CAS 校验与 `geometrySafety`（`enforce` 或 `warn_only`）几何安全门禁。 |
 | `turboism.authoring.keyforms.manage` | 带原生 Undo 在 ArtMesh、曲面变形器和旋转变形器上添加、移除、复制、反转或规范化普通关键形条目。 |
 | `turboism.authoring.masks.import_psd` | 预览（`dryRun: true`）或带原生 Undo 从授权 PSD 将剪贴蒙版关系导入活动模型。 |
 | `turboism.authoring.meshes.inspect_texture` | 返回 ArtMesh 的裁剪 PNG 纹理（可选线框叠加）、坐标仿射矩阵与 Alpha 轮廓。 |
@@ -567,7 +571,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 235 个类型化工具工作流。 |
+| `mcp.tools` | 发布 239 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -636,7 +640,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 - **状态：** 预览。
 - 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
 - 已支持 `GET /mcp` SSE 流、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` 回放（`EVENT_GAP`）以及异步任务 `notifications/turboism/job_completed` / `awaitTimeoutMs`；进度通知、`tools`/`prompts` 列表变更通知和 MCP Tasks 尚未实现。
-- 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
+- 由于 MCP 插件未声明 `turboism.ui.workspace.modify`，工作区切换和默认布局变更在 MCP 中被有意设为不可用。
 - 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；其中 `turboism.documents.import_scene_from_animation` 会包裹在单个动画文档 Undo 组内，而外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
 - 性能采样、画布/配置文件、纹理像素导入、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。纹理库增删、物理模拟/预设、动画编辑/导出和图集布局规划/应用已由上述类型化工具提供。
@@ -652,6 +656,27 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.48
+
+- 新增无状态原生 MotionSync 无头音频分析工具（`turboism.motion_sync.analyze_headless`），支持查询原生 CRI 引擎信息，并在不打开 OWViewer 的情况下从 WAV 文件授权或单声道 PCM 采样在非 EDT 线程执行音频分析。
+
+### 0.68.47
+
+- 新增声明式创作意图只读编译工具（`turboism.authoring.intent.compile`）与单事务原子执行工具（`turboism.authoring.intent.apply`），支持 `axis` 与 `physics` 意图、`expectedState` CAS 校验与 `geometrySafety` 几何安全门禁。
+
+### 0.68.46
+
+- 针对 `turboism.ui.workspace.modify` 权限（83 个规范 `PermissionIds`）更新内置插件开发指南与 MCP 帮助目录。
+
+### 0.68.45
+
+- 为 `turboism.model_objects.read` 与 `turboism.drawables.read` 新增只读且绑定修订状态的删除影响预览（`preview_delete`、`preview_remove`）与双向对象引用图（`relations`）操作。
+
+### 0.68.44
+
+- 面向 Cubism 5.3.00+ 扩展 `fade_setting`（支持 `-1` 继承时长和可选 `scope`）与 `reflect_fade`（支持可选 `sourceModelTrackName` 和 `targetSceneNames`）的 MCP 参数化命令契约。
+- 通过 `EditorSceneExportScope` 在 MCP 动作、视频、GIF 动图和 PNG 序列导出选项中支持可选的 `sceneScope`（`ACTIVE_SCENE`、`EXPORT_FLAGGED_SCENES`、`EXPLICIT_SCENES`）。
 
 ### 0.68.43
 

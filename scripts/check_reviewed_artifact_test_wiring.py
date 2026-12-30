@@ -22,6 +22,12 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import strip_java_comments_and_strings
+
 CUBISM_JAR_ASSUMPTION_MARKERS: tuple[str, ...] = (
     "TURBOISM_CUBISM_REF",
     "cubism-host-artifacts",
@@ -75,10 +81,109 @@ EXCLUDED_TYPE_NAMES: frozenset[str] = frozenset(
         "ClassFileTransformer",
         "VerificationManifest",
         "AbstractHookContributor",
+        "AbstractAccelerationHookContributor",
         "DeferredHookContributor",
         "StaticMethodHookContributor",
+        "Transformer",
+        "PremainTransformerInstaller",
+        "StartupSuppressionInstaller",
     }
 )
+
+REVIEWED_ARTIFACT_MARKER_RE = re.compile(r"@ReviewedCubismArtifactTest\b")
+TYPE_DECLARATION_RE = re.compile(r"\b(?:class|interface|record|enum)\b")
+
+# Tests tagged @ReviewedCubismArtifactTest that only inspect a single-JAR admission
+# sample (e.g., turboism.test.cubismEditorJar) rather than 21-JAR bytecode weaving.
+EXCLUDED_COVERAGE_TEST_FILES: frozenset[str] = frozenset(
+    {
+        "bootstrap/src/test/java/dev/turboism/bootstrap/RepackedHostHookAdmissionTest.java",
+    }
+)
+
+
+def _strip_java_imports(text: str) -> str:
+    """Remove Java import statements so imported names cannot trigger false matches."""
+    return re.sub(r"^\s*import\s+[^;]+;\s*$", "", text, flags=re.MULTILINE)
+
+
+def _sanitize_java_source(text: str) -> str:
+    """Strip comments, string/char literals, and import statements from Java source."""
+    return _strip_java_imports(strip_java_comments_and_strings(text))
+
+
+def _find_annotated_declaration_open_brace(cleaned: str, start_idx: int) -> int | None:
+    """Find the opening '{' of the class or method declaration following an annotation."""
+    paren_depth = 0
+    idx = start_idx
+    length = len(cleaned)
+    while idx < length:
+        ch = cleaned[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif paren_depth == 0:
+            if ch == "{":
+                return idx
+            if ch in (";", "}"):
+                return None
+        idx += 1
+    return None
+
+
+def _extract_brace_block(text: str, open_brace_idx: int) -> str:
+    """Extract a balanced brace block starting at open_brace_idx."""
+    depth = 1
+    idx = open_brace_idx + 1
+    length = len(text)
+    while idx < length and depth > 0:
+        ch = text[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        idx += 1
+    return text[open_brace_idx:idx]
+
+
+def _strip_parenthesized_groups(text: str) -> str:
+    """Remove parenthesized argument lists from a sanitized declaration header."""
+    out: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _has_class_level_annotation(cleaned: str, marker_re: re.Pattern[str]) -> bool:
+    """Return True when marker_re annotates a type declaration (class/record/enum/interface)."""
+    for match in marker_re.finditer(cleaned):
+        open_brace = _find_annotated_declaration_open_brace(cleaned, match.end())
+        if open_brace is None:
+            continue
+        header = _strip_parenthesized_groups(cleaned[match.end() : open_brace])
+        if TYPE_DECLARATION_RE.search(header) is not None:
+            return True
+    return False
+
+
+def _extract_reviewed_test_scopes(cleaned: str) -> list[str]:
+    """Extract lexically sanitized declaration scopes annotated with @ReviewedCubismArtifactTest."""
+    scopes: list[str] = []
+    for match in REVIEWED_ARTIFACT_MARKER_RE.finditer(cleaned):
+        open_brace = _find_annotated_declaration_open_brace(cleaned, match.end())
+        if open_brace is None:
+            continue
+        header = cleaned[match.end() : open_brace]
+        block = _extract_brace_block(cleaned, open_brace)
+        scopes.append(header + block)
+    return scopes
 
 
 def _extract_gradle_task_block(build_text: str, task_name: str) -> str | None:
@@ -178,6 +283,37 @@ def check_gradle_tag_discovery(repo_root: Path) -> list[str]:
     return violations
 
 
+def summarize_test_classification(repo_root: Path) -> dict[str, list[str]]:
+    """Summarize Cubism artifact test classification into reviewed, mixed, and host-app-lib buckets."""
+    summary: dict[str, list[str]] = {
+        "reviewed_only": [],
+        "method_level_mixed": [],
+        "class_level_host_app_lib": [],
+        "method_level_host_app_lib": [],
+    }
+    for module in ("runtime", "bootstrap"):
+        test_root = repo_root / module / "src/test/java"
+        if not test_root.is_dir():
+            continue
+        for java_file in sorted(test_root.rglob("*Test.java")):
+            rel_path = java_file.relative_to(repo_root).as_posix()
+            cleaned = _sanitize_java_source(java_file.read_text(encoding="utf-8"))
+            has_reviewed = REVIEWED_ARTIFACT_MARKER_RE.search(cleaned) is not None
+            has_host_app_lib = HOST_APP_LIB_MARKER_RE.search(cleaned) is not None
+            if not (has_reviewed or has_host_app_lib):
+                continue
+            class_level_host = _has_class_level_annotation(cleaned, HOST_APP_LIB_MARKER_RE)
+            if has_reviewed and has_host_app_lib and not class_level_host:
+                summary["method_level_mixed"].append(rel_path)
+            elif has_reviewed and not has_host_app_lib:
+                summary["reviewed_only"].append(rel_path)
+            elif class_level_host:
+                summary["class_level_host_app_lib"].append(rel_path)
+            else:
+                summary["method_level_host_app_lib"].append(rel_path)
+    return summary
+
+
 def check_test_classification(repo_root: Path) -> list[str]:
     """Verify every Cubism-JAR assumption test is classified and every reason is non-blank."""
     violations: list[str] = []
@@ -188,6 +324,7 @@ def check_test_classification(repo_root: Path) -> list[str]:
         for java_file in sorted(test_root.rglob("*Test.java")):
             rel_path = java_file.relative_to(repo_root).as_posix()
             text = java_file.read_text(encoding="utf-8")
+            cleaned = _sanitize_java_source(text)
 
             # Check every @HostAppLibArtifactTest has a non-blank reason.
             for match in HOST_APP_LIB_MARKER_RE.finditer(text):
@@ -197,13 +334,21 @@ def check_test_classification(repo_root: Path) -> list[str]:
                         f"{rel_path}: @HostAppLibArtifactTest must specify a non-blank reason"
                     )
 
+            has_reviewed = REVIEWED_ARTIFACT_MARKER_RE.search(cleaned) is not None
+            has_host_app_lib = HOST_APP_LIB_MARKER_RE.search(cleaned) is not None
+            if has_reviewed and has_host_app_lib:
+                if _has_class_level_annotation(cleaned, HOST_APP_LIB_MARKER_RE):
+                    violations.append(
+                        f"{rel_path}: class-level @HostAppLibArtifactTest must not be combined "
+                        "with @ReviewedCubismArtifactTest; move @HostAppLibArtifactTest to "
+                        "individual app/lib-dependent methods."
+                    )
+
             if ASSUMPTION_CALL_RE.search(text) is None:
                 continue
             if not any(marker in text for marker in CUBISM_JAR_ASSUMPTION_MARKERS):
                 continue
 
-            has_reviewed = "@ReviewedCubismArtifactTest" in text
-            has_host_app_lib = "@HostAppLibArtifactTest" in text
             if not (has_reviewed or has_host_app_lib):
                 violations.append(
                     f"{rel_path}: Cubism-JAR assumption test must declare "
@@ -213,8 +358,9 @@ def check_test_classification(repo_root: Path) -> list[str]:
 
 
 def _collect_type_refs(text: str) -> set[str]:
+    cleaned = _sanitize_java_source(text)
     refs: set[str] = set()
-    for match in TYPE_TOKEN_RE.finditer(text):
+    for match in TYPE_TOKEN_RE.finditer(cleaned):
         name = match.group(1)
         if name not in EXCLUDED_TYPE_NAMES and name.endswith(REF_SUFFIXES):
             refs.add(name)
@@ -253,14 +399,19 @@ def check_hook_contributor_coverage(repo_root: Path) -> list[str]:
             for java_file in main_root.rglob("*.java"):
                 all_main_by_name[java_file.stem] = java_file
 
-    tagged_test_texts: list[str] = []
+    tagged_test_scopes: list[str] = []
     for module in ("runtime", "bootstrap"):
         test_root = repo_root / module / "src/test/java"
         if test_root.is_dir():
             for java_file in sorted(test_root.rglob("*.java")):
+                rel_path = java_file.relative_to(repo_root).as_posix()
+                if rel_path in EXCLUDED_COVERAGE_TEST_FILES:
+                    continue
                 text = java_file.read_text(encoding="utf-8")
-                if "@ReviewedCubismArtifactTest" in text:
-                    tagged_test_texts.append(text)
+                if "@ReviewedCubismArtifactTest" not in text:
+                    continue
+                cleaned = _sanitize_java_source(text)
+                tagged_test_scopes.extend(_extract_reviewed_test_scopes(cleaned))
 
     uncovered_contributors: set[str] = set()
     all_concrete_contributors: set[str] = set()
@@ -292,7 +443,7 @@ def check_hook_contributor_coverage(repo_root: Path) -> list[str]:
             )
 
         ref_pattern = re.compile(r"\b(?:" + "|".join(re.escape(r) for r in sorted(refs)) + r")\b")
-        if not any(ref_pattern.search(test_text) for test_text in tagged_test_texts):
+        if not any(ref_pattern.search(scope) for scope in tagged_test_scopes):
             uncovered_contributors.add(cls_name)
 
     new_uncovered = sorted(uncovered_contributors - baseline_set)
@@ -350,8 +501,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {violation}", file=sys.stderr)
         return 1
 
+    summary = summarize_test_classification(repo_root)
     print(
         "OK: reviewedCubismArtifactTest tag wiring, test classification, and HookContributor coverage verified."
+    )
+    print(
+        "Classification summary: "
+        f"{len(summary['reviewed_only'])} reviewed-only, "
+        f"{len(summary['method_level_mixed'])} method-level mixed, "
+        f"{len(summary['class_level_host_app_lib'])} class-level @HostAppLibArtifactTest "
+        "(prefer method-level annotations when pure static 21-JAR checks can be split out), "
+        f"{len(summary['method_level_host_app_lib'])} method-level @HostAppLibArtifactTest."
     )
     return 0
 

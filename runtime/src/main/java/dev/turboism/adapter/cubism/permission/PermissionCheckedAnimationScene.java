@@ -1,5 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
@@ -552,6 +555,26 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                         || result.writtenKeyframes() > 0
                         || result.createdAttributes() > 0
                         || result.activatedAttributes() > 0);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        facade.requireModelRead("model.animationScene.planCyclicPhaseOffset");
+        final AnimationCyclicPhaseOffsetRequest checked = Objects.requireNonNull(request, "request");
+        return delegate.planCyclicPhaseOffset(checked);
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        facade.requireModelWrite("model.animationScene.applyCyclicPhaseOffset");
+        final AnimationCyclicPhaseOffsetRequest checked = Objects.requireNonNull(request, "request");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.applyCyclicPhaseOffset(checked),
+                result -> result.affectedAttributes() > 0
+                        || result.movedKeyframes() > 0
+                        || result.boundaryKeyframesInserted() > 0);
     }
 
     @Override

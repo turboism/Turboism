@@ -2013,6 +2013,71 @@ final class AcpClientTest {
         }
     }
 
+    @Test
+    void availableCommandsUpdatePreservesDescriptionAndInputHint() throws Exception {
+        final var receivedDescriptors = new java.util.concurrent.CompletableFuture<
+                List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor>>();
+        final var fallbackNames = new java.util.concurrent.CompletableFuture<List<String>>();
+        try (ScriptedTransport transport = new ScriptedTransport((request, output) -> {
+                    long id = (Long) request.get("id");
+                    if ("initialize".equals(request.get("method"))) {
+                        output.response(id, Map.of("protocolVersion", 1L, "agentCapabilities", Map.of()));
+                    } else if ("session/prompt".equals(request.get("method"))) {
+                        output.notification(
+                                "session/update",
+                                Map.of(
+                                        "sessionId",
+                                        "s1",
+                                        "update",
+                                        Map.of(
+                                                "sessionUpdate",
+                                                "available_commands_update",
+                                                "availableCommands",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "review",
+                                                                "description",
+                                                                "Review local diff",
+                                                                "input",
+                                                                Map.of("hint", "<branch or path>")),
+                                                        Map.of("name", "/compact", "description", "Compact context"),
+                                                        Map.of("name", "status")))));
+                        output.response(id, Map.of("stopReason", "end_turn"));
+                    }
+                });
+                AcpClient client = new AcpClient(transport, new AcpListener() {
+                    @Override
+                    public void availableCommandDescriptors(
+                            final AcpClient source,
+                            final String sessionId,
+                            final List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor>
+                                    commands) {
+                        receivedDescriptors.complete(commands);
+                        AcpListener.super.availableCommandDescriptors(source, sessionId, commands);
+                    }
+
+                    @Override
+                    public void availableCommands(
+                            final AcpClient source, final String sessionId, final List<String> commands) {
+                        fallbackNames.complete(commands);
+                    }
+                })) {
+            client.initialize(Duration.ofSeconds(2));
+            assertEquals("end_turn", client.prompt("s1", "hello").get(2, TimeUnit.SECONDS));
+            final var expected = List.of(
+                    new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                            "/review", "Review local diff", "<branch or path>"),
+                    new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                            "/compact", "Compact context", ""),
+                    new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor("/status", "", ""));
+            assertEquals(expected, receivedDescriptors.get(2, TimeUnit.SECONDS));
+            assertEquals(expected, client.commandDescriptors("s1"));
+            assertEquals(List.of("/review", "/compact", "/status"), fallbackNames.get(2, TimeUnit.SECONDS));
+            assertEquals(List.of("/review", "/compact", "/status"), client.commands("s1"));
+        }
+    }
+
     private static ScriptedTransport rawOutputTransport(String kind, Map<String, Object> fields) throws IOException {
         return new ScriptedTransport((request, output) -> {
             long id = (Long) request.get("id");

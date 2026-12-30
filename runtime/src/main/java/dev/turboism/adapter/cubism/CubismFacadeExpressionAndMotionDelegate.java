@@ -770,6 +770,25 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 return live.owAnalyzedResult();
             }
 
+            @Override
+            public HeadlessEngineInfo headlessEngineInfo() {
+                return CubismFacadeAdapters.motionSyncHeadlessEngineInfo(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable);
+            }
+
+            @Override
+            public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+                return CubismFacadeAdapters.motionSyncAnalyzeHeadless(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable, this::resolveMotionSyncReadSource, request);
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                    final HeadlessAnalysisRequest request) {
+                return CubismFacadeAdapters.motionSyncAnalyzeHeadlessAsync(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable, this::resolveMotionSyncReadSource, request);
+            }
+
             private void requireMotionSyncWrite(final String operation) {
                 facade.requireModelRead(operation);
                 facade.requireModelWrite(operation);
@@ -777,24 +796,12 @@ final class CubismFacadeExpressionAndMotionDelegate {
 
             private java.nio.file.Path resolveMotionSyncWriteTarget(
                     final dev.turboism.sdk.ui.UserFileHandle targetFile) {
-                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
-                        facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
-                if (resolved == null) {
-                    throw new IllegalArgumentException(
-                            "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
-                }
-                return resolved;
+                return CubismFacadeAdapters.resolveOwWriteTarget(facade.pluginId(), targetFile);
             }
 
             private java.nio.file.Path resolveMotionSyncReadSource(
                     final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
-                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
-                        facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
-                if (resolved == null) {
-                    throw new IllegalArgumentException(
-                            "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
-                }
-                return resolved;
+                return CubismFacadeAdapters.resolveOwReadSource(facade.pluginId(), sourceFile);
             }
         };
     }

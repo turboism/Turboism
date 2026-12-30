@@ -31,11 +31,11 @@ fi
 turboism_require_task_version update-check "$version" || exit 2
 
 case "$mode" in
-  new|current|safe|demo) ;;
-  *)
-    echo "update-check validation: mode must be new, current, safe or demo: $mode" >&2
-    exit 2
-    ;;
+new | current | safe | demo) ;;
+*)
+  echo "update-check validation: mode must be new, current, safe or demo: $mode" >&2
+  exit 2
+  ;;
 esac
 
 # The published stable identity the checker is compared against. The presentation is a native
@@ -55,7 +55,10 @@ probe_jar="$repo_root/build/update-check-host-validation-exerciser.jar"
 runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 
 for required in "$runner" "$agent_jar" "$probe_jar"; do
-  [ -f "$required" ] || { echo "update-check validation: required input missing: $required" >&2; exit 2; }
+  [ -f "$required" ] || {
+    echo "update-check validation: required input missing: $required" >&2
+    exit 2
+  }
 done
 
 # The installed identity comes from the packaged bundle itself, never from a guess, so the mode
@@ -82,35 +85,35 @@ require_core_at_least() {
 }
 
 case "$mode" in
-  new)
-    if require_core_at_least; then
-      echo "update-check validation: mode 'new' needs a bundle older than $published_version," >&2
-      echo "  but this bundle embeds $installed_version." >&2
-      echo "  Rebuild it first: ./gradlew previewBundle -PturboismVersion=<older>" >&2
-      exit 2
-    fi
-    expected_build="$published_build"
-    ;;
-  current)
-    if ! require_core_at_least || [ "$installed_core" != "$published_version" ]; then
-      echo "update-check validation: mode 'current' needs a bundle at $published_version," >&2
-      echo "  but this bundle embeds $installed_version." >&2
-      exit 2
-    fi
-    expected_build=''
-    ;;
-  safe)
-    expected_build=''
-    ;;
-  demo)
-    if require_core_at_least; then
-      echo "update-check validation: mode 'demo' needs a bundle older than $published_version," >&2
-      echo "  but this bundle embeds $installed_version." >&2
-      echo "  Rebuild it first: ./gradlew previewBundle -PturboismVersion=<older>" >&2
-      exit 2
-    fi
-    expected_build="$published_build"
-    ;;
+new)
+  if require_core_at_least; then
+    echo "update-check validation: mode 'new' needs a bundle older than $published_version," >&2
+    echo "  but this bundle embeds $installed_version." >&2
+    echo "  Rebuild it first: ./gradlew previewBundle -PturboismVersion=<older>" >&2
+    exit 2
+  fi
+  expected_build="$published_build"
+  ;;
+current)
+  if ! require_core_at_least || [ "$installed_core" != "$published_version" ]; then
+    echo "update-check validation: mode 'current' needs a bundle at $published_version," >&2
+    echo "  but this bundle embeds $installed_version." >&2
+    exit 2
+  fi
+  expected_build=''
+  ;;
+safe)
+  expected_build=''
+  ;;
+demo)
+  if require_core_at_least; then
+    echo "update-check validation: mode 'demo' needs a bundle older than $published_version," >&2
+    echo "  but this bundle embeds $installed_version." >&2
+    echo "  Rebuild it first: ./gradlew previewBundle -PturboismVersion=<older>" >&2
+    exit 2
+  fi
+  expected_build="$published_build"
+  ;;
 esac
 
 # The demo session is meant to be looked at and clicked. After the probe reports its handoff the

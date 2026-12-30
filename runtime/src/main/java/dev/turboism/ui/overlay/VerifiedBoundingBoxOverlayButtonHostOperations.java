@@ -1,9 +1,10 @@
 package dev.turboism.ui.overlay;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.UiBoundingBoxOverlayAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -15,7 +16,8 @@ import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.net.URL;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -265,6 +267,12 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
         }
     }
 
+    private static final String BOUNDS_TABLE = "bounding-box-overlay-button-bounds";
+    private static final MethodType OBJECT_GETTER = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType FLOAT_GETTER = MethodType.methodType(float.class, Object.class);
+    private static final ReflectCaches.PerClassCache<BoundsHandles> BOUNDS_HANDLES =
+            ReflectCaches.perClass(BoundsHandles::bind);
+
     private static String buttonBounds(final Object entity) {
         final String rect = rectOnComponent(entity);
         final String world = worldTranslation(entity);
@@ -272,45 +280,113 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
     }
 
     private static String rectOnComponent(final Object entity) {
+        if (entity == null) {
+            return "unavailable";
+        }
         try {
-            final Object rect = invokeNoArg(entity, "getRectOnComponent");
+            final MethodHandle getRect = BOUNDS_HANDLES.get(entity.getClass()).rectOnComponent;
+            final Object rect = getRect == null ? null : getRect.invokeExact(entity);
             if (rect != null) {
-                return floatGetter(rect, "getX") + "," + floatGetter(rect, "getY")
-                        + "," + floatGetter(rect, "getWidth") + ","
-                        + floatGetter(rect, "getHeight");
+                final BoundsHandles rectHandles = BOUNDS_HANDLES.get(rect.getClass());
+                return invokeFloat(rectHandles.rectX, rect) + "," + invokeFloat(rectHandles.rectY, rect)
+                        + "," + invokeFloat(rectHandles.rectWidth, rect) + ","
+                        + invokeFloat(rectHandles.rectHeight, rect);
             }
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
         return "unavailable";
     }
 
     private static String worldTranslation(final Object entity) {
+        if (entity == null) {
+            return "unavailable";
+        }
         try {
-            final Object transform = invokeNoArg(entity, "getTransform");
-            final Object affine = transform == null ? null : invokeNoArg(transform, "getLocalToWorldAffine");
-            if (affine instanceof AffineTransform at) {
-                return at.getTranslateX() + "," + at.getTranslateY();
+            final MethodHandle getTransform = BOUNDS_HANDLES.get(entity.getClass()).transform;
+            final Object transform = getTransform == null ? null : getTransform.invokeExact(entity);
+            if (transform != null) {
+                final MethodHandle getAffine = BOUNDS_HANDLES.get(transform.getClass()).localToWorldAffine;
+                final Object affine = getAffine == null ? null : getAffine.invokeExact(transform);
+                if (affine instanceof AffineTransform at) {
+                    return at.getTranslateX() + "," + at.getTranslateY();
+                }
             }
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
         return "unavailable";
     }
 
-    private static Object invokeNoArg(final Object target, final String name) {
+    private static float invokeFloat(final MethodHandle handle, final Object target) {
+        if (handle == null) {
+            return Float.NaN;
+        }
         try {
-            final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
-            return HostHandleBinder.invokeMethod(method, target);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            return null;
+            return (float) handle.invokeExact(target);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Float.NaN;
         }
     }
 
-    private static float floatGetter(final Object target, final String name) {
-        try {
-            final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
-            return ((Number) HostHandleBinder.invokeMethod(method, target)).floatValue();
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            return Float.NaN;
+    private static final class BoundsHandles {
+        private static final BoundsHandles EMPTY = new BoundsHandles(null, null, null, null, null, null, null);
+
+        private final MethodHandle rectOnComponent;
+        private final MethodHandle transform;
+        private final MethodHandle localToWorldAffine;
+        private final MethodHandle rectX;
+        private final MethodHandle rectY;
+        private final MethodHandle rectWidth;
+        private final MethodHandle rectHeight;
+
+        private BoundsHandles(
+                final MethodHandle rectOnComponent,
+                final MethodHandle transform,
+                final MethodHandle localToWorldAffine,
+                final MethodHandle rectX,
+                final MethodHandle rectY,
+                final MethodHandle rectWidth,
+                final MethodHandle rectHeight) {
+            this.rectOnComponent = rectOnComponent;
+            this.transform = transform;
+            this.localToWorldAffine = localToWorldAffine;
+            this.rectX = rectX;
+            this.rectY = rectY;
+            this.rectWidth = rectWidth;
+            this.rectHeight = rectHeight;
+        }
+
+        private static BoundsHandles bind(final Class<?> type) {
+            try {
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(BOUNDS_TABLE, type.getClassLoader());
+                return new BoundsHandles(
+                        optionalVirtual(binder, type, "buttonGetRectOnComponent", OBJECT_GETTER),
+                        optionalVirtual(binder, type, "entityGetTransform", OBJECT_GETTER),
+                        optionalVirtual(binder, type, "transformGetLocalToWorldAffine", OBJECT_GETTER),
+                        optionalVirtual(binder, type, "rectGetX", FLOAT_GETTER),
+                        optionalVirtual(binder, type, "rectGetY", FLOAT_GETTER),
+                        optionalVirtual(binder, type, "rectGetWidth", FLOAT_GETTER),
+                        optionalVirtual(binder, type, "rectGetHeight", FLOAT_GETTER));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return EMPTY;
+            }
+        }
+
+        private static MethodHandle optionalVirtual(
+                final HostTableHandleBinder binder,
+                final Class<?> owner,
+                final String bindingId,
+                final MethodType shape) {
+            try {
+                return binder.optionalVirtual(owner, bindingId, shape);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return null;
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import dev.turboism.plugin.mcp.domain.animation.McpOwPreviewTools;
 import dev.turboism.plugin.mcp.domain.animation.McpOwProjectTools;
 import dev.turboism.plugin.mcp.domain.animation.McpOwUserDataTools;
 import dev.turboism.plugin.mcp.domain.animation.McpPhysicsDomain;
+import dev.turboism.plugin.mcp.domain.common.McpAuthoringIntentDomain;
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpGuideResources;
@@ -476,11 +477,10 @@ public final class McpServerLauncher {
         final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpMeshEditDomain meshEdit =
                 new McpMeshEditDomain(checked.meshEdit(), authoringTransactions, execution, storedAuthoring::context);
-        final McpBlendShapeDomain blendShapes =
-                new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
+        final var blendShapes = new McpBlendShapeDomain(cubism, execution, storedAuthoring::context);
         final McpParameterInterpolationDomain parameterInterpolation =
-                new McpParameterInterpolationDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
+                new McpParameterInterpolationDomain(cubism, execution, storedAuthoring::context);
+        final McpSkinningDomain skinning = new McpSkinningDomain(cubism, execution);
         final McpDeformPathDomain deformPaths =
                 new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpModelTemplateDomain templates =
@@ -513,13 +513,11 @@ public final class McpServerLauncher {
                 documents,
                 McpToolCatalog.combine(spatialSummary.tools(), parameterStructure.tools()));
         final McpDraftStore drafts = new McpDraftStore();
+        final var bus = checked.eventBus();
         final List<Registration> eventRegistrations = List.of(
-                checked.eventBus().subscribe(HistoryLifecycleEvent.After.class, drafts::onHistoryLifecycle),
-                checked.eventBus()
-                        .subscribe(ProjectDocumentLifecycleEvent.After.class, drafts::onProjectDocumentLifecycle),
-                checked.eventBus()
-                        .subscribe(
-                                ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
+                bus.subscribe(HistoryLifecycleEvent.After.class, drafts::onHistoryLifecycle),
+                bus.subscribe(ProjectDocumentLifecycleEvent.After.class, drafts::onProjectDocumentLifecycle),
+                bus.subscribe(ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(
                         production.tools(),
@@ -586,8 +584,10 @@ public final class McpServerLauncher {
                 execution,
                 catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
                         catalog, new McpReferenceTransfers(references, catalog, execution).tools()))),
-                toolSource -> new McpDraftDomain(toolSource, authoringTransactions, cubism, drafts, authoringSnapshots)
-                        .tools(execution),
+                toolSource -> McpToolCatalog.combine(
+                        new McpDraftDomain(toolSource, authoringTransactions, cubism, drafts, authoringSnapshots)
+                                .tools(execution),
+                        new McpAuthoringIntentDomain(toolSource, authoringTransactions, cubism).tools(execution)),
                 cubism);
         final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
                 production.resourceCatalog(),

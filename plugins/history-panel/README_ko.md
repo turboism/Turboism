@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.17
+version: 0.68.19
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.17` |
+| 버전 | `0.68.19` |
 | 플러그인 ID | `dev.turboism.plugin.historypanel` |
 | 카테고리 | `workflow` |
 | 태그 | history, navigation, floating-window |
@@ -117,6 +117,14 @@ interface: embedded
 | 패널이 깔끔하게 닫히지 않음 | 플러그인 로그에서 호스트 플로팅 프레임 정리 진단을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.19
+
+- 플러그인 릴리스에 포함된 현지화 메시지 및 문서를 동기화했습니다.
+
+### 0.68.18
+
+- 애니메이션 장면 페이드 인/페이드 아웃 히스토리 항목용 현지화 문자열(`history.property.scene-fade`, `history.value.movie-scene.fade`)을 추가했습니다.
 
 ### 0.68.17
 

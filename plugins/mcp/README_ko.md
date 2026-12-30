@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.43` |
+| 버전 | `0.68.48` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 235 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 239 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -316,6 +316,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
 | `turboism.animation.selection.retime` | 단일 네이티브 Undo 단계에서 다중 트랙 선택 키프레임, 씬 마커 및 사용자 데이터 이벤트를 `EARLIEST`/`LATEST` 기준으로 리타임합니다(`dryRun` 미리보기 지원). |
 | `turboism.animation.keyframe.paste` | 단일 네이티브 Undo 단계에서 입력 베지어 세그먼트 또는 이징 프리셋이 포함된 키프레임을 오프셋 붙여넣기하고 누락된 파라미터 속성을 자동 생성/활성화합니다(`dryRun` 미리보기 지원). |
+| `turboism.animation.loop.phase_offset` | 단일 네이티브 Undo 단계에서 `[loopStartFrame, loopEndFrame]` 범위의 순환 루프 커브를 해석적 de Casteljau 베지어 분할로 위상 오프셋하고 다중 속성 캐스케이드 오프셋을 적용합니다(`dryRun` 미리보기 지원). |
 | `turboism.animation.effects.read` | `.can3` 씬에서 활성 애니메이션 트랙 효과(눈 깜빡임, 립싱크, MotionSync 재생 바인딩)를 읽습니다. |
 | `turboism.animation.effects.write` | 네이티브 Undo와 함께 `.can3` 씬의 애니메이션 트랙 효과 설정을 업데이트합니다. |
 | `turboism.animation.bookmark.read` | 활성 `.can3` 애니메이션 씬의 타임라인 북마크와 마커를 읽습니다. |
@@ -329,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | 네이티브 Cubism MotionSync 프리셋을 조회, 읽기, 적용 및 관리합니다. |
 | `turboism.motion_sync.io` | 사용자 승인 파일 권한을 통해 `.motionsync3.json` 구성을 가져오거나 내보냅니다. |
 | `turboism.motion_sync.ow_preview` | OWViewer에서 실시간 MotionSync 미리보기 재생과 진단을 제어합니다. |
+| `turboism.motion_sync.analyze_headless` | 네이티브 CRI MotionSync 엔진 정보를 조회하고, OWViewer를 열지 않고 WAV 권한 또는 모노 PCM 샘플로부터 EDT 외부에서 무상태 헤드리스 오디오 분석을 실행합니다. |
 | `turboism.auto_yure.read` | 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩 및 변형 구성을 읽습니다(Cubism `5.1.00+`). |
 | `turboism.auto_yure.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩을 적용하거나 제거합니다(Cubism `5.1.00+`). |
 | `turboism.deformer.auto_create` | 선택한 객체 또는 지정된 자식 객체 크기에 맞춰 Warp 또는 Rotation 디포머를 단일 네이티브 Undo 단계로 생성합니다. |
@@ -349,6 +351,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.authoring.blend_shapes.read` | 저작 스냅샷에서 블렌드 셰이프 파라미터 정의, 가중치 및 저장된 폼을 읽습니다. |
 | `turboism.authoring.blend_shapes.apply` | 네이티브 Undo로 타입화된 블렌드 셰이프 파라미터 가중치 및 폼 업데이트를 적용합니다. |
 | `turboism.authoring.head3d.load` | 일회성 READ 권한으로 사용자 승인 `.glb` 또는 `.obj` 3D 머리 참조 메시를 현재 MCP 세션에 불러옵니다. |
+| `turboism.authoring.intent.compile` | 모델이나 Undo 히스토리를 변경하지 않고 선택적 `expectedState` 검증과 함께 선언적 `axis` 또는 `physics` 저작 의도를 스키마 검증된 트랜잭션 `steps`로 컴파일합니다. |
+| `turboism.authoring.intent.apply` | `expectedState` CAS 검증 및 `geometrySafety`(`enforce` 또는 `warn_only`) 게이트와 함께 선언적 `axis` 또는 `physics` 저작 의도를 단일 명명 Undo 트랜잭션에서 컴파일하고 원자적으로 적용합니다. |
 | `turboism.authoring.keyforms.manage` | 네이티브 Undo와 함께 ArtMesh, Warp 디포머, Rotation 디포머의 일반 키폼 항목을 추가, 제거, 복사, 반전 또는 정규화합니다. |
 | `turboism.authoring.masks.import_psd` | 승인된 PSD의 클리핑 마스크 관계를 미리 보거나(`dryRun: true`) 네이티브 Undo와 함께 활성 모델로 가져옵니다. |
 | `turboism.authoring.meshes.inspect_texture` | ArtMesh의 크롭된 PNG 텍스처(선택적 와이어프레임 오버레이), 좌표 아핀 변환 및 알파 윤곽선을 반환합니다. |
@@ -532,7 +536,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 235개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 239개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -600,7 +604,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 - **상태:** 프리뷰.
 - 기본 고정 포트는 `43123`입니다. `turboism.mcp.port=0`을 명시적으로 설정한 경우에만 임시 포트를 선택합니다. `turboism.mcp.requestsPerMinute`는 고급 속도 제한 시스템 속성입니다. `turboism.mcp.requireAuthForRead`(`true`/`false`, 기본값 `false`)를 활성화하면 읽기 및 검색 메서드에도 Bearer 토큰이 필수가 됩니다.
-- 워크스페이스 전환 및 기본 레이아웃 변경은 런타임이 `turboism.host.unsafe`로 게이트하므로 의도적으로 비활성화되어 있습니다.
+- MCP 플러그인은 `turboism.ui.workspace.modify`를 선언하지 않으므로 워크스페이스 전환 및 기본 레이아웃 변경은 MCP를 통해 의도적으로 비활성화되어 있습니다.
 - 핸들 기반 `EditorFileCommandRequest` 워크플로우(`.cmo3`/`.can3` 열기, PSD 가져오기, 다른 이름으로 저장, CSV 입출력, 템플릿 입출력, 물리 설정 내보내기, 번들 범위 쓰기 권한을 통한 임베디드 MOC3 내보내기, 애니메이션 씬 가져오기, 모션 내보내기, 모델 교체)는 원시 파일 경로를 받지 않고 `turboism.files.request_grant`의 일회성 `UserFileHandle` 권한을 사용하는 전용 `turboism.documents.*` 도구로 제공됩니다. 이 중 `turboism.documents.import_scene_from_animation`은 단일 애니메이션 문서 Undo 그룹으로 묶이지만, 외부 파일 부수 효과는 Undo할 수 없으며 네이티브 `EXECUTED`는 디스크 영속성이나 재오픈 증명이 아닙니다.
 - 범용 SDK 호출, 리플렉션, 임의의 네이티브 멤버, 셸 실행, 원시 경로, 대화 상자 자동화, 수명 주기 등록 API는 공개하지 않습니다.
 - 삭제는 파괴적 작업이며 기본적으로 참조된 객체를 거부합니다. 연쇄 삭제는 명시적으로 요청해야 합니다.
@@ -615,6 +619,27 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.48
+
+- OWViewer를 열지 않고 네이티브 CRI MotionSync 엔진 정보를 조회하며, WAV 파일 권한 또는 모노 PCM 샘플로부터 EDT 외부에서 무상태 헤드리스 오디오 분석을 실행하는 도구(`turboism.motion_sync.analyze_headless`)를 추가했습니다.
+
+### 0.68.47
+
+- 선언적 저작 의도 읽기 전용 컴파일러(`turboism.authoring.intent.compile`)와 단일 트랜잭션 원자 적용 도구(`turboism.authoring.intent.apply`)를 추가하여 `axis` 및 `physics` 의도, `expectedState` CAS 검증, `geometrySafety` 게이트를 지원합니다.
+
+### 0.68.46
+
+- `turboism.ui.workspace.modify` 권한(정규 `PermissionIds` 83개)에 맞춰 번들 플러그인 개발 가이드와 MCP 도움말 카탈로그를 업데이트했습니다.
+
+### 0.68.45
+
+- `turboism.model_objects.read` 및 `turboism.drawables.read`에 읽기 전용 리비전 기반 삭제 영향 미리보기(`preview_delete`, `preview_remove`)와 양방향 객체 참조 그래프(`relations`) 작업을 추가했습니다.
+
+### 0.68.44
+
+- Cubism 5.3.00+용으로 `fade_setting`(`-1` 상속 값 및 선택적 `scope`)과 `reflect_fade`(선택적 `sourceModelTrackName` 및 `targetSceneNames`)의 MCP 매개변수 명령 계약을 확장했습니다.
+- `EditorSceneExportScope`를 통해 MCP 모션, 동영상, 애니메이션 GIF 및 PNG 시퀀스 내보내기 옵션에서 선택적 `sceneScope`(`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`)를 지원합니다.
 
 ### 0.68.43
 

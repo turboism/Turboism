@@ -115,6 +115,10 @@ abstract class NativeAgentProvider implements AutoCloseable {
     }
 
     private static final String COMMAND_NAME = "name";
+    private static final String COMMAND_DESCRIPTION = "description";
+    private static final String COMMAND_INPUT = "input";
+    private static final String COMMAND_INPUT_HINT = "hint";
+    private static final String COMMAND_INPUT_HINT_ALT = "inputHint";
     private static final String AVAILABLE_COMMANDS = "availableCommands";
     private static final String SESSION_UPDATE = "sessionUpdate";
     private static final String COMMANDS_UPDATE = "available_commands_update";
@@ -123,13 +127,31 @@ abstract class NativeAgentProvider implements AutoCloseable {
 
     final void publishCommands(final Object catalog) {
         if (!(catalog instanceof List<?> entries)) return;
-        final var commands = entries.stream()
-                .filter(item -> item instanceof String || item instanceof Map<?, ?>)
-                .map(item ->
-                        item instanceof String name ? name : text(object(item).get(COMMAND_NAME)))
-                .filter(name -> !name.isBlank() && !INTERNAL_READY.equals(name))
-                .map(name -> Map.of(COMMAND_NAME, name))
-                .toList();
+        final List<Map<String, Object>> commands = new ArrayList<>();
+        for (final Object item : entries) {
+            if (item instanceof String name) {
+                if (!name.isBlank() && !INTERNAL_READY.equals(name)) {
+                    commands.add(Map.of(COMMAND_NAME, name));
+                }
+            } else if (item instanceof Map<?, ?>) {
+                final var raw = object(item);
+                final String name = text(raw.get(COMMAND_NAME));
+                if (name.isBlank() || INTERNAL_READY.equals(name)) continue;
+                final var entry = new LinkedHashMap<String, Object>();
+                entry.put(COMMAND_NAME, name);
+                final String description = text(raw.get(COMMAND_DESCRIPTION));
+                if (!description.isBlank()) entry.put(COMMAND_DESCRIPTION, description);
+                final Object inputObj = raw.get(COMMAND_INPUT);
+                String hint = "";
+                if (inputObj instanceof Map<?, ?>) {
+                    hint = text(object(inputObj).get(COMMAND_INPUT_HINT));
+                } else if (raw.get(COMMAND_INPUT_HINT_ALT) instanceof String altHint) {
+                    hint = altHint;
+                }
+                if (!hint.isBlank()) entry.put(COMMAND_INPUT, Map.of(COMMAND_INPUT_HINT, hint));
+                commands.add(entry);
+            }
+        }
         host.update(Map.of(SESSION_UPDATE, COMMANDS_UPDATE, AVAILABLE_COMMANDS, commands));
     }
 

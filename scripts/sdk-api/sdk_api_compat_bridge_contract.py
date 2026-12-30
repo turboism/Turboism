@@ -272,6 +272,187 @@ def _require_int_list(obj: Any, field_name: str) -> list[int]:
     return sorted(obj)
 
 
+def _parse_synthetic_overloads(raw_overloads: Any) -> dict[str, dict[str, dict[str, Any]]]:
+    if not isinstance(raw_overloads, dict) or not raw_overloads:
+        raise BridgeContractError("Missing or empty 'synthetic_overloads' object.")
+    synthetic_overloads: dict[str, dict[str, dict[str, Any]]] = {}
+    for owner, members in sorted(raw_overloads.items()):
+        if not isinstance(owner, str) or not owner.strip() or not isinstance(members, dict):
+            raise BridgeContractError(f"Invalid synthetic_overloads owner entry: {owner!r}.")
+        parsed_members: dict[str, dict[str, Any]] = {}
+        for member, spec in sorted(members.items()):
+            if not isinstance(member, str) or not member.strip() or not isinstance(spec, dict):
+                raise BridgeContractError(f"Invalid synthetic overload spec for {owner}#{member}.")
+            arities = _require_int_list(
+                spec.get("arities"), f"synthetic_overloads.{owner}.{member}.arities"
+            )
+            payload_fields = spec.get("payload_fields")
+            if not isinstance(payload_fields, dict):
+                raise BridgeContractError(
+                    f"Missing payload_fields for synthetic overload {owner}#{member}."
+                )
+            req_fields = _require_str_list(
+                payload_fields.get("required"),
+                f"synthetic_overloads.{owner}.{member}.payload_fields.required",
+            )
+            opt_fields = _require_str_list(
+                payload_fields.get("optional"),
+                f"synthetic_overloads.{owner}.{member}.payload_fields.optional",
+            )
+            if set(req_fields) & set(opt_fields):
+                raise BridgeContractError(
+                    f"Overlapping required/optional payload_fields for {owner}#{member}."
+                )
+            capability = spec.get("capability")
+            if capability is not None and (
+                not isinstance(capability, str) or not capability.strip()
+            ):
+                raise BridgeContractError(
+                    f"Invalid capability for synthetic overload {owner}#{member}: {capability!r}."
+                )
+            entry: dict[str, Any] = {
+                "arities": arities,
+                "payload_fields": {"required": req_fields, "optional": opt_fields},
+            }
+            if capability is not None:
+                entry["capability"] = capability
+            parsed_members[member] = entry
+        synthetic_overloads[owner] = parsed_members
+    return synthetic_overloads
+
+
+def _parse_runtime_frames(raw_runtime_frames: Any) -> dict[str, dict[str, Any]]:
+    if not isinstance(raw_runtime_frames, dict) or not raw_runtime_frames:
+        raise BridgeContractError(
+            "Expected non-empty 'runtime_frames' object in bridge wire contract."
+        )
+    parsed_frames: dict[str, dict[str, Any]] = {}
+    for frame_name, spec in sorted(raw_runtime_frames.items()):
+        if not isinstance(frame_name, str) or not frame_name.strip() or not isinstance(spec, dict):
+            raise BridgeContractError(f"Invalid runtime_frames entry: {frame_name!r}.")
+        if frame_name in _HANDSHAKE_FRAME_TYPES:
+            raise BridgeContractError(
+                f"Handshake frame {frame_name!r} must not be declared under 'runtime_frames'."
+            )
+        direction = spec.get("direction")
+        if direction not in _VALID_DIRECTIONS:
+            raise BridgeContractError(
+                f"Invalid direction for runtime_frames.{frame_name}: {direction!r} "
+                f"(expected one of {sorted(_VALID_DIRECTIONS)})."
+            )
+        sides = _require_str_list(spec.get("sides"), f"runtime_frames.{frame_name}.sides")
+        if not sides or not set(sides).issubset(_VALID_SIDES):
+            raise BridgeContractError(
+                f"Invalid sides for runtime_frames.{frame_name}: {sides!r} "
+                f"(expected non-empty subset of {sorted(_VALID_SIDES)})."
+            )
+        fields_obj = spec.get("fields")
+        if not isinstance(fields_obj, dict):
+            raise BridgeContractError(f"Missing 'fields' object for runtime_frames.{frame_name}.")
+        req_fields = _require_str_list(
+            fields_obj.get("required"), f"runtime_frames.{frame_name}.fields.required"
+        )
+        opt_fields = _require_str_list(
+            fields_obj.get("optional"), f"runtime_frames.{frame_name}.fields.optional"
+        )
+        if "t" not in req_fields:
+            raise BridgeContractError(
+                f"runtime_frames.{frame_name}.fields.required must include frame discriminator 't'."
+            )
+        if set(req_fields) & set(opt_fields):
+            raise BridgeContractError(
+                f"Overlapping required/optional fields for runtime_frames.{frame_name}."
+            )
+        raw_legacy_recv = spec.get("legacy_receive_only", False)
+        if not isinstance(raw_legacy_recv, bool):
+            raise BridgeContractError(
+                f"runtime_frames.{frame_name}.legacy_receive_only must be a boolean."
+            )
+        sender_side = "python" if direction == "python_to_host" else "host"
+        receiver_side = "host" if direction == "python_to_host" else "python"
+        if sender_side not in sides:
+            if not raw_legacy_recv:
+                raise BridgeContractError(
+                    f"runtime_frames.{frame_name} omits sender side {sender_side!r} without "
+                    "explicitly setting 'legacy_receive_only': true."
+                )
+        elif raw_legacy_recv:
+            raise BridgeContractError(
+                f"runtime_frames.{frame_name} sets 'legacy_receive_only': true while sender "
+                f"side {sender_side!r} is present in sides."
+            )
+        if raw_legacy_recv and receiver_side not in sides:
+            raise BridgeContractError(
+                f"runtime_frames.{frame_name} sets 'legacy_receive_only': true without "
+                f"receiver side {receiver_side!r} in sides."
+            )
+        frame_entry: dict[str, Any] = {
+            "direction": direction,
+            "sides": sides,
+            "fields": {"required": req_fields, "optional": opt_fields},
+        }
+        if raw_legacy_recv:
+            frame_entry["legacy_receive_only"] = True
+        parsed_frames[frame_name] = frame_entry
+    return parsed_frames
+
+
+def _parse_envelope_fields(raw_envelope_fields: Any) -> dict[str, Any]:
+    if not isinstance(raw_envelope_fields, dict):
+        raise BridgeContractError("Expected 'envelope_fields' object in bridge wire contract.")
+    py_to_host_env = _require_str_list(
+        raw_envelope_fields.get("python_to_host"), "envelope_fields.python_to_host"
+    )
+    host_to_py_env = _require_str_list(
+        raw_envelope_fields.get("host_to_python"), "envelope_fields.host_to_python"
+    )
+    if not py_to_host_env or not host_to_py_env:
+        raise BridgeContractError(
+            "envelope_fields.python_to_host and host_to_python must be non-empty."
+        )
+    err_payload = raw_envelope_fields.get("err_payload_fields")
+    if not isinstance(err_payload, dict):
+        raise BridgeContractError("Missing 'envelope_fields.err_payload_fields' object.")
+    err_req = _require_str_list(
+        err_payload.get("required"), "envelope_fields.err_payload_fields.required"
+    )
+    err_opt = _require_str_list(
+        err_payload.get("optional"), "envelope_fields.err_payload_fields.optional"
+    )
+    if not err_req:
+        raise BridgeContractError("envelope_fields.err_payload_fields.required must be non-empty.")
+    if set(err_req) & set(err_opt):
+        raise BridgeContractError(
+            "Overlapping required/optional keys in envelope_fields.err_payload_fields."
+        )
+    return {
+        "python_to_host": py_to_host_env,
+        "host_to_python": host_to_py_env,
+        "err_payload_fields": {"required": err_req, "optional": err_opt},
+    }
+
+
+def _parse_exception_fields(raw_exception_fields: Any) -> dict[str, list[str]]:
+    if not isinstance(raw_exception_fields, dict) or not raw_exception_fields:
+        raise BridgeContractError(
+            "Expected non-empty 'exception_fields' object in bridge wire contract."
+        )
+    parsed_exceptions: dict[str, list[str]] = {}
+    for exc_name, raw_keys in sorted(raw_exception_fields.items()):
+        if not isinstance(exc_name, str) or not exc_name.strip():
+            raise BridgeContractError(f"Invalid exception_fields class name: {exc_name!r}.")
+        keys = _require_str_list(raw_keys, f"exception_fields.{exc_name}")
+        if not keys:
+            raise BridgeContractError(f"exception_fields.{exc_name} must be non-empty.")
+        for key in keys:
+            if not _SNAKE_CASE_RE.match(key):
+                raise BridgeContractError(
+                    f"exception_fields.{exc_name} contains non-snake_case key: {key!r}."
+                )
+        parsed_exceptions[exc_name] = keys
+    return parsed_exceptions
+
+
 def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
     """Parse and validate a bridge wire contract JSON document."""
     try:
@@ -331,53 +512,7 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
 
     capabilities = _require_str_list(data.get("capabilities"), "capabilities")
     reserved_wire_tags = _require_str_list(data.get("reserved_wire_tags"), "reserved_wire_tags")
-
-    raw_overloads = data.get("synthetic_overloads")
-    if not isinstance(raw_overloads, dict) or not raw_overloads:
-        raise BridgeContractError("Missing or empty 'synthetic_overloads' object.")
-    synthetic_overloads: dict[str, dict[str, dict[str, Any]]] = {}
-    for owner, members in sorted(raw_overloads.items()):
-        if not isinstance(owner, str) or not owner.strip() or not isinstance(members, dict):
-            raise BridgeContractError(f"Invalid synthetic_overloads owner entry: {owner!r}.")
-        parsed_members: dict[str, dict[str, Any]] = {}
-        for member, spec in sorted(members.items()):
-            if not isinstance(member, str) or not member.strip() or not isinstance(spec, dict):
-                raise BridgeContractError(f"Invalid synthetic overload spec for {owner}#{member}.")
-            arities = _require_int_list(
-                spec.get("arities"), f"synthetic_overloads.{owner}.{member}.arities"
-            )
-            payload_fields = spec.get("payload_fields")
-            if not isinstance(payload_fields, dict):
-                raise BridgeContractError(
-                    f"Missing payload_fields for synthetic overload {owner}#{member}."
-                )
-            req_fields = _require_str_list(
-                payload_fields.get("required"),
-                f"synthetic_overloads.{owner}.{member}.payload_fields.required",
-            )
-            opt_fields = _require_str_list(
-                payload_fields.get("optional"),
-                f"synthetic_overloads.{owner}.{member}.payload_fields.optional",
-            )
-            if set(req_fields) & set(opt_fields):
-                raise BridgeContractError(
-                    f"Overlapping required/optional payload_fields for {owner}#{member}."
-                )
-            capability = spec.get("capability")
-            if capability is not None and (
-                not isinstance(capability, str) or not capability.strip()
-            ):
-                raise BridgeContractError(
-                    f"Invalid capability for synthetic overload {owner}#{member}: {capability!r}."
-                )
-            entry: dict[str, Any] = {
-                "arities": arities,
-                "payload_fields": {"required": req_fields, "optional": opt_fields},
-            }
-            if capability is not None:
-                entry["capability"] = capability
-            parsed_members[member] = entry
-        synthetic_overloads[owner] = parsed_members
+    synthetic_overloads = _parse_synthetic_overloads(data.get("synthetic_overloads"))
 
     result: dict[str, Any] = {
         "format": BRIDGE_CONTRACT_FORMAT,
@@ -401,155 +536,26 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
         "synthetic_overloads": synthetic_overloads,
     }
 
-    # Optional in schema_version 1 (historical baselines), required in schema_version >= 2.
     raw_runtime_frames = data.get("runtime_frames")
     if raw_runtime_frames is None:
         if schema_version >= 2:
             raise BridgeContractError("Missing 'runtime_frames' object in bridge wire contract.")
     else:
-        if not isinstance(raw_runtime_frames, dict) or not raw_runtime_frames:
-            raise BridgeContractError(
-                "Expected non-empty 'runtime_frames' object in bridge wire contract."
-            )
-        parsed_frames: dict[str, dict[str, Any]] = {}
-        for frame_name, spec in sorted(raw_runtime_frames.items()):
-            if (
-                not isinstance(frame_name, str)
-                or not frame_name.strip()
-                or not isinstance(spec, dict)
-            ):
-                raise BridgeContractError(f"Invalid runtime_frames entry: {frame_name!r}.")
-            if frame_name in _HANDSHAKE_FRAME_TYPES:
-                raise BridgeContractError(
-                    f"Handshake frame {frame_name!r} must not be declared under 'runtime_frames'."
-                )
-            direction = spec.get("direction")
-            if direction not in _VALID_DIRECTIONS:
-                raise BridgeContractError(
-                    f"Invalid direction for runtime_frames.{frame_name}: {direction!r} "
-                    f"(expected one of {sorted(_VALID_DIRECTIONS)})."
-                )
-            sides = _require_str_list(spec.get("sides"), f"runtime_frames.{frame_name}.sides")
-            if not sides or not set(sides).issubset(_VALID_SIDES):
-                raise BridgeContractError(
-                    f"Invalid sides for runtime_frames.{frame_name}: {sides!r} "
-                    f"(expected non-empty subset of {sorted(_VALID_SIDES)})."
-                )
-            fields_obj = spec.get("fields")
-            if not isinstance(fields_obj, dict):
-                raise BridgeContractError(
-                    f"Missing 'fields' object for runtime_frames.{frame_name}."
-                )
-            req_fields = _require_str_list(
-                fields_obj.get("required"), f"runtime_frames.{frame_name}.fields.required"
-            )
-            opt_fields = _require_str_list(
-                fields_obj.get("optional"), f"runtime_frames.{frame_name}.fields.optional"
-            )
-            if "t" not in req_fields:
-                raise BridgeContractError(
-                    f"runtime_frames.{frame_name}.fields.required must include frame discriminator 't'."
-                )
-            if set(req_fields) & set(opt_fields):
-                raise BridgeContractError(
-                    f"Overlapping required/optional fields for runtime_frames.{frame_name}."
-                )
-            raw_legacy_recv = spec.get("legacy_receive_only", False)
-            if not isinstance(raw_legacy_recv, bool):
-                raise BridgeContractError(
-                    f"runtime_frames.{frame_name}.legacy_receive_only must be a boolean."
-                )
-            sender_side = "python" if direction == "python_to_host" else "host"
-            receiver_side = "host" if direction == "python_to_host" else "python"
-            if sender_side not in sides:
-                if not raw_legacy_recv:
-                    raise BridgeContractError(
-                        f"runtime_frames.{frame_name} omits sender side {sender_side!r} without "
-                        "explicitly setting 'legacy_receive_only': true."
-                    )
-            elif raw_legacy_recv:
-                raise BridgeContractError(
-                    f"runtime_frames.{frame_name} sets 'legacy_receive_only': true while sender "
-                    f"side {sender_side!r} is present in sides."
-                )
-            if raw_legacy_recv and receiver_side not in sides:
-                raise BridgeContractError(
-                    f"runtime_frames.{frame_name} sets 'legacy_receive_only': true without "
-                    f"receiver side {receiver_side!r} in sides."
-                )
-            frame_entry: dict[str, Any] = {
-                "direction": direction,
-                "sides": sides,
-                "fields": {"required": req_fields, "optional": opt_fields},
-            }
-            if raw_legacy_recv:
-                frame_entry["legacy_receive_only"] = True
-            parsed_frames[frame_name] = frame_entry
-        result["runtime_frames"] = parsed_frames
+        result["runtime_frames"] = _parse_runtime_frames(raw_runtime_frames)
 
     raw_envelope_fields = data.get("envelope_fields")
     if raw_envelope_fields is None:
         if schema_version >= 2:
             raise BridgeContractError("Missing 'envelope_fields' object in bridge wire contract.")
     else:
-        if not isinstance(raw_envelope_fields, dict):
-            raise BridgeContractError("Expected 'envelope_fields' object in bridge wire contract.")
-        py_to_host_env = _require_str_list(
-            raw_envelope_fields.get("python_to_host"), "envelope_fields.python_to_host"
-        )
-        host_to_py_env = _require_str_list(
-            raw_envelope_fields.get("host_to_python"), "envelope_fields.host_to_python"
-        )
-        if not py_to_host_env or not host_to_py_env:
-            raise BridgeContractError(
-                "envelope_fields.python_to_host and host_to_python must be non-empty."
-            )
-        err_payload = raw_envelope_fields.get("err_payload_fields")
-        if not isinstance(err_payload, dict):
-            raise BridgeContractError("Missing 'envelope_fields.err_payload_fields' object.")
-        err_req = _require_str_list(
-            err_payload.get("required"), "envelope_fields.err_payload_fields.required"
-        )
-        err_opt = _require_str_list(
-            err_payload.get("optional"), "envelope_fields.err_payload_fields.optional"
-        )
-        if not err_req:
-            raise BridgeContractError(
-                "envelope_fields.err_payload_fields.required must be non-empty."
-            )
-        if set(err_req) & set(err_opt):
-            raise BridgeContractError(
-                "Overlapping required/optional keys in envelope_fields.err_payload_fields."
-            )
-        result["envelope_fields"] = {
-            "python_to_host": py_to_host_env,
-            "host_to_python": host_to_py_env,
-            "err_payload_fields": {"required": err_req, "optional": err_opt},
-        }
+        result["envelope_fields"] = _parse_envelope_fields(raw_envelope_fields)
 
     raw_exception_fields = data.get("exception_fields")
     if raw_exception_fields is None:
         if schema_version >= 2:
             raise BridgeContractError("Missing 'exception_fields' object in bridge wire contract.")
     else:
-        if not isinstance(raw_exception_fields, dict) or not raw_exception_fields:
-            raise BridgeContractError(
-                "Expected non-empty 'exception_fields' object in bridge wire contract."
-            )
-        parsed_exceptions: dict[str, list[str]] = {}
-        for exc_name, raw_keys in sorted(raw_exception_fields.items()):
-            if not isinstance(exc_name, str) or not exc_name.strip():
-                raise BridgeContractError(f"Invalid exception_fields class name: {exc_name!r}.")
-            keys = _require_str_list(raw_keys, f"exception_fields.{exc_name}")
-            if not keys:
-                raise BridgeContractError(f"exception_fields.{exc_name} must be non-empty.")
-            for key in keys:
-                if not _SNAKE_CASE_RE.match(key):
-                    raise BridgeContractError(
-                        f"exception_fields.{exc_name} contains non-snake_case key: {key!r}."
-                    )
-            parsed_exceptions[exc_name] = keys
-        result["exception_fields"] = parsed_exceptions
+        result["exception_fields"] = _parse_exception_fields(raw_exception_fields)
 
     return result
 

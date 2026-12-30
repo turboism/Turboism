@@ -53,12 +53,12 @@ fi
 result_timeout=900
 for arg in "$@"; do
   case "$arg" in
-    *warpAlt.mode=observe*) result_timeout=2400 ;;
+  *warpAlt.mode=observe*) result_timeout=2400 ;;
   esac
 done
 
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"

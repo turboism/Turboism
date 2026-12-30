@@ -3,6 +3,8 @@ package dev.turboism.kernel.context;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.preview.RuntimePreviewFrameService;
 import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.recentfile.RuntimeRecentFileService;
@@ -262,6 +264,8 @@ record UiCapabilityBundle(
                             .register(dependencies.descriptor().id(), dependencies.actions()));
         }
 
+        final PluginEventOwnerKey shortcutEventOwner =
+                dependencies.eventBus() instanceof PluginEventBus pluginEventBus ? pluginEventBus.owner() : null;
         final ActionCatalogService actionCatalogService = hostAccess == null
                 ? ActionCatalogService.unavailable()
                 : new RuntimeActionCatalogService(
@@ -274,7 +278,9 @@ record UiCapabilityBundle(
                                 dependencies.clock()),
                         dependencies.logger(),
                         keybindingService,
-                        keybindingsOpener);
+                        keybindingsOpener,
+                        dependencies.disposableScope(),
+                        shortcutEventOwner);
 
         final PartsTreeCustomObjectRegistry partsTreeCustomObjectRegistry = hostAccess == null
                 ? PartsTreeCustomObjectRegistry.unavailable()

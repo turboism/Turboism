@@ -107,6 +107,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
     }
 
     private record ParsedClass(
+            String superName,
+            List<String> interfaces,
             Map<String, Integer> fieldAccessByKey,
             Map<String, Integer> methodAccessByKey,
             Map<String, String> methodSignatureByKey,
@@ -126,7 +128,32 @@ final class MediaExportBytecodeSemanticVerificationTest {
         for (final String version : reviewedVersions) {
             final JsonNode profile = findContractProfile(contractsRoot, version);
             assertNotNull(profile, "Missing media-export-contracts.json profile for Cubism " + version);
+            final JsonNode renderCtx = profile.path("renderContext");
             final JsonNode gif = profile.path("gifExport");
+            final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
+            assertEquals(extraBool, renderCtx.path("hasExtraBooleanArg").asBoolean());
+            assertEquals(extraBool ? 6 : 5, renderCtx.path("parameterCount").asInt(-1));
+            assertEquals(0, renderCtx.path("sceneDocArgIndex").asInt(-1));
+            assertEquals(1, renderCtx.path("widthArgIndex").asInt(-1));
+            assertEquals(2, renderCtx.path("heightArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 3 : -1,
+                    renderCtx.path("physicsMotionSyncArgIndex").asInt(-999));
+            assertEquals(
+                    extraBool ? 4 : -1,
+                    renderCtx.path("physicsMotionSyncLocalSlot").asInt(-999));
+            assertEquals(
+                    extraBool ? 4 : 3,
+                    renderCtx.path("showCanvasBackgroundArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 5 : 4,
+                    renderCtx.path("showCanvasBackgroundLocalSlot").asInt(-1));
+            assertTrue(renderCtx.path("invertTransparentBackground").asBoolean());
+            assertEquals(
+                    extraBool ? 5 : 4, renderCtx.path("showWatermarkArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 6 : 5, renderCtx.path("showWatermarkLocalSlot").asInt(-1));
+
             assertEquals(0, gif.path("appCtrlArgIndex").asInt(-1));
             assertEquals(1, gif.path("sceneDocArgIndex").asInt(-1));
             assertEquals(2, gif.path("startFrameArgIndex").asInt(-1));
@@ -141,7 +168,6 @@ final class MediaExportBytecodeSemanticVerificationTest {
             assertEquals(11, gif.path("loopCountArgIndex").asInt(-1));
             assertEquals(12, gif.path("supersamplingArgIndex").asInt(-1));
             assertEquals(13, gif.path("frameOptimizationArgIndex").asInt(-1));
-            final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
             assertEquals(extraBool ? 20 : 19, gif.path("parameterCount").asInt(-1));
             assertEquals(
                     extraBool ? 14 : -1, gif.path("physicsMotionSyncArgIndex").asInt(-999));
@@ -232,6 +258,21 @@ final class MediaExportBytecodeSemanticVerificationTest {
                             version, jar, classCache, gifSel, progressSel, profile.path("gifExport"), failures);
                 }
 
+                // 4b. Verify renderContext constructor boolean slots and host GIF caller inversion polarity.
+                final JsonNode renderCtxSel =
+                        selectorsByAlias.get("cubism.editor-command.file.media.render-ctx-create");
+                if (renderCtxSel != null && gifSel != null) {
+                    verifyRenderContextBytecodeSemantics(
+                            version,
+                            jar,
+                            classCache,
+                            renderCtxSel,
+                            gifSel,
+                            profile.path("renderContext"),
+                            profile.path("gifExport"),
+                            failures);
+                }
+
                 // 5. Verify nested sound track entry & volume key-frame bytecode body semantics.
                 verifyAudioTrackAndVolumeBytecodeSemantics(version, jar, classCache, selectorsByAlias, failures);
             }
@@ -241,6 +282,215 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 failures.isEmpty(),
                 "Media export bytecode semantic verification failed (" + failures.size() + " issue(s)):\n  - "
                         + String.join("\n  - ", failures));
+    }
+
+    @Test
+    @ReviewedCubismArtifactTest
+    void allReviewedCubismJarsSatisfyBatchExportHostBytecodeContracts() throws Exception {
+        final List<String> reviewedVersions = loadReviewedVersions();
+        assertEquals(21, reviewedVersions.size(), "Expected 21 reviewed Cubism releases");
+
+        final GeneratedCallSiteBundleRegistry.BundleDescriptor batchBundle =
+                GeneratedCallSiteBundleRegistry.all().stream()
+                        .filter(bundle -> "command-batch-export.json".equals(bundle.resourceName())
+                                && "GeneratedBatchSceneExportCallSites".equals(bundle.className()))
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new AssertionError(
+                                        "Missing GeneratedBatchSceneExportCallSites descriptor in GeneratedCallSiteBundleRegistry"));
+
+        final Map<String, GeneratedCallSiteBundleRegistry.EntryDescriptor> entriesByName = new LinkedHashMap<>();
+        for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : batchBundle.entries()) {
+            assertFalse(
+                    entry.optional(),
+                    "Batch export call-site entry must be required: " + entry.name() + " (" + entry.alias() + ")");
+            assertEquals(
+                    GeneratedCallSiteBundleRegistry.HandleKind.METHOD,
+                    entry.kind(),
+                    "Batch export call-site entry must be an instance method: " + entry.name());
+            entriesByName.put(entry.name(), entry);
+        }
+        final List<String> expectedEntryNames = List.of(
+                "animationContentSceneDocs",
+                "sceneDocSceneSource",
+                "sceneSourceIsExportMotionFile",
+                "sceneSourceSceneName",
+                "sceneSourceGuid",
+                "guidValue");
+        assertEquals(
+                Set.copyOf(expectedEntryNames),
+                entriesByName.keySet(),
+                "Unexpected entry set in command-batch-export.json");
+
+        final Path refRoot = resolveCubismRefRoot();
+        assumeTrue(
+                refRoot != null && Files.isDirectory(refRoot),
+                "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to run 21-JAR batch export bytecode verification");
+
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final List<String> failures = new ArrayList<>();
+        final Map<String, String> baselineOwnerAndDescByAlias = new LinkedHashMap<>();
+
+        for (final String version : reviewedVersions) {
+            final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
+            if (!Files.isRegularFile(jarPath)) {
+                failures.add(version + ": missing host JAR " + jarPath);
+                continue;
+            }
+            final Path recordPath = projectRoot.resolve(
+                    "build/generated/verification/cubism-" + version + "-editor-file-commands.json");
+            if (!Files.isRegularFile(recordPath)) {
+                failures.add(version + ": missing materialized verification record " + recordPath);
+                continue;
+            }
+            final Map<String, JsonNode> selectorsByAlias = loadSelectorsByAlias(recordPath);
+            final Map<String, ParsedClass> classCache = new LinkedHashMap<>();
+
+            try (JarFile jar = new JarFile(jarPath.toFile())) {
+                final Map<String, JsonNode> resolvedByEntry = new LinkedHashMap<>();
+                for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : batchBundle.entries()) {
+                    final JsonNode sel = selectorsByAlias.get(entry.alias());
+                    if (sel == null) {
+                        failures.add(version + ": missing batch selector alias " + entry.alias());
+                        continue;
+                    }
+                    verifySelectorInJar(version, jar, classCache, sel, failures);
+                    resolvedByEntry.put(entry.name(), sel);
+
+                    final String owner = sel.path("ownerInternalName").asText("");
+                    final String memberName = sel.path("memberName").asText("");
+                    final String descriptor = sel.path("descriptor").asText("");
+                    final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+                    if (parsed != null) {
+                        final Integer access = parsed.methodAccessByKey().get(memberName + ":" + descriptor);
+                        if (access != null) {
+                            if ((access & Opcodes.ACC_PUBLIC) == 0) {
+                                failures.add(version + " [" + entry.alias() + "]: expected public method on " + owner);
+                            }
+                            if ((access & Opcodes.ACC_STATIC) != 0) {
+                                failures.add(
+                                        version + " [" + entry.alias() + "]: expected instance method on " + owner);
+                            }
+                        }
+                    }
+
+                    final String ownerAndDesc = owner + " " + descriptor;
+                    final String baseline = baselineOwnerAndDescByAlias.putIfAbsent(entry.alias(), ownerAndDesc);
+                    if (baseline != null && !baseline.equals(ownerAndDesc)) {
+                        failures.add(version + " [" + entry.alias()
+                                + "]: owner/descriptor drifted across versions (baseline=" + baseline + ", actual="
+                                + ownerAndDesc + ")");
+                    }
+                }
+
+                verifyBatchSceneEnumerationChainSemantics(version, jar, classCache, resolvedByEntry, failures);
+            }
+        }
+
+        assertTrue(
+                failures.isEmpty(),
+                "Batch export host bytecode verification failed (" + failures.size() + " issue(s)):\n  - "
+                        + String.join("\n  - ", failures));
+    }
+
+    private static void verifyBatchSceneEnumerationChainSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final Map<String, JsonNode> resolvedByEntry,
+            final List<String> failures)
+            throws IOException {
+        final JsonNode sceneDocsSel = resolvedByEntry.get("animationContentSceneDocs");
+        final JsonNode sceneSourceSel = resolvedByEntry.get("sceneDocSceneSource");
+        final JsonNode isExportSel = resolvedByEntry.get("sceneSourceIsExportMotionFile");
+        final JsonNode sceneNameSel = resolvedByEntry.get("sceneSourceSceneName");
+        final JsonNode guidSel = resolvedByEntry.get("sceneSourceGuid");
+        final JsonNode guidValueSel = resolvedByEntry.get("guidValue");
+        if (sceneDocsSel == null
+                || sceneSourceSel == null
+                || isExportSel == null
+                || sceneNameSel == null
+                || guidSel == null
+                || guidValueSel == null) {
+            return;
+        }
+
+        final String sceneDocsDesc = sceneDocsSel.path("descriptor").asText("");
+        if (!sceneDocsDesc.startsWith("()L") || !sceneDocsDesc.endsWith(";")) {
+            failures.add(version + " [animationContentSceneDocs]: expected zero-arg reference return descriptor, got "
+                    + sceneDocsDesc);
+        }
+
+        final String sceneSourceOwner = isExportSel.path("ownerInternalName").asText("");
+        if (!sceneSourceOwner.equals(sceneNameSel.path("ownerInternalName").asText(""))
+                || !sceneSourceOwner.equals(guidSel.path("ownerInternalName").asText(""))) {
+            failures.add(version + ": scene-source aliases must share one ownerInternalName (isExport="
+                    + sceneSourceOwner + ", sceneName="
+                    + sceneNameSel.path("ownerInternalName").asText("") + ", guid="
+                    + guidSel.path("ownerInternalName").asText("") + ")");
+        }
+
+        final String expectedSceneSourceDesc = "()L" + sceneSourceOwner + ";";
+        final String actualSceneSourceDesc = sceneSourceSel.path("descriptor").asText("");
+        if (!expectedSceneSourceDesc.equals(actualSceneSourceDesc)) {
+            failures.add(version + " [sceneDocSceneSource]: expected descriptor " + expectedSceneSourceDesc + ", got "
+                    + actualSceneSourceDesc);
+        }
+
+        final String isExportDesc = isExportSel.path("descriptor").asText("");
+        if (!"()Z".equals(isExportDesc)) {
+            failures.add(version + " [sceneSourceIsExportMotionFile]: expected ()Z, got " + isExportDesc);
+        }
+
+        final String sceneNameDesc = sceneNameSel.path("descriptor").asText("");
+        if (!"()Ljava/lang/String;".equals(sceneNameDesc)) {
+            failures.add(version + " [sceneSourceSceneName]: expected ()Ljava/lang/String;, got " + sceneNameDesc);
+        }
+
+        final String guidOwner = guidValueSel.path("ownerInternalName").asText("");
+        final String actualGuidDesc = guidSel.path("descriptor").asText("");
+        if (!actualGuidDesc.startsWith("()L") || !actualGuidDesc.endsWith(";")) {
+            failures.add(version + " [sceneSourceGuid]: expected zero-arg reference return descriptor, got "
+                    + actualGuidDesc);
+        } else {
+            final String guidReturnOwner = actualGuidDesc.substring(3, actualGuidDesc.length() - 1);
+            if (!isAssignableTo(jar, classCache, guidReturnOwner, guidOwner)) {
+                failures.add(version + " [sceneSourceGuid]: return type " + guidReturnOwner
+                        + " is not assignable to guidValue owner " + guidOwner);
+            }
+        }
+
+        final String guidValueDesc = guidValueSel.path("descriptor").asText("");
+        if (!"()Ljava/lang/String;".equals(guidValueDesc)) {
+            failures.add(version + " [guidValue]: expected ()Ljava/lang/String;, got " + guidValueDesc);
+        }
+    }
+
+    private static boolean isAssignableTo(
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final String candidateInternalName,
+            final String targetInternalName)
+            throws IOException {
+        if (candidateInternalName == null || candidateInternalName.isEmpty()) {
+            return false;
+        }
+        if (candidateInternalName.equals(targetInternalName)) {
+            return true;
+        }
+        final ParsedClass parsed = readParsedClass(jar, classCache, candidateInternalName);
+        if (parsed == null) {
+            return false;
+        }
+        if (parsed.superName() != null && isAssignableTo(jar, classCache, parsed.superName(), targetInternalName)) {
+            return true;
+        }
+        for (final String iface : parsed.interfaces()) {
+            if (isAssignableTo(jar, classCache, iface, targetInternalName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void verifySelectorInJar(
@@ -644,6 +894,186 @@ final class MediaExportBytecodeSemanticVerificationTest {
         }
     }
 
+    private static void verifyRenderContextBytecodeSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode renderCtxSel,
+            final JsonNode gifSel,
+            final JsonNode renderCtxContract,
+            final JsonNode gifContract,
+            final List<String> failures)
+            throws IOException {
+        final String renderCtxOwner = renderCtxSel.path("ownerInternalName").asText("");
+        final String memberName = renderCtxSel.path("memberName").asText("");
+        final String descriptor = renderCtxSel.path("descriptor").asText("");
+        final boolean hasExtraBooleanArg =
+                renderCtxContract.path("hasExtraBooleanArg").asBoolean();
+        final String expectedDescriptor = hasExtraBooleanArg
+                ? "(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZZ)V"
+                : "(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZ)V";
+        if (!expectedDescriptor.equals(descriptor)) {
+            failures.add(version + ": renderContext descriptor mismatch (expected=" + expectedDescriptor + ", actual="
+                    + descriptor + ")");
+        }
+
+        final ParsedClass renderCtxClass = readParsedClass(jar, classCache, renderCtxOwner);
+        if (renderCtxClass == null) {
+            return;
+        }
+        final List<InsnEvent> ops = renderCtxClass.methodInsnsByKey().get(memberName + ":" + descriptor);
+        if (ops == null) {
+            failures.add(
+                    version + ": missing renderContext bytecode " + renderCtxOwner + "." + memberName + descriptor);
+            return;
+        }
+
+        // Check 1: showCanvasBackgroundLocalSlot flows directly to GEntity.setEnabled(Z)V.
+        final int bgLocalSlot =
+                renderCtxContract.path("showCanvasBackgroundLocalSlot").asInt(-1);
+        boolean foundBgSetEnabled = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 1);
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, bgLocalSlot)
+                    && call.opcode() == Opcodes.INVOKEVIRTUAL
+                    && "com/live2d/graphics3d/entity/GEntity".equals(call.owner())
+                    && "setEnabled".equals(call.name())
+                    && "(Z)V".equals(call.desc())) {
+                foundBgSetEnabled = true;
+                break;
+            }
+        }
+        if (!foundBgSetEnabled) {
+            failures.add(version + ": renderContext showCanvasBackgroundLocalSlot (iload " + bgLocalSlot
+                    + ") did not feed GEntity.setEnabled(Z)V");
+        }
+
+        // Check 2: showWatermarkLocalSlot guards Live2D_logo.png watermark loading.
+        final int watermarkLocalSlot =
+                renderCtxContract.path("showWatermarkLocalSlot").asInt(-1);
+        boolean foundWatermarkGuard = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            if (!isVarOp(ops.get(i), Opcodes.ILOAD, watermarkLocalSlot)
+                    || ops.get(i + 1).opcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            for (int j = i + 2; j < ops.size() && j <= i + 12; j++) {
+                final InsnEvent insn = ops.get(j);
+                if (insn.opcode() == Opcodes.LDC
+                        && insn.cst() instanceof String text
+                        && text.contains("Live2D_logo.png")) {
+                    foundWatermarkGuard = true;
+                    break;
+                }
+            }
+            if (foundWatermarkGuard) {
+                break;
+            }
+        }
+        if (!foundWatermarkGuard) {
+            failures.add(version + ": renderContext showWatermarkLocalSlot (iload " + watermarkLocalSlot
+                    + ") did not guard Live2D_logo.png");
+        }
+
+        // Check 3: 5.2+ physicsMotionSyncLocalSlot is ANDed with ParamCtrlBakeUtils.d/f(CSceneSource)Z and stored.
+        final int physicsLocalSlot =
+                renderCtxContract.path("physicsMotionSyncLocalSlot").asInt(-1);
+        if (hasExtraBooleanArg) {
+            boolean foundPhysicsAndStore = false;
+            for (int i = 0; i < ops.size(); i++) {
+                if (!isVarOp(ops.get(i), Opcodes.ILOAD, physicsLocalSlot)) {
+                    continue;
+                }
+                for (int j = i + 1; j + 2 < ops.size() && j <= i + 10; j++) {
+                    final InsnEvent call = ops.get(j);
+                    if (call.opcode() == Opcodes.INVOKEVIRTUAL
+                            && "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils".equals(call.owner())
+                            && ("d".equals(call.name()) || "f".equals(call.name()))
+                            && "(Lcom/live2d/cubism/doc/animation/CSceneSource;)Z".equals(call.desc())
+                            && ops.get(j + 1).opcode() == Opcodes.IAND
+                            && ops.get(j + 2).opcode() == Opcodes.PUTFIELD
+                            && renderCtxOwner.equals(ops.get(j + 2).owner())
+                            && "Z".equals(ops.get(j + 2).desc())) {
+                        foundPhysicsAndStore = true;
+                        break;
+                    }
+                }
+                if (foundPhysicsAndStore) {
+                    break;
+                }
+            }
+            if (!foundPhysicsAndStore) {
+                failures.add(version + ": renderContext physicsMotionSyncLocalSlot (iload " + physicsLocalSlot
+                        + ") did not iand with ParamCtrlBakeUtils.d/f(CSceneSource)Z and write boolean field");
+            }
+        } else {
+            final boolean callsBakeUtils = ops.stream()
+                    .anyMatch(e -> "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils".equals(e.owner()));
+            if (callsBakeUtils) {
+                failures.add(version + ": unexpected ParamCtrlBakeUtils call in 5-arg renderContext constructor");
+            }
+        }
+
+        // Check 4: host GIF caller negates transparentBackground before passing it to renderContext.<init>.
+        final String gifOwner = gifSel.path("ownerInternalName").asText("");
+        final String bridgeName = gifSel.path("memberName").asText("");
+        final String bridgeDesc = gifSel.path("descriptor").asText("");
+        final ParsedClass gifClass = readParsedClass(jar, classCache, gifOwner);
+        if (gifClass == null) {
+            return;
+        }
+        final List<InsnEvent> bridgeInsns = gifClass.methodInsnsByKey().get(bridgeName + ":" + bridgeDesc);
+        if (bridgeInsns == null) {
+            return;
+        }
+        InsnEvent gifImplCall = null;
+        for (final InsnEvent insn : bridgeInsns) {
+            if (gifOwner.equals(insn.owner())
+                    && insn.desc() != null
+                    && insn.desc().endsWith(")Z")) {
+                gifImplCall = insn;
+                break;
+            }
+        }
+        if (gifImplCall == null) {
+            return;
+        }
+        final List<InsnEvent> gifOps = gifClass.methodInsnsByKey().get(gifImplCall.name() + ":" + gifImplCall.desc());
+        if (gifOps == null) {
+            return;
+        }
+        final int gifTransparentLocal =
+                gifContract.path("transparentBackgroundLocalSlot").asInt(-1);
+        final boolean expectInverted =
+                renderCtxContract.path("invertTransparentBackground").asBoolean();
+        boolean foundInvertedCallerArg = false;
+        for (int i = 0; i + 5 < gifOps.size(); i++) {
+            if (isVarOp(gifOps.get(i), Opcodes.ILOAD, gifTransparentLocal)
+                    && gifOps.get(i + 1).opcode() == Opcodes.IFNE
+                    && gifOps.get(i + 2).opcode() == Opcodes.ICONST_1
+                    && gifOps.get(i + 3).opcode() == Opcodes.GOTO
+                    && gifOps.get(i + 4).opcode() == Opcodes.ICONST_0) {
+                for (int j = i + 5; j < gifOps.size() && j <= i + 12; j++) {
+                    final InsnEvent initCall = gifOps.get(j);
+                    if (initCall.opcode() == Opcodes.INVOKESPECIAL
+                            && renderCtxOwner.equals(initCall.owner())
+                            && "<init>".equals(initCall.name())) {
+                        foundInvertedCallerArg = true;
+                        break;
+                    }
+                }
+            }
+            if (foundInvertedCallerArg) {
+                break;
+            }
+        }
+        if (expectInverted != foundInvertedCallerArg) {
+            failures.add(version + ": host GIF caller transparentBackground inversion polarity mismatch "
+                    + "(contract invertTransparentBackground=" + expectInverted + ", bytecodeInverted="
+                    + foundInvertedCallerArg + ")");
+        }
+    }
+
     private static void verifyAudioTrackAndVolumeBytecodeSemantics(
             final String version,
             final JarFile jar,
@@ -875,6 +1305,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
             cache.put(internalName, null);
             return null;
         }
+        final String[] superHolder = new String[1];
+        final List<String> interfaces = new ArrayList<>();
         final Map<String, Integer> fieldAccess = new LinkedHashMap<>();
         final Map<String, Integer> methodAccess = new LinkedHashMap<>();
         final Map<String, String> methodSignature = new LinkedHashMap<>();
@@ -883,6 +1315,22 @@ final class MediaExportBytecodeSemanticVerificationTest {
             new ClassReader(in)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
+                                @Override
+                                public void visit(
+                                        final int version,
+                                        final int access,
+                                        final String name,
+                                        final String signature,
+                                        final String superName,
+                                        final String[] ifaces) {
+                                    superHolder[0] = superName;
+                                    if (ifaces != null) {
+                                        for (final String iface : ifaces) {
+                                            interfaces.add(iface);
+                                        }
+                                    }
+                                }
+
                                 @Override
                                 public FieldVisitor visitField(
                                         final int access,
@@ -963,7 +1411,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
                             },
                             ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        final ParsedClass parsed = new ParsedClass(fieldAccess, methodAccess, methodSignature, methodInsns);
+        final ParsedClass parsed = new ParsedClass(
+                superHolder[0], List.copyOf(interfaces), fieldAccess, methodAccess, methodSignature, methodInsns);
         cache.put(internalName, parsed);
         return parsed;
     }

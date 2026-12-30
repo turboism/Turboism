@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingDefinition;
 import dev.turboism.internal.Requirements;
 import java.util.List;
 import java.util.Objects;
@@ -15,7 +16,33 @@ record CoreStructuralSnapshot(
         List<CorePartDefinition> parts,
         List<CoreDrawableDefinition> drawables,
         List<CoreDeformerDefinition> deformers,
-        List<CoreGlueDefinition> glues) {
+        List<CoreGlueDefinition> glues,
+        List<CoreOffscreenRenderingDefinition> offscreenRenderings) {
+
+    CoreStructuralSnapshot(
+            final long generation,
+            final String modelIdentity,
+            final String providerId,
+            final String artifactProfile,
+            final CoreCanvasSnapshot canvas,
+            final List<CoreParameterDefinition> parameters,
+            final List<CorePartDefinition> parts,
+            final List<CoreDrawableDefinition> drawables,
+            final List<CoreDeformerDefinition> deformers,
+            final List<CoreGlueDefinition> glues) {
+        this(
+                generation,
+                modelIdentity,
+                providerId,
+                artifactProfile,
+                canvas,
+                parameters,
+                parts,
+                drawables,
+                deformers,
+                glues,
+                List.of());
+    }
 
     CoreStructuralSnapshot {
         if (generation < 0) {
@@ -30,5 +57,6 @@ record CoreStructuralSnapshot(
         drawables = List.copyOf(Objects.requireNonNull(drawables, "drawables"));
         deformers = List.copyOf(Objects.requireNonNull(deformers, "deformers"));
         glues = List.copyOf(Objects.requireNonNull(glues, "glues"));
+        offscreenRenderings = List.copyOf(Objects.requireNonNull(offscreenRenderings, "offscreenRenderings"));
     }
 }

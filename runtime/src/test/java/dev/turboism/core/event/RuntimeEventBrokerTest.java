@@ -2057,7 +2057,7 @@ class RuntimeEventBrokerTest {
         try {
             final EventOwnerGenerations generations = new EventOwnerGenerations(scheduler, 64);
             final PluginEventOwnerKey ownerKey = new PluginEventOwnerKey("dev.example.evict-ceiling", 1L);
-            final EventOwnerGenerations.OwnerMailbox mailbox = generations.registerActive(ownerKey);
+            final EventOwnerMailbox mailbox = generations.registerActive(ownerKey);
             final EventSubscription<SelectionChangedEvent> subscription = new EventSubscription<>(
                     1L,
                     ownerKey,
