@@ -84,10 +84,6 @@ public final class RenameReadRunner implements AutoCloseable {
         }
     }
 
-    public boolean isRunning() {
-        return running.get();
-    }
-
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;

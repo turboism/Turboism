@@ -264,8 +264,4 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
     RenamePlanner.PlanRequest lastRequest() {
         return lastRequest;
     }
-
-    void setLastRequest(final RenamePlanner.PlanRequest request) {
-        this.lastRequest = request;
-    }
 }

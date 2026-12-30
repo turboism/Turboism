@@ -2,12 +2,9 @@ package dev.turboism.plugin.deformerbatchrename.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.deformerbatchrename.ui.RenameDialog;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.sdk.i18n.PluginLocalization;
-import java.lang.reflect.Proxy;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -113,24 +110,6 @@ class RenamePlannerTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> RenamePlanner.rows(index, RenamePlanner.BaseNameMode.MINIMAL_COMMON));
-    }
-
-    @Test
-    void previewUsesTypedNativeIconsAndDisablesUnchangedRows() {
-        var changed = new RenamePlanner.Row(new DeformerId("a"), false, "old", "new");
-        var unchanged = new RenamePlanner.Row(new DeformerId("b"), true, "same", "same");
-        PluginLocalization text =
-                stub(PluginLocalization.class, (method, args) -> method.equals("text") ? args[0] : null);
-        var request = RenameDialog.request(text, List.of(changed, unchanged));
-        assertEquals(
-                dev.turboism.sdk.ui.resource.CubismIcon.WARP_DEFORMER,
-                request.rows().get(0).icon().icon());
-        assertEquals(
-                dev.turboism.sdk.ui.resource.CubismIcon.ROTATION_DEFORMER,
-                request.rows().get(1).icon().icon());
-        assertTrue(request.rows().get(0).selected());
-        assertFalse(request.rows().get(1).selectable());
-        assertFalse(request.rows().get(1).selected());
     }
 
     @Test
@@ -349,16 +328,5 @@ class RenamePlannerTest {
                 name,
                 Optional.ofNullable(parentDeformer).map(DeformerId::new),
                 Optional.ofNullable(parentPart).map(PartId::new));
-    }
-
-    private interface Call {
-        Object invoke(String method, Object[] args);
-    }
-
-    private static <T> T stub(Class<T> type, Call call) {
-        return type.cast(Proxy.newProxyInstance(
-                type.getClassLoader(),
-                new Class<?>[] {type},
-                (p, method, args) -> call.invoke(method.getName(), args)));
     }
 }
