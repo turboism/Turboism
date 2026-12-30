@@ -6,15 +6,18 @@ import static dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot;
 import dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.VideoRenderStaging;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.adapter.cubism.command.batch.BatchExportHostContractCatalog;
+import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
+import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -26,7 +29,6 @@ import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -46,21 +48,117 @@ final class MultiSceneBatchExportTest {
     Path tempDir;
 
     @Test
-    void batchExportHostContractCatalogCoversVersionsAndFailsClosedOnMalformedInput() {
-        final BatchExportHostContractCatalog catalog = BatchExportHostContractCatalog.instance();
-        assertTrue(catalog.sceneEnumeration().isPresent());
-        assertTrue(catalog.batchMotionExport().isPresent());
-        assertTrue(catalog.batchMediaExportForVersion("5.0.00").isPresent());
-        assertTrue(catalog.batchMediaExportForVersion("5.1.03").isPresent());
-        assertTrue(catalog.batchMediaExportForVersion("5.2.00").isPresent());
-        assertTrue(catalog.batchMediaExportForVersion("5.3.05").isPresent());
-        assertFalse(catalog.batchMediaExportForVersion("4.2.00").isPresent());
+    void generatedBatchSceneExportCallSitesBindsAllSixAliasesAndFailsClosedOnMissingOrUnresolvable() {
+        final FakeHost host = new FakeHost();
+        host.addScene("guid-1", "Intro", true, "track-intro");
+        host.addScene("guid-2", "Idle", false, "track-idle");
 
-        final BatchExportHostContractCatalog malformed = BatchExportHostContractCatalog.parse(
-                new ByteArrayInputStream("{\"format\":\"wrong\"}".getBytes(StandardCharsets.UTF_8)));
-        assertTrue(malformed.sceneEnumeration().isEmpty());
-        assertTrue(malformed.batchMotionExport().isEmpty());
-        assertTrue(malformed.batchMediaExportForVersion("5.3.05").isEmpty());
+        final String contentOwner = FakeAnimationContent.class.getName().replace('.', '/');
+        final String docOwner = FakeSceneDoc.class.getName().replace('.', '/');
+        final String srcOwner = FakeSceneSource.class.getName().replace('.', '/');
+        final String guidOwner = FakeGuid.class.getName().replace('.', '/');
+
+        final List<StaticSelector> batchSelectors = List.of(
+                StaticSelector.method(
+                        ANIMATION_CONTENT_SCENE_DOCS,
+                        contentOwner,
+                        "getSceneDocs",
+                        "()Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        SCENE_DOC_SCENE_SOURCE,
+                        docOwner,
+                        "getSceneSource",
+                        "()L" + srcOwner + ";",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        SCENE_SOURCE_IS_EXPORT_MOTION_FILE,
+                        srcOwner,
+                        "isExportMotionFile",
+                        "()Z",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        SCENE_SOURCE_SCENE_NAME,
+                        srcOwner,
+                        "getSceneName",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        SCENE_SOURCE_GUID, srcOwner, "getGuid", "()L" + guidOwner + ";", StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        FILE_GUID_VALUE, guidOwner, "getValue", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC));
+
+        final VerifiedMemberResolver fullResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-ui.file-commands",
+                Set.of("cubism.editor-ui.file-commands"),
+                batchSelectors,
+                MultiSceneBatchExportTest.class.getClassLoader());
+        final GeneratedBatchSceneExportCallSites callSites = GeneratedBatchSceneExportCallSites.bind(fullResolver);
+        try {
+            assertNotNull(callSites.animationContentSceneDocs());
+            assertNotNull(callSites.sceneDocSceneSource());
+            assertNotNull(callSites.sceneSourceIsExportMotionFile());
+            assertNotNull(callSites.sceneSourceSceneName());
+            assertNotNull(callSites.sceneSourceGuid());
+            assertNotNull(callSites.guidValue());
+            assertFalse(callSites.isClosed());
+
+            final List<BatchSceneExportPlanner.SceneEntry> scenes =
+                    BatchSceneExportPlanner.enumerateScenes(callSites, host.content);
+            assertEquals(2, scenes.size());
+            assertEquals("Intro", scenes.get(0).sceneName());
+            assertEquals("guid-1", scenes.get(0).guid());
+            assertTrue(scenes.get(0).exportFlagged());
+            assertEquals("Idle", scenes.get(1).sceneName());
+            assertEquals("guid-2", scenes.get(1).guid());
+            assertFalse(scenes.get(1).exportFlagged());
+        } finally {
+            callSites.close();
+        }
+        assertTrue(callSites.isClosed());
+
+        // Omitting any single required alias must fail closed during bind().
+        for (int omitIndex = 0; omitIndex < batchSelectors.size(); omitIndex++) {
+            final List<StaticSelector> partial = new ArrayList<>(batchSelectors.size() - 1);
+            for (int i = 0; i < batchSelectors.size(); i++) {
+                if (i != omitIndex) {
+                    partial.add(batchSelectors.get(i));
+                }
+            }
+            final VerifiedMemberResolver missingResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    "adapter.editor-ui.file-commands",
+                    Set.of("cubism.editor-ui.file-commands"),
+                    partial,
+                    MultiSceneBatchExportTest.class.getClassLoader());
+            assertThrows(
+                    VerifiedAccessException.class,
+                    () -> GeneratedBatchSceneExportCallSites.bind(missingResolver),
+                    "Expected fail-closed bind when omitting "
+                            + batchSelectors.get(omitIndex).alias());
+        }
+
+        // An unresolvable selector target must also fail closed during bind().
+        final List<StaticSelector> brokenSelectors = new ArrayList<>(batchSelectors);
+        brokenSelectors.set(
+                0,
+                StaticSelector.method(
+                        ANIMATION_CONTENT_SCENE_DOCS,
+                        contentOwner,
+                        "nonExistentMethod",
+                        "()Ljava/util/List;",
+                        StaticSelector.ACCESS_PUBLIC));
+        final VerifiedMemberResolver brokenResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-ui.file-commands",
+                Set.of("cubism.editor-ui.file-commands"),
+                brokenSelectors,
+                MultiSceneBatchExportTest.class.getClassLoader());
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> GeneratedBatchSceneExportCallSites.bind(brokenResolver),
+                "Expected fail-closed bind when a required selector fails resolution");
     }
 
     @Test

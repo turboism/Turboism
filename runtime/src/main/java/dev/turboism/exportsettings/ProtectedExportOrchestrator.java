@@ -1281,15 +1281,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         session.expectedPartIds = outcome.expectedPartIds();
         session.expectedGlueIds = outcome.expectedGlueIds();
         session.pendingWatermarkEntry = outcome.watermarkLedgerEntry();
-        session.hardeningValidation = new ProtectedExportStaging.HardeningValidation(
-                outcome.parameterIdRemap(),
-                outcome.allowSurvivingDeformers(),
-                outcome.expectedDeformerIds(),
-                outcome.mergeProvenance(),
-                outcome.verifyGeometricWatermark(),
-                outcome.verifyTextureWatermark(),
-                outcome.expectedWatermarkTagHex(),
-                outcome.expectedWatermarkFlags());
+        session.hardeningValidation = ProtectedExportStaging.HardeningValidation.fromOutcome(outcome);
         session.phase = OrchestrationPhase.HARDENED;
     }
 
