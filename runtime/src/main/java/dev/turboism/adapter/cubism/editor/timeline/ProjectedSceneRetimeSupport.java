@@ -4,6 +4,10 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
@@ -35,6 +39,7 @@ import java.util.function.Supplier;
 final class ProjectedSceneRetimeSupport {
 
     private static final String UNDO_LABEL = "Turboism: Retime Selection";
+    private static final String PHASE_OFFSET_UNDO_LABEL = "Turboism: Cyclic Phase Offset";
 
     private final ProjectedScene scene;
     private final EditorTimelineAccessCore core;
@@ -61,6 +66,257 @@ final class ProjectedSceneRetimeSupport {
             scene.core.requireCurrent();
             return new ProjectedSceneRetimeSupport(scene).execute(request);
         });
+    }
+
+    static AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(
+            final ProjectedScene scene, final AnimationCyclicPhaseOffsetRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch("Cubism animation cyclic phase offset plan", () -> {
+            scene.core.requireCurrent();
+            return new ProjectedSceneRetimeSupport(scene)
+                    .computePhaseOffsetPlan(request)
+                    .plan();
+        });
+    }
+
+    static AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(
+            final ProjectedScene scene, final AnimationCyclicPhaseOffsetRequest request) {
+        Objects.requireNonNull(request, "request");
+        return EditorHostThread.dispatch("Cubism animation cyclic phase offset", () -> {
+            scene.core.requireWriteAuthorization();
+            scene.core.requireCurrent();
+            return new ProjectedSceneRetimeSupport(scene).executePhaseOffset(request);
+        });
+    }
+
+    private record ComputedPhaseOffset(
+            AnimationCyclicPhaseOffsetPlan plan,
+            Map<String, ProjectedTrack> trackByGuid,
+            Map<String, ProjectedAttribute> attrByGuid) {}
+
+    private ComputedPhaseOffset computePhaseOffsetPlan(final AnimationCyclicPhaseOffsetRequest request) {
+        final Map<String, ProjectedTrack> trackByGuid = new LinkedHashMap<>();
+        final Map<String, ProjectedTrack> attrOwnerByGuid = new LinkedHashMap<>();
+        final Map<String, ProjectedAttribute> attrByGuid = new LinkedHashMap<>();
+        collectLiveTracksWithOwners(scene.tracks, trackByGuid, attrOwnerByGuid, attrByGuid);
+
+        final List<AnimationTimelineEditIssue> resolutionIssues = new ArrayList<>();
+        final List<AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute> targets = new ArrayList<>();
+
+        for (final String attrGuid : request.attributeGuids()) {
+            final ProjectedAttribute pa = attrByGuid.get(attrGuid);
+            final ProjectedTrack pt = attrOwnerByGuid.get(attrGuid);
+            if (pa == null || pt == null) {
+                resolutionIssues.add(new AnimationTimelineEditIssue(
+                        AnimationTimelineEditIssue.EditIssueCode.ATTRIBUTE_NOT_FOUND,
+                        Optional.empty(),
+                        Optional.of(attrGuid),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
+                        "Animation attribute not found in scene: " + attrGuid));
+                continue;
+            }
+            final int trackStart = readTrackStart(pt.trackSource, pt.startFrame());
+            final int trackDuration = readTrackDuration(pt.trackSource, pt.durationFrames());
+            final boolean trackEditable = readTrackEditable(pt.trackSource, pt.editable());
+            final boolean attrEditable = readAttributeEditable(pa.nativeAttribute(), pa.editable());
+            final List<AnimationKeyframe> liveKeys = readLiveKeyframes(pa);
+            targets.add(new AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute(
+                    pt.guid(), trackStart, trackDuration, trackEditable, pa.guid(), pa.kind(), attrEditable, liveKeys));
+        }
+
+        final AnimationCyclicPhaseOffsetPlanRequest planRequest = new AnimationCyclicPhaseOffsetPlanRequest(
+                scene.startFrame,
+                scene.durationFrames,
+                request.loopStartFrame(),
+                request.loopEndFrame(),
+                request.basePhaseOffsetFrames(),
+                request.cascadeStepFrames(),
+                request.unclosedLoopPolicy(),
+                request.autoCloseAnchor(),
+                targets);
+        final AnimationCyclicPhaseOffsetPlan basePlan = AnimationCurveTools.planCyclicPhaseOffset(planRequest);
+        final AnimationCyclicPhaseOffsetPlan finalPlan;
+        if (resolutionIssues.isEmpty()) {
+            finalPlan = basePlan;
+        } else {
+            final List<AnimationTimelineEditIssue> merged = new ArrayList<>(resolutionIssues);
+            merged.addAll(basePlan.issues());
+            finalPlan = new AnimationCyclicPhaseOffsetPlan(
+                    basePlan.loopStartFrame(),
+                    basePlan.loopEndFrame(),
+                    basePlan.basePhaseOffsetFrames(),
+                    basePlan.cascadeStepFrames(),
+                    basePlan.attributePlans(),
+                    merged);
+        }
+        return new ComputedPhaseOffset(finalPlan, trackByGuid, attrByGuid);
+    }
+
+    private AnimationCyclicPhaseOffsetResult executePhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        final ComputedPhaseOffset computed = computePhaseOffsetPlan(request);
+        final AnimationCyclicPhaseOffsetPlan plan = computed.plan();
+        if (!plan.isValid()) {
+            throw new AnimationTimelineEditException(plan.issues());
+        }
+
+        if (plan.attributePlans().isEmpty()) {
+            return new AnimationCyclicPhaseOffsetResult(
+                    plan.loopStartFrame(),
+                    plan.loopEndFrame(),
+                    plan.basePhaseOffsetFrames(),
+                    plan.cascadeStepFrames(),
+                    0,
+                    0,
+                    0,
+                    List.of());
+        }
+
+        final List<Supplier<Object>> undoFactories =
+                new ArrayList<>(plan.attributePlans().size());
+        final Map<String, Object> mutableSequences = new LinkedHashMap<>();
+        final Set<Object> formTracksToInvalidate = new LinkedHashSet<>();
+
+        for (final AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan attrPlan : plan.attributePlans()) {
+            final ProjectedAttribute pa = computed.attrByGuid().get(attrPlan.attributeGuid());
+            if (pa == null) {
+                throw new IllegalStateException(
+                        "Attribute disappeared before cyclic phase offset: " + attrPlan.attributeGuid());
+            }
+            undoFactories.add(() -> core.handles()
+                    .editLifecycle()
+                    .simpleUndoCreate()
+                    .construct(PHASE_OFFSET_UNDO_LABEL, pa.nativeAttribute(), null));
+            if (pa.kind() == AnimationAttributeKind.FLOAT) {
+                final Object seq = core.mutableSequence(pa.nativeAttribute());
+                if (seq != null) {
+                    mutableSequences.put(pa.guid(), seq);
+                }
+            }
+            if (pa.invalidateFormAnimationOnMutation) {
+                formTracksToInvalidate.add(pa.trackSource);
+            }
+        }
+
+        final Object sceneDocument = core.sceneDocument(scene.fileContent, scene.sceneSource);
+        core.writeWithUndos(
+                sceneDocument,
+                PHASE_OFFSET_UNDO_LABEL,
+                undoFactories,
+                () -> {
+                    final Set<Object> sequencesToUpdate = new LinkedHashSet<>();
+                    for (final AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan attrPlan :
+                            plan.attributePlans()) {
+                        final ProjectedAttribute pa = computed.attrByGuid().get(attrPlan.attributeGuid());
+                        final Object nativeAttr = pa.nativeAttribute();
+                        for (final int removeFrame : attrPlan.framesToRemove()) {
+                            core.handles().trackCurve().attrRemoveValueAuto().invoke(nativeAttr, removeFrame);
+                        }
+                        for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
+                            writeKeyframe(pa, nativeAttr, kf);
+                        }
+                        final Object sequence = mutableSequences.get(pa.guid());
+                        if (sequence != null) {
+                            for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
+                                if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
+                                    writeBezierHandles(
+                                            pa,
+                                            sequence,
+                                            kf.frame(),
+                                            kf.inHandle().orElse(null),
+                                            kf.outHandle().orElse(null));
+                                }
+                            }
+                            sequencesToUpdate.add(sequence);
+                        }
+                    }
+                    for (final Object seq : sequencesToUpdate) {
+                        core.handles().trackCurve().mutableSequenceForceUpdate().invoke(seq);
+                    }
+                    for (final Object trackSrc : formTracksToInvalidate) {
+                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSrc);
+                    }
+                },
+                () -> verifyPhaseOffsetApplied(plan, computed, mutableSequences));
+
+        final List<AnimationCyclicPhaseOffsetResult.AttributeSummary> summaries =
+                new ArrayList<>(plan.attributePlans().size());
+        for (final AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan ap : plan.attributePlans()) {
+            summaries.add(new AnimationCyclicPhaseOffsetResult.AttributeSummary(
+                    ap.trackGuid(),
+                    ap.attributeGuid(),
+                    ap.appliedOffsetFrames(),
+                    ap.movedKeyframes(),
+                    ap.boundaryKeyframesInserted(),
+                    ap.beforeContinuity(),
+                    ap.afterContinuity()));
+        }
+
+        return new AnimationCyclicPhaseOffsetResult(
+                plan.loopStartFrame(),
+                plan.loopEndFrame(),
+                plan.basePhaseOffsetFrames(),
+                plan.cascadeStepFrames(),
+                plan.attributePlans().size(),
+                plan.totalMovedKeyframes(),
+                plan.totalBoundaryKeyframesInserted(),
+                summaries);
+    }
+
+    private boolean verifyPhaseOffsetApplied(
+            final AnimationCyclicPhaseOffsetPlan plan,
+            final ComputedPhaseOffset computed,
+            final Map<String, Object> mutableSequences) {
+        for (final AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan attrPlan : plan.attributePlans()) {
+            final ProjectedAttribute pa = computed.attrByGuid().get(attrPlan.attributeGuid());
+            final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
+            if (actualFrames.size() != attrPlan.resultingKeyframes().size()) {
+                return false;
+            }
+            final Object sequence = mutableSequences.get(pa.guid());
+            for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
+                if (!pa.matchesScalarKeyframe(kf.frame(), kf.value().orElseThrow())) {
+                    return false;
+                }
+                if (pa.kind() == AnimationAttributeKind.FLOAT && sequence != null) {
+                    if (kf.curveType().isPresent()
+                            && !pa.matchesCurveType(
+                                    sequence,
+                                    kf.frame(),
+                                    core.curveTypeConstant(kf.curveType().get()))) {
+                        return false;
+                    }
+                    if ((kf.inHandle().isPresent() || kf.outHandle().isPresent())
+                            && !pa.matchesBezierHandles(
+                                    sequence,
+                                    kf.frame(),
+                                    kf.inHandle().orElse(null),
+                                    kf.outHandle().orElse(null))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private void collectLiveTracksWithOwners(
+            final List<AnimationTrack> sourceTracks,
+            final Map<String, ProjectedTrack> trackByGuid,
+            final Map<String, ProjectedTrack> attrOwnerByGuid,
+            final Map<String, ProjectedAttribute> attrByGuid) {
+        for (final AnimationTrack track : sourceTracks) {
+            if (track instanceof ProjectedTrack pt) {
+                trackByGuid.put(pt.guid(), pt);
+                for (final AnimationAttribute attr : pt.attributes()) {
+                    if (attr instanceof ProjectedAttribute pa) {
+                        attrByGuid.put(pa.guid(), pa);
+                        attrOwnerByGuid.put(pa.guid(), pt);
+                    }
+                }
+            }
+            collectLiveTracksWithOwners(track.children(), trackByGuid, attrOwnerByGuid, attrByGuid);
+        }
     }
 
     private record ComputedRetime(

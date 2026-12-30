@@ -3461,6 +3461,16 @@ class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
             any(name.startswith("dev/turboism/sdk/ui/window/") for name in admitted_names)
         )
         expected_animation_types = {
+            "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetPlan",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationCyclicPhaseOffsetPlan$PhaseOffsetAttributePlan",
+            "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetPlanRequest",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationCyclicPhaseOffsetPlanRequest$PhaseOffsetTargetAttribute",
+            "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetRequest",
+            "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetResult",
+            "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetResult$AttributeSummary",
+            "dev/turboism/sdk/cubism/animation/AnimationLoopUnclosedPolicy",
             "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
             "dev/turboism/sdk/cubism/animation/"
             "AnimationParameterBookmarkService$ParameterBookmarkConflictPolicy",
