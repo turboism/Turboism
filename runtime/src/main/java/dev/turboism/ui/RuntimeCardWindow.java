@@ -47,6 +47,7 @@ final class RuntimeCardWindow {
                     toNavigationLabels(request.navigation()),
                     linkOpener -> toPageViews(request.pages(), linkOpener),
                     onDismissed);
+            window.setModalExcluded(request.modalExcluded());
             active.set(window);
             if (disposed.get()) {
                 window.dispose();

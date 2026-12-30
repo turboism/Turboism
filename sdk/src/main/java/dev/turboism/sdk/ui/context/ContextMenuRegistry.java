@@ -80,7 +80,11 @@ public interface ContextMenuRegistry {
                 ObjectKind.ROTATION_DEFORMER,
                 ObjectKind.ART_MESH)),
         /** Workspace object option. */
-        WORKSPACE_OBJECT(EnumSet.allOf(ObjectKind.class));
+        WORKSPACE_OBJECT(EnumSet.allOf(ObjectKind.class)),
+        /** Physics Settings pendulum table option. */
+        PHYSICS_PENDULUM_TABLE(EnumSet.of(ObjectKind.PHYSICS_PENDULUM_ROW)),
+        /** Physics Settings output table option. */
+        PHYSICS_OUTPUT_TABLE(EnumSet.of(ObjectKind.PHYSICS_OUTPUT_ROW));
 
         private final Set<ObjectKind> supportedKinds;
 
@@ -103,6 +107,8 @@ public interface ContextMenuRegistry {
                 case "parameter" -> PARAMETER_TAB;
                 case "part", "parts" -> PART_TAB;
                 case "workspace" -> WORKSPACE_OBJECT;
+                case "physics-pendulum-table", "physics_pendulum_table" -> PHYSICS_PENDULUM_TABLE;
+                case "physics-output-table", "physics_output_table" -> PHYSICS_OUTPUT_TABLE;
                 default -> throw new IllegalArgumentException("unsupported context-menu location: " + context);
             };
         }
@@ -113,6 +119,8 @@ public interface ContextMenuRegistry {
                 case PARAMETER_TAB -> "parameter";
                 case PART_TAB -> "part";
                 case WORKSPACE_OBJECT -> "workspace";
+                case PHYSICS_PENDULUM_TABLE -> "physics-pendulum-table";
+                case PHYSICS_OUTPUT_TABLE -> "physics-output-table";
             };
         }
     }
@@ -134,7 +142,11 @@ public interface ContextMenuRegistry {
         /** Parameter option. */
         PARAMETER,
         /** Parameter folder option. */
-        PARAMETER_FOLDER
+        PARAMETER_FOLDER,
+        /** Physics Settings pendulum table row option. */
+        PHYSICS_PENDULUM_ROW,
+        /** Physics Settings output table row option. */
+        PHYSICS_OUTPUT_ROW
     }
 
     /** Kind of a single menu entry. */

@@ -20,6 +20,15 @@ public interface Part extends PartAppearanceAccess {
     PartId id();
 
     /**
+     * Stable Part GUID (distinct from {@link #id()}); unavailable until the host access implements it.
+     *
+     * @return the guid
+     */
+    default String guid() {
+        throw unavailable("Part guid");
+    }
+
+    /**
      * Returns this Part's position within its parent's child list.
      *
      * @return the index

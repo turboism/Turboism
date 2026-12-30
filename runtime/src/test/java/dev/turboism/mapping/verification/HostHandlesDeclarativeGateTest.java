@@ -55,7 +55,8 @@ import org.objectweb.asm.Opcodes;
  *   <li><b>Track 2 (fail-closed imperative reflection ratchet):</b> scans {@code :runtime} and
  *       {@code :bootstrap} production bytecode (excluding {@code dev/turboism/core/reflect/*}) for
  *       imperative reflection APIs ({@code MethodHandleCache}, {@code ReflectHandles},
- *       {@code MethodHandles.lookup()/privateLookupIn()}, and {@code Class.getDeclared*}),
+ *       {@code MethodHandles.lookup()/privateLookupIn()/publicLookup()}, and {@code Class}
+ *       {@code getDeclared*}, {@code getMethods}, {@code getFields}, and {@code getConstructors}),
  *       enforcing exact per-class call count ceilings in
  *       {@code dev/turboism/mapping/verification/imperative-reflection-ratchet.json}. Unlisted
  *       classes, increased counts, and stale/underutilized ceilings all fail the build.</li>
@@ -64,6 +65,12 @@ import org.objectweb.asm.Opcodes;
  *       forbids direct {@code AccessibleObject/Field/Method/Constructor.setAccessible},
  *       {@code Method.invoke}, and {@code Constructor.newInstance} calls (including method
  *       references and {@code LDC} {@link Handle}/{@link ConstantDynamic} constants).</li>
+ *   <li><b>Track 3b (fail-closed {@code Field} read/write reflection ratchet):</b> scans
+ *       {@code :runtime} and {@code :bootstrap} production bytecode (excluding
+ *       {@code dev/turboism/core/reflect/*}) for {@code java/lang/reflect/Field} {@code get*} and
+ *       {@code set*} calls (including method references and {@code LDC}
+ *       {@link Handle}/{@link ConstantDynamic} constants), enforcing exact per-class ceilings in
+ *       {@code dev/turboism/mapping/verification/field-reflection-ratchet.json}.</li>
  * </ul>
  */
 final class HostHandlesDeclarativeGateTest {
@@ -75,6 +82,8 @@ final class HostHandlesDeclarativeGateTest {
             "/dev/turboism/mapping/verification/imperative-reflection-ratchet.json";
     private static final String HOST_HANDLE_BINDER_RATCHET_RESOURCE =
             "/dev/turboism/mapping/verification/host-handle-binder-ratchet.json";
+    private static final String FIELD_REFLECTION_RATCHET_RESOURCE =
+            "/dev/turboism/mapping/verification/field-reflection-ratchet.json";
 
     private static final String HOST_HANDLES_OWNER = "dev/turboism/core/reflect/HostHandles";
     private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/core/reflect/HostHandleBinder";
@@ -114,15 +123,38 @@ final class HostHandlesDeclarativeGateTest {
             "getDeclaredMethod",
             "getDeclaredMethods",
             "getDeclaredConstructor",
-            "getDeclaredConstructors");
+            "getDeclaredConstructors",
+            "getMethods",
+            "getFields",
+            "getConstructors");
 
     private static final Set<String> TRACK3_SET_ACCESSIBLE_OWNERS = Set.of(
             "java/lang/reflect/AccessibleObject",
             "java/lang/reflect/Field",
             "java/lang/reflect/Method",
             "java/lang/reflect/Constructor");
+    private static final String REFLECT_FIELD_OWNER = "java/lang/reflect/Field";
     private static final String REFLECT_METHOD_OWNER = "java/lang/reflect/Method";
     private static final String REFLECT_CONSTRUCTOR_OWNER = "java/lang/reflect/Constructor";
+    private static final Set<String> TRACK3B_FIELD_ACCESS_METHODS = Set.of(
+            "get",
+            "getBoolean",
+            "getByte",
+            "getChar",
+            "getShort",
+            "getInt",
+            "getLong",
+            "getFloat",
+            "getDouble",
+            "set",
+            "setBoolean",
+            "setByte",
+            "setChar",
+            "setShort",
+            "setInt",
+            "setLong",
+            "setFloat",
+            "setDouble");
     private static final Set<String> ALLOWED_TRACK3_METHOD_INVOKE_BOUNDARIES =
             Set.of("dev/turboism/permissions/ServiceGateInstaller");
 
@@ -246,6 +278,35 @@ final class HostHandlesDeclarativeGateTest {
                 "Track 3 reflection boundary gate failed — direct setAccessible / Method.invoke / "
                         + "Constructor.newInstance calls outside dev.turboism.core.reflect are forbidden "
                         + "(route through HostHandleBinder):\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void fieldReflectionSitesStayWithinRatchetManifest() throws Exception {
+        final Path runtimeRoot = runtimeClassesRoot();
+        final Path bootstrapRoot = bootstrapClassesRoot();
+
+        final Map<String, Map<String, Integer>> actual = new LinkedHashMap<>();
+        final Map<String, Integer> runtimeCounts = new TreeMap<>();
+        final Map<String, Integer> bootstrapCounts = new TreeMap<>();
+
+        final int runtimeScanned = scanLocation(runtimeRoot, in -> scanFieldReflectionClass(in, runtimeCounts));
+        final int bootstrapScanned = scanLocation(bootstrapRoot, in -> scanFieldReflectionClass(in, bootstrapCounts));
+
+        assertTrue(runtimeScanned > 100, "Expected to scan >100 :runtime classes from " + runtimeRoot);
+        assertTrue(bootstrapScanned > 0, "Expected to scan >0 :bootstrap classes from " + bootstrapRoot);
+
+        actual.put(RUNTIME_MODULE, runtimeCounts);
+        actual.put(BOOTSTRAP_MODULE, bootstrapCounts);
+
+        final Map<String, Map<String, Integer>> expected = loadRatchetManifest(FIELD_REFLECTION_RATCHET_RESOURCE);
+        final List<String> violations = evaluateRatchet(expected, actual);
+
+        assertTrue(
+                violations.isEmpty(),
+                "Track 3b Field.get*/set* reflection ratchet failed (manifest: "
+                        + FIELD_REFLECTION_RATCHET_RESOURCE
+                        + "):\n  - "
                         + String.join("\n  - ", violations));
     }
 
@@ -511,6 +572,102 @@ final class HostHandlesDeclarativeGateTest {
         assertEquals(1, condyCounts.getOrDefault("dev/turboism/test/Track2CondyBypass", 0), condyCounts.toString());
     }
 
+    @Test
+    void track2ScannerDetectsPublicLookupAndPluralClassReflectionBypasses() throws Exception {
+        final Map<String, Integer> directCounts = new TreeMap<>();
+        try (InputStream in = classBytesOf(Track2PublicLookupAndPluralDirectFixture.class)) {
+            scanTrack2Class(in, directCounts);
+        }
+        final String directTopLevel = topLevelInternalName(
+                Track2PublicLookupAndPluralDirectFixture.class.getName().replace('.', '/'));
+        assertEquals(4, directCounts.getOrDefault(directTopLevel, 0), directCounts.toString());
+
+        final Map<String, Integer> methodRefCounts = new TreeMap<>();
+        try (InputStream in = classBytesOf(Track2PublicLookupAndPluralMethodRefFixture.class)) {
+            scanTrack2Class(in, methodRefCounts);
+        }
+        final String methodRefTopLevel = topLevelInternalName(
+                Track2PublicLookupAndPluralMethodRefFixture.class.getName().replace('.', '/'));
+        assertEquals(4, methodRefCounts.getOrDefault(methodRefTopLevel, 0), methodRefCounts.toString());
+
+        final Handle publicLookupHandle = new Handle(
+                Opcodes.H_INVOKESTATIC,
+                METHOD_HANDLES_OWNER,
+                "publicLookup",
+                "()Ljava/lang/invoke/MethodHandles$Lookup;",
+                false);
+        final byte[] ldcPublicLookup =
+                syntheticLdcHandleClass("dev/turboism/test/Track2PublicLookupLdcBypass", publicLookupHandle);
+        final Map<String, Integer> ldcPublicLookupCounts = new TreeMap<>();
+        scanTrack2Class(new ByteArrayInputStream(ldcPublicLookup), ldcPublicLookupCounts);
+        assertEquals(
+                1,
+                ldcPublicLookupCounts.getOrDefault("dev/turboism/test/Track2PublicLookupLdcBypass", 0),
+                ldcPublicLookupCounts.toString());
+
+        final Handle getMethodsHandle =
+                new Handle(Opcodes.H_INVOKEVIRTUAL, CLASS_OWNER, "getMethods", "()[Ljava/lang/reflect/Method;", false);
+        final ConstantDynamic condy = new ConstantDynamic(
+                "getMethodsCondy",
+                "Ljava/lang/Object;",
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "dev/turboism/test/Bootstrap",
+                        "bsm",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                        false),
+                getMethodsHandle);
+        final byte[] condyBytecode = syntheticLdcHandleClass("dev/turboism/test/Track2PluralCondyBypass", condy);
+        final Map<String, Integer> condyCounts = new TreeMap<>();
+        scanTrack2Class(new ByteArrayInputStream(condyBytecode), condyCounts);
+        assertEquals(
+                1, condyCounts.getOrDefault("dev/turboism/test/Track2PluralCondyBypass", 0), condyCounts.toString());
+    }
+
+    @Test
+    void track3bFieldReflectionScannerDetectsDirectMethodRefAndLdcBypasses() throws Exception {
+        final Map<String, Integer> directCounts = new TreeMap<>();
+        try (InputStream in = classBytesOf(Track3bFieldDirectBypassFixture.class)) {
+            scanFieldReflectionClass(in, directCounts);
+        }
+        final String directTopLevel = topLevelInternalName(
+                Track3bFieldDirectBypassFixture.class.getName().replace('.', '/'));
+        assertEquals(4, directCounts.getOrDefault(directTopLevel, 0), directCounts.toString());
+
+        final Map<String, Integer> methodRefCounts = new TreeMap<>();
+        try (InputStream in = classBytesOf(Track3bFieldMethodRefBypassFixture.class)) {
+            scanFieldReflectionClass(in, methodRefCounts);
+        }
+        final String methodRefTopLevel = topLevelInternalName(
+                Track3bFieldMethodRefBypassFixture.class.getName().replace('.', '/'));
+        assertEquals(3, methodRefCounts.getOrDefault(methodRefTopLevel, 0), methodRefCounts.toString());
+
+        final Handle fieldGetHandle = new Handle(
+                Opcodes.H_INVOKEVIRTUAL, REFLECT_FIELD_OWNER, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+        final byte[] ldcBytecode = syntheticLdcHandleClass("dev/turboism/test/Track3bFieldLdcBypass", fieldGetHandle);
+        final Map<String, Integer> ldcCounts = new TreeMap<>();
+        scanFieldReflectionClass(new ByteArrayInputStream(ldcBytecode), ldcCounts);
+        assertEquals(1, ldcCounts.getOrDefault("dev/turboism/test/Track3bFieldLdcBypass", 0), ldcCounts.toString());
+
+        final Handle fieldSetIntHandle =
+                new Handle(Opcodes.H_INVOKEVIRTUAL, REFLECT_FIELD_OWNER, "setInt", "(Ljava/lang/Object;I)V", false);
+        final ConstantDynamic condy = new ConstantDynamic(
+                "fieldSetIntCondy",
+                "Ljava/lang/Object;",
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "dev/turboism/test/Bootstrap",
+                        "bsm",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                        false),
+                fieldSetIntHandle);
+        final byte[] condyBytecode = syntheticLdcHandleClass("dev/turboism/test/Track3bFieldCondyBypass", condy);
+        final Map<String, Integer> condyCounts = new TreeMap<>();
+        scanFieldReflectionClass(new ByteArrayInputStream(condyBytecode), condyCounts);
+        assertEquals(
+                1, condyCounts.getOrDefault("dev/turboism/test/Track3bFieldCondyBypass", 0), condyCounts.toString());
+    }
+
     private static InputStream classBytesOf(final Class<?> type) {
         final String resource = "/" + type.getName().replace('.', '/') + ".class";
         final InputStream in = type.getResourceAsStream(resource);
@@ -599,6 +756,78 @@ final class HostHandlesDeclarativeGateTest {
             field.setAccessible(true);
             method.invoke(null);
             ctor.newInstance();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track2PublicLookupAndPluralDirectFixture {
+        static Object direct(final Class<?> owner) {
+            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            final Method[] methods = owner.getMethods();
+            final java.lang.reflect.Field[] fields = owner.getFields();
+            final java.lang.reflect.Constructor<?>[] ctors = owner.getConstructors();
+            return lookup.toString() + methods.length + fields.length + ctors.length;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track2PublicLookupAndPluralMethodRefFixture {
+        static Supplier<MethodHandles.Lookup> publicLookupRef() {
+            return MethodHandles::publicLookup;
+        }
+
+        static Function<Class<?>, Method[]> methodsRef() {
+            return Class::getMethods;
+        }
+
+        static Function<Class<?>, java.lang.reflect.Field[]> fieldsRef() {
+            return Class::getFields;
+        }
+
+        static Function<Class<?>, java.lang.reflect.Constructor<?>[]> constructorsRef() {
+            return Class::getConstructors;
+        }
+    }
+
+    @FunctionalInterface
+    private interface FieldGetter {
+        Object read(java.lang.reflect.Field field, Object target) throws IllegalAccessException;
+    }
+
+    @FunctionalInterface
+    private interface FieldIntGetter {
+        int readInt(java.lang.reflect.Field field, Object target) throws IllegalAccessException;
+    }
+
+    @FunctionalInterface
+    private interface FieldSetter {
+        void write(java.lang.reflect.Field field, Object target, Object value) throws IllegalAccessException;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track3bFieldDirectBypassFixture {
+        static String bypass(final java.lang.reflect.Field field, final Object target) throws Exception {
+            final String metadataOnly = field.getName();
+            final Object value = field.get(target);
+            final int intValue = field.getInt(target);
+            field.set(target, value);
+            field.setBoolean(target, intValue == 0);
+            return metadataOnly;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class Track3bFieldMethodRefBypassFixture {
+        static FieldGetter getRef() {
+            return java.lang.reflect.Field::get;
+        }
+
+        static FieldIntGetter getIntRef() {
+            return java.lang.reflect.Field::getInt;
+        }
+
+        static FieldSetter setRef() {
+            return java.lang.reflect.Field::set;
         }
     }
 
@@ -1240,6 +1469,94 @@ final class HostHandlesDeclarativeGateTest {
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }
 
+    private static void scanFieldReflectionClass(final InputStream in, final Map<String, Integer> countsByTopLevelClass)
+            throws IOException {
+        final ClassReader reader = new ClassReader(in);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    private String topLevelClass;
+                    private boolean skip;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.topLevelClass = topLevelInternalName(name);
+                        this.skip = this.topLevelClass == null || this.topLevelClass.startsWith(REFLECT_INFRA_PREFIX);
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String methodName,
+                            final String methodDescriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (skip) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String descriptor,
+                                    final boolean isInterface) {
+                                recordIfFieldReflection(owner, name);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfFieldReflection(handle.getOwner(), handle.getName());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfFieldReflection(final String owner, final String name) {
+                                if (isTrack3bFieldReflectionCall(owner, name)) {
+                                    countsByTopLevelClass.merge(topLevelClass, 1, Integer::sum);
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static boolean isTrack3bFieldReflectionCall(final String owner, final String name) {
+        return REFLECT_FIELD_OWNER.equals(owner) && TRACK3B_FIELD_ACCESS_METHODS.contains(name);
+    }
+
     private static boolean isTrack3ForbiddenCall(final String topLevelClass, final String owner, final String name) {
         if (TRACK3_SET_ACCESSIBLE_OWNERS.contains(owner) && "setAccessible".equals(name)) {
             return true;
@@ -1257,7 +1574,8 @@ final class HostHandlesDeclarativeGateTest {
         if (REFLECT_HANDLES_OWNER.equals(owner) || owner.startsWith(REFLECT_HANDLES_OWNER + "$")) {
             return true;
         }
-        if (METHOD_HANDLES_OWNER.equals(owner) && ("lookup".equals(name) || "privateLookupIn".equals(name))) {
+        if (METHOD_HANDLES_OWNER.equals(owner)
+                && ("lookup".equals(name) || "privateLookupIn".equals(name) || "publicLookup".equals(name))) {
             return true;
         }
         return CLASS_OWNER.equals(owner) && TRACK2_CLASS_DECLARED_METHODS.contains(name);

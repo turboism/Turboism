@@ -1005,7 +1005,7 @@ public final class VerifiedEditorCommandAdapter
         if (item == null) return result(command, EditorCommandResult.Status.UNAVAILABLE);
         if (!item.isEnabled()) return result(command, EditorCommandResult.Status.INVALID_STATE);
         item.doClick(0);
-        return result(command, EditorCommandResult.Status.EXECUTED);
+        return result(command, RuntimeEditorCommandService.executedOrRejected());
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {

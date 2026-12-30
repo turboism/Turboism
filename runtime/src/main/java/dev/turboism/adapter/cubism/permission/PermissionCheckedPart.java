@@ -33,6 +33,12 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     }
 
     @Override
+    public String guid() {
+        facade.requireModelRead("part.guid");
+        return delegate.guid();
+    }
+
+    @Override
     public int index() {
         facade.requireModelRead("part.index");
         return delegate.index();

@@ -3162,6 +3162,117 @@ final class SwingUndoDecoderRegistryTest {
                 fadeRes.detail().changes().get(0).after());
     }
 
+    @Test
+    void swingReorderDecodersMatchLiteralHostBytecodeLayout() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // Construct synthetic host reorder edits directly from literal obfuscated class and field
+        // names (d = before-index, c = after-index, matching host <init>/redo()/undo() bytecode)
+        // without resolver.verifiedSelector reverse-lookup to prevent circular verification.
+
+        // 1) SwingAtlasEditorUndoDecoder: com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m$a
+        final Class<?> literalAtlasReorderClass = defineLiteralUndoEdit(
+                loader,
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m$a",
+                "Reorder Atlas Layer",
+                Map.of(
+                        "a", "Ljp/noids/design/layer/core/ContainerLayer;",
+                        "b", "Ljp/noids/design/layer/core/LayerRef;",
+                        "c", "I",
+                        "d", "I"));
+        final Object atlasReorderEdit =
+                literalAtlasReorderClass.getDeclaredConstructor().newInstance();
+        setField(atlasReorderEdit, "d", 1);
+        setField(atlasReorderEdit, "c", 4);
+        final SwingUndoDecoderRegistry.SwingDecodeResult atlasRes = registry.decode(resolver, atlasReorderEdit);
+        assertTrue(atlasRes.tier2());
+        assertEquals("SWING.ATLAS_EDITOR", atlasRes.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, atlasRes.detail().detailLevel());
+        assertEquals("ATLAS_LAYER", atlasRes.detail().targets().get(0).type());
+        assertEquals(Optional.of("4"), atlasRes.detail().targets().get(0).id());
+        assertEquals(
+                HistoryChange.Operation.MOVE, atlasRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("layerIndex"), atlasRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("1"), atlasRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("4"), atlasRes.detail().changes().get(0).after());
+
+        // 2) SwingDesignLayerUndoDecoder: jp/noids/design/layer/b/m$a
+        final Class<?> literalDesignLayerReorderClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/design/layer/b/m$a",
+                "Reorder Design Layer",
+                Map.of(
+                        "a", "Ljp/noids/design/layer/core/ContainerLayer;",
+                        "b", "Ljp/noids/design/layer/core/LayerRef;",
+                        "c", "I",
+                        "d", "I"));
+        final Object designLayerReorderEdit =
+                literalDesignLayerReorderClass.getDeclaredConstructor().newInstance();
+        setField(designLayerReorderEdit, "d", 1);
+        setField(designLayerReorderEdit, "c", 3);
+        final SwingUndoDecoderRegistry.SwingDecodeResult dlRes = registry.decode(resolver, designLayerReorderEdit);
+        assertTrue(dlRes.tier2());
+        assertEquals("SWING.DESIGN_LAYER", dlRes.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, dlRes.detail().detailLevel());
+        assertEquals("DESIGN_LAYER", dlRes.detail().targets().get(0).type());
+        assertEquals(
+                HistoryChange.Operation.SET, dlRes.detail().changes().get(0).operation());
+        assertEquals(Optional.of("layerOrder"), dlRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("1"), dlRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("3"), dlRes.detail().changes().get(0).after());
+
+        // 3) SwingMovieEditorUndoDecoder: jp/noids/movie/ui/g/p$a
+        final StaticSelector movieTrackNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS);
+        final StaticSelector movieTrackIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+        final String trackIdRet = returnDescriptor(movieTrackIdSel.descriptor());
+        final Class<?> trackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(trackIdRet));
+        final Class<?> movieTrackType = defineSimpleBean(
+                loader,
+                "jp/noids/movie/track/IMvTrack",
+                Map.of(movieTrackNameSel.memberName(), "Ljava/lang/String;", movieTrackIdSel.memberName(), trackIdRet));
+        final Object trackObj = instantiateBean(
+                movieTrackType,
+                Map.of(
+                        movieTrackNameSel.memberName(),
+                        "Voice Track",
+                        movieTrackIdSel.memberName(),
+                        instantiateHostId(trackIdType, resolver, "Track_42")));
+        final Class<?> literalMovieReorderClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/movie/ui/g/p$a",
+                "Reorder Movie Track",
+                Map.of(
+                        "a", "Ljp/noids/movie/track/MvTrack_Group;",
+                        "b", "Ljp/noids/movie/track/IMvTrack;",
+                        "c", "I",
+                        "d", "I"));
+        final Object movieReorderEdit =
+                literalMovieReorderClass.getDeclaredConstructor().newInstance();
+        setField(movieReorderEdit, "b", trackObj);
+        setField(movieReorderEdit, "d", 2);
+        setField(movieReorderEdit, "c", 5);
+        final SwingUndoDecoderRegistry.SwingDecodeResult movieRes = registry.decode(resolver, movieReorderEdit);
+        assertTrue(movieRes.tier2());
+        assertEquals("SWING.MOVIE_EDITOR", movieRes.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, movieRes.detail().detailLevel());
+        assertEquals("MOVIE_TRACK", movieRes.detail().targets().get(0).type());
+        assertEquals(Optional.of("Track_42"), movieRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Voice Track"), movieRes.detail().targets().get(0).displayName());
+        assertEquals(
+                HistoryChange.Operation.SET, movieRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("trackOrder"), movieRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("2"), movieRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("5"), movieRes.detail().changes().get(0).after());
+    }
+
     private static Class<?> defineLiteralUndoEdit(
             final DynamicClassLoader loader,
             final String internalName,

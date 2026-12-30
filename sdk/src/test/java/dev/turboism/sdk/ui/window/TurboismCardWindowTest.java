@@ -132,4 +132,31 @@ final class TurboismCardWindowTest {
             SwingUtilities.invokeAndWait(window::dispose);
         }
     }
+
+    @Test
+    void setModalExcludedTogglesApplicationExcludeOnCardDialog() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "constructing the card requires an AWT display");
+        final AtomicReference<TurboismCardWindow> created = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> created.set(new TurboismCardWindow(
+                null,
+                "Modal-Exclude-Card",
+                LABELS,
+                ignored -> List.of(TurboismCardPageView.plain("One", List.of("First"))),
+                () -> {})));
+        final TurboismCardWindow window = created.get();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(window.isModalExcluded());
+                window.setModalExcluded(true);
+                assertTrue(window.isModalExcluded());
+                assertEquals(
+                        java.awt.Dialog.ModalExclusionType.APPLICATION_EXCLUDE,
+                        window.dialog().getModalExclusionType());
+                window.setModalExcluded(false);
+                assertFalse(window.isModalExcluded());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(window::dispose);
+        }
+    }
 }
