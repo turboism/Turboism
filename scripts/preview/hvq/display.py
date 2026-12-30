@@ -8,6 +8,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -183,5 +184,10 @@ def snapshot_module(prepared_root: Path, name: str) -> Any:
         raise QueueError("missing prepared supervisor helper")
     module = importlib.util.module_from_spec(specification)
     # Loading a verified helper must not mutate its snapshot with __pycache__.
-    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+    previous_dont_write_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+    finally:
+        sys.dont_write_bytecode = previous_dont_write_bytecode
     return module
