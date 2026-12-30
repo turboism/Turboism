@@ -185,7 +185,9 @@ def _create_synthetic_repo(
             "fieldRanges": [],
             "artifactRanges": [],
             "selectors": wrapped_selectors,
-            "selectorOrder": [{"versions": versions_spec, "value": list(range(len(selectors_in)))}],
+            "selectorOrder": [
+                {"versions": versions_spec, "value": list(range(len(selectors_in)))}
+            ],
             "layouts": [
                 {
                     "versions": versions_spec,
@@ -337,7 +339,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
 
             failures, _ = check_cubism_version_coverage(root)
             self.assertTrue(
-                any("incomplete version coverage" in f and "5.0.00" in f for f in failures),
+                any(
+                    "incomplete version coverage" in f and "5.0.00" in f
+                    for f in failures
+                ),
                 f"expected incomplete coverage failure, got: {failures}",
             )
 
@@ -399,7 +404,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
             root = Path(tmp)
             _create_synthetic_repo(root)
             # 1) Stale boundary: family already covers 5.0.00
-            gated_path = root / "compatibility/cubism/verification-src/gated-feature.json"
+            gated_path = (
+                root / "compatibility/cubism/verification-src/gated-feature.json"
+            )
             doc = json.loads(gated_path.read_text(encoding="utf-8"))
             doc["releases"]["5.0.00"] = {"verifiedAt": "2026-01-01T00:00:00Z"}
             _write_json(gated_path, doc)
@@ -420,7 +427,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             self.assertTrue(
                 any(
-                    "stale boundary entry for missing verification-src family 'nonexistent'" in f
+                    "stale boundary entry for missing verification-src family 'nonexistent'"
+                    in f
                     for f in failures
                 ),
                 f"expected missing-family boundary failure, got: {failures}",
@@ -446,7 +454,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             failures, _ = check_cubism_version_coverage(root)
             self.assertTrue(
-                any("does not prove absence of 'gated-feature' on 5.0.00" in f for f in failures),
+                any(
+                    "does not prove absence of 'gated-feature' on 5.0.00" in f
+                    for f in failures
+                ),
                 f"expected unproven boundary failure, got: {failures}",
             )
 
@@ -464,7 +475,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
 
             failures, _ = check_cubism_version_coverage(root)
-            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
+            self.assertEqual(
+                len(failures), 1, f"expected one reverse-check failure: {failures}"
+            )
             self.assertIn("capabilityId 'fixture.capability.core'", failures[0])
             self.assertIn("verification family 'core-slice'", failures[0])
             self.assertIn("VERIFIED_STATIC on 5.1.00", failures[0])
@@ -478,7 +491,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 root / "compatibility/cubism/verification-src/core-slice.json", shared
             )
             _declare_capability_ids(
-                root / "compatibility/cubism/verification-src/gated-feature.json", shared
+                root / "compatibility/cubism/verification-src/gated-feature.json",
+                shared,
             )
             _add_boundary(
                 root / "compatibility/cubism/version-boundaries.json",
@@ -486,8 +500,12 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
 
             failures, _ = check_cubism_version_coverage(root)
-            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
-            self.assertIn("verification family 'core-slice', 'gated-feature'", failures[0])
+            self.assertEqual(
+                len(failures), 1, f"expected one reverse-check failure: {failures}"
+            )
+            self.assertIn(
+                "verification family 'core-slice', 'gated-feature'", failures[0]
+            )
             self.assertIn("VERIFIED_STATIC on 5.0.00, 5.1.00", failures[0])
 
     def test_absent_on_outside_verified_versions_passes(self) -> None:
@@ -502,11 +520,17 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             _add_boundary(
                 root / "compatibility/cubism/version-boundaries.json",
-                {"id": "fixture.capability.late", "absentOn": ["5.0.00"], "presentFrom": "5.1.00"},
+                {
+                    "id": "fixture.capability.late",
+                    "absentOn": ["5.0.00"],
+                    "presentFrom": "5.1.00",
+                },
             )
 
             failures, _ = check_cubism_version_coverage(root)
-            self.assertEqual(failures, [], f"unexpected reverse-check failure: {failures}")
+            self.assertEqual(
+                failures, [], f"unexpected reverse-check failure: {failures}"
+            )
 
     def test_non_verified_static_record_skips_reverse_check(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -548,7 +572,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected family drift failure, got: {failures}",
             )
             self.assertTrue(
-                any("not bound by any family" in f and "gated-feature" in f for f in failures),
+                any(
+                    "not bound by any family" in f and "gated-feature" in f
+                    for f in failures
+                ),
                 f"expected unbound slice failure, got: {failures}",
             )
 
@@ -574,7 +601,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 cubism_ref=jar_dir,
                 require_jars=True,
             )
-            self.assertEqual(failures, [], f"unexpected JAR verification failures: {failures}")
+            self.assertEqual(
+                failures, [], f"unexpected JAR verification failures: {failures}"
+            )
             self.assertTrue(summary["jarsVerified"])
             self.assertEqual(summary["recordsChecked"], 3)
             self.assertEqual(summary["selectorsChecked"], 8)
@@ -616,7 +645,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected static selector failure, got: {failures}",
             )
 
-    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(self) -> None:
+    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             jar_dir = _create_synthetic_repo(root, with_jars=True)
@@ -661,7 +692,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
             failures, summary = check_cubism_version_coverage(
                 root, cubism_ref=jar_dir, require_jars=True
             )
-            self.assertEqual(failures, [], f"unexpected failures with valid companions: {failures}")
+            self.assertEqual(
+                failures, [], f"unexpected failures with valid companions: {failures}"
+            )
             self.assertTrue(summary["jarsVerified"])
 
             # Corrupt 5.0.00 companion JAR and delete 5.1.00 companion JAR -> both fail closed
@@ -669,24 +702,30 @@ class CubismVersionCoverageTests(unittest.TestCase):
             comp_50_path.write_bytes(comp_50_path.read_bytes() + b"\x01")
             (jar_dir / "5.1.00" / "Live2DCubismCore.jar").unlink()
 
-            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            failures, _ = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
             self.assertTrue(
                 any(
-                    "companion host artifact identity mismatch for 5.0.00/Live2DCubismCore.jar" in f
+                    "companion host artifact identity mismatch for 5.0.00/Live2DCubismCore.jar"
+                    in f
                     for f in failures
                 ),
                 f"expected companion identity mismatch failure, got: {failures}",
             )
             self.assertTrue(
                 any(
-                    "missing companion host artifact JAR for reviewed release 5.1.00" in f
+                    "missing companion host artifact JAR for reviewed release 5.1.00"
+                    in f
                     and "Live2DCubismCore.jar" in f
                     for f in failures
                 ),
                 f"expected missing companion JAR failure, got: {failures}",
             )
 
-    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(self) -> None:
+    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(
+        self,
+    ) -> None:
         """Bytecode contract gate catches generic erasure mismatch, undeclared Kotlin non-null, and modal UI."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
@@ -758,15 +797,21 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         capture_output=True,
                         text=True,
                     )
-                    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    with zipfile.ZipFile(
+                        target, "w", compression=zipfile.ZIP_DEFLATED
+                    ) as zf:
                         for cf in sorted(out_dir.rglob("*.class")):
                             zf.write(cf, cf.relative_to(out_dir).as_posix())
                         zf.writestr("META-INF/version.txt", marker)
                 raw = target.read_bytes()
                 return hashlib.sha256(raw).hexdigest(), len(raw)
 
-            sha_50, size_50 = build_multi_jar(jar_dir / "5.0.00" / "Live2D_Cubism.jar", "5.0.00")
-            sha_51, size_51 = build_multi_jar(jar_dir / "5.1.00" / "Live2D_Cubism.jar", "5.1.00")
+            sha_50, size_50 = build_multi_jar(
+                jar_dir / "5.0.00" / "Live2D_Cubism.jar", "5.0.00"
+            )
+            sha_51, size_51 = build_multi_jar(
+                jar_dir / "5.1.00" / "Live2D_Cubism.jar", "5.1.00"
+            )
             releases_path = root / "compatibility/cubism/reviewed-releases.json"
             releases_doc = json.loads(releases_path.read_text(encoding="utf-8"))
             releases_doc["releases"][0]["artifact"]["sha256"] = sha_50
@@ -857,7 +902,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     },
                 },
             )
-            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            failures, _ = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
             self.assertTrue(
                 any("generic param[1] element mismatch" in f for f in failures),
                 f"expected generic param mismatch failure, got: {failures}",
@@ -878,7 +925,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     "format": "turboism.cubism-selector-contracts/v1",
                     "contracts": {
                         "demo.create-sounds": {
-                            "genericParamElementTypes": {"1": "com/live2d/cubism/demo/LinkedSound"},
+                            "genericParamElementTypes": {
+                                "1": "com/live2d/cubism/demo/LinkedSound"
+                            },
                             "nonNullParamIndices": [],
                             "nonModal": True,
                         },
@@ -893,10 +942,14 @@ class CubismVersionCoverageTests(unittest.TestCase):
             failures, summary = check_cubism_version_coverage(
                 root, cubism_ref=jar_dir, require_jars=True
             )
-            self.assertEqual(failures, [], f"expected accurate contracts to pass, got: {failures}")
+            self.assertEqual(
+                failures, [], f"expected accurate contracts to pass, got: {failures}"
+            )
             self.assertTrue(summary["jarsVerified"])
 
-    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(self) -> None:
+    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _create_synthetic_repo(root, with_jars=False)
@@ -912,7 +965,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                             "appearanceSettingsPackage": {"kind": "prefix"},
                         },
                         "parameter-point-context-menu.json": {
-                            "contextSuffix": {"kind": "class_suffix", "base": "@value:owner"},
+                            "contextSuffix": {
+                                "kind": "class_suffix",
+                                "base": "@value:owner",
+                            },
                             "methodDescriptorSuffix": {
                                 "kind": "descriptor_fragment",
                                 "owner": "@value:owner",
@@ -923,7 +979,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 },
             )
             failures, _ = check_cubism_version_coverage(root)
-            self.assertEqual(failures, [], f"unexpected failures for valid sidecar: {failures}")
+            self.assertEqual(
+                failures, [], f"unexpected failures for valid sidecar: {failures}"
+            )
 
             # Illegal kind="prefix" on obfuscated fragment, missing base on class_suffix,
             # and missing owner on descriptor_fragment fail closed
@@ -936,7 +994,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         "parameter-point-context-menu.json": {
                             "contextSuffix": {"kind": "prefix"},
                             "badSuffix": {"kind": "class_suffix"},
-                            "badFrag": {"kind": "descriptor_fragment", "memberKind": "method"},
+                            "badFrag": {
+                                "kind": "descriptor_fragment",
+                                "memberKind": "method",
+                            },
                         },
                     },
                 },
@@ -969,12 +1030,18 @@ class CubismVersionCoverageTests(unittest.TestCase):
 
             # CLI returns non-zero exit code when illegal kind="prefix" is present
             cli = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "check_cubism_version_coverage.py"), str(root)],
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "check_cubism_version_coverage.py"),
+                    str(root),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            self.assertNotEqual(cli.returncode, 0, f"expected non-zero CLI exit: {cli.stdout}")
+            self.assertNotEqual(
+                cli.returncode, 0, f"expected non-zero CLI exit: {cli.stdout}"
+            )
             self.assertIn("forbidden kind='prefix'", cli.stdout)
 
     def test_orphan_host_mapping_resources_fail_closed(self) -> None:
@@ -987,8 +1054,13 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 'class Sample { String a = "referenced-table"; String b = "referenced-binding"; }\n',
                 encoding="utf-8",
             )
-            tc_dir = root / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
-            hb_dir = root / "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
+            tc_dir = (
+                root
+                / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            )
+            hb_dir = (
+                root / "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
+            )
             tc_dir.mkdir(parents=True, exist_ok=True)
             hb_dir.mkdir(parents=True, exist_ok=True)
             _write_json(tc_dir / "referenced-table.json", {"default": []})
@@ -1013,12 +1085,15 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             self.assertFalse(
                 any(
-                    "referenced-table.json" in f or "referenced-binding.json" in f for f in failures
+                    "referenced-table.json" in f or "referenced-binding.json" in f
+                    for f in failures
                 ),
                 f"referenced tables should not fail orphan gate: {failures}",
             )
 
-    def test_selector_contracts_catch_descriptor_prefix_and_tableswitch_bounds(self) -> None:
+    def test_selector_contracts_catch_descriptor_prefix_and_tableswitch_bounds(
+        self,
+    ) -> None:
         """Bytecode contract gate catches descriptor prefix and tableswitch mode-bound drift."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
@@ -1110,7 +1185,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     },
                 },
             )
-            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            failures, _ = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
             self.assertTrue(
                 any("descriptor prefix mismatch" in f for f in failures),
                 f"expected descriptor prefix mismatch failure, got: {failures}",
@@ -1140,14 +1217,18 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 root, cubism_ref=jar_dir, require_jars=True
             )
             self.assertEqual(
-                failures, [], f"expected accurate switch contract to pass, got: {failures}"
+                failures,
+                [],
+                f"expected accurate switch contract to pass, got: {failures}",
             )
             self.assertTrue(summary["jarsVerified"])
 
     def test_motion_export_contract_matches_selector_contract(self) -> None:
         """Runtime motion-export-contract.json stays in lockstep with selector-contracts.json."""
         selector_contracts = json.loads(
-            (REPO_ROOT / "compatibility/cubism/selector-contracts.json").read_text(encoding="utf-8")
+            (REPO_ROOT / "compatibility/cubism/selector-contracts.json").read_text(
+                encoding="utf-8"
+            )
         )["contracts"]
         runtime_contract = json.loads(
             (
@@ -1158,7 +1239,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
         alias = runtime_contract["selectorAlias"]
         self.assertIn(alias, selector_contracts)
         sel_contract = selector_contracts[alias]
-        self.assertEqual(runtime_contract["descriptorPrefix"], sel_contract["descriptorPrefix"])
+        self.assertEqual(
+            runtime_contract["descriptorPrefix"], sel_contract["descriptorPrefix"]
+        )
 
         expected_switch_bounds = {
             str(param["methodParamIndex"]): param["tableSwitchRange"]
@@ -1176,7 +1259,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 )
                 self.assertEqual(low, 1)
 
-    def test_official_feature_timeline_rejects_mismatched_command_introduced_in(self) -> None:
+    def test_official_feature_timeline_rejects_mismatched_command_introduced_in(
+        self,
+    ) -> None:
         """Negative test: 5.1.00 (or 5.3.03) feature mis-mapped to a 5.0.00 command fails closed."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1213,7 +1298,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
             root = Path(tmp)
             _create_synthetic_repo(root)
             enum_path = (
-                root / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
+                root
+                / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
             )
             enum_path.parent.mkdir(parents=True, exist_ok=True)
             enum_path.write_text(
@@ -1235,7 +1321,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
             failures, _ = check_cubism_version_coverage(root)
             self.assertTrue(
                 any(
-                    "missing EditorCommand constant(s): SET_CURRENT_PARAMETER_AS_DEFAULT" in f
+                    "missing EditorCommand constant(s): SET_CURRENT_PARAMETER_AS_DEFAULT"
+                    in f
                     for f in failures
                 ),
                 f"expected missing EditorCommand mapping failure, got: {failures}",
@@ -1283,7 +1370,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 _write_json(releases_path, rel_doc)
 
             enum_path = (
-                root / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
+                root
+                / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
             )
             enum_path.parent.mkdir(parents=True, exist_ok=True)
             enum_path.write_text(
@@ -1313,7 +1401,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     "excludedCommands": {},
                 },
             )
-            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            failures, _ = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
             self.assertTrue(
                 any("CMD_NEW_UNMAPPED_COMMAND" in f for f in failures),
                 f"expected unclassified CMD_NEW_UNMAPPED_COMMAND failure, got: {failures}",
@@ -1425,6 +1515,160 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "    }\n"
                 "}\n"
             ),
+            "jp/live2d/type_editor/a.java": (
+                "package jp.live2d.type_editor;\n"
+                "import java.awt.geom.AffineTransform;\n"
+                "public class a extends AffineTransform {\n"
+                "    public a a() { return new a(); }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/A/g.java": (
+                "package jp.live2d.cubism.ui.A;\npublic class g {}\n"
+            ),
+            "jp/live2d/cubism/ui/A/g$g.java": (
+                "package jp.live2d.cubism.ui.A;\n"
+                "public class g$g {\n"
+                "    jp.live2d.type_editor.a a;\n"
+                "    jp.live2d.type_editor.a b;\n"
+                "    jp.live2d.type_editor.a c;\n"
+                "    final g d;\n"
+                "    public g$g(g outer, jp.live2d.type_editor.a target) {\n"
+                "        this.d = outer;\n"
+                "        this.a = target;\n"
+                "        this.b = target.a();\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        if (this.c == null) { this.c = this.a.a(); }\n"
+                "        this.a.setTransform(this.b);\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        if (this.b == null) { this.b = this.a.a(); }\n"
+                "        this.a.setTransform(this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/Model.java": (
+                "package jp.noids.model3Dp;\n"
+                "public class Model {\n"
+                "    public Model deepClone_sharedTexture() { return new Model(); }\n"
+                "    public void init_sharedTexture(Object other) {}\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/IDa.java": (
+                "package jp.noids.model3Dp;\n"
+                "public class IDa {\n"
+                "    public static class BaseData {}\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/base/creator/IBaseDataCreator.java": (
+                "package jp.noids.model3Dp.parts.base.creator;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "public interface IBaseDataCreator {\n"
+                "    IDa.BaseData getTargetBaseDataID();\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/draw/creator/DrawDataCreator.java": (
+                "package jp.noids.model3Dp.parts.draw.creator;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "public class DrawDataCreator {\n"
+                "    public IDa.BaseData getTargetBaseDataID() { return null; }\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/b.java": (
+                "package jp.noids.model3Dp.parts;\npublic class b {}\n"
+            ),
+            "jp/noids/graphics/interpolate/IInterpolatable.java": (
+                "package jp.noids.graphics.interpolate;\n"
+                "public interface IInterpolatable {}\n"
+            ),
+            "jp/noids/framework/ID.java": (
+                "package jp.noids.framework;\n"
+                "public class ID {\n"
+                "    public static class Param {}\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/e/b.java": (
+                "package jp.live2d.cubism.e;\npublic class b {}\n"
+            ),
+            "jp/live2d/cubism/f/z.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "public class z {\n"
+                "    Model a; Model b; Model c;\n"
+                "    public z(String label, Model target, Model after) {\n"
+                "        this.c = target; this.b = after; this.redo();\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        if (this.a == null) { this.a = this.c.deepClone_sharedTexture(); }\n"
+                "        this.c.init_sharedTexture(this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        if (this.b == null) { this.b = this.c.deepClone_sharedTexture(); }\n"
+                "        this.c.init_sharedTexture(this.a);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/e.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import java.util.HashMap;\n"
+                "import jp.live2d.cubism.e.b;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "import jp.noids.model3Dp.parts.base.creator.IBaseDataCreator;\n"
+                "public class e {\n"
+                "    IBaseDataCreator a; IDa.BaseData b; IDa.BaseData c; IBaseDataCreator d;\n"
+                "    public e(Model m, IBaseDataCreator target, IDa.BaseData after, HashMap map, b ctx) {\n"
+                "        this.a = target; this.b = after; this.redo();\n"
+                "    }\n"
+                "    private void a(IDa.BaseData from, IDa.BaseData to) {}\n"
+                "    public void redo() {\n"
+                "        this.c = this.d.getTargetBaseDataID();\n"
+                "        this.a(this.c, this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.a(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/f.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import java.util.HashMap;\n"
+                "import jp.live2d.cubism.e.b;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "import jp.noids.model3Dp.parts.draw.creator.DrawDataCreator;\n"
+                "public class f {\n"
+                "    DrawDataCreator a; IDa.BaseData b; IDa.BaseData c;\n"
+                "    public f(Model m, DrawDataCreator target, IDa.BaseData after, HashMap map, b ctx) {\n"
+                "        this.a = target; this.b = after; this.a();\n"
+                "    }\n"
+                "    private void a(IDa.BaseData from, IDa.BaseData to) {}\n"
+                "    private void a() {\n"
+                "        this.c = this.a.getTargetBaseDataID();\n"
+                "        this.a(this.c, this.b);\n"
+                "    }\n"
+                "    public void redo() { this.a(); }\n"
+                "    public void undo() {\n"
+                "        this.b = this.a.getTargetBaseDataID();\n"
+                "        this.a(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/a.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import jp.noids.framework.ID;\n"
+                "import jp.noids.graphics.interpolate.IInterpolatable;\n"
+                "import jp.noids.model3Dp.parts.b;\n"
+                "public class a {\n"
+                "    double[] a; double[] b;\n"
+                "    public a(b p, IInterpolatable[] pivots, ID.Param param, double[] before, double[] after) {\n"
+                "        this.a = before; this.b = after; this.redo();\n"
+                "    }\n"
+                "    private void a(double[] from, double[] to) {}\n"
+                "    public void redo() { this.a(this.a, this.b); }\n"
+                "    public void undo() { this.a(this.b, this.a); }\n"
+                "}\n"
+            ),
         }
 
         def make_selectors(
@@ -1432,6 +1676,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
             duration_owner: str = "jp/noids/movie/ui/track/edit/a/a",
             bounds_map: dict[str, str] | None = None,
             fade_map: dict[str, str] | None = None,
+            legacy_overrides: dict[str, str] | None = None,
         ) -> list[dict[str, object]]:
             bm = bounds_map or {
                 "before-start": "b",
@@ -1447,6 +1692,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "after-fade-in-msec": "d",
                 "after-fade-out-msec": "e",
             }
+            lo = legacy_overrides or {}
             sels: list[dict[str, object]] = [
                 {
                     "alias": "cubism.editor-swing-history.movie-track.start-edit.class",
@@ -1507,6 +1753,78 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         "descriptor": "I",
                     }
                 )
+            legacy_prefix = "cubism.editor-swing-history.domain.legacy-ui."
+            legacy_defs = [
+                (
+                    "jp-live2d-cubism-ui-cap-a-g-g",
+                    "jp/live2d/cubism/ui/A/g$g",
+                    [
+                        ("slot-0.target", "a", "Ljp/live2d/type_editor/a;"),
+                        ("slot-1.before", "b", "Ljp/live2d/type_editor/a;"),
+                        ("slot-2.after", "c", "Ljp/live2d/type_editor/a;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-z",
+                    "jp/live2d/cubism/f/z",
+                    [
+                        ("slot-0.before", "a", "Ljp/noids/model3Dp/Model;"),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/Model;"),
+                        ("slot-2.target", "c", "Ljp/noids/model3Dp/Model;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-e",
+                    "jp/live2d/cubism/f/e",
+                    [
+                        (
+                            "slot-0.target",
+                            "a",
+                            "Ljp/noids/model3Dp/parts/base/creator/IBaseDataCreator;",
+                        ),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                        ("slot-2.before", "c", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-f",
+                    "jp/live2d/cubism/f/f",
+                    [
+                        (
+                            "slot-0.target",
+                            "a",
+                            "Ljp/noids/model3Dp/parts/draw/creator/DrawDataCreator;",
+                        ),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                        ("slot-2.before", "c", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-a",
+                    "jp/live2d/cubism/f/a",
+                    [
+                        ("slot-0.before", "a", "[D"),
+                        ("slot-1.after", "b", "[D"),
+                    ],
+                ),
+            ]
+            for slug, owner, fields in legacy_defs:
+                sels.append(
+                    {
+                        "alias": f"{legacy_prefix}{slug}.class",
+                        "ownerInternalName": owner,
+                    }
+                )
+                for slot_suffix, default_member, desc in fields:
+                    key = f"{slug}.{slot_suffix}"
+                    sels.append(
+                        {
+                            "alias": f"{legacy_prefix}{key}",
+                            "ownerInternalName": owner,
+                            "memberName": lo.get(key, default_member),
+                            "descriptor": desc,
+                        }
+                    )
             return sels
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -1556,7 +1874,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     ),
                 )
                 self.assertTrue(
-                    any("movie-track.start-edit" in f for f in swapped_failures), swapped_failures
+                    any("movie-track.start-edit" in f for f in swapped_failures),
+                    swapped_failures,
                 )
                 self.assertTrue(
                     any("movie-track.duration-edit" in f for f in swapped_failures),
@@ -1580,7 +1899,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     ),
                 )
                 self.assertTrue(
-                    any("movie-track.bounds-edit" in f for f in scrambled_bounds_failures),
+                    any(
+                        "movie-track.bounds-edit" in f
+                        for f in scrambled_bounds_failures
+                    ),
                     scrambled_bounds_failures,
                 )
 
@@ -1602,6 +1924,57 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     any("anime.scene-fade" in f for f in swapped_fade_failures),
                     swapped_fade_failures,
                 )
+
+                # 5) Reversed or rotated legacy-ui slots fail for each of the 5 classes
+                legacy_mutations = [
+                    (
+                        "jp-live2d-cubism-ui-cap-a-g-g",
+                        {
+                            "jp-live2d-cubism-ui-cap-a-g-g.slot-1.before": "c",
+                            "jp-live2d-cubism-ui-cap-a-g-g.slot-2.after": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-z",
+                        {
+                            "jp-live2d-cubism-f-z.slot-0.before": "b",
+                            "jp-live2d-cubism-f-z.slot-1.after": "c",
+                            "jp-live2d-cubism-f-z.slot-2.target": "a",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-e",
+                        {
+                            "jp-live2d-cubism-f-e.slot-1.after": "c",
+                            "jp-live2d-cubism-f-e.slot-2.before": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-f",
+                        {
+                            "jp-live2d-cubism-f-f.slot-1.after": "c",
+                            "jp-live2d-cubism-f-f.slot-2.before": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-a",
+                        {
+                            "jp-live2d-cubism-f-a.slot-0.before": "b",
+                            "jp-live2d-cubism-f-a.slot-1.after": "a",
+                        },
+                    ),
+                ]
+                for slug, overrides in legacy_mutations:
+                    legacy_failures = _verify_editor_swing_history_undo_semantics(
+                        "cubism-5.3.05-editor-swing-history.json",
+                        "5.3.05",
+                        jar_index,
+                        make_selectors(legacy_overrides=overrides),
+                    )
+                    self.assertTrue(
+                        any(f"legacy-ui.{slug}" in f for f in legacy_failures),
+                        f"expected legacy-ui.{slug} failure for {overrides}, got {legacy_failures}",
+                    )
             finally:
                 jar_index.zf.close()
 
