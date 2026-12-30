@@ -1,10 +1,16 @@
 package dev.turboism.plugin.deformerbatchrename;
 
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
+import dev.turboism.sdk.cubism.model.ObjectRename;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,17 +18,239 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Builds detached rename previews from one naming index.
  *
- * <p>Every proposed name depends on the same index, so both base-name modes are derived from one
- * read. Switching the mode afterwards re-derives names from memory instead of asking the host
- * again, and a large model pays one traversal rather than one per object and property.</p>
+ * <p>Every proposed name depends on the same index, so both base-name modes and composable rule
+ * pipelines are derived from one read. Switching modes or editing rules re-derives names from
+ * memory instead of asking the host again, and a large model pays one traversal rather than one
+ * per object and property.</p>
  */
 final class RenamePlanner {
+
+    /** Target object families supported by the unified batch rename workbench. */
+    enum TargetKind {
+        PART,
+        DEFORMER,
+        ART_MESH,
+        PARAMETER
+    }
+
+    /** Workbench operating mode. */
+    enum Mode {
+        /** Existing deformer auto-derivation from descendant mesh names or containing Part names. */
+        AUTO_DERIVE,
+        /** Composable rule pipeline across Parts, Deformers, ArtMeshes, and Parameters. */
+        RULE
+    }
+
+    /** Candidate scope filter. */
+    enum Scope {
+        ALL,
+        SELECTED
+    }
+
+    /** Case conversion mode for rule-based renaming. */
+    enum CaseMode {
+        NONE,
+        UPPER,
+        LOWER,
+        TITLE
+    }
+
+    /** Per-row validation state. */
+    enum ValidationError {
+        NONE,
+        EMPTY_NAME,
+        TOO_LONG
+    }
+
+    /** Snapshot of selected object IDs grouped by target kind. */
+    record SelectionFilter(
+            Set<String> partIds, Set<String> deformerIds, Set<String> artMeshIds, Set<String> parameterIds) {
+        SelectionFilter {
+            partIds = Set.copyOf(Objects.requireNonNull(partIds, "partIds"));
+            deformerIds = Set.copyOf(Objects.requireNonNull(deformerIds, "deformerIds"));
+            artMeshIds = Set.copyOf(Objects.requireNonNull(artMeshIds, "artMeshIds"));
+            parameterIds = Set.copyOf(Objects.requireNonNull(parameterIds, "parameterIds"));
+        }
+
+        static SelectionFilter empty() {
+            return new SelectionFilter(Set.of(), Set.of(), Set.of(), Set.of());
+        }
+
+        static SelectionFilter fromSummary(final SelectionSummary summary, final ModelNamingIndex index) {
+            if (summary == null || index == null) return empty();
+            final Set<String> allPartIds = new HashSet<>();
+            for (ModelNamingIndex.PartEntry p : index.parts()) allPartIds.add(p.id().value());
+            final Set<String> allDeformerIds = new HashSet<>();
+            for (ModelNamingIndex.DeformerEntry d : index.deformers()) allDeformerIds.add(d.id().value());
+            final Set<String> allArtMeshIds = new HashSet<>();
+            for (ModelNamingIndex.ArtMeshEntry m : index.artMeshes()) allArtMeshIds.add(m.id().value());
+
+            final Set<String> parts = new LinkedHashSet<>();
+            final Set<String> deformers = new LinkedHashSet<>();
+            final Set<String> artMeshes = new LinkedHashSet<>();
+            final Set<String> parameters = new LinkedHashSet<>();
+
+            for (DeformerId id : summary.selectedDeformerIds()) deformers.add(id.value());
+            for (ArtMeshId id : summary.selectedArtMeshIds()) artMeshes.add(id.value());
+            for (ParameterId id : summary.selectedParameterIds()) parameters.add(id.value());
+            for (ModelObjectId id : summary.selectedModelObjectIds()) {
+                final String raw = id.value();
+                if (allPartIds.contains(raw)) parts.add(raw);
+                else if (allDeformerIds.contains(raw)) deformers.add(raw);
+                else if (allArtMeshIds.contains(raw)) artMeshes.add(raw);
+            }
+            return new SelectionFilter(parts, deformers, artMeshes, parameters);
+        }
+
+        boolean isEmpty() {
+            return partIds.isEmpty() && deformerIds.isEmpty() && artMeshIds.isEmpty() && parameterIds.isEmpty();
+        }
+
+        boolean contains(final TargetKind kind, final String id) {
+            return switch (kind) {
+                case PART -> partIds.contains(id);
+                case DEFORMER -> deformerIds.contains(id);
+                case ART_MESH -> artMeshIds.contains(id);
+                case PARAMETER -> parameterIds.contains(id);
+            };
+        }
+    }
+
+    /** Composable rule-based rename configuration. */
+    record RuleConfig(
+            String find,
+            String replace,
+            boolean regex,
+            boolean caseSensitive,
+            String addPrefix,
+            String addSuffix,
+            String removePrefix,
+            String removeSuffix,
+            int trimStart,
+            int trimEnd,
+            CaseMode caseMode) {
+        RuleConfig {
+            find = find == null ? "" : find;
+            replace = replace == null ? "" : replace;
+            addPrefix = addPrefix == null ? "" : addPrefix;
+            addSuffix = addSuffix == null ? "" : addSuffix;
+            removePrefix = removePrefix == null ? "" : removePrefix;
+            removeSuffix = removeSuffix == null ? "" : removeSuffix;
+            trimStart = Math.max(0, trimStart);
+            trimEnd = Math.max(0, trimEnd);
+            caseMode = caseMode == null ? CaseMode.NONE : caseMode;
+        }
+
+        static RuleConfig defaults() {
+            return new RuleConfig("", "", false, true, "", "", "", "", 0, 0, CaseMode.NONE);
+        }
+    }
+
+    /** One unified preview row across any supported object kind. */
+    record UnifiedRow(
+            TargetKind kind,
+            String id,
+            boolean rotationDeformer,
+            String original,
+            String target,
+            ValidationError error) {
+        UnifiedRow {
+            kind = Objects.requireNonNull(kind, "kind");
+            id = Objects.requireNonNull(id, "id");
+            original = Objects.requireNonNull(original, "original");
+            target = Objects.requireNonNull(target, "target");
+            error = error == null ? ValidationError.NONE : error;
+        }
+
+        boolean changed() {
+            return !original.equals(target);
+        }
+
+        boolean valid() {
+            return error == ValidationError.NONE;
+        }
+
+        String uniqueKey() {
+            return kind.name() + ":" + id;
+        }
+
+        CubismIcon icon() {
+            return switch (kind) {
+                case PART -> CubismIcon.PART;
+                case DEFORMER -> rotationDeformer ? CubismIcon.ROTATION_DEFORMER : CubismIcon.WARP_DEFORMER;
+                case ART_MESH -> CubismIcon.ART_MESH;
+                case PARAMETER -> CubismIcon.PARAMETER;
+            };
+        }
+
+        String typeKey() {
+            return switch (kind) {
+                case PART -> "type.part";
+                case DEFORMER -> rotationDeformer ? "type.rotation" : "type.warp";
+                case ART_MESH -> "type.artMesh";
+                case PARAMETER -> "type.parameter";
+            };
+        }
+
+        ObjectRename toObjectRename() {
+            return switch (kind) {
+                case PART -> ObjectRename.part(new PartId(id), original, target);
+                case DEFORMER -> ObjectRename.deformer(new DeformerId(id), original, target);
+                case ART_MESH -> ObjectRename.artMesh(new ArtMeshId(id), original, target);
+                case PARAMETER -> ObjectRename.parameter(new ParameterId(id), original, target);
+            };
+        }
+    }
+
+    /** Complete planner input for one preview computation. */
+    record PlanRequest(
+            Mode mode,
+            BaseNameMode baseNameMode,
+            Set<TargetKind> kinds,
+            Scope scope,
+            RuleConfig rule,
+            boolean onlyChanged) {
+        PlanRequest {
+            mode = mode == null ? Mode.AUTO_DERIVE : mode;
+            baseNameMode = baseNameMode == null ? BaseNameMode.MINIMAL_COMMON : baseNameMode;
+            kinds = kinds == null || kinds.isEmpty() ? Set.of() : Set.copyOf(kinds);
+            scope = scope == null ? Scope.ALL : scope;
+            rule = rule == null ? RuleConfig.defaults() : rule;
+        }
+
+        static PlanRequest defaultRequest() {
+            return new PlanRequest(
+                    Mode.AUTO_DERIVE,
+                    BaseNameMode.MINIMAL_COMMON,
+                    EnumSet.allOf(TargetKind.class),
+                    Scope.ALL,
+                    RuleConfig.defaults(),
+                    false);
+        }
+    }
+
+    /** Output of one unified preview computation. */
+    record PlanResult(
+            List<UnifiedRow> rows, int matchedCount, int changedCount, int invalidCount, Optional<String> regexError) {
+        PlanResult {
+            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+            regexError = regexError == null ? Optional.empty() : regexError;
+        }
+
+        boolean hasError() {
+            return regexError.isPresent() || invalidCount > 0;
+        }
+    }
 
     /** One preview row: the deformer, its kind, its current name and the proposed name. */
     record Row(DeformerId id, boolean rotation, String original, String target) {
@@ -234,5 +462,251 @@ final class RenamePlanner {
                             return stem + String.join("", axes.get(stem));
                         })
                         .toList());
+    }
+
+    /** @return {@code true} when the model naming index contains zero renameable objects */
+    static boolean isEmptyIndex(final ModelNamingIndex index) {
+        return index.parts().isEmpty()
+                && index.deformers().isEmpty()
+                && index.artMeshes().isEmpty()
+                && index.parameters().isEmpty();
+    }
+
+    /**
+     * Derives one unified multi-object preview from the given naming index and request.
+     *
+     * <p>In {@link Mode#AUTO_DERIVE}, deformer names are derived with the exact same algorithm as
+     * {@link #rows(ModelNamingIndex, BaseNameMode)} and filtered by scope. In {@link Mode#RULE},
+     * all selected object kinds are transformed through the composable rule pipeline.</p>
+     *
+     * @param index the model naming index snapshot
+     * @param selection the captured selection filter (never null)
+     * @param request the workbench plan request
+     * @return the computed preview rows, counts, and any regex error
+     */
+    static PlanResult plan(final ModelNamingIndex index, final SelectionFilter selection, final PlanRequest request) {
+        Objects.requireNonNull(index, "index");
+        final SelectionFilter filter = selection == null ? SelectionFilter.empty() : selection;
+        final PlanRequest req = request == null ? PlanRequest.defaultRequest() : request;
+
+        if (req.mode() == Mode.AUTO_DERIVE) {
+            return planAutoDerive(index, filter, req);
+        }
+        return planRules(index, filter, req);
+    }
+
+    private static PlanResult planAutoDerive(
+            final ModelNamingIndex index, final SelectionFilter filter, final PlanRequest req) {
+        final List<Row> derived = rows(index, req.baseNameMode());
+        final List<UnifiedRow> visible = new ArrayList<>(derived.size());
+        int matched = 0;
+        int changed = 0;
+        int invalid = 0;
+        for (Row row : derived) {
+            if (req.scope() == Scope.SELECTED
+                    && !filter.contains(TargetKind.DEFORMER, row.id().value())) {
+                continue;
+            }
+            matched++;
+            final ValidationError error = validateName(row.target());
+            final UnifiedRow unified = new UnifiedRow(
+                    TargetKind.DEFORMER, row.id().value(), row.rotation(), row.original(), row.target(), error);
+            if (unified.changed()) changed++;
+            if (!unified.valid()) invalid++;
+            if (!req.onlyChanged() || unified.changed() || !unified.valid()) {
+                visible.add(unified);
+            }
+        }
+        return new PlanResult(visible, matched, changed, invalid, Optional.empty());
+    }
+
+    private static PlanResult planRules(
+            final ModelNamingIndex index, final SelectionFilter filter, final PlanRequest req) {
+        final RuleConfig rule = req.rule();
+        final Pattern pattern;
+        if (!rule.find().isEmpty()) {
+            final int flags = (rule.caseSensitive() ? 0 : (Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE))
+                    | (rule.regex() ? 0 : Pattern.LITERAL);
+            try {
+                pattern = Pattern.compile(rule.find(), flags);
+            } catch (PatternSyntaxException syntax) {
+                return new PlanResult(List.of(), 0, 0, 0, Optional.of(syntax.getDescription()));
+            }
+        } else {
+            pattern = null;
+        }
+
+        final List<UnifiedRow> visible = new ArrayList<>();
+        int matched = 0;
+        int changed = 0;
+        int invalid = 0;
+
+        try {
+            if (req.kinds().contains(TargetKind.PART)) {
+                for (ModelNamingIndex.PartEntry part : index.parts()) {
+                    if (req.scope() == Scope.SELECTED
+                            && !filter.contains(TargetKind.PART, part.id().value())) {
+                        continue;
+                    }
+                    matched++;
+                    final String target = applyRule(part.name(), pattern, rule);
+                    final ValidationError error = validateName(target);
+                    final UnifiedRow row =
+                            new UnifiedRow(TargetKind.PART, part.id().value(), false, part.name(), target, error);
+                    if (row.changed()) changed++;
+                    if (!row.valid()) invalid++;
+                    if (!req.onlyChanged() || row.changed() || !row.valid()) visible.add(row);
+                }
+            }
+            if (req.kinds().contains(TargetKind.DEFORMER)) {
+                for (ModelNamingIndex.DeformerEntry deformer : index.deformers()) {
+                    if (req.scope() == Scope.SELECTED
+                            && !filter.contains(
+                                    TargetKind.DEFORMER, deformer.id().value())) {
+                        continue;
+                    }
+                    matched++;
+                    final String target = applyRule(deformer.name(), pattern, rule);
+                    final ValidationError error = validateName(target);
+                    final UnifiedRow row = new UnifiedRow(
+                            TargetKind.DEFORMER,
+                            deformer.id().value(),
+                            deformer.rotation(),
+                            deformer.name(),
+                            target,
+                            error);
+                    if (row.changed()) changed++;
+                    if (!row.valid()) invalid++;
+                    if (!req.onlyChanged() || row.changed() || !row.valid()) visible.add(row);
+                }
+            }
+            if (req.kinds().contains(TargetKind.ART_MESH)) {
+                for (ModelNamingIndex.ArtMeshEntry mesh : index.artMeshes()) {
+                    if (req.scope() == Scope.SELECTED
+                            && !filter.contains(TargetKind.ART_MESH, mesh.id().value())) {
+                        continue;
+                    }
+                    matched++;
+                    final String target = applyRule(mesh.name(), pattern, rule);
+                    final ValidationError error = validateName(target);
+                    final UnifiedRow row =
+                            new UnifiedRow(TargetKind.ART_MESH, mesh.id().value(), false, mesh.name(), target, error);
+                    if (row.changed()) changed++;
+                    if (!row.valid()) invalid++;
+                    if (!req.onlyChanged() || row.changed() || !row.valid()) visible.add(row);
+                }
+            }
+            if (req.kinds().contains(TargetKind.PARAMETER)) {
+                for (ModelNamingIndex.ParameterEntry param : index.parameters()) {
+                    if (req.scope() == Scope.SELECTED
+                            && !filter.contains(TargetKind.PARAMETER, param.id().value())) {
+                        continue;
+                    }
+                    matched++;
+                    final String target = applyRule(param.name(), pattern, rule);
+                    final ValidationError error = validateName(target);
+                    final UnifiedRow row = new UnifiedRow(
+                            TargetKind.PARAMETER, param.id().value(), false, param.name(), target, error);
+                    if (row.changed()) changed++;
+                    if (!row.valid()) invalid++;
+                    if (!req.onlyChanged() || row.changed() || !row.valid()) visible.add(row);
+                }
+            }
+        } catch (IllegalArgumentException | IndexOutOfBoundsException invalidReplacement) {
+            final String detail = invalidReplacement.getMessage();
+            return new PlanResult(
+                    List.of(),
+                    0,
+                    0,
+                    0,
+                    Optional.of(detail != null && !detail.isBlank() ? detail : "Invalid replacement"));
+        }
+
+        return new PlanResult(visible, matched, changed, invalid, Optional.empty());
+    }
+
+    static String applyRule(final String original, final Pattern compiledFind, final RuleConfig rule) {
+        String current = original;
+        // 1. Find & replace
+        if (compiledFind != null) {
+            final String replacement = rule.regex() ? rule.replace() : Matcher.quoteReplacement(rule.replace());
+            current = compiledFind.matcher(current).replaceAll(replacement);
+        }
+        // 2. Remove prefix
+        if (!rule.removePrefix().isEmpty() && current.startsWith(rule.removePrefix())) {
+            current = current.substring(rule.removePrefix().length());
+        }
+        // 3. Remove suffix
+        if (!rule.removeSuffix().isEmpty() && current.endsWith(rule.removeSuffix())) {
+            current =
+                    current.substring(0, current.length() - rule.removeSuffix().length());
+        }
+        // 4. Trim start / end code points
+        if (rule.trimStart() > 0 || rule.trimEnd() > 0) {
+            current = trimCodePoints(current, rule.trimStart(), rule.trimEnd());
+        }
+        // 5. Add prefix / suffix
+        if (!rule.addPrefix().isEmpty()) {
+            current = rule.addPrefix() + current;
+        }
+        if (!rule.addSuffix().isEmpty()) {
+            current = current + rule.addSuffix();
+        }
+        // 6. Case transform
+        current = applyCase(current, rule.caseMode());
+        return current;
+    }
+
+    static String trimCodePoints(final String value, final int trimStart, final int trimEnd) {
+        final int total = value.codePointCount(0, value.length());
+        final int startCp = Math.min(Math.max(0, trimStart), total);
+        final int endCp = Math.max(startCp, total - Math.max(0, trimEnd));
+        if (startCp == 0 && endCp == total) return value;
+        if (startCp >= endCp) return "";
+        final int startIdx = value.offsetByCodePoints(0, startCp);
+        final int endIdx = value.offsetByCodePoints(0, endCp);
+        return value.substring(startIdx, endIdx);
+    }
+
+    static String applyCase(final String value, final CaseMode mode) {
+        return switch (mode) {
+            case NONE -> value;
+            case UPPER -> value.toUpperCase(Locale.ROOT);
+            case LOWER -> value.toLowerCase(Locale.ROOT);
+            case TITLE -> toTitleCase(value);
+        };
+    }
+
+    private static String toTitleCase(final String value) {
+        if (value.isEmpty()) return value;
+        final StringBuilder out = new StringBuilder(value.length());
+        boolean nextUpper = true;
+        for (int i = 0; i < value.length(); ) {
+            final int cp = value.codePointAt(i);
+            final int charCount = Character.charCount(cp);
+            if (Character.isLetterOrDigit(cp)) {
+                if (nextUpper) {
+                    out.appendCodePoint(Character.toTitleCase(cp));
+                    nextUpper = false;
+                } else {
+                    out.appendCodePoint(Character.toLowerCase(cp));
+                }
+            } else {
+                out.appendCodePoint(cp);
+                nextUpper = true;
+            }
+            i += charCount;
+        }
+        return out.toString();
+    }
+
+    private static ValidationError validateName(final String name) {
+        if (name == null || name.isBlank()) {
+            return ValidationError.EMPTY_NAME;
+        }
+        if (name.length() > ObjectRename.MAX_NAME_LENGTH) {
+            return ValidationError.TOO_LONG;
+        }
+        return ValidationError.NONE;
     }
 }

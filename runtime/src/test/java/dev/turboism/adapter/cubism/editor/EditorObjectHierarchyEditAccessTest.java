@@ -29,11 +29,13 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.DeformerRename;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ObjectRename;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
@@ -1094,6 +1096,93 @@ class EditorObjectHierarchyEditAccessTest {
                 new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpA"),
                 new DeformerRename(new DeformerId("RotationA"), "RotationA", "RotationA")));
 
+        assertEquals(0, fixture.editMode.edits.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.0.06", "5.1.03", "5.2.00", "5.2.03", "5.3.00", "5.3.04"})
+    void renamesMultipleObjectTypesAsOneEditWithCoalescedRefreshesAndSingleUndo(final String cubismVersion) {
+        final Fixture fixture = new Fixture();
+        final ParameterSource param = fixture.attachParameter("ParamAngleX", "Angle X");
+        Host.install(fixture);
+        final var model = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a").active();
+
+        model.renameObjects(List.of(
+                ObjectRename.part(new PartId("Parent"), "Parent", "Parent_R"),
+                ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
+                ObjectRename.deformer(new DeformerId("RotationA"), "RotationA", "RotationA_R"),
+                ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
+                ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X_R")));
+
+        assertEquals("Parent_R", fixture.parentPart.localName);
+        assertEquals("WarpA_R", fixture.warpSource.localName);
+        assertEquals("RotationA_R", fixture.rotationSource.localName);
+        assertEquals("MeshA_R", fixture.meshSource.localName);
+        assertEquals("Angle X_R", param.name());
+        assertEquals(1, fixture.editMode.edits.size());
+        assertEquals(1, fixture.source.updateCount);
+        assertEquals(1, fixture.pack.partRefreshCount);
+        assertEquals(1, fixture.pack.parameterRefreshCount);
+        assertTrue(fixture.document.dirty);
+
+        // Single undo reverts all four object types.
+        fixture.editMode.edits.get(0).undo();
+        assertEquals("Parent", fixture.parentPart.localName);
+        assertEquals("WarpA", fixture.warpSource.localName);
+        assertEquals("RotationA", fixture.rotationSource.localName);
+        assertEquals("MeshA", fixture.meshSource.localName);
+        assertEquals("Angle X", param.name());
+
+        // Single redo reapplies all four object types.
+        fixture.editMode.edits.get(0).redo();
+        assertEquals("Parent_R", fixture.parentPart.localName);
+        assertEquals("WarpA_R", fixture.warpSource.localName);
+        assertEquals("RotationA_R", fixture.rotationSource.localName);
+        assertEquals("MeshA_R", fixture.meshSource.localName);
+        assertEquals("Angle X_R", param.name());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.0.06", "5.1.03", "5.2.00", "5.2.03", "5.3.00", "5.3.04"})
+    void refusesMultiObjectBatchWhenAnyExpectedNameMoved(final String cubismVersion) {
+        final Fixture fixture = new Fixture();
+        final ParameterSource param = fixture.attachParameter("ParamAngleX", "Angle X");
+        Host.install(fixture);
+        final var model = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a").active();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> model.renameObjects(List.of(
+                        ObjectRename.part(new PartId("Parent"), "Parent", "Parent_R"),
+                        ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
+                        ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
+                        ObjectRename.parameter(new ParameterId("ParamAngleX"), "Stale Param", "Angle X_R"))));
+
+        assertEquals("Parent", fixture.parentPart.localName);
+        assertEquals("WarpA", fixture.warpSource.localName);
+        assertEquals("MeshA", fixture.meshSource.localName);
+        assertEquals("Angle X", param.name());
+        assertEquals(0, fixture.editMode.edits.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.0.06", "5.1.03", "5.2.00", "5.2.03", "5.3.00", "5.3.04"})
+    void multiObjectBatchRenameElidesWhenNoopAndRejectsDuplicates(final String cubismVersion) {
+        final Fixture fixture = new Fixture();
+        fixture.attachParameter("ParamAngleX", "Angle X");
+        Host.install(fixture);
+        final var model = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a").active();
+
+        model.renameObjects(List.of(
+                ObjectRename.part(new PartId("Parent"), "Parent", "Parent"),
+                ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X")));
+        assertEquals(0, fixture.editMode.edits.size());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> model.renameObjects(List.of(
+                        ObjectRename.part(new PartId("Parent"), "Parent", "A"),
+                        ObjectRename.part(new PartId("Parent"), "Parent", "B"))));
         assertEquals(0, fixture.editMode.edits.size());
     }
 

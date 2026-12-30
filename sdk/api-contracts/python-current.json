@@ -70925,6 +70925,21 @@
                 "return_annotation": "None"
               }
             ],
+            "rename_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ObjectRename]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "renames"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "render_pixels": [
               {
                 "is_async": false,
@@ -79024,6 +79039,222 @@
               }
             ]
           }
+        },
+        "ObjectRename": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_NAME_LENGTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 256
+            },
+            "expected_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "replacement_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "art_mesh": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "deformer": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.DeformerId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "deformer_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "parameter": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "part": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PartId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "require_unique": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[ObjectRename]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "renames"
+                  }
+                ],
+                "return_annotation": "list[ObjectRename]"
+              }
+            ]
+          }
+        },
+        "ObjectRename.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ART_MESH": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ObjectRename$Kind",
+                "ART_MESH"
+              ]
+            },
+            "DEFORMER": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ObjectRename$Kind",
+                "DEFORMER"
+              ]
+            },
+            "PARAMETER": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ObjectRename$Kind",
+                "PARAMETER"
+              ]
+            },
+            "PART": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ObjectRename$Kind",
+                "PART"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "OrdinaryKeyformWriteSupport": {
           "bases": [
@@ -89394,6 +89625,7 @@
         "MorphTargets",
         "MotionSyncSettings",
         "NativeAutoMeshOptions",
+        "ObjectRename",
         "Operation",
         "OrdinaryKeyformWriteSupport",
         "OutputBinding",

@@ -725,6 +725,24 @@ public interface CubismModel {
     }
 
     /**
+     * Applies one conditional multi-object rename batch across Parts, Deformers, ArtMeshes, and
+     * Parameters as one Editor edit.
+     *
+     * <p>The batch is all-or-nothing: when any target object no longer carries its expected name,
+     * no object is renamed. Every rename shares one Editor Undo step and coalesced palette
+     * refreshes.</p>
+     *
+     * @param renames the renames to apply; each {@code (kind, objectId)} pair may appear once
+     * @throws IllegalArgumentException when an object appears more than once
+     * @throws IllegalStateException when a target object's expected name no longer matches
+     * @throws UnsupportedOperationException when the backend does not support multi-object batch renaming
+     */
+    @CubismEditor(from = "5.0.00")
+    default void renameObjects(final java.util.List<ObjectRename> renames) {
+        throw new UnsupportedOperationException("Cubism batch object renaming is unavailable.");
+    }
+
+    /**
      * Returns the model's Warp Deformer collection.
      *
      * @throws UnsupportedOperationException when the backend does not expose Warp Deformers
