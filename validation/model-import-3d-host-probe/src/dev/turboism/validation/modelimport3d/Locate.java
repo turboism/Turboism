@@ -20,18 +20,25 @@ final class Locate {
     private Locate() {}
 
     /** Outcome of a locate attempt: either a located form or a rejection. */
-    record Result(Model.Reason rejection, String detail, CellKey key,
-                  String formGuid, boolean alias, String writable,
-                  String basicIdentity) {
+    record Result(
+            Model.Reason rejection,
+            String detail,
+            CellKey key,
+            String formGuid,
+            boolean alias,
+            String writable,
+            String basicIdentity) {
         static Result rejected(Model.Reason r, String detail) {
             return new Result(r, detail, null, null, false, null, null);
         }
-        static Result found(CellKey key, String formGuid, boolean alias,
-                            String writable, String basicIdentity) {
-            return new Result(null, null, key, formGuid, alias, writable,
-                    basicIdentity);
+
+        static Result found(CellKey key, String formGuid, boolean alias, String writable, String basicIdentity) {
+            return new Result(null, null, key, formGuid, alias, writable, basicIdentity);
         }
-        boolean ok() { return rejection == null; }
+
+        boolean ok() {
+            return rejection == null;
+        }
     }
 
     /** Request axis as (paramId-or-guid, value); resolved to guid identity. */
@@ -53,8 +60,7 @@ final class Locate {
         List<KeyPoint> pts = new ArrayList<>();
         for (Axis a : request) {
             if (!Float.isFinite(a.value())) {
-                return Result.rejected(Model.Reason.NON_FINITE,
-                        "value " + a.value() + " for " + a.paramRef());
+                return Result.rejected(Model.Reason.NON_FINITE, "value " + a.value() + " for " + a.paramRef());
             }
             Binding b = byGuid.get(a.paramRef());
             if (b == null) {
@@ -62,24 +68,23 @@ final class Locate {
                 b = byId.get(a.paramRef());
             }
             if (b == null) {
-                return Result.rejected(Model.Reason.UNBOUND_DIMENSION,
-                        "no bound parameter " + a.paramRef());
+                return Result.rejected(Model.Reason.UNBOUND_DIMENSION, "no bound parameter " + a.paramRef());
             }
             if (!seen.add(b.paramGuid())) {
-                return Result.rejected(Model.Reason.DUPLICATE_DIMENSION,
-                        "duplicate dimension " + b.paramGuid());
+                return Result.rejected(Model.Reason.DUPLICATE_DIMENSION, "duplicate dimension " + b.paramGuid());
             }
             if (b.indexOfKey(a.value()) < 0) {
-                return Result.rejected(Model.Reason.KEY_NOT_DECLARED,
-                        "value " + a.value() + " not a declared key of "
-                                + b.paramId() + " (bit-exact match incl. signed zero)");
+                return Result.rejected(
+                        Model.Reason.KEY_NOT_DECLARED,
+                        "value " + a.value() + " not a declared key of " + b.paramId()
+                                + " (bit-exact match incl. signed zero)");
             }
             pts.add(new KeyPoint(b.paramGuid(), a.value()));
         }
         if (pts.size() != grid.bindings().size()) {
-            return Result.rejected(Model.Reason.INCOMPLETE_TUPLE,
-                    "tuple has " + pts.size() + " of "
-                            + grid.bindings().size() + " bound dimensions");
+            return Result.rejected(
+                    Model.Reason.INCOMPLETE_TUPLE,
+                    "tuple has " + pts.size() + " of " + grid.bindings().size() + " bound dimensions");
         }
         return Result.found(new CellKey(pts), null, false, null, null);
     }
@@ -87,15 +92,16 @@ final class Locate {
     /** Scope check shared by all locate paths. */
     static Result checkScope(Fixture f, Scope caller) {
         if (!caller.ownerId().equals(f.scope().ownerId())) {
-            return Result.rejected(Model.Reason.WRONG_OWNER,
+            return Result.rejected(
+                    Model.Reason.WRONG_OWNER,
                     "owner " + caller.ownerId() + " != " + f.scope().ownerId());
         }
         if (caller.generation() != f.scope().generation()
                 || !caller.documentId().equals(f.scope().documentId())
                 || !caller.modelId().equals(f.scope().modelId())
                 || !caller.sessionId().equals(f.scope().sessionId())) {
-            return Result.rejected(Model.Reason.STALE_GENERATION,
-                    "caller scope does not match fixture generation/identity");
+            return Result.rejected(
+                    Model.Reason.STALE_GENERATION, "caller scope does not match fixture generation/identity");
         }
         return null;
     }
@@ -120,8 +126,7 @@ final class Locate {
         if (!norm.ok()) return norm;
         String formGuid = f.grid().formGuidAt(norm.key());
         if (formGuid == null) {
-            return Result.rejected(Model.Reason.CELL_NOT_FOUND,
-                    "no cell at " + norm.key());
+            return Result.rejected(Model.Reason.CELL_NOT_FOUND, "no cell at " + norm.key());
         }
         return resolveForm(f, norm.key(), formGuid);
     }
@@ -133,9 +138,9 @@ final class Locate {
         List<Axis> req = new ArrayList<>();
         for (Binding b : f.grid().bindings()) {
             if (b.indexOfKey(b.defaultValue()) < 0) {
-                return Result.rejected(Model.Reason.MISSING_DEFAULT_KEY,
-                        "defaultValue " + b.defaultValue()
-                                + " not a declared key of " + b.paramId());
+                return Result.rejected(
+                        Model.Reason.MISSING_DEFAULT_KEY,
+                        "defaultValue " + b.defaultValue() + " not a declared key of " + b.paramId());
             }
             req.add(new Axis(b.paramGuid(), b.defaultValue()));
         }
@@ -143,8 +148,7 @@ final class Locate {
         if (!norm.ok()) return norm;
         String formGuid = f.grid().formGuidAt(norm.key());
         if (formGuid == null) {
-            return Result.rejected(Model.Reason.CELL_NOT_FOUND,
-                    "no cell at default tuple " + norm.key());
+            return Result.rejected(Model.Reason.CELL_NOT_FOUND, "no cell at default tuple " + norm.key());
         }
         return resolveForm(f, norm.key(), formGuid);
     }
@@ -158,40 +162,34 @@ final class Locate {
         Result scopeFail = checkScope(f, caller);
         if (scopeFail != null) return scopeFail;
         if (keyValue == null) {
-            return Result.rejected(Model.Reason.NULL_KEY_VALUE,
-                    "null keyValue is not an exact locatable/writable identity");
+            return Result.rejected(
+                    Model.Reason.NULL_KEY_VALUE, "null keyValue is not an exact locatable/writable identity");
         }
         if (!Float.isFinite(keyValue)) {
-            return Result.rejected(Model.Reason.NON_FINITE,
-                    "morph keyValue not finite");
+            return Result.rejected(Model.Reason.NON_FINITE, "morph keyValue not finite");
         }
         MorphRecord hit = null;
         for (MorphRecord m : f.morphs().records()) {
-            if (m.paramGuid().equals(paramGuid) && m.keyValue() != null
-                    && Model.keyEquals(m.keyValue(), keyValue)) {
+            if (m.paramGuid().equals(paramGuid) && m.keyValue() != null && Model.keyEquals(m.keyValue(), keyValue)) {
                 hit = m;
                 break;
             }
         }
         if (hit == null) {
-            return Result.rejected(Model.Reason.MORPH_NOT_FOUND,
-                    "no morph target " + paramGuid + " key=" + keyValue);
+            return Result.rejected(Model.Reason.MORPH_NOT_FOUND, "no morph target " + paramGuid + " key=" + keyValue);
         }
         if (hit.keyformGuid() == null) {
-            return Result.rejected(Model.Reason.NULL_FORM_GUID,
-                    "morph target has null keyformGuid");
+            return Result.rejected(Model.Reason.NULL_FORM_GUID, "morph target has null keyformGuid");
         }
         Result r = resolveForm(f, null, hit.keyformGuid());
         if (!r.ok()) return r;
-        return Result.found(null, r.formGuid(), r.alias(), r.writable(),
-                hit.basicIdentity());
+        return Result.found(null, r.formGuid(), r.alias(), r.writable(), hit.basicIdentity());
     }
 
     private static Result resolveForm(Fixture f, CellKey key, String formGuid) {
         DomainSnapshot form = f.forms().byGuid().get(formGuid);
         if (form == null) {
-            return Result.rejected(Model.Reason.FORM_MISSING,
-                    "formGuid " + formGuid + " not present in forms");
+            return Result.rejected(Model.Reason.FORM_MISSING, "formGuid " + formGuid + " not present in forms");
         }
         boolean alias = formRefCounts(f).getOrDefault(formGuid, 0) > 1;
         // A shared form is never a writable independent target.

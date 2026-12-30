@@ -107,10 +107,10 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .warn(logger::warn)
-            .onTrigger(this::runProbe)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .warn(logger::warn)
+                .onTrigger(this::runProbe)
+                .await();
     }
 
     private void runProbe() {
@@ -259,7 +259,8 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
                 + " afterUndoPos=" + afterUndoPos
                 + " undoStepsDelta=" + undoStepsBatch);
 
-        final HistoryMoveResult undoResult = onHostThread(() -> context.cubism().history().undo(SINGLE_UNDO_STEP));
+        final HistoryMoveResult undoResult =
+                onHostThread(() -> context.cubism().history().undo(SINGLE_UNDO_STEP));
         if (undoResult.outcome() == HistoryMoveResult.Outcome.MOVED) {
             singleUndoRestoredAll = namesMatchSnapshot(model, originalNames);
             record(
@@ -284,9 +285,8 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
     /** Measures legacy one-by-one deformer renaming and reverts the fixture back to its initial names. */
     private void measurePerDeformerRename(final CubismModel model) throws Exception {
         final Map<DeformerId, String> originalNames = snapshotDeformerNames(model);
-        final List<DeformerId> ids = onHostThread(() -> model.deformers().all().stream()
-                .map(Deformer::id)
-                .toList());
+        final List<DeformerId> ids = onHostThread(
+                () -> model.deformers().all().stream().map(Deformer::id).toList());
         final int beforeUndoPos = undoPosition();
         final long started = System.nanoTime();
         perDeformerRenamed = onHostThread(() -> {
@@ -312,8 +312,7 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
         if (undoStepsPerDeformer > 0) {
             final HistoryMoveResult undoResult =
                     onHostThread(() -> context.cubism().history().undo(undoStepsPerDeformer));
-            if (undoResult.outcome() != HistoryMoveResult.Outcome.MOVED
-                    || !namesMatchSnapshot(model, originalNames)) {
+            if (undoResult.outcome() != HistoryMoveResult.Outcome.MOVED || !namesMatchSnapshot(model, originalNames)) {
                 revertToSnapshot(model, originalNames);
             }
         } else {
@@ -361,8 +360,7 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
         onHostThread(() -> {
             final List<DeformerRename> revert = new ArrayList<>();
             for (DeformerRename rename : applied) {
-                revert.add(new DeformerRename(
-                        rename.deformerId(), rename.replacementName(), rename.expectedName()));
+                revert.add(new DeformerRename(rename.deformerId(), rename.replacementName(), rename.expectedName()));
             }
             model.renameDeformers(revert);
             return null;
@@ -441,8 +439,10 @@ public final class DeformerRenameHostValidationPlugin implements TurboismPlugin 
         Exception lastFailure = null;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
-                final boolean hasDeformers = onHostThread(() -> !model.deformers().all().isEmpty());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
+                final boolean hasDeformers =
+                        onHostThread(() -> !model.deformers().all().isEmpty());
                 if (model != null && hasDeformers) {
                     return model;
                 }

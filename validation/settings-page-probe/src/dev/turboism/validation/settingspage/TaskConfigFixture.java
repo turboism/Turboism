@@ -10,25 +10,35 @@ import java.util.HexFormat;
 
 /** Permission preparation for an explicitly bound, isolated full-UI fixture only. */
 final class TaskConfigFixture {
-    private TaskConfigFixture() { }
+    private TaskConfigFixture() {}
 
-    record Prepared(boolean initiallyWritable, String beforeSha256, String afterSha256) { }
+    record Prepared(boolean initiallyWritable, String beforeSha256, String afterSha256) {}
 
-    static Prepared prepare(Path home, String expectedRun, String expectedSha,
-                            boolean edgeIndex, boolean performance, boolean startupOnly) throws IOException {
+    static Prepared prepare(
+            Path home,
+            String expectedRun,
+            String expectedSha,
+            boolean edgeIndex,
+            boolean performance,
+            boolean startupOnly)
+            throws IOException {
         if (!edgeIndex || performance || startupOnly) {
             throw new IOException("task config preparation requires full edge-index UI mode");
         }
-        if (expectedRun == null || !expectedRun.matches("queue-[0-9a-f]{32}")
-            || expectedSha == null || !expectedSha.matches("[0-9a-f]{64}")) {
+        if (expectedRun == null
+                || !expectedRun.matches("queue-[0-9a-f]{32}")
+                || expectedSha == null
+                || !expectedSha.matches("[0-9a-f]{64}")) {
             throw new IOException("explicit task run and config SHA-256 required");
         }
         Path taskHome = home.toAbsolutePath().normalize();
         Path task = taskHome.getParent();
-        if (task == null || !taskHome.getFileName().toString().equals("turboism-home")
-            || !task.getFileName().toString().equals(expectedRun)
-            || Files.isSymbolicLink(task) || Files.isSymbolicLink(taskHome)
-            || !Files.isDirectory(taskHome, LinkOption.NOFOLLOW_LINKS)) {
+        if (task == null
+                || !taskHome.getFileName().toString().equals("turboism-home")
+                || !task.getFileName().toString().equals(expectedRun)
+                || Files.isSymbolicLink(task)
+                || Files.isSymbolicLink(taskHome)
+                || !Files.isDirectory(taskHome, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("config home is not the expected isolated task home");
         }
         Path config = taskHome.resolve("config.json");

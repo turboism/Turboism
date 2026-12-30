@@ -10,7 +10,8 @@ import java.util.Random;
 public final class AngleRejectionSelfCheck {
     private static final float EPSILON = 1.0e-6f;
     private static long checks;
-    private AngleRejectionSelfCheck() { }
+
+    private AngleRejectionSelfCheck() {}
 
     // Retain the exact native float products and their operation order.
     private static boolean reject(float ax, float ay, float bx, float by) {
@@ -34,10 +35,17 @@ public final class AngleRejectionSelfCheck {
         final Object utility;
         final float branchThreshold;
         long inputs, rejected, assertions, fallback;
+
         Native(Path jar, float branchThreshold) throws Throwable {
             this.branchThreshold = branchThreshold;
-            loader = new URLClassLoader(new URL[] {jar.toUri().toURL(),
-                    jar.getParent().resolve("kotlin-stdlib-1.7.21.jar").toUri().toURL()},
+            loader = new URLClassLoader(
+                    new URL[] {
+                        jar.toUri().toURL(),
+                        jar.getParent()
+                                .resolve("kotlin-stdlib-1.7.21.jar")
+                                .toUri()
+                                .toURL()
+                    },
                     AngleRejectionSelfCheck.class.getClassLoader());
             loader.setDefaultAssertionStatus(true);
             Class<?> vector = loader.loadClass("com.live2d.graphics3d.type.GVector2");
@@ -52,8 +60,11 @@ public final class AngleRejectionSelfCheck {
             Object singleton = constants.getField("a").get(null);
             float threshold = (float) constants.getMethod("f").invoke(singleton);
             require(Float.floatToRawIntBits(threshold) == Float.floatToRawIntBits(EPSILON), "native threshold");
-            require(loader.loadClass("kotlin._Assertions").getField("ENABLED").getBoolean(null), "native assertions enabled");
+            require(
+                    loader.loadClass("kotlin._Assertions").getField("ENABLED").getBoolean(null),
+                    "native assertions enabled");
         }
+
         void check(float ax, float ay, float bx, float by) throws Throwable {
             inputs++;
             boolean early = reject(ax, ay, bx, by);
@@ -76,23 +87,41 @@ public final class AngleRejectionSelfCheck {
             float guarded = early ? Float.NaN : (float) angle.invokeExact(utility, a, b);
             require(early || Float.floatToRawIntBits(guarded) == Float.floatToRawIntBits(nativeAngle), "fallback bits");
         }
-        @Override public void close() throws java.io.IOException { loader.close(); }
+
+        @Override
+        public void close() throws java.io.IOException {
+            loader.close();
+        }
     }
 
     private static void one(String profile, Path jar) throws Throwable {
         long start = checks;
-        float branchThreshold = switch (profile) {
-            case "5203" -> 0.0f;
-            case "5302", "5303" -> EPSILON;
-            default -> throw new IllegalArgumentException("unreviewed profile " + profile);
-        };
+        float branchThreshold =
+                switch (profile) {
+                    case "5203" -> 0.0f;
+                    case "5302", "5303" -> EPSILON;
+                    default -> throw new IllegalArgumentException("unreviewed profile " + profile);
+                };
         try (Native nativeMethod = new Native(jar, branchThreshold)) {
-            float[] special = {0.0f, -0.0f, Float.MIN_VALUE, -Float.MIN_VALUE,
-                    Float.MIN_NORMAL, -Float.MIN_NORMAL, 1.0f, -1.0f,
-                    Float.MAX_VALUE, -Float.MAX_VALUE, Float.POSITIVE_INFINITY,
-                    Float.NEGATIVE_INFINITY, Float.NaN, EPSILON};
-            for (float ax : special) for (float ay : special)
-                for (float bx : special) for (float by : special) nativeMethod.check(ax, ay, bx, by);
+            float[] special = {
+                0.0f,
+                -0.0f,
+                Float.MIN_VALUE,
+                -Float.MIN_VALUE,
+                Float.MIN_NORMAL,
+                -Float.MIN_NORMAL,
+                1.0f,
+                -1.0f,
+                Float.MAX_VALUE,
+                -Float.MAX_VALUE,
+                Float.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY,
+                Float.NaN,
+                EPSILON
+            };
+            for (float ax : special)
+                for (float ay : special)
+                    for (float bx : special) for (float by : special) nativeMethod.check(ax, ay, bx, by);
             for (float center : new float[] {0.0f, EPSILON, -EPSILON, 2.0e-6f, -2.0e-6f}) {
                 float y = center;
                 for (int i = 0; i < 128; i++) y = Math.nextDown(y);
@@ -102,24 +131,35 @@ public final class AngleRejectionSelfCheck {
                 }
             }
             Random random = new Random(0x553a11L);
-            for (int i = 0; i < 100000; i++) nativeMethod.check(
-                    Float.intBitsToFloat(random.nextInt()), Float.intBitsToFloat(random.nextInt()),
-                    Float.intBitsToFloat(random.nextInt()), Float.intBitsToFloat(random.nextInt()));
+            for (int i = 0; i < 100000; i++)
+                nativeMethod.check(
+                        Float.intBitsToFloat(random.nextInt()), Float.intBitsToFloat(random.nextInt()),
+                        Float.intBitsToFloat(random.nextInt()), Float.intBitsToFloat(random.nextInt()));
             // A distinct finite, editor-like range; synthetic rejection fraction is not a host metric.
-            for (int i = 0; i < 100000; i++) nativeMethod.check(
-                    random.nextFloat() * 2000.0f - 1000.0f, random.nextFloat() * 2000.0f - 1000.0f,
-                    random.nextFloat() * 2000.0f - 1000.0f, random.nextFloat() * 2000.0f - 1000.0f);
-            require(nativeMethod.rejected > 0 && nativeMethod.fallback > 0 && nativeMethod.assertions > 0,
+            for (int i = 0; i < 100000; i++)
+                nativeMethod.check(
+                        random.nextFloat() * 2000.0f - 1000.0f, random.nextFloat() * 2000.0f - 1000.0f,
+                        random.nextFloat() * 2000.0f - 1000.0f, random.nextFloat() * 2000.0f - 1000.0f);
+            require(
+                    nativeMethod.rejected > 0 && nativeMethod.fallback > 0 && nativeMethod.assertions > 0,
                     "guard/fallback/assertion paths exercised");
-            System.out.printf("NATIVE_ANGLE_PREDICATE_PASS profile=%s threshold=%s jar=%s inputs=%d checks=%d rejected=%d fallback=%d nativeAssertions=%d%n",
-                    profile, branchThreshold, jar, nativeMethod.inputs, checks - start, nativeMethod.rejected,
-                    nativeMethod.fallback, nativeMethod.assertions);
+            System.out.printf(
+                    "NATIVE_ANGLE_PREDICATE_PASS profile=%s threshold=%s jar=%s inputs=%d checks=%d rejected=%d fallback=%d nativeAssertions=%d%n",
+                    profile,
+                    branchThreshold,
+                    jar,
+                    nativeMethod.inputs,
+                    checks - start,
+                    nativeMethod.rejected,
+                    nativeMethod.fallback,
+                    nativeMethod.assertions);
         }
     }
 
     public static void main(String[] arguments) throws Throwable {
         require(arguments.length > 0 && arguments.length % 2 == 0, "profile/official jar pairs required");
         for (int i = 0; i < arguments.length; i += 2) one(arguments[i], Path.of(arguments[i + 1]));
-        System.out.println("ANGLE_REJECTION_FINISHED checks=" + checks + " scope=OWNED_PREDICATE_ONLY hostGain=UNPROVEN");
+        System.out.println(
+                "ANGLE_REJECTION_FINISHED checks=" + checks + " scope=OWNED_PREDICATE_ONLY hostGain=UNPROVEN");
     }
 }

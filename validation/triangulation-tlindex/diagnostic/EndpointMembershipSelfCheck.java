@@ -10,14 +10,19 @@ import java.util.Random;
 
 /** Owned-only feasibility check. Never transforms or loads a Cubism class. */
 public final class EndpointMembershipSelfCheck {
-    private EndpointMembershipSelfCheck() { }
+    private EndpointMembershipSelfCheck() {}
+
     private static int checks;
     private static volatile int sink;
 
     private static final class Edge {
         private final int a;
         private final int b;
-        private Edge(final int a, final int b) { this.a = a; this.b = b; }
+
+        private Edge(final int a, final int b) {
+            this.a = a;
+            this.b = b;
+        }
     }
 
     private static long ordered(final int a, final int b) {
@@ -28,12 +33,11 @@ public final class EndpointMembershipSelfCheck {
         return ordered(Math.min(edge.a, edge.b), Math.max(edge.a, edge.b));
     }
 
-    private static boolean nativeScan(final ArrayList<Edge> edges, final Edge query,
-                                      final boolean directed) {
+    private static boolean nativeScan(final ArrayList<Edge> edges, final Edge query, final boolean directed) {
         Objects.requireNonNull(query);
         for (final Edge edge : edges) {
-            if (edge.a == query.a && edge.b == query.b
-                    || !directed && edge.a == query.b && edge.b == query.a) return true;
+            if (edge.a == query.a && edge.b == query.b || !directed && edge.a == query.b && edge.b == query.a)
+                return true;
         }
         return false;
     }
@@ -62,8 +66,7 @@ public final class EndpointMembershipSelfCheck {
             changeOne(unoriented, unordered(edge), delta);
         }
 
-        private static void changeOne(final HashMap<Long, Integer> map,
-                                      final long key, final int delta) {
+        private static void changeOne(final HashMap<Long, Integer> map, final long key, final int delta) {
             final int count = map.getOrDefault(key, 0) + delta;
             if (count == 0) map.remove(key);
             else map.put(key, count);
@@ -77,7 +80,8 @@ public final class EndpointMembershipSelfCheck {
                 unoriented = new HashMap<>();
                 for (final Edge edge : edges) change(edge, 1);
             }
-            return directed ? oriented.containsKey(ordered(query.a, query.b))
+            return directed
+                    ? oriented.containsKey(ordered(query.a, query.b))
                     : unoriented.containsKey(unordered(query));
         }
 
@@ -90,7 +94,9 @@ public final class EndpointMembershipSelfCheck {
             return edges;
         }
 
-        private Iterator<Edge> iterator() { return expose().iterator(); }
+        private Iterator<Edge> iterator() {
+            return expose().iterator();
+        }
     }
 
     private static void check(final boolean value) {
@@ -100,8 +106,7 @@ public final class EndpointMembershipSelfCheck {
 
     private static void verify(final Membership membership, final Edge query) {
         for (final boolean directed : new boolean[] {true, false}) {
-            check(membership.contains(query, directed)
-                    == nativeScan(membership.edges, query, directed));
+            check(membership.contains(query, directed) == nativeScan(membership.edges, query, directed));
         }
     }
 
@@ -123,43 +128,58 @@ public final class EndpointMembershipSelfCheck {
         }
         final Edge first = new Edge(Integer.MIN_VALUE, Integer.MAX_VALUE);
         final Edge duplicate = new Edge(first.a, first.b);
-        m.add(first); m.add(duplicate);
+        m.add(first);
+        m.add(duplicate);
         check(m.contains(first, true));
         check(!m.contains(new Edge(first.b, first.a), true));
         check(m.contains(new Edge(first.b, first.a), false));
-        check(m.remove(first)); check(m.contains(first, true));
-        check(m.remove(duplicate)); check(!m.contains(first, false));
+        check(m.remove(first));
+        check(m.contains(first, true));
+        check(m.remove(duplicate));
+        check(!m.contains(first, false));
         final Edge degenerate = new Edge(-1, -1);
-        m.add(degenerate); verify(m, degenerate);
+        m.add(degenerate);
+        verify(m, degenerate);
         final ArrayList<Edge> alias = m.expose();
         final Edge replacement = new Edge(100000, 200000);
         final int originalSize = alias.size();
         alias.set(0, replacement);
-        check(alias.size() == originalSize); verify(m, replacement);
-        Collections.reverse(alias); verify(m, replacement);
-        alias.subList(0, alias.size() / 2).clear(); verify(m, replacement);
+        check(alias.size() == originalSize);
+        verify(m, replacement);
+        Collections.reverse(alias);
+        verify(m, replacement);
+        alias.subList(0, alias.size() / 2).clear();
+        verify(m, replacement);
         final Iterator<Edge> iterator = m.iterator();
-        while (iterator.hasNext()) { iterator.next(); iterator.remove(); }
-        check(alias.isEmpty()); verify(m, replacement);
-        alias.add(replacement); alias.add(null);
+        while (iterator.hasNext()) {
+            iterator.next();
+            iterator.remove();
+        }
+        check(alias.isEmpty());
+        verify(m, replacement);
+        alias.add(replacement);
+        alias.add(null);
         check(m.contains(replacement, true)); // Native early return precedes null.
         try {
             m.contains(new Edge(777777, 888888), false);
             throw new AssertionError("native null-element failure was hidden");
-        } catch (NullPointerException expected) { checks++; }
+        } catch (NullPointerException expected) {
+            checks++;
+        }
         alias.clear();
         try {
             m.contains(null, false);
             throw new AssertionError("native null-argument failure was hidden");
-        } catch (NullPointerException expected) { checks++; }
+        } catch (NullPointerException expected) {
+            checks++;
+        }
         check(m.oriented == null && m.unoriented == null && m.escaped);
     }
 
     private static Edge[] queries() {
         final Edge[] values = new Edge[8192];
         for (int i = 0; i < values.length; i++) {
-            values[i] = i % 2 == 0 ? new Edge(i % 4096, i % 4096 + 1)
-                    : new Edge(-i - 1, -i - 2);
+            values[i] = i % 2 == 0 ? new Edge(i % 4096, i % 4096 + 1) : new Edge(-i - 1, -i - 2);
         }
         return values;
     }
@@ -185,8 +205,7 @@ public final class EndpointMembershipSelfCheck {
             final Edge first = triangle[0], second = triangle[1], third = triangle[2];
             for (final Edge edge : new Edge[] {first, second, third}) {
                 Objects.requireNonNull(edge);
-                final boolean fresh = seen != null ? seen.add(unordered(edge))
-                        : !nativeScan(result, edge, false);
+                final boolean fresh = seen != null ? seen.add(unordered(edge)) : !nativeScan(result, edge, false);
                 if (fresh) result.add(edge);
             }
         }
@@ -221,15 +240,17 @@ public final class EndpointMembershipSelfCheck {
         final Edge reversed = new Edge(first.b, first.a);
         final Edge same = new Edge(first.a, first.b);
         final Edge loop = new Edge(-1, -1);
-        final ArrayList<Edge> actual = build(new Edge[][] {
-                {first, reversed, same}, {loop, first, new Edge(-1, -1)}}, true);
+        final ArrayList<Edge> actual =
+                build(new Edge[][] {{first, reversed, same}, {loop, first, new Edge(-1, -1)}}, true);
         check(actual.size() == 2 && actual.get(0) == first && actual.get(1) == loop);
         check(build(new Edge[0][3], true).isEmpty());
         for (final boolean indexed : new boolean[] {false, true}) {
             try {
                 build(new Edge[][] {{first, null, reversed}}, indexed);
                 throw new AssertionError("null failure hidden");
-            } catch (NullPointerException expected) { checks++; }
+            } catch (NullPointerException expected) {
+                checks++;
+            }
         }
     }
 
@@ -245,19 +266,28 @@ public final class EndpointMembershipSelfCheck {
         controls();
         builderControls();
         final Edge[] queries = queries();
-        for (int i = 0; i < 24; i++) { benchmark(false, queries); benchmark(true, queries); }
+        for (int i = 0; i < 24; i++) {
+            benchmark(false, queries);
+            benchmark(true, queries);
+        }
         System.out.println("ownedControls=" + checks + " status=PASS");
         for (int i = 0; i < 5; i++) {
             final long baseline;
             final long candidate;
-            if (i % 2 == 0) { baseline = benchmark(false, queries); candidate = benchmark(true, queries); }
-            else { candidate = benchmark(true, queries); baseline = benchmark(false, queries); }
-            System.out.println("round=" + (i + 1) + " baselineNanos=" + baseline
-                    + " candidateNanos=" + candidate + " hits=" + sink);
+            if (i % 2 == 0) {
+                baseline = benchmark(false, queries);
+                candidate = benchmark(true, queries);
+            } else {
+                candidate = benchmark(true, queries);
+                baseline = benchmark(false, queries);
+            }
+            System.out.println("round=" + (i + 1) + " baselineNanos=" + baseline + " candidateNanos=" + candidate
+                    + " hits=" + sink);
         }
         final Edge[][] triangles = triangles(2048);
         for (int i = 0; i < 24; i++) {
-            benchmarkBuilder(triangles, false); benchmarkBuilder(triangles, true);
+            benchmarkBuilder(triangles, false);
+            benchmarkBuilder(triangles, true);
         }
         for (int i = 0; i < 5; i++) {
             final long baseline;
@@ -269,8 +299,8 @@ public final class EndpointMembershipSelfCheck {
                 candidate = benchmarkBuilder(triangles, true);
                 baseline = benchmarkBuilder(triangles, false);
             }
-            System.out.println("builderRound=" + (i + 1) + " baselineNanos=" + baseline
-                    + " candidateNanos=" + candidate + " orderedEdges=" + sink);
+            System.out.println("builderRound=" + (i + 1) + " baselineNanos=" + baseline + " candidateNanos=" + candidate
+                    + " orderedEdges=" + sink);
         }
         System.out.println("scope=OWNED_LOCAL_BUILDER_ONLY nativeIntegration=UNPROVEN");
     }

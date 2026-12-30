@@ -33,9 +33,11 @@ final class UploadPayloadObserver {
     private long unknownBindings, unsupportedPayloads, unsupportedTargets;
     private long evictions, invalidations, observerFailures;
 
-    private record Entry(long offset, long bytes, boolean floats, ByteOrder order, int[] words) { }
+    private record Entry(long offset, long bytes, boolean floats, ByteOrder order, int[] words) {}
 
-    UploadPayloadObserver() { this(64L * 1024 * 1024, 4096); }
+    UploadPayloadObserver() {
+        this(64L * 1024 * 1024, 4096);
+    }
 
     UploadPayloadObserver(long maxBytes, int maxEntries) {
         if (maxBytes < 0L || maxEntries < 1) throw new IllegalArgumentException("invalid observation bound");
@@ -52,7 +54,9 @@ final class UploadPayloadObserver {
         evictions = invalidations = observerFailures = peakRetainedBytes = 0L;
     }
 
-    synchronized void stop() { clear(); }
+    synchronized void stop() {
+        clear();
+    }
 
     private void clear() {
         clearEntries();
@@ -82,8 +86,9 @@ final class UploadPayloadObserver {
             else if (integer(args, 0) == ELEMENT_ARRAY_BUFFER) elementBinding = integer(args, 1);
             return false;
         }
-        if (method.startsWith("glBindVertexArray") || method.startsWith("glDeleteVertexArrays")
-            || method.startsWith("glVertexArrayElementBuffer")) {
+        if (method.startsWith("glBindVertexArray")
+                || method.startsWith("glDeleteVertexArrays")
+                || method.startsWith("glVertexArrayElementBuffer")) {
             // Element binding belongs to VAO state. Never infer a previous VAO's
             // binding or query GL: the next explicit element bind is authoritative.
             elementBinding = 0;
@@ -98,14 +103,22 @@ final class UploadPayloadObserver {
         if (method.equals("glBufferData") || method.equals("glBufferStorage")) {
             if (integer(args, 0) == ARRAY_BUFFER) invalidate(arrayBinding);
             else if (integer(args, 0) == ELEMENT_ARRAY_BUFFER) invalidate(elementBinding);
-            else { clearEntries(); invalidations++; }
+            else {
+                clearEntries();
+                invalidations++;
+            }
             return false;
         }
-        if (method.startsWith("glNamedBuffer") || method.startsWith("glMap")
-            || method.startsWith("glUnmap") || method.startsWith("glFlushMapped")
-            || method.startsWith("glCopyBuffer") || method.startsWith("glCopyNamedBuffer")
-            || method.startsWith("glClearBufferData") || method.startsWith("glClearBufferSubData")
-            || method.startsWith("glClearNamedBuffer") || method.startsWith("glInvalidateBuffer")) {
+        if (method.startsWith("glNamedBuffer")
+                || method.startsWith("glMap")
+                || method.startsWith("glUnmap")
+                || method.startsWith("glFlushMapped")
+                || method.startsWith("glCopyBuffer")
+                || method.startsWith("glCopyNamedBuffer")
+                || method.startsWith("glClearBufferData")
+                || method.startsWith("glClearBufferSubData")
+                || method.startsWith("glClearNamedBuffer")
+                || method.startsWith("glInvalidateBuffer")) {
             clearEntries();
             invalidations++;
             return false;
@@ -122,14 +135,21 @@ final class UploadPayloadObserver {
             return false;
         }
         int binding = target == ARRAY_BUFFER ? arrayBinding : elementBinding;
-        if (context == null || binding <= 0) { unknownBindings++; return false; }
+        if (context == null || binding <= 0) {
+            unknownBindings++;
+            return false;
+        }
         long offset = number(args, 1), size = number(args, 2);
         Object payload = args != null && args.length > 3 ? args[3] : null;
         if (!(payload instanceof FloatBuffer || payload instanceof IntBuffer)
-            || offset < 0L || size <= 0L || offset > Long.MAX_VALUE - size
-            || (size & 3L) != 0L || (offset & 3L) != 0L || size > maxBytes
-            || size / Integer.BYTES > Integer.MAX_VALUE
-            || size > (long) ((Buffer) payload).remaining() * Integer.BYTES) {
+                || offset < 0L
+                || size <= 0L
+                || offset > Long.MAX_VALUE - size
+                || (size & 3L) != 0L
+                || (offset & 3L) != 0L
+                || size > maxBytes
+                || size / Integer.BYTES > Integer.MAX_VALUE
+                || size > (long) ((Buffer) payload).remaining() * Integer.BYTES) {
             invalidate(binding);
             unsupportedPayloads++;
             return false;
@@ -141,13 +161,19 @@ final class UploadPayloadObserver {
             ByteOrder order = floats ? ((FloatBuffer) payload).order() : ((IntBuffer) payload).order();
             int count = (int) (size / Integer.BYTES), position = buffer.position();
             Entry previous = entries.get(binding);
-            boolean sameRange = previous != null && previous.offset() == offset && previous.bytes() == size
-                && previous.floats() == floats && previous.order().equals(order);
+            boolean sameRange = previous != null
+                    && previous.offset() == offset
+                    && previous.bytes() == size
+                    && previous.floats() == floats
+                    && previous.order().equals(order);
             if (sameRange) {
                 comparableCalls++;
                 boolean equal = true;
                 for (int i = 0; i < count; i++) {
-                    if (previous.words()[i] != word(buffer, floats, position + i)) { equal = false; break; }
+                    if (previous.words()[i] != word(buffer, floats, position + i)) {
+                        equal = false;
+                        break;
+                    }
                 }
                 if (equal) return true;
                 changedCalls++;
@@ -199,40 +225,44 @@ final class UploadPayloadObserver {
         observerFailures++;
     }
 
-    synchronized boolean failed() { return observerFailures != 0L; }
+    synchronized boolean failed() {
+        return observerFailures != 0L;
+    }
 
     private static long number(Object[] args, int index) {
         return args != null && args.length > index && args[index] instanceof Number value ? value.longValue() : -1L;
     }
 
-    private static int integer(Object[] args, int index) { return (int) number(args, index); }
+    private static int integer(Object[] args, int index) {
+        return (int) number(args, index);
+    }
 
     synchronized String report() {
         return "uploadPayload.enabled=true\n"
-            + "uploadPayload.meaning=identical-consecutive-submitted-client-data-only\n"
-            + "uploadPayload.gpuResidencyVerified=false\n"
-            + "uploadPayload.completeWriteCoverage=false\n"
-            + "uploadPayload.performanceAccepted=false\n"
-            + "uploadPayload.scope=GL_ARRAY_BUFFER-and-explicit-ELEMENT_ARRAY_BUFFER-full-requested-range\n"
-            + "uploadPayload.observedCalls=" + observedCalls + "\n"
-            + "uploadPayload.comparableCalls=" + comparableCalls + "\n"
-            + "uploadPayload.baselineCalls=" + baselineCalls + "\n"
-            + "uploadPayload.changedCalls=" + changedCalls + "\n"
-            + "uploadPayload.exactDuplicateCalls=" + duplicates + "\n"
-            + "uploadPayload.exactDuplicateBytes=" + duplicateBytes + "\n"
-            + "uploadPayload.duplicateDelegateNanos=" + duplicateDelegateNanos + "\n"
-            + "uploadPayload.scanNanos=" + scanNanos + "\n"
-            + "uploadPayload.arrayScanNanos=" + arrayScanNanos + "\n"
-            + "uploadPayload.elementScanNanos=" + elementScanNanos + "\n"
-            + "uploadPayload.unknownBindings=" + unknownBindings + "\n"
-            + "uploadPayload.unsupportedPayloads=" + unsupportedPayloads + "\n"
-            + "uploadPayload.unsupportedTargets=" + unsupportedTargets + "\n"
-            + "uploadPayload.evictions=" + evictions + "\n"
-            + "uploadPayload.invalidations=" + invalidations + "\n"
-            + "uploadPayload.observerFailures=" + observerFailures + "\n"
-            + "uploadPayload.maxBytes=" + maxBytes + "\n"
-            + "uploadPayload.maxEntries=" + maxEntries + "\n"
-            + "uploadPayload.retainedBytes=" + retainedBytes + "\n"
-            + "uploadPayload.peakRetainedBytes=" + peakRetainedBytes + "\n";
+                + "uploadPayload.meaning=identical-consecutive-submitted-client-data-only\n"
+                + "uploadPayload.gpuResidencyVerified=false\n"
+                + "uploadPayload.completeWriteCoverage=false\n"
+                + "uploadPayload.performanceAccepted=false\n"
+                + "uploadPayload.scope=GL_ARRAY_BUFFER-and-explicit-ELEMENT_ARRAY_BUFFER-full-requested-range\n"
+                + "uploadPayload.observedCalls=" + observedCalls + "\n"
+                + "uploadPayload.comparableCalls=" + comparableCalls + "\n"
+                + "uploadPayload.baselineCalls=" + baselineCalls + "\n"
+                + "uploadPayload.changedCalls=" + changedCalls + "\n"
+                + "uploadPayload.exactDuplicateCalls=" + duplicates + "\n"
+                + "uploadPayload.exactDuplicateBytes=" + duplicateBytes + "\n"
+                + "uploadPayload.duplicateDelegateNanos=" + duplicateDelegateNanos + "\n"
+                + "uploadPayload.scanNanos=" + scanNanos + "\n"
+                + "uploadPayload.arrayScanNanos=" + arrayScanNanos + "\n"
+                + "uploadPayload.elementScanNanos=" + elementScanNanos + "\n"
+                + "uploadPayload.unknownBindings=" + unknownBindings + "\n"
+                + "uploadPayload.unsupportedPayloads=" + unsupportedPayloads + "\n"
+                + "uploadPayload.unsupportedTargets=" + unsupportedTargets + "\n"
+                + "uploadPayload.evictions=" + evictions + "\n"
+                + "uploadPayload.invalidations=" + invalidations + "\n"
+                + "uploadPayload.observerFailures=" + observerFailures + "\n"
+                + "uploadPayload.maxBytes=" + maxBytes + "\n"
+                + "uploadPayload.maxEntries=" + maxEntries + "\n"
+                + "uploadPayload.retainedBytes=" + retainedBytes + "\n"
+                + "uploadPayload.peakRetainedBytes=" + peakRetainedBytes + "\n";
     }
 }

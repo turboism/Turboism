@@ -94,7 +94,8 @@ public final class Cubism5ModelingExtensionsHostValidationPlugin implements Turb
                 rotateBindings.size(),
                 rotateBindings != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
-        final List<ParameterControllerMarker> controllers = model.parameterControllers().controllers();
+        final List<ParameterControllerMarker> controllers =
+                model.parameterControllers().controllers();
         report.append("parameterControllers.count=").append(controllers.size()).append('\n');
         assertions.record(
                 "parameterControllers.readable",
@@ -103,8 +104,12 @@ public final class Cubism5ModelingExtensionsHostValidationPlugin implements Turb
                 controllers != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final AutoFaceModelStatus autoFaceStatus = model.autoFace().modelStatus();
-        report.append("autoFace.xyModelPresent=").append(autoFaceStatus.xyModelPresent()).append('\n');
-        report.append("autoFace.fourCornerModelPresent=").append(autoFaceStatus.fourCornerModelPresent()).append('\n');
+        report.append("autoFace.xyModelPresent=")
+                .append(autoFaceStatus.xyModelPresent())
+                .append('\n');
+        report.append("autoFace.fourCornerModelPresent=")
+                .append(autoFaceStatus.fourCornerModelPresent())
+                .append('\n');
         assertions.record(
                 "autoFace.modelStatus.readable",
                 true,

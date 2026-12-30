@@ -22,21 +22,27 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
     private static final class Metric {
         long calls, nanos, maximum, bytes, exceptions, nonzeroErrors;
         long redundant, redundantNanos;
+
         void clear() {
             calls = nanos = maximum = bytes = exceptions = nonzeroErrors = 0L;
             redundant = redundantNanos = 0L;
         }
     }
+
     private static final class CallSite {
         final Metric metric;
         final int category;
-        final int track;       // GlRedundancyTracker kind, or -1
-        final int invalidate;  // GlRedundancyTracker invalidation mask
+        final int track; // GlRedundancyTracker kind, or -1
+        final int invalidate; // GlRedundancyTracker invalidation mask
+
         CallSite(Metric metric, int category, int track, int invalidate) {
-            this.metric = metric; this.category = category;
-            this.track = track; this.invalidate = invalidate;
+            this.metric = metric;
+            this.category = category;
+            this.track = track;
+            this.invalidate = invalidate;
         }
     }
+
     private final Object downstream;
     private final Object pipeline;
     private final String apiName;
@@ -73,9 +79,11 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         redundancy = redundant ? new GlRedundancyTracker(() -> readContext()) : null;
         Method getContext = null;
         if (observePayloads || redundant) {
-            try { getContext = api.getMethod("getContext"); }
-            catch (NoSuchMethodException absent) {
-                throw new IllegalArgumentException("payload/redundancy observation requires the public GL context accessor", absent);
+            try {
+                getContext = api.getMethod("getContext");
+            } catch (NoSuchMethodException absent) {
+                throw new IllegalArgumentException(
+                        "payload/redundancy observation requires the public GL context accessor", absent);
             }
         }
         contextGetter = getContext;
@@ -87,16 +95,22 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         for (Method method : api.getMethods()) {
             if (method.getName().startsWith("gl")) {
                 int spec = redundant ? GlRedundancyTracker.classify(method) : 0;
-                methods.put(method, new CallSite(
-                    metrics.computeIfAbsent(method.getName(), key -> new Metric()),
-                    categories == null ? -1 : GlCallCategory.of(method.getName()).ordinal(),
-                    GlRedundancyTracker.kindOf(spec), GlRedundancyTracker.maskOf(spec)));
+                methods.put(
+                        method,
+                        new CallSite(
+                                metrics.computeIfAbsent(method.getName(), key -> new Metric()),
+                                categories == null
+                                        ? -1
+                                        : GlCallCategory.of(method.getName()).ordinal(),
+                                GlRedundancyTracker.kindOf(spec),
+                                GlRedundancyTracker.maskOf(spec)));
             }
         }
-        pipeline = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, this);
+        pipeline = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[] {api}, this);
     }
 
     private static final Object[] NO_ARGS = new Object[0];
+
     private Object readContext() {
         try {
             return contextGetter.invoke(downstream, NO_ARGS);
@@ -133,14 +147,18 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         }
     }
 
-    Object wrapped() { return pipeline; }
+    Object wrapped() {
+        return pipeline;
+    }
 
-    @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         if (method.getDeclaringClass() == Object.class) {
             return switch (method.getName()) {
                 case "equals" -> proxy == args[0];
                 case "hashCode" -> System.identityHashCode(proxy);
-                case "toString" -> "TurboismValidationGlAttribution[" + downstream.getClass().getName() + "]";
+                case "toString" ->
+                    "TurboismValidationGlAttribution[" + downstream.getClass().getName() + "]";
                 default -> method.invoke(downstream, args);
             };
         }
@@ -150,12 +168,15 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         long entered = active && categories != null ? System.nanoTime() : 0L;
         CallSite site = active ? methods.get(method) : null;
         Metric metric = site == null ? null : site.metric;
-        Metric uploadMetric = metric != null && method.getName().equals("glBufferSubData")
-            ? uploadTargets[uploadTarget(args)] : null;
+        Metric uploadMetric =
+                metric != null && method.getName().equals("glBufferSubData") ? uploadTargets[uploadTarget(args)] : null;
         boolean identicalPayload = false;
         if (metric != null && payloads != null && observesBufferState(method.getName())) {
-            try { identicalPayload = payloads.before(contextGetter.invoke(downstream), method.getName(), args); }
-            catch (Throwable observationFailure) { payloads.observerFailure(); }
+            try {
+                identicalPayload = payloads.before(contextGetter.invoke(downstream), method.getName(), args);
+            } catch (Throwable observationFailure) {
+                payloads.observerFailure();
+            }
         }
         // Redundant-state evaluation reads only the call arguments and the
         // recorded state table; it never suppresses or alters the delegate call.
@@ -176,8 +197,9 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
                     uploadMetric.bytes += bytes;
                 } else if (method.getName().equals("glBufferData") && args != null && args.length > 1) {
                     metric.bytes += ((Number) args[1]).longValue();
-                } else if (method.getName().equals("glGetError") && result instanceof Number value
-                    && value.intValue() != 0) {
+                } else if (method.getName().equals("glGetError")
+                        && result instanceof Number value
+                        && value.intValue() != 0) {
                     metric.nonzeroErrors++;
                     if (payloads != null) payloads.nativeFailure();
                 }
@@ -194,8 +216,9 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
             }
             // JOGL's GL view accessors must keep calls in this decorator. Root/context
             // access remains the downstream implementation's original behavior.
-            if (result == downstream && method.getName().startsWith("getGL")
-                && method.getReturnType().isInstance(proxy)) return proxy;
+            if (result == downstream
+                    && method.getName().startsWith("getGL")
+                    && method.getReturnType().isInstance(proxy)) return proxy;
             return result;
         } catch (InvocationTargetException failure) {
             if (metric != null) {
@@ -250,15 +273,22 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
     }
 
     private static boolean observesBufferState(String name) {
-        return name.startsWith("glBindBuffer") || name.startsWith("glBuffer")
-            || name.startsWith("glBindVertexArray") || name.startsWith("glDeleteVertexArrays")
-            || name.startsWith("glVertexArrayElementBuffer")
-            || name.startsWith("glDeleteBuffers") || name.startsWith("glNamedBuffer")
-            || name.startsWith("glMap") || name.startsWith("glUnmap")
-            || name.startsWith("glFlushMapped") || name.startsWith("glCopyBuffer")
-            || name.startsWith("glCopyNamedBuffer") || name.startsWith("glClearBufferData")
-            || name.startsWith("glClearBufferSubData") || name.startsWith("glClearNamedBuffer")
-            || name.startsWith("glInvalidateBuffer");
+        return name.startsWith("glBindBuffer")
+                || name.startsWith("glBuffer")
+                || name.startsWith("glBindVertexArray")
+                || name.startsWith("glDeleteVertexArrays")
+                || name.startsWith("glVertexArrayElementBuffer")
+                || name.startsWith("glDeleteBuffers")
+                || name.startsWith("glNamedBuffer")
+                || name.startsWith("glMap")
+                || name.startsWith("glUnmap")
+                || name.startsWith("glFlushMapped")
+                || name.startsWith("glCopyBuffer")
+                || name.startsWith("glCopyNamedBuffer")
+                || name.startsWith("glClearBufferData")
+                || name.startsWith("glClearBufferSubData")
+                || name.startsWith("glClearNamedBuffer")
+                || name.startsWith("glInvalidateBuffer");
     }
 
     void start() {
@@ -273,6 +303,7 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         if (payloads != null) payloads.start();
         collecting = true;
     }
+
     void stop() {
         collecting = false;
         if (payloads != null) payloads.stop();
@@ -280,10 +311,14 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
 
     String report() {
         StringBuilder out = new StringBuilder("glCalls.instrumented=true\n")
-            .append("glCalls.api=").append(apiName).append('\n')
-            .append("glCalls.delegate=").append(downstream.getClass().getName()).append('\n')
-            .append("glUploads.meaning=partition-of-glBufferSubData-not-additional-time\n")
-            .append("glDuplicateUploads.meaning=subset-with-identical-client-data-not-safe-to-omit\n");
+                .append("glCalls.api=")
+                .append(apiName)
+                .append('\n')
+                .append("glCalls.delegate=")
+                .append(downstream.getClass().getName())
+                .append('\n')
+                .append("glUploads.meaning=partition-of-glBufferSubData-not-additional-time\n")
+                .append("glDuplicateUploads.meaning=subset-with-identical-client-data-not-safe-to-omit\n");
         metrics.forEach((name, metric) -> appendMetric(out, "glCalls." + name + ".", metric));
         for (int index = 0; index < uploadTargets.length; index++) {
             appendMetric(out, "glUploads." + UPLOAD_TARGET_NAMES[index] + ".", uploadTargets[index]);
@@ -292,39 +327,65 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         out.append("glCategories.enabled=").append(categories != null).append('\n');
         if (categories != null) {
             out.append("glCategories.meaning=partition-of-glCalls-delegate-time-not-additional-time\n")
-                .append("glCategories.observerMeaning=wrapper-bookkeeping-outside-delegate-intervals"
-                    + "-includes-payload-scan-when-enabled\n");
+                    .append("glCategories.observerMeaning=wrapper-bookkeeping-outside-delegate-intervals"
+                            + "-includes-payload-scan-when-enabled\n");
             long observedCalls = 0L, observedNanos = 0L;
             for (GlCallCategory category : GlCallCategory.values()) {
                 Metric metric = categories[category.ordinal()];
                 observedCalls += metric.calls;
                 observedNanos += metric.nanos;
-                out.append("glCategories.").append(category.reportKey())
-                    .append(".calls=").append(metric.calls).append('\n')
-                    .append("glCategories.").append(category.reportKey())
-                    .append(".nanos=").append(metric.nanos).append('\n')
-                    .append("glCategories.").append(category.reportKey())
-                    .append(".maxNanos=").append(metric.maximum).append('\n');
+                out.append("glCategories.")
+                        .append(category.reportKey())
+                        .append(".calls=")
+                        .append(metric.calls)
+                        .append('\n')
+                        .append("glCategories.")
+                        .append(category.reportKey())
+                        .append(".nanos=")
+                        .append(metric.nanos)
+                        .append('\n')
+                        .append("glCategories.")
+                        .append(category.reportKey())
+                        .append(".maxNanos=")
+                        .append(metric.maximum)
+                        .append('\n');
             }
-            out.append("glCategories.observedCalls=").append(observedCalls).append('\n')
-                .append("glCategories.observedNanos=").append(observedNanos).append('\n')
-                .append("glCategories.observerNanos=").append(observerNanos).append('\n');
+            out.append("glCategories.observedCalls=")
+                    .append(observedCalls)
+                    .append('\n')
+                    .append("glCategories.observedNanos=")
+                    .append(observedNanos)
+                    .append('\n')
+                    .append("glCategories.observerNanos=")
+                    .append(observerNanos)
+                    .append('\n');
             // Report-time ranking over the existing per-method metrics; the
             // GL call path still performs no sorting or allocation.
-            out.append("glCategories.topMethods.bound=").append(TOP_METHOD_LIMIT).append('\n')
-                .append("glCategories.topMethods.meaning=ranking-of-existing-glCalls-delegate-nanos-"
-                    + "not-additional-time\n");
+            out.append("glCategories.topMethods.bound=")
+                    .append(TOP_METHOD_LIMIT)
+                    .append('\n')
+                    .append("glCategories.topMethods.meaning=ranking-of-existing-glCalls-delegate-nanos-"
+                            + "not-additional-time\n");
             List<Map.Entry<String, Metric>> ranked = new ArrayList<>(metrics.entrySet());
             ranked.removeIf(entry -> entry.getValue().calls == 0);
-            ranked.sort(Comparator
-                .<Map.Entry<String, Metric>>comparingLong(entry -> entry.getValue().nanos)
-                .reversed().thenComparing(Map.Entry::getKey));
+            ranked.sort(Comparator.<Map.Entry<String, Metric>>comparingLong(entry -> entry.getValue().nanos)
+                    .reversed()
+                    .thenComparing(Map.Entry::getKey));
             for (int rank = 0; rank < Math.min(TOP_METHOD_LIMIT, ranked.size()); rank++) {
                 Map.Entry<String, Metric> entry = ranked.get(rank);
                 String prefix = "glCategories.top." + (rank + 1) + ".";
-                out.append(prefix).append("method=").append(entry.getKey()).append('\n')
-                    .append(prefix).append("calls=").append(entry.getValue().calls).append('\n')
-                    .append(prefix).append("nanos=").append(entry.getValue().nanos).append('\n');
+                out.append(prefix)
+                        .append("method=")
+                        .append(entry.getKey())
+                        .append('\n')
+                        .append(prefix)
+                        .append("calls=")
+                        .append(entry.getValue().calls)
+                        .append('\n')
+                        .append(prefix)
+                        .append("nanos=")
+                        .append(entry.getValue().nanos)
+                        .append('\n');
             }
         }
         out.append("glRedundancy.enabled=").append(redundancy != null).append('\n');
@@ -332,9 +393,9 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
             // Upper bound only: entries are per-context, conservative and never
             // suppress a call. Uniform writes aggregate under uniformRedundant.
             out.append("glRedundancy.meaning=state-calls-identical-to-last-recorded-write-"
-                + "conservative-upper-bound-no-call-suppressed\n")
-                .append("glRedundancy.uniformRedundant.meaning=all-glUniform-and-glProgramUniform-"
-                    + "writes-keyed-by-program-location-value\n");
+                            + "conservative-upper-bound-no-call-suppressed\n")
+                    .append("glRedundancy.uniformRedundant.meaning=all-glUniform-and-glProgramUniform-"
+                            + "writes-keyed-by-program-location-value\n");
             long trackedCalls = 0L, redundantCalls = 0L, redundantNanos = 0L;
             long uniformCalls = 0L, uniformRedundant = 0L, uniformNanos = 0L;
             java.util.Set<String> emitted = new java.util.HashSet<>();
@@ -348,21 +409,44 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
                     uniformNanos += site.metric.redundantNanos;
                 } else if (emitted.add(name)) {
                     String prefix = "glRedundancy." + name + ".";
-                    out.append(prefix).append("calls=").append(site.metric.calls).append('\n')
-                        .append(prefix).append("redundant=").append(site.metric.redundant).append('\n')
-                        .append(prefix).append("redundantNanos=").append(site.metric.redundantNanos).append('\n');
+                    out.append(prefix)
+                            .append("calls=")
+                            .append(site.metric.calls)
+                            .append('\n')
+                            .append(prefix)
+                            .append("redundant=")
+                            .append(site.metric.redundant)
+                            .append('\n')
+                            .append(prefix)
+                            .append("redundantNanos=")
+                            .append(site.metric.redundantNanos)
+                            .append('\n');
                 }
                 trackedCalls += site.metric.calls;
                 redundantCalls += site.metric.redundant;
                 redundantNanos += site.metric.redundantNanos;
             }
-            out.append("glRedundancy.uniformRedundant.calls=").append(uniformCalls).append('\n')
-                .append("glRedundancy.uniformRedundant.redundant=").append(uniformRedundant).append('\n')
-                .append("glRedundancy.uniformRedundant.redundantNanos=").append(uniformNanos).append('\n')
-                .append("glRedundancy.calls=").append(trackedCalls).append('\n')
-                .append("glRedundancy.redundant=").append(redundantCalls).append('\n')
-                .append("glRedundancy.redundantNanos=").append(redundantNanos).append('\n')
-                .append("glRedundancy.invalidations=").append(redundancy.invalidations()).append('\n');
+            out.append("glRedundancy.uniformRedundant.calls=")
+                    .append(uniformCalls)
+                    .append('\n')
+                    .append("glRedundancy.uniformRedundant.redundant=")
+                    .append(uniformRedundant)
+                    .append('\n')
+                    .append("glRedundancy.uniformRedundant.redundantNanos=")
+                    .append(uniformNanos)
+                    .append('\n')
+                    .append("glRedundancy.calls=")
+                    .append(trackedCalls)
+                    .append('\n')
+                    .append("glRedundancy.redundant=")
+                    .append(redundantCalls)
+                    .append('\n')
+                    .append("glRedundancy.redundantNanos=")
+                    .append(redundantNanos)
+                    .append('\n')
+                    .append("glRedundancy.invalidations=")
+                    .append(redundancy.invalidations())
+                    .append('\n');
         }
         if (payloads != null) out.append(payloads.report());
         return out.toString();
@@ -370,18 +454,38 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
 
     private static void appendMetric(StringBuilder out, String prefix, Metric metric) {
         if (metric.calls == 0) return;
-        out.append(prefix).append("calls=").append(metric.calls).append('\n')
-            .append(prefix).append("nanos=").append(metric.nanos).append('\n')
-            .append(prefix).append("maxNanos=").append(metric.maximum).append('\n')
-            .append(prefix).append("bytes=").append(metric.bytes).append('\n')
-            .append(prefix).append("exceptions=").append(metric.exceptions).append('\n')
-            .append(prefix).append("nonzeroErrors=").append(metric.nonzeroErrors).append('\n');
+        out.append(prefix)
+                .append("calls=")
+                .append(metric.calls)
+                .append('\n')
+                .append(prefix)
+                .append("nanos=")
+                .append(metric.nanos)
+                .append('\n')
+                .append(prefix)
+                .append("maxNanos=")
+                .append(metric.maximum)
+                .append('\n')
+                .append(prefix)
+                .append("bytes=")
+                .append(metric.bytes)
+                .append('\n')
+                .append(prefix)
+                .append("exceptions=")
+                .append(metric.exceptions)
+                .append('\n')
+                .append(prefix)
+                .append("nonzeroErrors=")
+                .append(metric.nonzeroErrors)
+                .append('\n');
     }
 
     void requireValid() {
         if (payloads != null && payloads.failed()) throw new IllegalStateException("payload observation failed");
         long calls = metrics.values().stream().mapToLong(value -> value.calls).sum();
-        long errors = metrics.values().stream().mapToLong(value -> value.exceptions + value.nonzeroErrors).sum();
+        long errors = metrics.values().stream()
+                .mapToLong(value -> value.exceptions + value.nonzeroErrors)
+                .sum();
         long uploads = callsOf("glBufferData") + callsOf("glBufferSubData");
         long draws = callsOf("glDrawElements") + callsOf("glDrawArrays");
         long readbacks = callsOf("glReadPixels");
@@ -389,15 +493,15 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         // only the panel's readback or setup queries does not prove we wrapped the
         // renderer's cached GL3 view. Missing any family invalidates attribution.
         if (calls == 0 || errors != 0 || uploads == 0 || draws == 0 || readbacks == 0) {
-            throw new IllegalStateException("GL attribution: calls=" + calls + " errors=" + errors
-                + " uploads=" + uploads + " draws=" + draws + " readbacks=" + readbacks);
+            throw new IllegalStateException("GL attribution: calls=" + calls + " errors=" + errors + " uploads="
+                    + uploads + " draws=" + draws + " readbacks=" + readbacks);
         }
         if (categories != null) {
             long categorized = 0L;
             for (Metric category : categories) categorized += category.calls;
             if (categorized != calls) {
-                throw new IllegalStateException("GL category partition incomplete: calls=" + calls
-                    + " categorized=" + categorized);
+                throw new IllegalStateException(
+                        "GL category partition incomplete: calls=" + calls + " categorized=" + categorized);
             }
         }
         for (Metric metric : metrics.values()) {
@@ -412,7 +516,8 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         return metric == null ? 0L : metric.calls;
     }
 
-    @Override public void close() throws Exception {
+    @Override
+    public void close() throws Exception {
         stop();
         if (drawable == null) return;
         Object current = getGl.invoke(drawable);

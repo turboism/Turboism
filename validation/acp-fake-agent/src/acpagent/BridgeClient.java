@@ -3,9 +3,7 @@ package acpagent;
 import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -142,8 +140,8 @@ final class BridgeClient implements AutoCloseable {
     }
 
     private void pumpStderr() {
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
                 synchronized (stderrBuffer) {
                     if (stderrBuffer.length() < 8_000) stderrBuffer.append(line).append('\n');

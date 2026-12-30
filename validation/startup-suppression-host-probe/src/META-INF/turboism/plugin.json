@@ -5,23 +5,21 @@
   "name": "Startup Suppression Host Validation Exerciser",
   "version": "0.0.0",
   "description": "Task-local exerciser for premain startup suppression (splash/update-check/information) on exact Cubism 5.2.03 and 5.3.02 hosts.",
-  "entrypoints": [
-    "dev.turboism.validation.startup.StartupSuppressionHostValidationPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.validation.startup.StartupSuppressionHostValidationPlugin" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Validation" }
-  ],
+  "authors": [ {
+    "name": "Turboism Validation"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

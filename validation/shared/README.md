@@ -7,6 +7,7 @@ Every `validation/<probe>/build.sh` compiles the source in this directory direct
 - `src/dev/turboism/validation/shared/fixture/CodeSourceUrl.java` prints the external form of a directory URL, so a probe can derive the expected code source.
 - `src/dev/turboism/validation/shared/verdict/ProbeTerminal.java` holds the closed state model and decision rule of a probe (`PASS`, `FAIL`, `BLOCKED`, and `SKIPPED` decide the terminal state; `INFO` is evidence only). The states are enum constants, so a misspelled state does not compile.
 - `src/dev/turboism/validation/shared/verdict/ProbeAssertions.java` is the assertion recorder (`record(name, expected, actual, ProbeTerminal)`) with the counters and result line layout. Only `appendPublication(report, Records, terminalKey)` may publish the result tail.
+- `probe-host-mappings.json` and `src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java` externalize version-dependent obfuscated Cubism host class/member names for validation probes (mirroring `host-class-catalog.json` `default` + `overrides` version ranges). When `ProbeHostMappingResolver.java` is compiled through `probe-build.sh`, `META-INF/turboism/probe-host-mappings.json` is automatically staged and verified in the packaged probe JAR.
 
 The two classes in `verdict/` are the single decision source for the four terminal-state probes (animation-timeline, atlas-polygon, clipmask-viewer, parameter-batch-transfer). Offline case: `bash validation/shared/check-probe-terminal.sh`.
 

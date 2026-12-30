@@ -4,7 +4,6 @@ import dev.turboism.sdk.performance.PerformanceProbeService;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -18,7 +17,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class FpsLifecycleObserverPlugin implements TurboismPlugin {
     private volatile boolean running = true;
 
-    @Override public void init(final PluginContext context) {
+    @Override
+    public void init(final PluginContext context) {
         if (!Boolean.getBoolean("turboism.validation.fps.lifecycle")) {
             throw new IllegalStateException("Observer requires explicit lifecycle acceptance mode");
         }
@@ -27,7 +27,10 @@ public final class FpsLifecycleObserverPlugin implements TurboismPlugin {
         worker.start();
     }
 
-    @Override public void disable() { running = false; }
+    @Override
+    public void disable() {
+        running = false;
+    }
 
     private void observe(final PluginContext context) {
         final Path state = context.paths().stateDir();
@@ -36,7 +39,9 @@ public final class FpsLifecycleObserverPlugin implements TurboismPlugin {
         final AtomicLong frames = new AtomicLong();
         try {
             if (runId.isBlank()) throw new IllegalStateException("Missing task identity");
-            final PerformanceProbeService stats = context.services().find(PerformanceProbeService.class).orElse(PerformanceProbeService.unavailable());
+            final PerformanceProbeService stats = context.services()
+                    .find(PerformanceProbeService.class)
+                    .orElse(PerformanceProbeService.unavailable());
             stats.sample(Duration.ofMillis(100), sample -> {
                 count.incrementAndGet();
                 frames.accumulateAndGet(sample.renderedFrames(), Math::max);
@@ -58,33 +63,48 @@ public final class FpsLifecycleObserverPlugin implements TurboismPlugin {
             final long settled = count.get();
             final boolean snapshotRejected = rejects(stats::snapshot);
             final boolean sampleRejected = rejects(() -> {
-                final Registration leaked = stats.sample(Duration.ofHours(1), sample -> { });
+                final Registration leaked = stats.sample(Duration.ofHours(1), sample -> {});
                 leaked.close();
             });
             Thread.sleep(450);
-            publish(state, "state=STOPPED\ncount=" + count.get() + "\nframes=" + frames.get()
-                + "\nsnapshotRejected=" + snapshotRejected + "\nsampleRejected=" + sampleRejected
-                + "\ncallbacksStopped=" + (count.get() == settled) + "\n");
+            publish(
+                    state,
+                    "state=STOPPED\ncount=" + count.get() + "\nframes=" + frames.get()
+                            + "\nsnapshotRejected=" + snapshotRejected + "\nsampleRejected=" + sampleRejected
+                            + "\ncallbacksStopped=" + (count.get() == settled) + "\n");
         } catch (Throwable failure) {
-            try { publish(state, "state=FAIL\nfailure=" + failure.getClass().getName() + "\n"); }
-            catch (Exception ignored) { context.logger().warn("FPS_OBSERVER_RESULT_WRITE_FAILED"); }
+            try {
+                publish(state, "state=FAIL\nfailure=" + failure.getClass().getName() + "\n");
+            } catch (Exception ignored) {
+                context.logger().warn("FPS_OBSERVER_RESULT_WRITE_FAILED");
+            }
             context.logger().warn("FPS_OBSERVER_FAILED " + failure.getClass().getName());
         } finally {
-            try { context.disposableScope().close(); }
-            catch (Throwable failure) { context.logger().warn("FPS_OBSERVER_SCOPE_CLOSE_FAILED"); }
+            try {
+                context.disposableScope().close();
+            } catch (Throwable failure) {
+                context.logger().warn("FPS_OBSERVER_SCOPE_CLOSE_FAILED");
+            }
         }
     }
 
     private static boolean rejects(final Runnable action) {
-        try { action.run(); return false; }
-        catch (IllegalStateException expected) { return true; }
+        try {
+            action.run();
+            return false;
+        } catch (IllegalStateException expected) {
+            return true;
+        }
     }
 
     private static void publish(final Path state, final String text) throws Exception {
         final Path pending = state.resolve("observations.pending");
         final Path target = state.resolve("observations.properties");
         Files.writeString(pending, text, StandardCharsets.UTF_8);
-        try { Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-        catch (AtomicMoveNotSupportedException unsupported) { Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING); }
+        try {
+            Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }
