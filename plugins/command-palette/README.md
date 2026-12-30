@@ -133,6 +133,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 - Aggregate Cubism 5.0+ workspaces into the Command Palette (switch workspace with active badge, save default layout, and reset default layout) using fine-grained workspace modification permission.
 - Delegate theme color blending helpers to SDK `TurboismThemeTokens`.
+- Add localized command labels and baseline i18n keys for the 22 newly supported Cubism 5.2–5.3 `EditorCommand` entries.
 
 ### 0.68.13
 
