@@ -94,23 +94,21 @@ class EditorModelRefreshTest(unittest.TestCase):
             self.assertTrue(MATRIX.MODEL_BINDING <= required)
             self.assertEqual(version not in {"5.2.02", "5.2.03"}, "alpha" in required)
 
-    def test_repeated_manifest_wiring_does_not_accumulate_blank_lines(self):
-        import cubism_matrix.constants as constants_module
-
+    def test_wire_module_does_not_rewrite_java_templates(self):
         wire_module = sys.modules["cubism_matrix.wire"]
-        original = wire_module.TEMPLATE_DIR / "EditorModelVerificationManifest.java"
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / original.name
-            target.write_bytes(original.read_bytes())
-            with (
-                patch.object(wire_module, "TEMPLATE_DIR", Path(directory)),
-                patch.object(constants_module, "TEMPLATE_DIR", Path(directory)),
-                patch.object(MATRIX, "TEMPLATE_DIR", Path(directory)),
-            ):
-                MATRIX.wire_editor_model(list(MATRIX.TARGET_VERSIONS))
-                first = target.read_bytes()
-                MATRIX.wire_editor_model(list(MATRIX.TARGET_VERSIONS))
-                self.assertEqual(first, target.read_bytes())
+        wire_source = Path(wire_module.__file__).read_text()
+        self.assertNotIn("<version-matrix:", wire_source)
+        for removed in (
+            "wire_slice_catalog",
+            "wire_record_style_manifest",
+            "wire_arm_style_manifest",
+            "wire_autobackup",
+            "wire_editor_model",
+            "wire_protected_export",
+            "wire_bounding_box",
+            "_strip_marked",
+        ):
+            self.assertFalse(hasattr(wire_module, removed), f"wire.py still exports {removed}")
 
 
 if __name__ == "__main__":

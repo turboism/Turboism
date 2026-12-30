@@ -16,12 +16,10 @@ from .constants import (
     PROFILE_DIR,
     REF_DIR,
     REVIEWED,
-    TARGET_VERSIONS,
     VERIFICATION_DIR,
     VERIFIED_AT,
 )
 from .contracts import required_aliases
-from .wire import wire_editor_model
 
 
 def derive_version(
@@ -611,7 +609,6 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
         print(
             f"{record['cubismVersion']}: added selectors={added_count} capabilities={capabilities}"
         )
-    wire_editor_model(list(TARGET_VERSIONS))
 
 
 def repair_committed_records() -> list[str]:

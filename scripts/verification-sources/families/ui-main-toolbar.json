@@ -13,5 +13,16 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "MainToolbarVerificationManifest",
+    "recordSlug": "ui-main-toolbar",
+    "label": "main-toolbar",
+    "javadoc": "Runtime trust root for the Cubism main-toolbar UI binding.",
+    "capabilityId": "cubism.editor-ui.main-toolbar",
+    "meshToolbarContract": "dev.turboism.ui.mesh.MeshToolbarSelectorContract",
+    "meshToolbarExcludePrefix": "cubism.mesh-toolbar.",
+    "admissionEvidence": true
   }
 }
