@@ -295,8 +295,17 @@ final class SettingsWindows {
             dialog.dispose();
         };
         final Runnable guardedClose = SettingsCloseGuard.install(dialog, i18n, rendered.isDirty(), okSave, dismiss);
-        final SettingsFooterPanel.ResetPageConfig resetPage =
-                new SettingsFooterPanel.ResetPageConfig(rendered.activeTabTitle(), rendered.canResetActiveTab(), () -> {
+        final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
+                rendered.activeTabTitle(),
+                () -> {
+                    if (rendered.canResetActiveTab().getAsBoolean()) {
+                        return SettingsFooterPanel.ResetPageState.RESETTABLE;
+                    }
+                    return rendered.hasDefaultInActiveTab().getAsBoolean()
+                            ? SettingsFooterPanel.ResetPageState.ALREADY_DEFAULT
+                            : SettingsFooterPanel.ResetPageState.NO_DEFAULTS;
+                },
+                () -> {
                     rendered.resetActiveTab().run();
                     refreshDirty[0].run();
                 });
@@ -459,6 +468,7 @@ final class SettingsWindows {
                 saveOutcome,
                 isDirty,
                 rendered.canResetActiveTab(),
+                rendered.hasDefaultInActiveTab(),
                 rendered.resetActiveTab(),
                 rendered.activeTabTitle(),
                 rendered.searchEntries());
@@ -760,6 +770,8 @@ final class SettingsWindows {
             return false;
         };
         final BooleanSupplier canResetActiveTab = () -> SettingsResetControls.canResetActiveTab(tabs, resetsByTabIndex);
+        final BooleanSupplier hasDefaultInActiveTab =
+                () -> SettingsResetControls.hasDefaultInActiveTab(tabs, resetsByTabIndex);
         final Runnable resetActiveTab = () -> SettingsResetControls.resetActiveTab(tabs, resetsByTabIndex);
         final Supplier<String> activeTabTitle = () -> {
             final int selected = tabs.getSelectedIndex();
@@ -771,6 +783,7 @@ final class SettingsWindows {
                 saveOutcome,
                 isDirty,
                 canResetActiveTab,
+                hasDefaultInActiveTab,
                 resetActiveTab,
                 activeTabTitle,
                 List.copyOf(allSearchEntries));
@@ -913,6 +926,7 @@ final class SettingsWindows {
             Supplier<SaveOutcome> saveOutcome,
             BooleanSupplier isDirty,
             BooleanSupplier canResetActiveTab,
+            BooleanSupplier hasDefaultInActiveTab,
             Runnable resetActiveTab,
             Supplier<String> activeTabTitle,
             List<SettingsSearchBar.SearchEntry> searchEntries) {
@@ -925,7 +939,7 @@ final class SettingsWindows {
                 final BooleanSupplier save,
                 final Supplier<SaveOutcome> saveOutcome,
                 final BooleanSupplier isDirty) {
-            this(tabs, save, saveOutcome, isDirty, () -> false, () -> {}, () -> "", List.of());
+            this(tabs, save, saveOutcome, isDirty, () -> false, () -> false, () -> {}, () -> "", List.of());
         }
     }
 
