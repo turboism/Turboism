@@ -6,6 +6,8 @@ import java.util.HexFormat
 import java.util.Properties
 import java.util.zip.ZipFile
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.javadoc.Javadoc
+import org.gradle.external.javadoc.StandardJavadocDocletOptions
 
 /*
  * Turboism cross-platform Java installer (Lane C packaging).
@@ -442,6 +444,23 @@ val installerListenerJarTask =
             include("config.template.json")
             include("retired-plugins.txt")
             into("turboism")
+        }
+    }
+
+val checkInstallerListenerJavadoc by
+    tasks.registering(Javadoc::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on packaging/java-installer/listener-src sources."
+        source = installerListenerSourceSet.allJava
+        classpath = installerListenerSourceSet.compileClasspath + installerListenerSourceSet.output
+        setDestinationDir(layout.buildDirectory.dir("docs/installer-listener-javadoc").get().asFile)
+        options.encoding = "UTF-8"
+        (options as StandardJavadocDocletOptions).apply {
+            charSet("UTF-8")
+            docEncoding("UTF-8")
+            addBooleanOption("Xdoclint:all", true)
+            addBooleanOption("Xwerror", true)
         }
     }
 
