@@ -71,6 +71,7 @@ final class SettingsBindingTest {
         final SettingsContribution toggleContribution = support.toggle(1, ENABLED_KEY, "Enable");
         final SettingsControl.Toggle toggle =
                 assertInstanceOf(SettingsControl.Toggle.class, toggleContribution.control());
+        assertEquals(Optional.of(Boolean.FALSE), toggle.binding().defaultValue());
         assertFalse(toggle.binding().read());
         // Writing the same value skips the underlying registry write.
         toggle.binding().write(false);
@@ -86,14 +87,22 @@ final class SettingsBindingTest {
                 List.of(new SettingsControl.Option("fast", "Fast"), new SettingsControl.Option("strict", "Strict")));
         final SettingsControl.Choice choice =
                 assertInstanceOf(SettingsControl.Choice.class, choiceContribution.control());
+        assertEquals(Optional.of("fast"), choice.binding().defaultValue());
         assertEquals("fast", choice.binding().read());
         choice.binding().write("unknown");
         assertEquals("fast", bridge.read(MODE_KEY));
 
         final SettingsContribution textContribution = support.text(3, LABEL_KEY, "Label", 20, 4);
         final SettingsControl.Text text = assertInstanceOf(SettingsControl.Text.class, textContribution.control());
+        assertEquals(Optional.of(""), text.binding().defaultValue());
         text.binding().write("abcdef");
         assertEquals("abcd", bridge.read(LABEL_KEY));
+
+        final ConfigKey<Integer> portKey = new ConfigKey<>("test-config", "port", 8080, () -> "int");
+        final SettingsContribution intContribution =
+                support.boundedIntText(4, portKey, 1, 65535, "Port", "Invalid", "Must be 1-65535");
+        final SettingsControl.Text intControl = assertInstanceOf(SettingsControl.Text.class, intContribution.control());
+        assertEquals(Optional.of("8080"), intControl.binding().defaultValue());
     }
 
     @Test
@@ -160,6 +169,7 @@ final class SettingsBindingTest {
                 value -> port[0] = value);
         final SettingsControl.Text boundedControl = assertInstanceOf(SettingsControl.Text.class, bounded.control());
         assertEquals(8, boundedControl.columns());
+        assertTrue(boundedControl.binding().defaultValue().isEmpty());
         assertEquals("8080", boundedControl.binding().read());
         assertFalse(boundedControl.validator().validate("8080", "99999").accepted());
         assertTrue(boundedControl.validator().validate("8080", "9090").accepted());
@@ -167,6 +177,26 @@ final class SettingsBindingTest {
         assertEquals(9090, port[0]);
         boundedControl.binding().write("not-a-number");
         assertEquals(9090, port[0]);
+
+        final SettingsContribution boundedWithDefault = support.boundedIntText(
+                21,
+                "direct.port.defaulted",
+                "Port With Default",
+                8,
+                1,
+                65535,
+                8080,
+                "Invalid port",
+                "Enter 1-65535",
+                () -> port[0],
+                value -> port[0] = value);
+        final SettingsControl.Text boundedDefaultControl =
+                assertInstanceOf(SettingsControl.Text.class, boundedWithDefault.control());
+        assertEquals(Optional.of("8080"), boundedDefaultControl.binding().defaultValue());
+        boundedDefaultControl
+                .binding()
+                .write(boundedDefaultControl.binding().defaultValue().orElseThrow());
+        assertEquals(8080, port[0]);
     }
 
     private static final class InMemoryConfigRegistry implements PluginConfigRegistry {
