@@ -298,7 +298,7 @@ final class DomainUndoDecoder {
         if (snapshot == null || rule.summaryFields().isEmpty() || !rule.matches(resolver, snapshot)) {
             return Optional.empty();
         }
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
             final List<String> parts = new ArrayList<>();
             String encoded = null;
@@ -314,11 +314,11 @@ final class DomainUndoDecoder {
                 }
                 Object raw;
                 try {
-                    raw = handles.methodByAlias(field.alias()).invoke(snapshot);
+                    raw = handles.catalogMethod(field.alias()).invoke(snapshot);
                     if (raw != null && field.valueAlias().isPresent()) {
                         final String valueAlias = field.valueAlias().orElseThrow();
                         raw = handles.hasMethod(valueAlias)
-                                ? handles.methodByAlias(valueAlias).invoke(raw)
+                                ? handles.catalogMethod(valueAlias).invoke(raw)
                                 : null;
                     }
                 } catch (RuntimeException unavailable) {

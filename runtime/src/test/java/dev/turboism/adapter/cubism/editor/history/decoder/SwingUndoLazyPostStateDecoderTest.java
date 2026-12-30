@@ -702,6 +702,61 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, texEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, texSnap.detail().detailLevel());
         assertTrue(texSnap.lazyPostStatePending());
+
+        // 5) SwingLegacyUiUndoDecoder: jp/live2d/cubism/ui/A/g$g resolves live after from field a (target) on
+        // ADD_EDIT_TIP, sets lazyPostStatePending=true on SNAPSHOT_PROJECTION while c==null, and upgrades to FULL once
+        // undo() populates c.
+        final StaticSelector uiAgClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.class");
+        final StaticSelector uiAgTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-0.target");
+        final StaticSelector uiAgBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-1.before");
+        final StaticSelector uiAgAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-cap-a-g-g.slot-2.after");
+        final Object txBefore = affineType.getDeclaredConstructor().newInstance();
+        final Object txLiveAfter = affineType.getDeclaredConstructor().newInstance();
+        ((AffineTransform) txLiveAfter).setToTranslation(10.0, 20.0);
+        final Object txUndoAfter = affineType.getDeclaredConstructor().newInstance();
+        ((AffineTransform) txUndoAfter).setToTranslation(30.0, 40.0);
+
+        final Class<?> uiAgEditClass = defineUndoEditWithFields(
+                loader,
+                uiAgClassSel.ownerInternalName(),
+                "Transform Edit",
+                List.of(uiAgTargetSel, uiAgBeforeSel, uiAgAfterSel));
+        final Object uiAgEdit = uiAgEditClass.getDeclaredConstructor().newInstance();
+        setField(uiAgEdit, uiAgTargetSel.memberName(), txLiveAfter);
+        setField(uiAgEdit, uiAgBeforeSel.memberName(), txBefore);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult uiAgTip =
+                registry.decode(resolver, uiAgEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, uiAgTip.detail().detailLevel());
+        assertFalse(uiAgTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAgTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("[1.0,0.0,10.0;0.0,1.0,20.0]"),
+                uiAgTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult uiAgSnapPending =
+                registry.decode(resolver, uiAgEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, uiAgSnapPending.detail().detailLevel());
+        assertTrue(uiAgSnapPending.lazyPostStatePending());
+
+        // Simulate host undo() lazily capturing field c (after)
+        setField(uiAgEdit, uiAgAfterSel.memberName(), txUndoAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult uiAgSnapResolved =
+                registry.decode(resolver, uiAgEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, uiAgSnapResolved.detail().detailLevel());
+        assertFalse(uiAgSnapResolved.lazyPostStatePending());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAgSnapResolved.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("[1.0,0.0,30.0;0.0,1.0,40.0]"),
+                uiAgSnapResolved.detail().changes().get(0).after());
     }
 
     private static Class<?> defineAffineTransformSubclass(final DynamicClassLoader loader, final String internalName) {

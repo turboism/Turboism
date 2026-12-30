@@ -20,7 +20,7 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.ATLAS_UPDATE_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(CLASS_ALIAS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(CLASS_ALIAS, entry));
     }
 
     @Override
@@ -30,9 +30,11 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
-        final HistoryDecoderCallSites handles = context.handles();
-        final Optional<String> before = listSize(handles.atlasUpdateBefore().invoke(entry));
-        final Optional<String> after = listSize(handles.atlasUpdateAfter().invoke(entry));
+        final HistoryDecoderRuntime handles = context.handles();
+        final Optional<String> before =
+                listSize(handles.structure().atlasUpdateBefore().invoke(entry));
+        final Optional<String> after =
+                listSize(handles.structure().atlasUpdateAfter().invoke(entry));
         final HistoryTarget target = new HistoryTarget("TEXTURE_ATLAS", Optional.empty(), Optional.empty());
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 context.boundedLabel(label),

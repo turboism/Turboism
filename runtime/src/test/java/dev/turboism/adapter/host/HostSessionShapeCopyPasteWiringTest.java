@@ -54,6 +54,8 @@ final class HostSessionShapeCopyPasteWiringTest {
         FakeUtil.instance = new FakeUtil();
         FakeApp.instance = new FakeApp();
         FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
         FakeApp.currentEditMode = new FakeEditMode();
         FakeApp.currentModel =
                 new FakeModel(Map.of("mesh1", new FakeArtMesh("guid-mesh1", List.of("p1", "p2"), new float[] {0.5f})));
@@ -126,6 +128,20 @@ final class HostSessionShapeCopyPasteWiringTest {
                     1,
                     FakeApp.currentEditMode.undoManager.history.get(0).undoables.size());
             assertEquals(1, FakeApp.currentDoc.dirtyCount);
+            assertEquals(1, FakeApp.currentModelSource.updateInstancesCount);
+            assertEquals(1, FakeApp.currentCompletePack.updateInspectorCount);
+            assertEquals(0, FakeApp.currentCompletePack.lastInspectorDelayMs);
+
+            // Undo and Redo must trigger the registered event-driven listener and refresh host state.
+            FakeApp.currentEditMode.undoManager.undo();
+            assertEquals(2, FakeApp.currentModelSource.updateInstancesCount);
+            assertEquals(2, FakeApp.currentCompletePack.updateInspectorCount);
+            assertEquals(0, FakeApp.currentCompletePack.lastInspectorDelayMs);
+
+            FakeApp.currentEditMode.undoManager.redo();
+            assertEquals(3, FakeApp.currentModelSource.updateInstancesCount);
+            assertEquals(3, FakeApp.currentCompletePack.updateInspectorCount);
+            assertEquals(0, FakeApp.currentCompletePack.lastInspectorDelayMs);
 
             // Narrowing permissions to read-only must keep reads working while denying writes,
             // and narrowing to empty must deny reads as well without mutating the parent facade.
@@ -169,6 +185,8 @@ final class HostSessionShapeCopyPasteWiringTest {
     void modelingSessionAccessRejectsEmptyUndoTransactionWithoutMarkingDirty() {
         FakeApp.instance = new FakeApp();
         FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
         FakeApp.currentEditMode = new FakeEditMode();
         FakeApp.currentModel = new FakeModel(Map.of());
 
@@ -181,6 +199,8 @@ final class HostSessionShapeCopyPasteWiringTest {
                     // Intentionally register zero undoables.
                 }));
         assertEquals(0, FakeApp.currentDoc.dirtyCount, "empty undo transaction must not mark document dirty");
+        assertEquals(0, FakeApp.currentModelSource.updateInstancesCount, "empty undo must not refresh instances");
+        assertEquals(0, FakeApp.currentCompletePack.updateInspectorCount, "empty undo must not refresh inspector");
         assertEquals(1, FakeApp.currentEditMode.endEditCount, "rollback must close active edit");
         assertEquals(0, FakeApp.currentEditMode.undoManager.pos(), "undo position must remain at pre-edit position");
     }
@@ -189,6 +209,8 @@ final class HostSessionShapeCopyPasteWiringTest {
     void modelingSessionAccessRollsBackRegisteredUndoablesOnCallbackFailure() {
         FakeApp.instance = new FakeApp();
         FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
         FakeApp.currentEditMode = new FakeEditMode();
         FakeApp.currentModel = new FakeModel(Map.of());
 
@@ -206,12 +228,79 @@ final class HostSessionShapeCopyPasteWiringTest {
         assertEquals(1, FakeApp.currentEditMode.endEditCount);
         assertEquals(1, FakeApp.currentEditMode.undoManager.undoCount);
         assertTrue(restored.get(), "rollback must undo registered undoables");
+        assertEquals(
+                1,
+                FakeApp.currentModelSource.updateInstancesCount,
+                "rollback undo must trigger event-driven host instance refresh");
+        assertEquals(
+                1,
+                FakeApp.currentCompletePack.updateInspectorCount,
+                "rollback undo must trigger event-driven inspector refresh");
+    }
+
+    @Test
+    void modelingSessionAccessRefreshesInstancesAndInspectorOnCommitUndoAndRedo() {
+        FakeApp.instance = new FakeApp();
+        FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
+        FakeApp.currentEditMode = new FakeEditMode();
+        FakeApp.currentModel = new FakeModel(Map.of());
+
+        final HostShapeCopyPasteModelingSessionAccess sessionAccess =
+                new HostShapeCopyPasteModelingSessionAccess(editorModelResolver(), topMenuResolver(), null, "5.3.05");
+        final AtomicBoolean state = new AtomicBoolean(false);
+
+        sessionAccess.runInUndoGroup("Constraint Paste", undoRegistrar -> {
+            undoRegistrar.register(new FakeUndoable("constraint-undo", () -> state.set(false), () -> state.set(true)));
+            state.set(true);
+        });
+
+        assertTrue(state.get());
+        assertEquals(1, FakeApp.currentDoc.dirtyCount);
+        assertEquals(1, FakeApp.currentModelSource.updateInstancesCount);
+        assertEquals(1, FakeApp.currentCompletePack.updateInspectorCount);
+        assertEquals(0, FakeApp.currentCompletePack.lastInspectorDelayMs);
+
+        FakeApp.currentEditMode.undoManager.undo();
+        assertFalse(state.get());
+        assertEquals(2, FakeApp.currentModelSource.updateInstancesCount);
+        assertEquals(2, FakeApp.currentCompletePack.updateInspectorCount);
+
+        FakeApp.currentEditMode.undoManager.redo();
+        assertTrue(state.get());
+        assertEquals(3, FakeApp.currentModelSource.updateInstancesCount);
+        assertEquals(3, FakeApp.currentCompletePack.updateInspectorCount);
+    }
+
+    @Test
+    void modelingSessionAccessFailsClosedWhenHostRejectsUndoRefreshListener() {
+        FakeApp.instance = new FakeApp();
+        FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
+        FakeApp.currentEditMode = new FakeEditMode();
+        FakeApp.currentEditMode.rejectUndoListener = true;
+        FakeApp.currentModel = new FakeModel(Map.of());
+
+        final HostShapeCopyPasteModelingSessionAccess sessionAccess =
+                new HostShapeCopyPasteModelingSessionAccess(editorModelResolver(), topMenuResolver(), null, "5.3.05");
+        final AtomicBoolean bodyRan = new AtomicBoolean(false);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> sessionAccess.runInUndoGroup("Rejected Listener", undoRegistrar -> bodyRan.set(true)));
+        assertFalse(bodyRan.get(), "body must not execute when undo listener registration is rejected");
+        assertEquals(0, FakeApp.currentDoc.dirtyCount);
+        assertEquals(1, FakeApp.currentEditMode.endEditCount);
     }
 
     @Test
     void modelingSessionAccessRejectsFormAnimationViewAcrossAllModelingEntryPoints() {
         FakeApp.instance = new FakeApp();
         FakeApp.currentDoc = new FakeDoc();
+        FakeApp.currentModelSource = new FakeModelSource();
+        FakeApp.currentCompletePack = new FakeCompletePack();
         FakeApp.currentEditMode = new FakeEditMode();
         FakeApp.currentModel = new FakeModel(Map.of());
         FakeApp.formAnimationView = true;
@@ -382,10 +471,14 @@ final class HostSessionShapeCopyPasteWiringTest {
     }
 
     private static VerifiedMemberResolver editorModelResolver() {
+        final String app = internal(FakeApp.class);
+        final String completePack = internal(FakeCompletePack.class);
         final String modelSource = internal(FakeModelSource.class);
         final String controllableSource = internal(FakeControllableSource.class);
         final String model = internal(FakeModel.class);
         final String controllable = internal(FakeControllable.class);
+        final String groupUndo = internal(FakeGroupUndo.class);
+        final String undoListener = internal(FakeUndoListener.class);
         return TestVerifiedResolvers.create(
                 "5.3.05",
                 "adapter.editor.model",
@@ -398,6 +491,12 @@ final class HostSessionShapeCopyPasteWiringTest {
                                 "(Ljava/lang/String;)L" + controllableSource + ";",
                                 PUBLIC),
                         StaticSelector.method(
+                                "cubism.editor-model.model-source.update-instances",
+                                modelSource,
+                                "updateModelInstances",
+                                "()V",
+                                PUBLIC),
+                        StaticSelector.method(
                                 "cubism.editor-model.parameter-controllable-source.id",
                                 controllableSource,
                                 "id",
@@ -408,6 +507,31 @@ final class HostSessionShapeCopyPasteWiringTest {
                                 model,
                                 "getObject",
                                 "(Ljava/lang/String;)L" + controllable + ";",
+                                PUBLIC),
+                        StaticSelector.staticMethod(
+                                "cubism.editor-model.app-controller.instance",
+                                app,
+                                "instance",
+                                "()L" + app + ";",
+                                PUBLIC_STATIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.app-controller.complete-pack",
+                                app,
+                                "getCompletePack",
+                                "()L" + completePack + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                "cubism.editor-model.complete-pack.update-inspector",
+                                completePack,
+                                "updateInspector",
+                                "(I)V",
+                                PUBLIC),
+                        StaticSelector.classSelector("cubism.editor-model.undo-listener.class", undoListener),
+                        StaticSelector.method(
+                                "cubism.editor-model.undo.add-listener",
+                                groupUndo,
+                                "addUndoRedoListener",
+                                "(L" + undoListener + ";)Z",
                                 PUBLIC)),
                 HostSessionShapeCopyPasteWiringTest.class.getClassLoader());
     }
@@ -519,6 +643,8 @@ final class HostSessionShapeCopyPasteWiringTest {
         public static FakeApp instance;
         static FakeModel currentModel;
         static FakeDoc currentDoc;
+        static FakeModelSource currentModelSource;
+        static FakeCompletePack currentCompletePack;
         static FakeEditMode currentEditMode;
         static boolean formAnimationView;
 
@@ -528,6 +654,20 @@ final class HostSessionShapeCopyPasteWiringTest {
 
         public FakeViewContext currentViewContext() {
             return formAnimationView ? new FakeFormAnimationViewContext() : new FakeViewContext();
+        }
+
+        public FakeCompletePack getCompletePack() {
+            return currentCompletePack;
+        }
+    }
+
+    public static final class FakeCompletePack {
+        int updateInspectorCount;
+        int lastInspectorDelayMs = -1;
+
+        public void updateInspector(final int delayMs) {
+            updateInspectorCount++;
+            lastInspectorDelayMs = delayMs;
         }
     }
 
@@ -551,7 +691,7 @@ final class HostSessionShapeCopyPasteWiringTest {
         int dirtyCount;
 
         public FakeModelSource modelSource() {
-            return new FakeModelSource();
+            return FakeApp.currentModelSource != null ? FakeApp.currentModelSource : new FakeModelSource();
         }
 
         public void markDirty() {
@@ -560,10 +700,16 @@ final class HostSessionShapeCopyPasteWiringTest {
     }
 
     public static final class FakeModelSource {
+        int updateInstancesCount;
+
         public FakeControllableSource getObject(final String id) {
             return FakeApp.currentModel != null && FakeApp.currentModel.getObject(id) != null
                     ? new FakeControllableSource(id)
                     : null;
+        }
+
+        public void updateModelInstances() {
+            updateInstancesCount++;
         }
     }
 
@@ -596,23 +742,40 @@ final class HostSessionShapeCopyPasteWiringTest {
         }
     }
 
+    @FunctionalInterface
+    public interface FakeUndoListener {
+        void onUndoRedo(Object event);
+    }
+
     public static final class FakeUndoable {
         final String label;
         private final Runnable undoAction;
+        private final Runnable redoAction;
 
         FakeUndoable(final String label, final Runnable undoAction) {
+            this(label, undoAction, () -> {});
+        }
+
+        FakeUndoable(final String label, final Runnable undoAction, final Runnable redoAction) {
             this.label = label;
             this.undoAction = undoAction;
+            this.redoAction = redoAction;
         }
 
         void undo() {
             undoAction.run();
+        }
+
+        void redo() {
+            redoAction.run();
         }
     }
 
     public static final class FakeGroupUndo {
         final String label;
         final List<FakeUndoable> undoables = new ArrayList<>();
+        final List<FakeUndoListener> listeners = new ArrayList<>();
+        boolean rejectListener;
 
         FakeGroupUndo(final String label) {
             this.label = label;
@@ -622,16 +785,38 @@ final class HostSessionShapeCopyPasteWiringTest {
             undoables.add(undoable);
         }
 
+        public boolean addUndoRedoListener(final FakeUndoListener listener) {
+            if (rejectListener) {
+                return false;
+            }
+            listeners.add(listener);
+            return true;
+        }
+
         void undoAll() {
             for (int i = undoables.size() - 1; i >= 0; i--) {
                 undoables.get(i).undo();
+            }
+            for (final FakeUndoListener listener : listeners) {
+                listener.onUndoRedo("undo");
+            }
+        }
+
+        void redoAll() {
+            for (final FakeUndoable undoable : undoables) {
+                undoable.redo();
+            }
+            for (final FakeUndoListener listener : listeners) {
+                listener.onUndoRedo("redo");
             }
         }
     }
 
     public static final class FakeUndoManager {
         final List<FakeGroupUndo> history = new ArrayList<>();
+        final List<FakeGroupUndo> redoStack = new ArrayList<>();
         int undoCount;
+        int redoCount;
 
         public int pos() {
             return history.size();
@@ -640,7 +825,18 @@ final class HostSessionShapeCopyPasteWiringTest {
         public void undo() {
             undoCount++;
             if (!history.isEmpty()) {
-                history.remove(history.size() - 1).undoAll();
+                final FakeGroupUndo undone = history.remove(history.size() - 1);
+                undone.undoAll();
+                redoStack.add(undone);
+            }
+        }
+
+        public void redo() {
+            redoCount++;
+            if (!redoStack.isEmpty()) {
+                final FakeGroupUndo redone = redoStack.remove(redoStack.size() - 1);
+                redone.redoAll();
+                history.add(redone);
             }
         }
     }
@@ -649,6 +845,7 @@ final class HostSessionShapeCopyPasteWiringTest {
         final FakeUndoManager undoManager = new FakeUndoManager();
         FakeGroupUndo activeGroup;
         int endEditCount;
+        boolean rejectUndoListener;
 
         public boolean isEditing() {
             return activeGroup != null;
@@ -656,6 +853,7 @@ final class HostSessionShapeCopyPasteWiringTest {
 
         public FakeGroupUndo beginEdit(final String label) {
             activeGroup = new FakeGroupUndo(label);
+            activeGroup.rejectListener = rejectUndoListener;
             return activeGroup;
         }
 

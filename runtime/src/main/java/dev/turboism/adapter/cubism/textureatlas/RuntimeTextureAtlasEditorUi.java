@@ -20,9 +20,18 @@ import java.awt.event.WindowListener;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
+import javax.swing.AbstractButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JRootPane;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeEvent;
@@ -33,6 +42,8 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
 
     private static final String ANCHOR = HostViewAnchors.TEXTURE_ATLAS_EDITOR;
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.texture-atlas-editor-ui";
+    private static final Set<String> OK_LABELS = Set.of("ok", "确定", "確定", "확인");
+    private static final Set<String> CANCEL_LABELS = Set.of("cancel", "取消", "キャンセル", "취소");
     private static final WeakReference<JTabbedPane> EMPTY_TABBED_PANE_REF = new WeakReference<>(null);
     private static final WeakReference<Window> EMPTY_WINDOW_REF = new WeakReference<>(null);
 
@@ -456,5 +467,90 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         panelBindRegistration.close();
         listenerRegistrations.forEach(Registration::close);
         panels.deactivate(ANCHOR);
+    }
+
+    static void repaintView(final Object view) {
+        if (view instanceof Component component) {
+            component.revalidate();
+            component.repaint();
+            final JTabbedPane tabs = findTabbedPane(view);
+            if (tabs != null) {
+                for (int i = 0; i < tabs.getTabCount(); i++) {
+                    final Component tab = tabs.getComponentAt(i);
+                    if (tab != null) {
+                        tab.revalidate();
+                        tab.repaint();
+                    }
+                }
+            }
+        }
+    }
+
+    static JTabbedPane findTabbedPane(final Object root) {
+        if (!(root instanceof Component component)) return null;
+        if (component instanceof JTabbedPane tabs) return tabs;
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                final JTabbedPane found = findTabbedPane(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    static JMenuItem findMenuItem(final String actionCommand) {
+        for (Window window : Window.getWindows()) {
+            if (!window.isShowing() || !(window instanceof JFrame frame)) continue;
+            final JMenuBar bar = frame.getJMenuBar();
+            if (bar == null) continue;
+            for (int index = 0; index < bar.getMenuCount(); index++) {
+                final JMenuItem found = findMenuItem(bar.getMenu(index), actionCommand);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    static JMenuItem findMenuItem(final JMenuItem item, final String actionCommand) {
+        if (item == null) return null;
+        if (actionCommand.equals(item.getActionCommand())) return item;
+        if (item instanceof JMenu menu) {
+            for (Component child : menu.getMenuComponents()) {
+                if (child instanceof JMenuItem menuItem) {
+                    final JMenuItem found = findMenuItem(menuItem, actionCommand);
+                    if (found != null) return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    static AbstractButton findDialogButton(final Window window, final boolean confirm) {
+        if (confirm && window instanceof JDialog dialog) {
+            final JRootPane root = dialog.getRootPane();
+            if (root != null
+                    && root.getDefaultButton() != null
+                    && root.getDefaultButton().isShowing()) {
+                return root.getDefaultButton();
+            }
+        }
+        final Set<String> targets = confirm ? OK_LABELS : CANCEL_LABELS;
+        return findButtonByLabel(window, targets);
+    }
+
+    private static AbstractButton findButtonByLabel(final Container container, final Set<String> labels) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof AbstractButton button && button.isShowing()) {
+                final String text = button.getText();
+                if (text != null && labels.contains(text.strip().toLowerCase(Locale.ROOT))) {
+                    return button;
+                }
+            }
+            if (child instanceof Container nested) {
+                final AbstractButton found = findButtonByLabel(nested, labels);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }

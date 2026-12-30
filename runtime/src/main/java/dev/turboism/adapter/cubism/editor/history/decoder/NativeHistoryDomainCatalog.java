@@ -257,10 +257,10 @@ public final class NativeHistoryDomainCatalog {
             return false;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(
+            return HistoryDecoderRuntime.withHandles(
                     resolver,
                     handles -> matchSubtypes
-                            ? handles.classCheck(classAlias).isInstance(candidate)
+                            ? handles.catalogClass(classAlias).isInstance(candidate)
                             : handles.isExactClass(classAlias, candidate));
         } catch (RuntimeException unavailable) {
             return false;

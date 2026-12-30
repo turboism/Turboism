@@ -122,6 +122,7 @@ final class McpTransactionDomainTest {
                 Set.of(
                         "turboism.fixture.read",
                         McpTransactionDomain.TRANSACTION_EXECUTE,
+                        McpTransactionDomain.TRANSACTION_READ_BATCH,
                         McpCapabilitiesDomain.CAPABILITIES_READ),
                 attached.definitions().stream()
                         .map(definition -> (String) definition.get("name"))
@@ -139,6 +140,12 @@ final class McpTransactionDomainTest {
                 operations.get(McpTransactionDomain.TRANSACTION_EXECUTE).get("effect"));
         assertEquals(
                 false, operations.get(McpTransactionDomain.TRANSACTION_EXECUTE).get("transactionEligible"));
+        assertEquals(
+                "READ",
+                operations.get(McpTransactionDomain.TRANSACTION_READ_BATCH).get("effect"));
+        assertEquals(
+                false,
+                operations.get(McpTransactionDomain.TRANSACTION_READ_BATCH).get("transactionEligible"));
         assertFalse(operations.values().stream()
                 .anyMatch(operation -> operation.containsKey("handler") || operation.containsKey("rawHandler")));
     }
@@ -709,6 +716,284 @@ final class McpTransactionDomainTest {
         });
         return proxy(CubismFacade.class, (m, a) -> switch (m) {
             case "model" -> (CubismModelAccess) () -> model;
+            default -> throw new UnsupportedOperationException(m);
+        });
+    }
+
+    @Test
+    void readBatchExecutesEligibleReadsAtomicallyInSingleUiDispatchWithBackwardRefsAndReadOnlyScope() {
+        final AtomicInteger uiDispatches = new AtomicInteger();
+        final McpExecutionBridge execution = new McpExecutionBridge(countingScheduler(uiDispatches));
+        final AtomicReference<Map<String, Object>> secondStepArgs = new AtomicReference<>();
+        final McpToolCatalog base = McpToolCatalog.of(List.of(
+                fixtureTool(
+                        "turboism.fixture.list",
+                        McpOperationEffect.READ,
+                        true,
+                        execution,
+                        objectSchema(Map.of(), List.of()),
+                        objectSchema(
+                                Map.of("ok", Map.of("type", "boolean"), "firstId", Map.of("type", "string")),
+                                List.of("ok", "firstId")),
+                        arguments -> jsonEnvelope(Map.of("ok", true, "firstId", "Mesh_01"))),
+                fixtureTool(
+                        "turboism.fixture.detail",
+                        McpOperationEffect.READ,
+                        true,
+                        execution,
+                        objectSchema(Map.of("id", Map.of("type", "string")), List.of("id")),
+                        objectSchema(
+                                Map.of("ok", Map.of("type", "boolean"), "resolvedId", Map.of("type", "string")),
+                                List.of("ok", "resolvedId")),
+                        arguments -> {
+                            secondStepArgs.set(arguments);
+                            return jsonEnvelope(Map.of("ok", true, "resolvedId", arguments.get("id")));
+                        })));
+
+        final AtomicInteger historyRevision = new AtomicInteger(10);
+        final CubismFacade cubism = stateFacade(historyRevision);
+        final McpToolCatalog attached = McpTransactionDomain.attach(
+                base, AuthoringTransactionService.unavailable(), execution, catalog -> catalog, null, cubism);
+
+        assertEquals(
+                McpOperationEffect.READ,
+                attached.registration(McpTransactionDomain.TRANSACTION_READ_BATCH)
+                        .effect());
+        assertFalse(attached.registration(McpTransactionDomain.TRANSACTION_READ_BATCH)
+                .transactionEligible());
+        assertTrue(dev.turboism.plugin.mcp.transport.McpCapabilityScope.READ_ONLY.matches(
+                "transaction", McpOperationEffect.READ));
+
+        final Map<String, Object> result = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of(
+                        "steps",
+                        List.of(
+                                Map.of("id", "list", "tool", "turboism.fixture.list", "arguments", Map.of()),
+                                Map.of(
+                                        "id",
+                                        "detail",
+                                        "tool",
+                                        "turboism.fixture.detail",
+                                        "arguments",
+                                        Map.of(
+                                                "id",
+                                                Map.of("$ref", Map.of("step", "list", "pointer", "/firstId"))))))));
+
+        assertTrue((Boolean) result.get("ok"));
+        assertEquals("COMPLETED", result.get("outcome"));
+        assertEquals(1, uiDispatches.get(), "All read_batch steps must share a single UI-thread dispatch");
+        assertEquals("Mesh_01", secondStepArgs.get().get("id"));
+        final Map<String, Object> state = object(result.get("state"));
+        assertEquals("doc-1", state.get("documentId"));
+        assertEquals("model-1", state.get("modelId"));
+        assertEquals(10L, ((Number) state.get("historyRevision")).longValue());
+        assertEquals(2, array(result.get("steps")).size());
+    }
+
+    @Test
+    void readBatchRejectsWritesNestedReadBatchAndDeniedStepsBeforeUiThread() {
+        final AtomicInteger uiDispatches = new AtomicInteger();
+        final McpExecutionBridge execution = new McpExecutionBridge(countingScheduler(uiDispatches));
+        final McpToolCatalog base = McpToolCatalog.of(List.of(
+                fixtureTool(
+                        "turboism.fixture.write",
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        true,
+                        execution,
+                        objectSchema(Map.of(), List.of()),
+                        objectSchema(Map.of("ok", Map.of("type", "boolean")), List.of("ok")),
+                        arguments -> envelope(Map.of("ok", true))),
+                fixtureTool(
+                        "turboism.fixture.ineligible_read",
+                        McpOperationEffect.READ,
+                        false,
+                        execution,
+                        objectSchema(Map.of(), List.of()),
+                        objectSchema(Map.of("ok", Map.of("type", "boolean")), List.of("ok")),
+                        arguments -> envelope(Map.of("ok", true)))));
+        final McpToolCatalog attached = McpTransactionDomain.attach(
+                base,
+                AuthoringTransactionService.unavailable(),
+                execution,
+                catalog -> catalog,
+                null,
+                stateFacade(new AtomicInteger(1)));
+
+        final Map<String, Object> writeAttempt = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of("steps", List.of(Map.of("id", "w1", "tool", "turboism.fixture.write", "arguments", Map.of())))));
+        assertFalse((Boolean) writeAttempt.get("ok"));
+        assertEquals("REJECTED_REQUEST", writeAttempt.get("outcome"));
+        assertEquals("TOOL_NOT_ELIGIBLE", writeAttempt.get("code"));
+        assertEquals(0, uiDispatches.get());
+
+        final Map<String, Object> nestedAttempt = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of(
+                        "steps",
+                        List.of(Map.of(
+                                "id",
+                                "nested",
+                                "tool",
+                                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                                "arguments",
+                                Map.of("steps", List.of()))))));
+        assertFalse((Boolean) nestedAttempt.get("ok"));
+        assertEquals("REJECTED_REQUEST", nestedAttempt.get("outcome"));
+        assertEquals("TOOL_NOT_ELIGIBLE", nestedAttempt.get("code"));
+        assertEquals(0, uiDispatches.get());
+
+        final Map<String, Object> ineligibleAttempt = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of(
+                        "steps",
+                        List.of(Map.of(
+                                "id", "r1", "tool", "turboism.fixture.ineligible_read", "arguments", Map.of())))));
+        assertFalse((Boolean) ineligibleAttempt.get("ok"));
+        assertEquals("REJECTED_REQUEST", ineligibleAttempt.get("outcome"));
+        assertEquals("TOOL_NOT_ELIGIBLE", ineligibleAttempt.get("code"));
+        assertEquals(0, uiDispatches.get());
+    }
+
+    @Test
+    void readBatchReturnsStaleStateWithEmptyStepsWhenRevisionChangesMidBatch() {
+        final AtomicInteger historyRevision = new AtomicInteger(5);
+        final McpExecutionBridge execution = new McpExecutionBridge(immediateScheduler());
+        final McpToolCatalog base = McpToolCatalog.of(List.of(fixtureTool(
+                "turboism.fixture.mutating_observer",
+                McpOperationEffect.READ,
+                true,
+                execution,
+                objectSchema(Map.of(), List.of()),
+                objectSchema(Map.of("ok", Map.of("type", "boolean")), List.of("ok")),
+                arguments -> {
+                    historyRevision.incrementAndGet();
+                    return jsonEnvelope(Map.of("ok", true));
+                })));
+        final McpToolCatalog attached = McpTransactionDomain.attach(
+                base,
+                AuthoringTransactionService.unavailable(),
+                execution,
+                catalog -> catalog,
+                null,
+                stateFacade(historyRevision));
+
+        final Map<String, Object> result = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of(
+                        "steps",
+                        List.of(Map.of(
+                                "id", "s1", "tool", "turboism.fixture.mutating_observer", "arguments", Map.of())))));
+
+        assertFalse((Boolean) result.get("ok"));
+        assertEquals("REJECTED_STALE", result.get("outcome"));
+        assertEquals("STALE_STATE", result.get("code"));
+        assertEquals(List.of(), array(result.get("steps")));
+    }
+
+    @Test
+    void readBatchEnforcesStepLimitAndPerStepOutputByteLimit() {
+        final McpExecutionBridge execution = new McpExecutionBridge(immediateScheduler());
+        final McpToolCatalog base = McpToolCatalog.of(List.of(fixtureTool(
+                "turboism.fixture.huge",
+                McpOperationEffect.READ,
+                true,
+                execution,
+                objectSchema(Map.of(), List.of()),
+                objectSchema(
+                        Map.of("ok", Map.of("type", "boolean"), "blob", Map.of("type", "string")),
+                        List.of("ok", "blob")),
+                arguments -> jsonEnvelope(Map.of("ok", true, "blob", "x".repeat(270_000))))));
+        final McpToolCatalog attached = McpTransactionDomain.attach(
+                base,
+                AuthoringTransactionService.unavailable(),
+                execution,
+                catalog -> catalog,
+                null,
+                stateFacade(new AtomicInteger(1)));
+
+        final List<Map<String, Object>> tooManySteps = new ArrayList<>();
+        for (int i = 0; i < McpTransactionDomain.MAX_READ_BATCH_STEPS + 1; i++) {
+            tooManySteps.add(Map.of("id", "s" + i, "tool", "turboism.fixture.huge", "arguments", Map.of()));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> attached.call(McpTransactionDomain.TRANSACTION_READ_BATCH, Map.of("steps", tooManySteps)));
+
+        final Map<String, Object> tooLarge = output(attached.call(
+                McpTransactionDomain.TRANSACTION_READ_BATCH,
+                Map.of(
+                        "steps",
+                        List.of(Map.of("id", "huge", "tool", "turboism.fixture.huge", "arguments", Map.of())))));
+        assertFalse((Boolean) tooLarge.get("ok"));
+        assertEquals("STEP_FAILED", tooLarge.get("outcome"));
+        assertEquals("OUTPUT_TOO_LARGE", tooLarge.get("code"));
+    }
+
+    private static Map<String, Object> jsonEnvelope(final Map<String, Object> output) {
+        return Map.of(
+                "content",
+                List.of(Map.of(
+                        "type", "text", "text", dev.turboism.plugin.mcp.support.McpJsonSupport.stringify(output))),
+                "structuredContent",
+                output,
+                "isError",
+                Boolean.FALSE);
+    }
+
+    private static dev.turboism.plugin.mcp.transport.McpRegisteredTool fixtureTool(
+            final String name,
+            final McpOperationEffect effect,
+            final boolean eligible,
+            final McpExecutionBridge execution,
+            final Map<String, Object> inputSchema,
+            final Map<String, Object> outputSchema,
+            final dev.turboism.plugin.mcp.transport.McpRegisteredTool.Handler handler) {
+        return dev.turboism.plugin.mcp.transport.McpRegisteredTool.typed(
+                Map.of(
+                        "name", name,
+                        "title", name,
+                        "description", name,
+                        "inputSchema", inputSchema,
+                        "outputSchema", outputSchema),
+                effect,
+                dev.turboism.plugin.mcp.transport.McpExecutionAffinity.DIRECT,
+                eligible,
+                McpVersionSupport.unscoped(),
+                execution,
+                handler);
+    }
+
+    private static UiScheduler countingScheduler(final AtomicInteger dispatches) {
+        return new UiScheduler() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                dispatches.incrementAndGet();
+                work.run();
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                    final Runnable work, final java.time.Duration delay) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    private static CubismFacade stateFacade(final AtomicInteger historyRevision) {
+        final dev.turboism.sdk.cubism.ModelSnapshot modelSnap = new dev.turboism.sdk.cubism.ModelSnapshot(
+                "model-1", "Model", List.of(), List.of(), List.of(), List.of());
+        final dev.turboism.sdk.cubism.DocumentSnapshot docSnap = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-1", "Model", "Model.cmo3", Optional.empty(), Optional.of(modelSnap));
+        return proxy(CubismFacade.class, (m, a) -> switch (m) {
+            case "activeDocument", "activeModelDocument" -> Optional.of(docSnap);
+            case "activeModel" -> Optional.of(modelSnap);
+            case "history" ->
+                proxy(
+                        dev.turboism.sdk.cubism.history.CubismHistory.class,
+                        (hm, ha) -> history(1, historyRevision.get(), 0, List.of()));
             default -> throw new UnsupportedOperationException(m);
         });
     }

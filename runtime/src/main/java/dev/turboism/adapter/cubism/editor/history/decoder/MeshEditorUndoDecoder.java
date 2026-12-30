@@ -68,7 +68,7 @@ final class MeshEditorUndoDecoder {
                 resolver, EditorHistorySemanticSelectorContract.MESH_EDITOR_DOMAIN_REQUIRED_ALIASES)) {
             return Optional.empty();
         }
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         final MeshPayloadKind kind = classify(handles, target);
         if (kind == null) {
             return Optional.empty();
@@ -104,7 +104,7 @@ final class MeshEditorUndoDecoder {
                 editContext)));
     }
 
-    private static MeshPayloadKind classify(final HistoryDecoderCallSites handles, final Object value) {
+    private static MeshPayloadKind classify(final HistoryDecoderRuntime handles, final Object value) {
         if (handles.isExactClass(EDITABLE_MESH_CLASS, value)) {
             return MeshPayloadKind.EDITABLE_MESH;
         }
@@ -118,15 +118,15 @@ final class MeshEditorUndoDecoder {
     }
 
     private static HistoryTarget projectTarget(
-            final HistoryDecoderCallSites handles, final Object target, final MeshPayloadKind kind) {
+            final HistoryDecoderRuntime handles, final Object target, final MeshPayloadKind kind) {
         return switch (kind) {
             case EDITABLE_MESH -> {
                 String id = "";
                 try {
-                    final Object rawGuid = handles.editableMeshMeshGuid().invoke(target);
+                    final Object rawGuid = handles.core().editableMeshMeshGuid().invoke(target);
                     if (rawGuid != null) {
                         id = ModelTargetProjection.semanticString(
-                                handles.guidValue().invoke(rawGuid));
+                                handles.core().guidValue().invoke(rawGuid));
                     }
                 } catch (RuntimeException unavailable) {
                     id = "";
@@ -139,7 +139,7 @@ final class MeshEditorUndoDecoder {
     }
 
     private static Optional<String> summarize(
-            final HistoryDecoderCallSites handles, final Object snapshot, final MeshPayloadKind kind) {
+            final HistoryDecoderRuntime handles, final Object snapshot, final MeshPayloadKind kind) {
         if (snapshot == null || classify(handles, snapshot) != kind) {
             return Optional.empty();
         }
@@ -163,12 +163,12 @@ final class MeshEditorUndoDecoder {
         return parts.isEmpty() ? Optional.empty() : Optional.of(encodeSummaryParts(parts));
     }
 
-    private static Object invokeQuiet(final HistoryDecoderCallSites handles, final String alias, final Object target) {
+    private static Object invokeQuiet(final HistoryDecoderRuntime handles, final String alias, final Object target) {
         if (!handles.hasMethod(alias)) {
             return null;
         }
         try {
-            return handles.methodByAlias(alias).invoke(target);
+            return handles.catalogMethod(alias).invoke(target);
         } catch (RuntimeException unavailable) {
             return null;
         }
