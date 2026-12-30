@@ -56,6 +56,54 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.alias-form.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.get-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.get-multiply-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.get-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.get-screen-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.set-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-form.set-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.alias-source.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.modeling.art-mesh-form.all-point-ref": [
       {
         "versions": "5.0.00-5.3.05",
@@ -668,6 +716,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.float-color.get-a": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.float-color.get-b": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1084,7 +1138,7 @@
     ],
     "cubism.editor-command.modeling.part-form.get-draw-order": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
@@ -1108,7 +1162,7 @@
     ],
     "cubism.editor-command.modeling.part-form.set-draw-order": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],

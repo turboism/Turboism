@@ -1,7 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
+import dev.turboism.adapter.bytecode.ClassfileMethodTable;
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -24,11 +23,9 @@ import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.mapping.verification.HostBindingTable;
 import java.lang.instrument.ClassFileTransformer;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -72,24 +69,25 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     /** The three rewritten classes ({@code GTransform}, {@code GMeshRenderer}, {@code GLineRenderer}); pinned by {@code WeaveSpecTest}. */
     public static final int EXPECTED_OWNERS = 3;
 
+    private static final HostBindingTable.Table BINDINGS = HostBindingTable.load("matrix-scratch");
+    private static final List<String> DEPENDENCY_BINDING_KEYS = List.of(
+            "transformGetLocalToParent",
+            "transformGetPosition",
+            "transformGetEulerAngles",
+            "transformGetScale",
+            "vectorGetX",
+            "vectorGetY",
+            "vectorGetZ",
+            "componentGetEntity",
+            "entityGetParent",
+            "entityGetTransform",
+            "containerGetMesh",
+            "cameraGetTransform",
+            "productMultiply");
     private static final String FEATURE_NAME = "matrix scratch";
-    private static final String PRODUCT_CLASS =
-            VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTarget.PRODUCT_OWNER);
-    private static final String PRODUCT_METHOD = MatrixScratchTarget.PRODUCT_METHOD;
-    private static final String GET_LOCAL_TO_PARENT = hostSymbol("gTransform.getLocalToParentMatrix");
-    private static final String GET_ENTITY = hostSymbol("gComponent.getEntity");
-    private static final String GET_PARENT_ENTITY = hostSymbol("gEntity.getParentEntity");
-    private static final String GET_TRANSFORM = hostSymbol("gCamera.getTransform");
-    private static final String GET_POSITION = hostSymbol("modelingGuide.guidePositionGetter");
-    private static final String GET_EULER_ANGLES = hostSymbol("gTransform.getEulerAngles");
-    private static final String GET_SCALE = hostSymbol("gTransform.getScale");
-    private static final String VECTOR_GET_X = hostSymbol("gVector2.getX");
-    private static final String VECTOR_GET_Y = hostSymbol("gVector2.getY");
-    private static final String VECTOR_GET_Z = hostSymbol("gVector3.getZ");
     private static final String MATRIX_INIT = "<init>";
     private static final String MATRIX_INIT_DESC = "()V";
     private static final String GET_MESH_CONTAINER = "getMeshContainer";
-    private static final String GET_MESH = hostSymbol("mFace.getMesh");
     private static final String GET_POSITIONS = "getPositions";
     private static final String GET_STEP = "getStep";
     private static final String GET_WORLD_TO_CAMERA = "getWorldToCameraMatrix";
@@ -145,13 +143,10 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.OWNER), false);
         Class<?> matrix = HostClassCache.load(
                 loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.MATRIX), false);
-        Class<?> product = HostClassCache.load(loader, PRODUCT_CLASS, false);
         Class<?> meshRenderer = HostClassCache.load(
                 loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_RENDERER_OWNER), false);
         Class<?> lineRenderer = HostClassCache.load(
                 loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.LINE_RENDERER_OWNER), false);
-        Class<?> meshContainer = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_CONTAINER_OWNER), false);
         Class<?> mesh = HostClassCache.load(
                 loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_OWNER), false);
         Class<?> camera = HostClassCache.load(
@@ -170,29 +165,13 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
         final List<Requirement> requirements = new ArrayList<>();
         requirements.add(new Requirement(target, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
-        addRequirement(requirements, HostHandleBinder.publicMethod(target, GET_LOCAL_TO_PARENT));
-        final Method position = HostHandleBinder.publicMethod(target, GET_POSITION);
-        addRequirement(requirements, position);
-        addRequirement(requirements, HostHandleBinder.publicMethod(target, GET_EULER_ANGLES));
-        addRequirement(requirements, HostHandleBinder.publicMethod(target, GET_SCALE));
-        final Class<?> vector = position.getReturnType();
-        addRequirement(requirements, HostHandleBinder.publicMethod(vector, VECTOR_GET_X));
-        addRequirement(requirements, HostHandleBinder.publicMethod(vector, VECTOR_GET_Y));
-        addRequirement(requirements, HostHandleBinder.publicMethod(vector, VECTOR_GET_Z));
-        final Method entity = HostHandleBinder.publicMethod(target, GET_ENTITY);
-        addRequirement(requirements, entity);
-        addRequirement(requirements, HostHandleBinder.publicMethod(entity.getReturnType(), GET_PARENT_ENTITY));
-        addRequirement(requirements, HostHandleBinder.publicMethod(entity.getReturnType(), GET_TRANSFORM));
-        addRequirement(requirements, HostHandleBinder.publicMethod(meshContainer, GET_MESH));
-        addRequirement(requirements, HostHandleBinder.publicMethod(camera, GET_TRANSFORM));
+        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
+            addBindingRequirement(requirements, loader, bindingKey);
+        }
         requirements.add(new Requirement(material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
         // The original product uses scalar accessors; the candidate uses backing arrays.
         // Verify all matrix method bodies, not just the new multiplication descriptor.
         requirements.add(new Requirement(matrix, MATRIX_INIT, MATRIX_INIT_DESC));
-        for (Method method : HostHandleBinder.declaredMethods(matrix)) {
-            addRequirement(requirements, method);
-        }
-        addRequirement(requirements, HostHandleBinder.publicMethod(product, PRODUCT_METHOD, matrix, matrix));
 
         final Map<Class<?>, List<Requirement>> requirementsByType = new LinkedHashMap<>();
         for (final Requirement requirement : requirements) {
@@ -223,7 +202,10 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     throw new IllegalStateException("matrix class capture missing: " + requiredType.getName());
                 }
                 final byte[] referenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, requiredType);
-                requireAll(requiredType, referenceBytes, entry.getValue(), actual);
+                final List<Requirement> typeRequirements = requiredType == matrix
+                        ? withDeclaredReferenceMethods(matrix, entry.getValue(), referenceBytes)
+                        : entry.getValue();
+                requireAll(requiredType, referenceBytes, typeRequirements, actual);
             }
             final byte[] targetReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, target);
             transformer = new MatrixScratchTransformer(
@@ -316,83 +298,26 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         final ClassLoader loader = context.hostLoader();
         final var instrumentation = context.instrumentation();
         final Set<Class<?>> targets = new LinkedHashSet<>();
-        final Class<?> target =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTransformer.OWNER);
-        final Class<?> matrix =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTransformer.MATRIX);
-        final Class<?> product =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTarget.PRODUCT_OWNER);
-        final Class<?> meshContainer = VerifiedHookInstallerSupport.loadClassForPrecapture(
-                loader, RenderMatrixTransformer.MESH_CONTAINER_OWNER);
-        final Class<?> camera =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, RenderMatrixTransformer.CAMERA_OWNER);
-        final Class<?> material =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, RenderMatrixTransformer.MATERIAL_OWNER);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, target);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, matrix);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, product);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, meshContainer);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, camera);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, material);
-        if (target != null) {
-            addMethodOwner(targets, instrumentation, target, GET_LOCAL_TO_PARENT);
-            addMethodOwner(targets, instrumentation, target, GET_EULER_ANGLES);
-            addMethodOwner(targets, instrumentation, target, GET_SCALE);
-            try {
-                final Method position = HostHandleBinder.publicMethod(target, GET_POSITION);
-                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, position.getDeclaringClass());
-                final Class<?> vector = position.getReturnType();
-                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
-                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_X);
-                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_Y);
-                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_Z);
-            } catch (NoSuchMethodException | LinkageError ignored) {
-                // Bind handles missing methods fail-closed.
-            }
-            try {
-                final Method entity = HostHandleBinder.publicMethod(target, GET_ENTITY);
-                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entity.getDeclaringClass());
-                final Class<?> entityType = entity.getReturnType();
-                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entityType);
-                addMethodOwner(targets, instrumentation, entityType, GET_PARENT_ENTITY);
-                addMethodOwner(targets, instrumentation, entityType, GET_TRANSFORM);
-            } catch (NoSuchMethodException | LinkageError ignored) {
-                // Bind handles missing methods fail-closed.
-            }
-        }
-        if (meshContainer != null) {
-            addMethodOwner(targets, instrumentation, meshContainer, GET_MESH);
-        }
-        if (camera != null) {
-            addMethodOwner(targets, instrumentation, camera, GET_TRANSFORM);
-        }
-        if (product != null && matrix != null) {
-            try {
-                VerifiedHookInstallerSupport.addPrecaptureClass(
-                        targets,
-                        instrumentation,
-                        HostHandleBinder.publicMethod(product, PRODUCT_METHOD, matrix, matrix)
-                                .getDeclaringClass());
-            } catch (NoSuchMethodException | LinkageError ignored) {
-                // Bind handles missing methods fail-closed.
-            }
+        addPrecapture(targets, instrumentation, loader, MatrixScratchTransformer.OWNER);
+        addPrecapture(targets, instrumentation, loader, MatrixScratchTransformer.MATRIX);
+        addPrecapture(targets, instrumentation, loader, MatrixScratchTarget.PRODUCT_OWNER);
+        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.MESH_CONTAINER_OWNER);
+        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.CAMERA_OWNER);
+        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.MATERIAL_OWNER);
+        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
+            final String owner = BINDINGS.bindingCandidates(bindingKey).get(0).owner();
+            addPrecapture(targets, instrumentation, loader, owner);
         }
         return targets;
     }
 
-    private static void addMethodOwner(
+    private static void addPrecapture(
             final Collection<Class<?>> targets,
             final java.lang.instrument.Instrumentation instrumentation,
-            final Class<?> type,
-            final String methodName) {
-        try {
-            VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets,
-                    instrumentation,
-                    HostHandleBinder.publicMethod(type, methodName).getDeclaringClass());
-        } catch (NoSuchMethodException | LinkageError ignored) {
-            // Bind handles missing methods fail-closed.
-        }
+            final ClassLoader loader,
+            final String internalName) {
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets, instrumentation, VerifiedHookInstallerSupport.loadClassForPrecapture(loader, internalName));
     }
 
     WeavePlan<ReviewedHostContract.Bound<String>> plan() {
@@ -434,12 +359,28 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         return rejected == null ? null : "dependencies changed during installation: " + rejected;
     }
 
-    private static void addRequirement(final List<Requirement> requirements, final Method method) {
-        requirements.add(new Requirement(
-                method.getDeclaringClass(),
-                method.getName(),
-                MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                        .descriptorString()));
+    private static void addBindingRequirement(
+            final List<Requirement> requirements, final ClassLoader loader, final String bindingKey) throws Exception {
+        final HostBindingTable.BindingSpec candidate =
+                BINDINGS.bindingCandidates(bindingKey).get(0);
+        final Class<?> ownerType =
+                HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(candidate.owner()), false);
+        requirements.add(new Requirement(ownerType, candidate.member(), candidate.descriptor()));
+    }
+
+    private static List<Requirement> withDeclaredReferenceMethods(
+            final Class<?> type, final List<Requirement> base, final byte[] referenceBytes) {
+        final ClassfileMethodTable table = ClassfileMethodTable.parse(referenceBytes);
+        if (table == null) {
+            throw new IllegalStateException("matrix reference classfile could not be parsed: " + type.getName());
+        }
+        final List<Requirement> all = new ArrayList<>(base);
+        for (final ClassfileMethodTable.MethodKey key : table.methodKeys()) {
+            if (!"<init>".equals(key.name()) && !"<clinit>".equals(key.name())) {
+                all.add(new Requirement(type, key.name(), key.descriptor()));
+            }
+        }
+        return all;
     }
 
     private static byte[] readReferenceBytesOnce(

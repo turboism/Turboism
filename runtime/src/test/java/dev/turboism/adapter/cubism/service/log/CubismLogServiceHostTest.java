@@ -187,7 +187,7 @@ class CubismLogServiceHostTest {
 
     private record FakeLevel(String name) {}
 
-    private static final class FakeLogEvent {
+    private static final class FakeLogEvent implements CubismLogServiceHost.LogEventView {
         private final FakeLevel level;
         private final String loggerName;
         private final FakeMessage message;
@@ -201,24 +201,29 @@ class CubismLogServiceHostTest {
             this.thrown = thrown;
         }
 
-        public FakeLevel getLevel() {
-            return level;
+        @Override
+        public String levelName() {
+            return level.name();
         }
 
-        public String getLoggerName() {
+        @Override
+        public String formattedMessage() {
+            return message.getFormattedMessage();
+        }
+
+        @Override
+        public long timeMillis() {
+            return 100L;
+        }
+
+        @Override
+        public String loggerName() {
             return loggerName;
         }
 
-        public FakeMessage getMessage() {
-            return message;
-        }
-
-        public Throwable getThrown() {
+        @Override
+        public Throwable thrown() {
             return thrown;
-        }
-
-        public long getTimeMillis() {
-            return 100L;
         }
     }
 

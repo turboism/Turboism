@@ -373,8 +373,12 @@ final class RuntimeViewContextMenuRegistrySceneGraphTest {
                 "package com.live2d.graphics3d.type; public class GRectF { public final float w, h; public GRectF(float x, float y, float w, float h) { this.w = w; this.h = h; } public float getWidth() { return w; } public float getHeight() { return h; } }");
         writeJava(
                 src,
+                "com.live2d.graphics3d.entity.Entities",
+                "package com.live2d.graphics3d.entity; public class Entities { public final java.util.List<Object> list = new java.util.ArrayList<>(); public void add(GEntity e, int idx) { e.parent = null; list.add(e); } public void remove(GEntity e) { list.remove(e); } public java.util.List<Object> getList() { return list; } }");
+        writeJava(
+                src,
                 "com.live2d.graphics3d.entity.GEntity",
-                "package com.live2d.graphics3d.entity; public class GEntity { public GEntity parent; public final ChildList children = new ChildList(); public ChildList getChildren() { return children; } public GEntity getParentEntity() { return parent; } public static class ChildList { public final java.util.List<Object> list = new java.util.ArrayList<>(); public void add(GEntity e, int idx) { e.parent = null; list.add(e); } public void remove(GEntity e) { list.remove(e); } public java.util.List<Object> getList() { return list; } } }");
+                "package com.live2d.graphics3d.entity; public class GEntity { public GEntity parent; public final Entities children = new Entities(); public Entities getChildren() { return children; } public GEntity getParentEntity() { return parent; } public void setEnabled(boolean v) {} public void dispose() {} }");
         writeJava(
                 src,
                 "com.live2d.graphics3d.sceneGraph.GSceneGraph",
@@ -394,12 +398,20 @@ final class RuntimeViewContextMenuRegistrySceneGraphTest {
                 "package com.live2d.cubism.view.context.guiEntity; import com.live2d.graphics.CImageResource; public class q { public q(CImageResource a, CImageResource b, CImageResource c, CImageResource d, CImageResource e, CImageResource f, CImageResource g) {} }");
         writeJava(
                 src,
+                "com.live2d.cubism.view.context.guiEntity.AGButtonEntity",
+                "package com.live2d.cubism.view.context.guiEntity; import com.live2d.graphics3d.entity.GEntity; import com.live2d.graphics3d.type.GRectF; public class AGButtonEntity extends GEntity { protected GRectF rect; private boolean buttonEnabled; private boolean buttonSelected; public void setButtonEnabled(boolean v) { buttonEnabled = v; } public void setButtonSelected(boolean v) { buttonSelected = v; } public boolean isButtonSelected() { return buttonSelected; } public GRectF getRectOnComponent() { return rect; } }");
+        writeJava(
+                src,
+                "com.live2d.cubism.view.context.guiEntity.AGSimpleIconButtonEntity",
+                "package com.live2d.cubism.view.context.guiEntity; import com.live2d.graphics3d.entity.GEntity; import com.live2d.graphics3d.type.GRectF; public class AGSimpleIconButtonEntity extends AGButtonEntity { public void setSelected(GEntity e) {} public void setBoundsOnComponent(GRectF r, float s) { rect = r; } }");
+        writeJava(
+                src,
                 "com.live2d.cubism.view.context.guiEntity.GToggleIconButtonEntity",
-                "package com.live2d.cubism.view.context.guiEntity; import com.live2d.graphics3d.entity.GEntity; import com.live2d.graphics3d.type.GRectF; import kotlin.jvm.functions.Function3; public class GToggleIconButtonEntity extends GEntity { private final String name; private GRectF rect; private boolean buttonEnabled; private boolean buttonSelected; public GToggleIconButtonEntity(String name) { this.name = name; } public void setOnAction(Function3 fn) {} public void setButtonEnabled(boolean v) { buttonEnabled = v; } public void setEnabled(boolean v) {} public void setButtonSelected(boolean v) { buttonSelected = v; } public boolean isButtonSelected() { return buttonSelected; } public void setSelected(GEntity e) {} public GRectF getRectOnComponent() { return rect; } public void setBoundsOnComponent(GRectF r, float s) { rect = r; } public void dispose() {} @Override public String toString() { return name; } }");
+                "package com.live2d.cubism.view.context.guiEntity; import kotlin.jvm.functions.Function3; public class GToggleIconButtonEntity extends AGSimpleIconButtonEntity { private final String name; public GToggleIconButtonEntity(String name) { this.name = name; } public void setOnAction(Function3 fn) {} @Override public String toString() { return name; } }");
         writeJava(
                 src,
                 "com.live2d.cubism.view.context.a.b",
-                "package com.live2d.cubism.view.context.a; import com.live2d.cubism.view.context.guiEntity.*; import com.live2d.graphics3d.sceneGraph.GSceneGraph; import com.live2d.graphics3d.type.GRectF; import com.live2d.type.CFont; public class b { public final java.util.List<Object> H = new java.util.ArrayList<>(); private final GSceneGraph graph = new GSceneGraph(); public b() { H.add(\"native-0\"); } public GSceneGraph e() { return graph; } private static GToggleIconButtonEntity a(b strip, String name, CFont f, GRectF r, boolean b1, boolean b2, q icons, int sz, Object o) { return new GToggleIconButtonEntity(name); } }");
+                "package com.live2d.cubism.view.context.a; import com.live2d.cubism.view.context.guiEntity.*; import com.live2d.graphics3d.sceneGraph.GSceneGraph; import com.live2d.graphics3d.type.GRectF; import com.live2d.type.CFont; public class b { public final java.util.ArrayList<Object> H = new java.util.ArrayList<>(); private final GSceneGraph graph = new GSceneGraph(); public b() { H.add(\"native-0\"); } public GSceneGraph e() { return graph; } private static GToggleIconButtonEntity a(b strip, String name, CFont f, GRectF r, boolean b1, boolean b2, q icons, int sz, Object o) { return new GToggleIconButtonEntity(name); } }");
 
         final javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
         final List<String> sources = new ArrayList<>();

@@ -34,6 +34,7 @@ final class SessionSelectionOps implements SelectionOps {
 
     @Override
     public List<ModelObjectId> selectedObjects() throws EditSessionException {
+        ops.requireAdmitting();
         return ops.dispatch("GetSelectedObjects", access -> {
             ops.require(
                     access,
@@ -46,6 +47,7 @@ final class SessionSelectionOps implements SelectionOps {
 
     @Override
     public boolean addSelectedObjects(final AddSelectedObjects request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddSelectedObjects", access -> {
             // Union-write needs the current selection, so the read member must be admitted too.
@@ -84,6 +86,7 @@ final class SessionSelectionOps implements SelectionOps {
 
     @Override
     public boolean clearSelectedObjects() throws EditSessionException {
+        ops.requireAdmitting();
         return ops.dispatch("ClearSelectedObjects", access -> {
             ops.require(
                     access,
