@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.fade.FadeCommandHost;
+import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
+import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandExecutor;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -48,11 +51,13 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver animationCommandResolver;
+    private final VerifiedFadeCommandExecutor fadeExecutor;
 
     VerifiedAnimationEffectCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver animationCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.animationCommandResolver = animationCommandResolver;
+        this.fadeExecutor = new VerifiedFadeCommandExecutor(asFadeHost());
     }
 
     @Override
@@ -70,227 +75,11 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
         return switch (request.command()) {
-            case FADE_SETTING -> fadeSetting((EditorFadeSettingRequest) request);
-            case REFLECT_FADE -> reflectFade((EditorReflectFadeRequest) request);
+            case FADE_SETTING -> fadeExecutor.fadeSetting((EditorFadeSettingRequest) request);
+            case REFLECT_FADE -> fadeExecutor.reflectFade((EditorReflectFadeRequest) request);
             case LIPSYNC -> lipSync((EditorLipSyncRequest) request);
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         };
-    }
-
-    private EditorCommandResult fadeSetting(final EditorFadeSettingRequest request) {
-        requireCommonAnimationSelectors();
-        VerifiedCommandSupport.requireResolvable(
-                animationCommandResolver,
-                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN,
-                Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN,
-                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT,
-                Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT);
-        final SceneContext scene = openSceneContext();
-        if (scene == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        if (isEditing(scene.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final int prevFadeIn = (Integer) support.callSites(animationCommandResolver)
-                .animationMovieInfoGetFadeIn()
-                .invoke(scene.movieInfo());
-        final int prevFadeOut = (Integer) support.callSites(animationCommandResolver)
-                .animationMovieInfoGetFadeOut()
-                .invoke(scene.movieInfo());
-        final int targetFadeIn = request.fadeInMillis();
-        final int targetFadeOut = request.fadeOutMillis();
-        final int undoPosBefore = support.undoPosition(scene.editMode());
-        try {
-            final Object groupUndo = support.callSites(animationCommandResolver)
-                    .animationSceneEditModeBeginEdit()
-                    .invoke(scene.editMode(), "Fade Setting");
-            registerSimpleUndo(
-                    groupUndo,
-                    "Fade Setting",
-                    scene.sceneDoc(),
-                    () -> {
-                        support.callSites(animationCommandResolver)
-                                .animationMovieInfoSetFadeIn()
-                                .invoke(scene.movieInfo(), targetFadeIn);
-                        support.callSites(animationCommandResolver)
-                                .animationMovieInfoSetFadeOut()
-                                .invoke(scene.movieInfo(), targetFadeOut);
-                    },
-                    () -> {
-                        final int currentIn = (Integer) support.callSites(animationCommandResolver)
-                                .animationMovieInfoGetFadeIn()
-                                .invoke(scene.movieInfo());
-                        if (currentIn != prevFadeIn) {
-                            support.callSites(animationCommandResolver)
-                                    .animationMovieInfoSetFadeIn()
-                                    .invoke(scene.movieInfo(), prevFadeIn);
-                        }
-                        final int currentOut = (Integer) support.callSites(animationCommandResolver)
-                                .animationMovieInfoGetFadeOut()
-                                .invoke(scene.movieInfo());
-                        if (currentOut != prevFadeOut) {
-                            support.callSites(animationCommandResolver)
-                                    .animationMovieInfoSetFadeOut()
-                                    .invoke(scene.movieInfo(), prevFadeOut);
-                        }
-                    });
-            support.callSites(animationCommandResolver)
-                    .animationMovieInfoSetFadeIn()
-                    .invoke(scene.movieInfo(), targetFadeIn);
-            support.callSites(animationCommandResolver)
-                    .animationMovieInfoSetFadeOut()
-                    .invoke(scene.movieInfo(), targetFadeOut);
-            final int actualIn = (Integer) support.callSites(animationCommandResolver)
-                    .animationMovieInfoGetFadeIn()
-                    .invoke(scene.movieInfo());
-            final int actualOut = (Integer) support.callSites(animationCommandResolver)
-                    .animationMovieInfoGetFadeOut()
-                    .invoke(scene.movieInfo());
-            if (actualIn != targetFadeIn || actualOut != targetFadeOut) {
-                throw new IllegalStateException("Fade readback mismatch: in=" + actualIn + " out=" + actualOut);
-            }
-            support.callSites(animationCommandResolver)
-                    .animationSceneEditModeEndEdit()
-                    .invoke(scene.editMode(), false, null);
-            markSceneDirtyAndRepaint(scene.sceneDoc());
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
-            rollbackOrThrow(scene.editMode(), undoPosBefore, failure);
-            throw failure;
-        }
-    }
-
-    private EditorCommandResult reflectFade(final EditorReflectFadeRequest request) {
-        requireCommonAnimationSelectors();
-        VerifiedCommandSupport.requireResolvable(
-                animationCommandResolver,
-                Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS,
-                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN,
-                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT,
-                Aliases.ANIMATION_MODEL_TRACK_CLASS,
-                Aliases.ANIMATION_MODEL_TRACK_GET_KEY_PARAM,
-                Aliases.ANIMATION_EFFECT_GET_ATTR_LIST,
-                Aliases.ANIMATION_ATTR_IS_EDITABLE,
-                Aliases.ANIMATION_ATTR_GET_OPTION_PARAM,
-                Aliases.ANIMATION_ATTR_SET_OPTION_PARAM,
-                Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_IN_MSEC,
-                Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_OUT_MSEC);
-        final SceneContext scene = openSceneContext();
-        if (scene == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        if (isEditing(scene.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object rawTracks = support.callSites(animationCommandResolver)
-                .animationSceneSourceAllTracks()
-                .invoke(scene.sceneSource());
-        if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Integer fadeInMillis = request.applyFadeIn()
-                ? (Integer) support.callSites(animationCommandResolver)
-                        .animationMovieInfoGetFadeIn()
-                        .invoke(scene.movieInfo())
-                : null;
-        final Integer fadeOutMillis = request.applyFadeOut()
-                ? (Integer) support.callSites(animationCommandResolver)
-                        .animationMovieInfoGetFadeOut()
-                        .invoke(scene.movieInfo())
-                : null;
-        final String fadeInKey =
-                request.applyFadeIn() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_IN_MSEC) : null;
-        final String fadeOutKey =
-                request.applyFadeOut() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_OUT_MSEC) : null;
-
-        final List<FadeOptionSnapshot> snapshots = new ArrayList<>();
-        for (Object track : tracks) {
-            if (track == null
-                    || !support.callSites(animationCommandResolver)
-                            .animationModelTrackClass()
-                            .isInstance(track)) {
-                continue;
-            }
-            for (Object attr : collectTrackParameterAttributes(track)) {
-                if (!Boolean.TRUE.equals(support.callSites(animationCommandResolver)
-                        .animationAttrIsEditable()
-                        .invoke(attr))) {
-                    continue;
-                }
-                final Object prevIn = fadeInKey != null
-                        ? support.callSites(animationCommandResolver)
-                                .animationAttrGetOptionParam()
-                                .invoke(attr, fadeInKey)
-                        : null;
-                final Object prevOut = fadeOutKey != null
-                        ? support.callSites(animationCommandResolver)
-                                .animationAttrGetOptionParam()
-                                .invoke(attr, fadeOutKey)
-                        : null;
-                snapshots.add(new FadeOptionSnapshot(attr, prevIn, prevOut));
-            }
-        }
-        if (snapshots.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-
-        final int undoPosBefore = support.undoPosition(scene.editMode());
-        try {
-            final Object groupUndo = support.callSites(animationCommandResolver)
-                    .animationSceneEditModeBeginEdit()
-                    .invoke(scene.editMode(), "Reflect Fade");
-            registerSimpleUndo(
-                    groupUndo,
-                    "Reflect Fade",
-                    scene.sceneDoc(),
-                    () -> {
-                        for (FadeOptionSnapshot snap : snapshots) {
-                            if (fadeInMillis != null) {
-                                support.callSites(animationCommandResolver)
-                                        .animationAttrSetOptionParam()
-                                        .invoke(snap.attr(), fadeInKey, fadeInMillis);
-                            }
-                            if (fadeOutMillis != null) {
-                                support.callSites(animationCommandResolver)
-                                        .animationAttrSetOptionParam()
-                                        .invoke(snap.attr(), fadeOutKey, fadeOutMillis);
-                            }
-                        }
-                    },
-                    () -> {
-                        for (FadeOptionSnapshot snap : snapshots) {
-                            if (fadeInKey != null) {
-                                support.callSites(animationCommandResolver)
-                                        .animationAttrSetOptionParam()
-                                        .invoke(snap.attr(), fadeInKey, snap.prevFadeIn());
-                            }
-                            if (fadeOutKey != null) {
-                                support.callSites(animationCommandResolver)
-                                        .animationAttrSetOptionParam()
-                                        .invoke(snap.attr(), fadeOutKey, snap.prevFadeOut());
-                            }
-                        }
-                    });
-            for (FadeOptionSnapshot snap : snapshots) {
-                if (fadeInMillis != null) {
-                    writeAndVerifyFadeOption(snap.attr(), fadeInKey, fadeInMillis);
-                }
-                if (fadeOutMillis != null) {
-                    writeAndVerifyFadeOption(snap.attr(), fadeOutKey, fadeOutMillis);
-                }
-            }
-            support.callSites(animationCommandResolver)
-                    .animationSceneEditModeEndEdit()
-                    .invoke(scene.editMode(), false, null);
-            markSceneDirtyAndRepaint(scene.sceneDoc());
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
-            rollbackOrThrow(scene.editMode(), undoPosBefore, failure);
-            throw failure;
-        }
     }
 
     private EditorCommandResult lipSync(final EditorLipSyncRequest request) {
@@ -622,7 +411,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private void registerSimpleUndo(
+    void registerSimpleUndo(
             final Object groupUndo,
             final String label,
             final Object sceneDoc,
@@ -1025,19 +814,6 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         return result;
     }
 
-    private void writeAndVerifyFadeOption(final Object attr, final String optionKey, final int expectedMillis) {
-        support.callSites(animationCommandResolver)
-                .animationAttrSetOptionParam()
-                .invoke(attr, optionKey, expectedMillis);
-        final Object raw = support.callSites(animationCommandResolver)
-                .animationAttrGetOptionParam()
-                .invoke(attr, optionKey);
-        if (!(raw instanceof Number number) || number.intValue() != expectedMillis) {
-            throw new IllegalStateException("Attribute fade option readback mismatch for key " + optionKey
-                    + ": expected=" + expectedMillis + " actual=" + raw);
-        }
-    }
-
     private Object bindAndVerifyLipSyncParameters(
             final Object targetTrack, final Object lipSyncEffect, final EditorLipSyncRequest request) {
         final Map<String, Object> attrIdsByParameterId = new LinkedHashMap<>();
@@ -1127,17 +903,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private String readStaticString(final String alias) {
-        final Object value = support.callSites(animationCommandResolver)
-                .staticFieldByAlias(alias)
-                .readStatic();
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalStateException("Verified static option key is invalid for alias: " + alias);
-        }
-        return text;
-    }
-
-    private void markSceneDirtyAndRepaint(final Object sceneDoc) {
+    void markSceneDirtyAndRepaint(final Object sceneDoc) {
         support.callSites(animationCommandResolver).animationSceneDocMarkDirty().invoke(sceneDoc);
         final VerifiedMemberResolver baseResolver = support.resolver();
         final Object pack = support.callSites(baseResolver).canvasCompletePack().invoke(support.appInstance());
@@ -1155,7 +921,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         return rawId.startsWith(LIVE2D_PARAM_ATTR_PREFIX) ? rawId.substring(LIVE2D_PARAM_ATTR_PREFIX.length()) : rawId;
     }
 
-    private void requireCommonAnimationSelectors() {
+    void requireCommonAnimationSelectors() {
         support.sceneContext().requireSceneDocumentSelectors();
         support.requireResolvable(
                 Aliases.CANVAS_UNDO_MANAGER,
@@ -1180,8 +946,12 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 Aliases.ANIMATION_UNDO_FACTORY_CREATE);
     }
 
-    private SceneContext openSceneContext() {
+    SceneContext openSceneContext() {
         final Object sceneDoc = support.sceneContext().activeSceneDocument();
+        return openSceneContext(sceneDoc);
+    }
+
+    SceneContext openSceneContext(final Object sceneDoc) {
         if (sceneDoc == null) {
             return null;
         }
@@ -1203,13 +973,13 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         return new SceneContext(sceneDoc, editMode, sceneSource, movieInfo);
     }
 
-    private boolean isEditing(final Object editMode) {
+    boolean isEditing(final Object editMode) {
         return (Boolean) support.callSites(animationCommandResolver)
                 .animationSceneEditModeIsEditing()
                 .invoke(editMode);
     }
 
-    private void rollbackOrThrow(final Object editMode, final int undoPosBefore, final Throwable failure) {
+    void rollbackOrThrow(final Object editMode, final int undoPosBefore, final Throwable failure) {
         try {
             support.rollbackEdit(editMode, undoPosBefore);
         } catch (RuntimeException | Error rollbackFailure) {
@@ -1218,9 +988,102 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private record SceneContext(Object sceneDoc, Object editMode, Object sceneSource, Object movieInfo) {}
+    private void rollbackCommittedScene(final Object editMode, final int undoPosBefore) {
+        final VerifiedMemberResolver baseResolver = support.resolver();
+        final Object undoManager =
+                support.callSites(baseResolver).canvasUndoManager().invoke(editMode);
+        final int posAfter =
+                (Integer) support.callSites(baseResolver).canvasUndoPos().invoke(undoManager);
+        if (posAfter > undoPosBefore) {
+            support.callSites(baseResolver).canvasUndo().invoke(undoManager);
+        }
+        final int posRestored =
+                (Integer) support.callSites(baseResolver).canvasUndoPos().invoke(undoManager);
+        if (posRestored != undoPosBefore || isEditing(editMode)) {
+            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                    "committed scene rollback unverified: expectedUndoPos=" + undoPosBefore + " actual=" + posRestored,
+                    null);
+        }
+    }
 
-    private record FadeOptionSnapshot(Object attr, Object prevFadeIn, Object prevFadeOut) {}
+    private FadeCommandHost asFadeHost() {
+        return new FadeCommandHost() {
+            @Override
+            public void requireCommonAnimationSelectors() {
+                VerifiedAnimationEffectCommandExecutor.this.requireCommonAnimationSelectors();
+            }
+
+            @Override
+            public void requireAnimationSelectors(final String... aliases) {
+                VerifiedCommandSupport.requireResolvable(animationCommandResolver, aliases);
+            }
+
+            @Override
+            public FadeCommandHost.SceneContext openSceneContext() {
+                return toFadeSceneContext(VerifiedAnimationEffectCommandExecutor.this.openSceneContext());
+            }
+
+            @Override
+            public FadeCommandHost.SceneContext openSceneContext(final Object sceneDoc) {
+                return toFadeSceneContext(VerifiedAnimationEffectCommandExecutor.this.openSceneContext(sceneDoc));
+            }
+
+            @Override
+            public boolean isEditing(final Object editMode) {
+                return VerifiedAnimationEffectCommandExecutor.this.isEditing(editMode);
+            }
+
+            @Override
+            public int undoPosition(final Object editMode) {
+                return support.undoPosition(editMode);
+            }
+
+            @Override
+            public void registerSimpleUndo(
+                    final Object groupUndo,
+                    final String label,
+                    final Object sceneDoc,
+                    final Runnable redoAction,
+                    final Runnable undoAction) {
+                VerifiedAnimationEffectCommandExecutor.this.registerSimpleUndo(
+                        groupUndo, label, sceneDoc, redoAction, undoAction);
+            }
+
+            @Override
+            public void markSceneDirtyAndRepaint(final Object sceneDoc) {
+                VerifiedAnimationEffectCommandExecutor.this.markSceneDirtyAndRepaint(sceneDoc);
+            }
+
+            @Override
+            public void rollbackOrThrow(final Object editMode, final int undoPosBefore, final Throwable failure) {
+                VerifiedAnimationEffectCommandExecutor.this.rollbackOrThrow(editMode, undoPosBefore, failure);
+            }
+
+            @Override
+            public void rollbackEdit(final Object editMode, final int undoPosBefore) {
+                support.rollbackEdit(editMode, undoPosBefore);
+            }
+
+            @Override
+            public void rollbackCommittedScene(final Object editMode, final int undoPosBefore) {
+                VerifiedAnimationEffectCommandExecutor.this.rollbackCommittedScene(editMode, undoPosBefore);
+            }
+
+            @Override
+            public GeneratedFadeCommandCallSites fadeCallSites() {
+                return support.fadeCallSites(animationCommandResolver);
+            }
+        };
+    }
+
+    private static FadeCommandHost.SceneContext toFadeSceneContext(final SceneContext scene) {
+        return scene == null
+                ? null
+                : new FadeCommandHost.SceneContext(
+                        scene.sceneDoc(), scene.editMode(), scene.sceneSource(), scene.movieInfo());
+    }
+
+    private record SceneContext(Object sceneDoc, Object editMode, Object sceneSource, Object movieInfo) {}
 
     private record LipSyncAttrEdit(String name, Object attr, Object prevValue, double targetValue) {}
 

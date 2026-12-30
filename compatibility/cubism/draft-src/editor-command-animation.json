@@ -35,6 +35,12 @@
     }
   ],
   "entries": {
+    "cubism.editor-command.animation.animation-content.scene-docs": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.attr-f.get-key-frames": [
       {
         "versions": "5.0.00-5.3.05",
@@ -110,6 +116,24 @@
     "cubism.editor-command.animation.create": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.effect.companion": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.effect.companion.key-attr-fade-in": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.effect.companion.key-attr-fade-out": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 0
       }
     ],
@@ -233,6 +257,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.live2d-model-track.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.live2d-model-track.model-source-file": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.model-track.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -341,6 +377,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.scene-doc.animation-content": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.scene-doc.edit-mode": [
       {
         "versions": "5.0.00-5.3.05",
@@ -383,15 +425,45 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.scene-edit-mode.selector": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.scene-source.all-tracks": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.scene-source.get-track-source": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.scene-source.guid": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.scene-source.movie-info": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.scene-source.scene-name": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.scene-source.timeline-info": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 0
       }
     ],
@@ -428,6 +500,30 @@
     "cubism.editor-command.animation.sound-track.get-start-frame": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.timeline-info.active-track": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.timeline-info.selected-attrs": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.track-guid.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.track-selector.selected-guids": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 0
       }
     ],

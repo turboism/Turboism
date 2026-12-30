@@ -707,6 +707,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.44
 
+- Extend `fade_setting` (`-1` inherit duration and optional `scope`) and `reflect_fade` (optional `sourceModelTrackName` and `targetSceneNames`) MCP parameterized command contracts for Cubism 5.3.00+.
 - Support optional `sceneScope` (`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`) in MCP motion, video, animated GIF, and PNG sequence export options via `EditorSceneExportScope`.
 
 ### 0.68.43

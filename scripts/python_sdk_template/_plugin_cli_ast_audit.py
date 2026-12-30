@@ -277,8 +277,10 @@ def _inspect_wildcard_symbol(
         if wildcard_mod == "asyncio" and canonical in _ASYNCIO_NETWORK_ATTRS:
             recorder.add(_CAT_NETWORK_IO, f"asyncio.{canonical}", (_PERM_NETWORK_FETCH,))
             return True
-        if wildcard_mod == "operator" and canonical in _OPERATOR_DYNAMIC_ATTRS:
-            recorder.add(_CAT_DYNAMIC_REFLECTION, f"operator.{canonical}", (_PERM_HOST_UNSAFE,))
+        if wildcard_mod in ("operator", "_operator") and canonical in _OPERATOR_DYNAMIC_ATTRS:
+            recorder.add(
+                _CAT_DYNAMIC_REFLECTION, f"{wildcard_mod}.{canonical}", (_PERM_HOST_UNSAFE,)
+            )
             return True
         if wildcard_mod == "sys" and canonical in _SYS_DYNAMIC_ATTRS:
             recorder.add(_CAT_DYNAMIC_REFLECTION, f"sys.{canonical}", (_PERM_HOST_UNSAFE,))
@@ -354,7 +356,10 @@ def _inspect_qualified_symbol(
         if method_name in _ASYNCIO_NETWORK_ATTRS:
             recorder.add(_CAT_NETWORK_IO, f"*.{method_name}", (_PERM_NETWORK_FETCH,))
 
-    if "operator" in imported_partial_sensitive_modules and method_name in _OPERATOR_DYNAMIC_ATTRS:
+    if (
+        imported_partial_sensitive_modules & {"operator", "_operator"}
+        and method_name in _OPERATOR_DYNAMIC_ATTRS
+    ):
         recorder.add(_CAT_DYNAMIC_REFLECTION, f"*.{method_name}", (_PERM_HOST_UNSAFE,))
 
     if imported_partial_sensitive_modules & _IO_LIKE_MODULES and method_name in _IO_OPEN_ATTRS:

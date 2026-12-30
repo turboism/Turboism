@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
@@ -22,6 +23,8 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedFadeCommandCallSites>
+            fadeCallSitesByResolver = new java.util.IdentityHashMap<>();
     private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandKeyformCallSites>
             keyformCallSitesByResolver = new java.util.IdentityHashMap<>();
     private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandDomainCallSites>
@@ -664,6 +667,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
                 r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
     }
 
+    synchronized GeneratedFadeCommandCallSites fadeCallSites(final VerifiedMemberResolver targetResolver) {
+        return fadeCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedFadeCommandCallSites::bind);
+    }
+
     synchronized GeneratedCommandKeyformCallSites keyformCallSites(final VerifiedMemberResolver targetResolver) {
         return keyformCallSitesByResolver.computeIfAbsent(
                 Objects.requireNonNull(targetResolver, "resolver"), GeneratedCommandKeyformCallSites::bind);
@@ -749,6 +757,18 @@ final class VerifiedCommandSupport implements AutoCloseable {
             }
         }
         callSitesByResolver.clear();
+        for (final GeneratedFadeCommandCallSites sites : fadeCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        fadeCallSitesByResolver.clear();
         try {
             sceneContext.close();
         } catch (RuntimeException failure) {
