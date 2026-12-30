@@ -226,6 +226,12 @@ public final class PerformanceProbeReportWriter {
                 item.put("loadedCaptures", metrics.loadedCaptures());
                 item.put("loadedCaptureMs", metrics.loadedCaptureMs());
                 item.put("batchRetransforms", metrics.batchRetransforms());
+                item.put("precaptureMs", metrics.precaptureMs());
+                item.put("bindMs", metrics.bindMs());
+                item.put("prepareMs", metrics.prepareMs());
+                item.put("retransformMs", metrics.retransformMs());
+                item.put("referenceReads", metrics.referenceReads());
+                item.put("referenceReadMs", metrics.referenceReadMs());
                 phases.put(phase, item);
             });
             section.put("hookPhases", phases);

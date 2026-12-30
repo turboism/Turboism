@@ -5,6 +5,7 @@ import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPermissionCancellation;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import java.util.List;
 
 /** Thread-safe callbacks from one identified ACP client to the plugin controller. */
@@ -117,6 +118,25 @@ public interface AcpListener {
      * @param commands the commands
      */
     default void availableCommands(final AcpClient source, final String sessionId, final List<String> commands) {}
+
+    /**
+     * Agent-pushed list of structured slash command descriptors available for the session.
+     *
+     * @param source the source
+     * @param sessionId the session id
+     * @param commands the structured command descriptors
+     */
+    default void availableCommandDescriptors(
+            final AcpClient source,
+            final String sessionId,
+            final List<AcpSlashCommandSupport.CommandDescriptor> commands) {
+        availableCommands(
+                source,
+                sessionId,
+                commands.stream()
+                        .map(AcpSlashCommandSupport.CommandDescriptor::name)
+                        .toList());
+    }
 
     /**
      * Agent-pushed plan or todo checklist for the active session.

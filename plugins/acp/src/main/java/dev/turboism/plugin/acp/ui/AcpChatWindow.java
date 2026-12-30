@@ -119,10 +119,6 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     final JTextArea prompt = new AcpComposerPanel.PromptArea();
     final AcpSlashCommands slashCommands = new AcpSlashCommands(prompt);
-
-    final Map<String, JButton> localCommands = new LinkedHashMap<>();
-    List<String> agentCommands = List.of();
-    boolean nativeCodex;
     final JButton send = new JButton();
     final JButton waitToSend = new JButton();
     final JButton sendNow = new JButton();
@@ -827,6 +823,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showCommands(final List<String> commands, final boolean codex) {
         composerInput.showCommands(commands, codex);
+    }
+
+    @Override
+    public void showCommandDescriptors(
+            final List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> commands,
+            final boolean codex) {
+        composerInput.showCommandDescriptors(commands, codex);
     }
 
     /**
