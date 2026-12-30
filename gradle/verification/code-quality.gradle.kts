@@ -138,6 +138,7 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/test/shared-utils-guardrail-allowlist.json",
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/test/adapter-reflection-guardrail-allowlist.json",
+        "scripts/test/validation-guardrail-allowlist.json",
         fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
         "scripts/python_sdk_template/plugin_cli.py",
         fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
@@ -253,7 +254,8 @@ tasks.register<Exec>("checkValidationToolsSync") {
     description = "Rejects duplicated validation probe tool sources outside validation/shared/src."
     workingDir(rootDir)
     inputs.file("scripts/test/check_validation_tools_sync.py")
-    inputs.files(fileTree("validation") { include("**/*.java") })
+    inputs.file("validation/shared/probe-host-mappings.json")
+    inputs.files(fileTree("validation") { include("**/*.java", "**/build.sh") })
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/test/check_validation_tools_sync.py", rootDir.absolutePath)
 }

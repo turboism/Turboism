@@ -23,8 +23,13 @@ final class ReportCompletion {
         this.writer = writer;
     }
 
-    synchronized boolean frozen() { return frozen != null; }
-    synchronized boolean persisted() { return persisted; }
+    synchronized boolean frozen() {
+        return frozen != null;
+    }
+
+    synchronized boolean persisted() {
+        return persisted;
+    }
 
     synchronized void finish(final String reason) throws Exception {
         if (persisted) return;
@@ -46,7 +51,8 @@ final class ReportCompletion {
         try {
             finish(reason);
         } catch (Exception failure) {
-            System.err.println("ATLAS_IMAGE_LOAD_PROBE_REPORT_FAILED " + failure.getClass().getSimpleName());
+            System.err.println(
+                    "ATLAS_IMAGE_LOAD_PROBE_REPORT_FAILED " + failure.getClass().getSimpleName());
         }
     }
 }

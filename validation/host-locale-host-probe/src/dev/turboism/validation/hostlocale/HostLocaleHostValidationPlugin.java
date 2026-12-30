@@ -1,10 +1,9 @@
 package dev.turboism.validation.hostlocale;
 
-import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,15 +15,15 @@ import java.util.Locale;
  * host. It only uses the public SDK ({@code uiHost().hostLocale()}) plus plain
  * JDK APIs; it never imports or reflects {@code com.live2d.*} types.
  *
-     * <p>The assertion is the contract of the API itself: the returned Locale must
-     * equal the effective UI language — the locale Cubism applied from
-     * {@code File → Environment Settings → General → Language} (the process
-     * default locale), falling back to the host JVM {@code user.language}/
-     * {@code user.country} when the process default carries no language and then
-     * to DISPLAY; normalized for zh scripts (zh-CN/zh-SG → zh-Hans, zh-TW/zh-HK/
-     * zh-MO → zh-Hant, other script-less zh such as Wine-rewritten zh-US →
-     * zh-Hans). The launcher's {@code -Duser.language} only selects the build's
-     * language version, so it must not win when the two disagree.</p>
+ * <p>The assertion is the contract of the API itself: the returned Locale must
+ * equal the effective UI language — the locale Cubism applied from
+ * {@code File → Environment Settings → General → Language} (the process
+ * default locale), falling back to the host JVM {@code user.language}/
+ * {@code user.country} when the process default carries no language and then
+ * to DISPLAY; normalized for zh scripts (zh-CN/zh-SG → zh-Hans, zh-TW/zh-HK/
+ * zh-MO → zh-Hant, other script-less zh such as Wine-rewritten zh-US →
+ * zh-Hans). The launcher's {@code -Duser.language} only selects the build's
+ * language version, so it must not win when the two disagree.</p>
  */
 public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
 
@@ -62,9 +61,13 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
 
     private void runWhenHostReady() {
         if (!awaitHostReady()) {
-            writeResult("readiness-timeout", "FAIL", "MATCHED-READY-RUNNING", "missing", List.of(
-                "preview-runtime-report did not reach identityState=MATCHED adapterState=READY runtimeState=RUNNING"
-            ));
+            writeResult(
+                    "readiness-timeout",
+                    "FAIL",
+                    "MATCHED-READY-RUNNING",
+                    "missing",
+                    List.of(
+                            "preview-runtime-report did not reach identityState=MATCHED adapterState=READY runtimeState=RUNNING"));
             context.logger().warn("HOST_LOCALE_MATRIX_RESULT status=FAIL phase=readiness");
             Runtime.getRuntime().halt(2);
             return;
@@ -81,8 +84,8 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
             try {
                 final String json = Files.readString(report);
                 if (json.contains("\"identityState\":\"MATCHED\"")
-                    && json.contains("\"adapterState\":\"READY\"")
-                    && json.contains("\"runtimeState\":\"RUNNING\"")) {
+                        && json.contains("\"adapterState\":\"READY\"")
+                        && json.contains("\"runtimeState\":\"RUNNING\"")) {
                     return true;
                 }
             } catch (java.io.IOException unavailable) {
@@ -102,11 +105,17 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
         final List<String> failures = new ArrayList<>();
         final Locale actual;
         try {
-            actual = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).hostLocale();
+            actual = context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .hostLocale();
         } catch (RuntimeException failure) {
-            writeResult("hostLocale-call", "FAIL", "non-throwing", failure.getClass().getSimpleName(), List.of(
-                "hostLocale threw " + failure.getClass().getSimpleName()
-            ));
+            writeResult(
+                    "hostLocale-call",
+                    "FAIL",
+                    "non-throwing",
+                    failure.getClass().getSimpleName(),
+                    List.of("hostLocale threw " + failure.getClass().getSimpleName()));
             context.logger().warn("HOST_LOCALE_MATRIX_RESULT status=FAIL phase=api-call");
             Runtime.getRuntime().halt(2);
             return;
@@ -124,21 +133,17 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
         final String language = System.getProperty("user.language", "");
         final String country = System.getProperty("user.country", "");
         final Locale raw = !appliedDefault.getLanguage().isBlank()
-            ? appliedDefault
-            : language.isBlank()
-                ? Locale.getDefault(Locale.Category.DISPLAY)
-                : new Locale(language, country);
+                ? appliedDefault
+                : language.isBlank() ? Locale.getDefault(Locale.Category.DISPLAY) : new Locale(language, country);
         final Locale expected;
         if ("zh".equals(raw.getLanguage()) && raw.getScript().isBlank()) {
-            final String script = switch (raw.getCountry()) {
-                case "CN", "SG" -> "Hans";
-                case "TW", "HK", "MO" -> "Hant";
-                default -> "Hans";
-            };
-            expected = new Locale.Builder()
-                .setLanguage("zh")
-                .setScript(script)
-                .build();
+            final String script =
+                    switch (raw.getCountry()) {
+                        case "CN", "SG" -> "Hans";
+                        case "TW", "HK", "MO" -> "Hant";
+                        default -> "Hans";
+                    };
+            expected = new Locale.Builder().setLanguage("zh").setScript(script).build();
         } else {
             expected = raw;
         }
@@ -162,34 +167,30 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
             return;
         }
         final String requested = requestedLocale();
-        final Locale expectedLocalization = "system".equalsIgnoreCase(requested)
-            ? expected : normalize(Locale.forLanguageTag(requested));
+        final Locale expectedLocalization =
+                "system".equalsIgnoreCase(requested) ? expected : normalize(Locale.forLanguageTag(requested));
         if (!expectedLocalization.equals(localization.locale())) {
-            failures.add("localization mismatch expected=" + expectedLocalization.toLanguageTag()
-                + " actual=" + localization.locale().toLanguageTag());
+            failures.add("localization mismatch expected=" + expectedLocalization.toLanguageTag() + " actual="
+                    + localization.locale().toLanguageTag());
         }
         if (localizedProbe == null || localizedProbe.isBlank() || localizedProbe.startsWith("⟦")) {
             failures.add("probe catalog lookup was not deterministic: " + localizedProbe);
         }
         final String status = failures.isEmpty() ? "PASS" : "FAIL";
-        if (!writeResult(
-            "hostLocale-equality",
-            status,
-            expected.toLanguageTag(),
-            actualTag,
-            failures
-        )) {
+        if (!writeResult("hostLocale-equality", status, expected.toLanguageTag(), actualTag, failures)) {
             failures.add("result file could not be written");
         }
-        context.logger().info("HOST_LOCALE_MATRIX_RESULT status=" + status
-            + " expected=" + expected.toLanguageTag()
-            + " actual=" + actualTag
-            + " localization=" + localization.locale().toLanguageTag()
-            + " probe=" + localizedProbe
-            + " requested=" + requested
-            + " userLanguage=" + System.getProperty("user.language", "<unset>")
-            + " defaultLocale=" + Locale.getDefault().toLanguageTag()
-            + " display=" + Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag());
+        context.logger()
+                .info("HOST_LOCALE_MATRIX_RESULT status=" + status
+                        + " expected=" + expected.toLanguageTag()
+                        + " actual=" + actualTag
+                        + " localization=" + localization.locale().toLanguageTag()
+                        + " probe=" + localizedProbe
+                        + " requested=" + requested
+                        + " userLanguage=" + System.getProperty("user.language", "<unset>")
+                        + " defaultLocale=" + Locale.getDefault().toLanguageTag()
+                        + " display="
+                        + Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag());
         try {
             Thread.sleep(PASS_SETTLE_MILLIS);
         } catch (InterruptedException interrupted) {
@@ -209,17 +210,21 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
 
     private static Locale normalize(final Locale locale) {
         if (!"zh".equals(locale.getLanguage()) || !locale.getScript().isBlank()) return locale;
-        final String script = switch (locale.getCountry()) {
-            case "CN", "SG" -> "Hans";
-            case "TW", "HK", "MO" -> "Hant";
-            default -> "Hans";
-        };
+        final String script =
+                switch (locale.getCountry()) {
+                    case "CN", "SG" -> "Hans";
+                    case "TW", "HK", "MO" -> "Hant";
+                    default -> "Hans";
+                };
         return new Locale.Builder().setLanguage("zh").setScript(script).build();
     }
 
     private String hostLocaleTag() {
         try {
-            final Locale locale = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).hostLocale();
+            final Locale locale = context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .hostLocale();
             return locale == null ? "null" : locale.toLanguageTag();
         } catch (RuntimeException failure) {
             return "error:" + failure.getClass().getSimpleName();
@@ -241,31 +246,58 @@ public final class HostLocaleHostValidationPlugin implements TurboismPlugin {
             return "error:" + failure.getClass().getSimpleName();
         }
     }
+
     private boolean writeResult(
-        final String assertion,
-        final String status,
-        final String expected,
-        final String actual,
-        final List<String> failures
-    ) {
+            final String assertion,
+            final String status,
+            final String expected,
+            final String actual,
+            final List<String> failures) {
         final StringBuilder result = new StringBuilder()
-            .append("schemaVersion=1\n")
-            .append("runId=").append(System.getProperty("turboism.validation.runId", "unspecified")).append('\n')
-            .append("requestedLocaleSource=").append("system".equalsIgnoreCase(requestedLocale()) ? "SYSTEM" : "JVM_PROPERTY").append('\n')
-            .append("requestedLocaleTag=").append(requestedLocale()).append('\n')
-            .append("hostLocale=").append(hostLocaleTag()).append('\n')
-            .append("localizationLocale=").append(localizationLocaleTag()).append('\n')
-            .append("localizedLookup=").append(localizedProbe()).append('\n')
-            .append("assertion=").append(assertion).append('\n')
-            .append("expected=").append(expected).append('\n')
-            .append("actual=").append(actual).append('\n')
-            .append("status=").append(status).append('\n')
-            .append("failures=").append(failures.size()).append('\n');
+                .append("schemaVersion=1\n")
+                .append("runId=")
+                .append(System.getProperty("turboism.validation.runId", "unspecified"))
+                .append('\n')
+                .append("requestedLocaleSource=")
+                .append("system".equalsIgnoreCase(requestedLocale()) ? "SYSTEM" : "JVM_PROPERTY")
+                .append('\n')
+                .append("requestedLocaleTag=")
+                .append(requestedLocale())
+                .append('\n')
+                .append("hostLocale=")
+                .append(hostLocaleTag())
+                .append('\n')
+                .append("localizationLocale=")
+                .append(localizationLocaleTag())
+                .append('\n')
+                .append("localizedLookup=")
+                .append(localizedProbe())
+                .append('\n')
+                .append("assertion=")
+                .append(assertion)
+                .append('\n')
+                .append("expected=")
+                .append(expected)
+                .append('\n')
+                .append("actual=")
+                .append(actual)
+                .append('\n')
+                .append("status=")
+                .append(status)
+                .append('\n')
+                .append("failures=")
+                .append(failures.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            result.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            result.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
-        result.append("terminal=").append("FAIL".equals(status) ? "FAIL" : "PASS").append('\n');
+        result.append("terminal=")
+                .append("FAIL".equals(status) ? "FAIL" : "PASS")
+                .append('\n');
         try {
             Files.writeString(stateDir.resolve(RESULT_FILE), result);
             return true;

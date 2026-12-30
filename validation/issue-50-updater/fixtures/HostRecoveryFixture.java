@@ -19,8 +19,9 @@ public final class HostRecoveryFixture {
 
     public static void main(final String[] args) throws Exception {
         if (args.length == 0) {
-            System.err.println("usage: HostRecoveryFixture <init|baseline|seed|restage|apply|status|blocked|cancel|chain> "
-                    + "--home <labHome> [--plugins a,b] [--out <file>]");
+            System.err.println(
+                    "usage: HostRecoveryFixture <init|baseline|seed|restage|apply|status|blocked|cancel|chain> "
+                            + "--home <labHome> [--plugins a,b] [--out <file>]");
             System.exit(2);
             return;
         }
@@ -51,25 +52,27 @@ public final class HostRecoveryFixture {
     private static void init(final Path requested) throws Exception {
         final Path home = LabHomeGuard.confineUnderBase(requested);
         LabHomeGuard.createIsolatedHome(home);
-        for (final String dir : List.of(
-                "plugins",
-                "state/runtime/plugin-management/packages",
-                "state/runtime/update/helper")) {
+        for (final String dir :
+                List.of("plugins", "state/runtime/plugin-management/packages", "state/runtime/update/helper")) {
             Files.createDirectories(home.resolve(dir));
         }
-        Files.writeString(home.resolve("README.txt"), "issue50 recovery lab baseline README\n",
-                java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
-        Files.writeString(home.resolve("config.json"), "{\"comment\":\"issue50 recovery lab baseline config\"}\n",
-                java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
+        Files.writeString(
+                home.resolve("README.txt"),
+                "issue50 recovery lab baseline README\n",
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE);
+        Files.writeString(
+                home.resolve("config.json"),
+                "{\"comment\":\"issue50 recovery lab baseline config\"}\n",
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE);
         System.out.println("LAB_INITIALIZED: " + home);
         System.out.println("Next: copy the staged turboism-agent.jar, installed-build.json and the real plugin JARs "
                 + "into this home, then run `baseline`.");
     }
 
     private static void baseline(final Path home, final Path requestedOut) throws Exception {
-        final Path out = requestedOut != null
-                ? requestedOut
-                : home.resolve("state/runtime/issue50-lab-baseline.txt");
+        final Path out = requestedOut != null ? requestedOut : home.resolve("state/runtime/issue50-lab-baseline.txt");
         LabHomeGuard.recordBaseline(home, out);
         System.out.println("BASELINE_RECORDED: " + out);
     }
@@ -93,8 +96,8 @@ public final class HostRecoveryFixture {
         final List<PendingPluginOperations.Operation> operations = pending.operations();
         if (operations.isEmpty()) throw new IllegalStateException("stage produced no pending operations");
         for (final PendingPluginOperations.Operation operation : operations) {
-            System.out.println("STAGED " + operation.pluginId() + " " + operation.version()
-                    + " jarSha256=" + operation.jarSha256());
+            System.out.println("STAGED " + operation.pluginId() + " " + operation.version() + " jarSha256="
+                    + operation.jarSha256());
         }
         if (corrupt) {
             final PendingPluginOperations.Operation last = operations.get(operations.size() - 1);
@@ -127,8 +130,8 @@ public final class HostRecoveryFixture {
             System.out.println("REVIEW_SNAPSHOT=" + (review.snapshot().isBlank() ? "<blank>" : review.snapshot()));
             System.out.println("REVIEW_CHANGES=" + review.changes().size());
             for (final CorePluginManagement.PendingChange change : review.changes()) {
-                System.out.println("REVIEW_CHANGE " + change.pluginId() + " " + change.operation()
-                        + " " + change.version());
+                System.out.println(
+                        "REVIEW_CHANGE " + change.pluginId() + " " + change.operation() + " " + change.version());
             }
         }
     }
@@ -164,7 +167,8 @@ public final class HostRecoveryFixture {
         }
         final Path failed = home.resolve("state/runtime/plugin-management/failed-pending.json");
         final Path pending = home.resolve("state/runtime/plugin-management/pending.json");
-        System.out.println("failed-pending.json=" + (Files.exists(failed, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent"));
+        System.out.println(
+                "failed-pending.json=" + (Files.exists(failed, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent"));
         System.out.println("pending.json=" + (Files.exists(pending, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent"));
     }
 
@@ -188,7 +192,8 @@ public final class HostRecoveryFixture {
             if (!"PLUGIN_PENDING_FAILED".equals(review.code())) {
                 throw new AssertionError("expected PLUGIN_PENDING_FAILED, got " + review.code());
             }
-            System.out.println("CHAIN_SUSPENDED_REVIEW: " + review.code() + " changes=" + review.changes().size());
+            System.out.println("CHAIN_SUSPENDED_REVIEW: " + review.code() + " changes="
+                    + review.changes().size());
         }
         System.out.println("NOTE: before the next apply, the full chain inserts the framework component recovery "
                 + "(HostRollbackFixture then a controlled managed launch) and verifies `blocked`.");
@@ -224,8 +229,12 @@ public final class HostRecoveryFixture {
             if (id.isEmpty()) continue;
             // Only bare file names present under home/plugins are allowed; reject separators,
             // parent refs, absolute forms and drive letters.
-            if (id.contains("/") || id.contains("\\") || id.equals(".") || id.equals("..")
-                    || id.startsWith("/") || id.startsWith("\\")
+            if (id.contains("/")
+                    || id.contains("\\")
+                    || id.equals(".")
+                    || id.equals("..")
+                    || id.startsWith("/")
+                    || id.startsWith("\\")
                     || (id.length() >= 2 && Character.isLetter(id.charAt(0)) && id.charAt(1) == ':')) {
                 throw new IllegalArgumentException("plugin filter must be a bare file name: " + raw);
             }

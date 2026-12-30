@@ -54,6 +54,7 @@ final class Model {
 
     static final class FixtureRejected extends RuntimeException {
         final Reason reason;
+
         FixtureRejected(Reason reason, String detail) {
             super(detail);
             this.reason = reason;
@@ -61,8 +62,7 @@ final class Model {
     }
 
     /** Synthetic scope identity; never a real host/session identity. */
-    record Scope(String sessionId, String documentId, String modelId,
-                 long generation, String ownerId) {
+    record Scope(String sessionId, String documentId, String modelId, long generation, String ownerId) {
         Scope {
             Objects.requireNonNull(sessionId);
             Objects.requireNonNull(documentId);
@@ -72,44 +72,42 @@ final class Model {
     }
 
     /** One bound ordinary parameter: declared key list plus declared default. */
-    record Binding(String paramId, String paramGuid, List<Float> keys,
-                   float minValue, float maxValue, float defaultValue) {
+    record Binding(
+            String paramId, String paramGuid, List<Float> keys, float minValue, float maxValue, float defaultValue) {
         Binding {
             Objects.requireNonNull(paramId);
             Objects.requireNonNull(paramGuid);
             keys = List.copyOf(keys);
             if (keys.isEmpty()) {
-                throw new FixtureRejected(Reason.INCOMPLETE_TUPLE,
-                        "binding " + paramId + " has no keys");
+                throw new FixtureRejected(Reason.INCOMPLETE_TUPLE, "binding " + paramId + " has no keys");
             }
             requireFinite(minValue, "minValue");
             requireFinite(maxValue, "maxValue");
             requireFinite(defaultValue, "defaultValue");
             if (minValue > maxValue) {
-                throw new FixtureRejected(Reason.INVALID_RANGE,
-                        "binding " + paramId + " min " + minValue
-                                + " > max " + maxValue);
+                throw new FixtureRejected(
+                        Reason.INVALID_RANGE, "binding " + paramId + " min " + minValue + " > max " + maxValue);
             }
             if (defaultValue < minValue || defaultValue > maxValue) {
-                throw new FixtureRejected(Reason.INVALID_RANGE,
-                        "binding " + paramId + " defaultValue " + defaultValue
-                                + " outside [" + minValue + "," + maxValue + "]");
+                throw new FixtureRejected(
+                        Reason.INVALID_RANGE,
+                        "binding " + paramId + " defaultValue " + defaultValue + " outside [" + minValue + ","
+                                + maxValue + "]");
             }
             for (int i = 0; i < keys.size(); i++) {
                 float k = keys.get(i);
                 if (!Float.isFinite(k)) {
-                    throw new FixtureRejected(Reason.NON_FINITE_KEY,
-                            "binding " + paramId + " key[" + i + "] not finite");
+                    throw new FixtureRejected(
+                            Reason.NON_FINITE_KEY, "binding " + paramId + " key[" + i + "] not finite");
                 }
                 if (k < minValue || k > maxValue) {
-                    throw new FixtureRejected(Reason.INVALID_RANGE,
-                            "binding " + paramId + " key " + k
-                                    + " outside [" + minValue + "," + maxValue + "]");
+                    throw new FixtureRejected(
+                            Reason.INVALID_RANGE,
+                            "binding " + paramId + " key " + k + " outside [" + minValue + "," + maxValue + "]");
                 }
                 for (int j = i + 1; j < keys.size(); j++) {
                     if (keyEquals(k, keys.get(j))) {
-                        throw new FixtureRejected(Reason.DUPLICATE_KEY,
-                                "binding " + paramId + " duplicate key " + k);
+                        throw new FixtureRejected(Reason.DUPLICATE_KEY, "binding " + paramId + " duplicate key " + k);
                     }
                 }
             }
@@ -130,7 +128,9 @@ final class Model {
             Objects.requireNonNull(paramGuid);
             requireFinite(value, "key value");
         }
-        @Override public int compareTo(KeyPoint o) {
+
+        @Override
+        public int compareTo(KeyPoint o) {
             return paramGuid.compareTo(o.paramGuid);
         }
     }
@@ -141,11 +141,10 @@ final class Model {
             List<KeyPoint> sorted = new ArrayList<>(points);
             Collections.sort(sorted);
             for (int i = 1; i < sorted.size(); i++) {
-                if (sorted.get(i - 1).paramGuid()
-                        .equals(sorted.get(i).paramGuid())) {
-                    throw new FixtureRejected(Reason.DUPLICATE_DIMENSION,
-                            "duplicate dimension " + sorted.get(i).paramGuid()
-                                    + " inside tuple");
+                if (sorted.get(i - 1).paramGuid().equals(sorted.get(i).paramGuid())) {
+                    throw new FixtureRejected(
+                            Reason.DUPLICATE_DIMENSION,
+                            "duplicate dimension " + sorted.get(i).paramGuid() + " inside tuple");
                 }
             }
             points = List.copyOf(sorted);
@@ -157,8 +156,7 @@ final class Model {
         CellEntry {
             Objects.requireNonNull(key);
             if (formGuid == null || formGuid.isEmpty()) {
-                throw new FixtureRejected(Reason.NULL_FORM_GUID,
-                        "cell " + key + " has null/empty formGuid");
+                throw new FixtureRejected(Reason.NULL_FORM_GUID, "cell " + key + " has null/empty formGuid");
             }
         }
     }
@@ -179,9 +177,9 @@ final class Model {
                             || a.paramId().equals(b.paramId())
                             || a.paramGuid().equals(b.paramId())
                             || a.paramId().equals(b.paramGuid())) {
-                        throw new FixtureRejected(Reason.DUPLICATE_DIMENSION,
-                                "duplicate or ambiguous bound parameter " + a.paramId()
-                                        + "/" + b.paramId());
+                        throw new FixtureRejected(
+                                Reason.DUPLICATE_DIMENSION,
+                                "duplicate or ambiguous bound parameter " + a.paramId() + "/" + b.paramId());
                     }
                 }
             }
@@ -190,26 +188,23 @@ final class Model {
             Map<CellKey, String> seen = new LinkedHashMap<>();
             for (CellEntry e : cellList) {
                 if (seen.putIfAbsent(e.key(), e.formGuid()) != null) {
-                    throw new FixtureRejected(Reason.DUPLICATE_CELL,
-                            "duplicate cell tuple " + e.key());
+                    throw new FixtureRejected(Reason.DUPLICATE_CELL, "duplicate cell tuple " + e.key());
                 }
                 CellKey k = e.key();
                 if (k.points().size() != bindings.size()) {
-                    throw new FixtureRejected(Reason.INCOMPLETE_TUPLE,
-                            "cell arity " + k.points().size()
-                                    + " != bound dims " + bindings.size());
+                    throw new FixtureRejected(
+                            Reason.INCOMPLETE_TUPLE,
+                            "cell arity " + k.points().size() + " != bound dims " + bindings.size());
                 }
                 for (KeyPoint p : k.points()) {
                     Binding b = byGuid.get(p.paramGuid());
                     if (b == null) {
-                        throw new FixtureRejected(Reason.UNBOUND_DIMENSION,
-                                "cell references unbound " + p.paramGuid());
+                        throw new FixtureRejected(Reason.UNBOUND_DIMENSION, "cell references unbound " + p.paramGuid());
                     }
                     if (b.indexOfKey(p.value()) < 0) {
-                        throw new FixtureRejected(Reason.KEY_NOT_DECLARED,
-                                "cell value " + p.value()
-                                        + " not a declared key of "
-                                        + b.paramId());
+                        throw new FixtureRejected(
+                                Reason.KEY_NOT_DECLARED,
+                                "cell value " + p.value() + " not a declared key of " + b.paramId());
                     }
                 }
             }
@@ -233,11 +228,13 @@ final class Model {
         MorphRecord {
             Objects.requireNonNull(paramGuid);
             if (keyValue != null && !Float.isFinite(keyValue)) {
-                throw new FixtureRejected(Reason.NON_FINITE,
-                        "morph keyValue not finite");
+                throw new FixtureRejected(Reason.NON_FINITE, "morph keyValue not finite");
             }
         }
-        String basicIdentity() { return "UNKNOWN"; }
+
+        String basicIdentity() {
+            return "UNKNOWN";
+        }
     }
 
     record MorphSet(List<MorphRecord> records) {
@@ -250,12 +247,11 @@ final class Model {
                     boolean sameParam = a.paramGuid().equals(b.paramGuid());
                     boolean sameKey = a.keyValue() == null
                             ? b.keyValue() == null
-                            : b.keyValue() != null
-                                    && keyEquals(a.keyValue(), b.keyValue());
+                            : b.keyValue() != null && keyEquals(a.keyValue(), b.keyValue());
                     if (sameParam && sameKey) {
-                        throw new FixtureRejected(Reason.DUPLICATE_MORPH_IDENTITY,
-                                "duplicate morph identity " + a.paramGuid()
-                                        + "/" + a.keyValue());
+                        throw new FixtureRejected(
+                                Reason.DUPLICATE_MORPH_IDENTITY,
+                                "duplicate morph identity " + a.paramGuid() + "/" + a.keyValue());
                     }
                 }
             }
@@ -277,34 +273,49 @@ final class Model {
         private final Integer drawOrder;
         private final String digest;
 
-        private DomainSnapshot(String domain, float[] positions, float[] uvs,
-                               int[] indices, Integer drawOrder) {
+        private DomainSnapshot(String domain, float[] positions, float[] uvs, int[] indices, Integer drawOrder) {
             this.domain = Objects.requireNonNull(domain);
             this.positions = positions == null ? null : positions.clone();
             this.uvs = uvs == null ? null : uvs.clone();
             this.indices = indices == null ? null : indices.clone();
             this.drawOrder = drawOrder;
-            this.digest = Digest.of(domain, this.positions, this.uvs,
-                    this.indices, drawOrder);
+            this.digest = Digest.of(domain, this.positions, this.uvs, this.indices, drawOrder);
         }
 
-        static DomainSnapshot of(String domain, float[] positions, float[] uvs,
-                                 int[] indices, Integer drawOrder) {
-            return new DomainSnapshot(domain, positions, uvs, indices,
-                    drawOrder);
+        static DomainSnapshot of(String domain, float[] positions, float[] uvs, int[] indices, Integer drawOrder) {
+            return new DomainSnapshot(domain, positions, uvs, indices, drawOrder);
         }
 
-        String domain() { return domain; }
-        Integer drawOrder() { return drawOrder; }
-        String digest() { return digest; }
-        float[] positions() { return positions == null ? null : positions.clone(); }
-        float[] uvs() { return uvs == null ? null : uvs.clone(); }
-        int[] indices() { return indices == null ? null : indices.clone(); }
+        String domain() {
+            return domain;
+        }
+
+        Integer drawOrder() {
+            return drawOrder;
+        }
+
+        String digest() {
+            return digest;
+        }
+
+        float[] positions() {
+            return positions == null ? null : positions.clone();
+        }
+
+        float[] uvs() {
+            return uvs == null ? null : uvs.clone();
+        }
+
+        int[] indices() {
+            return indices == null ? null : indices.clone();
+        }
     }
 
     /** All forms of one object, keyed by formGuid, each an immutable snapshot. */
     record Forms(Map<String, DomainSnapshot> byGuid) {
-        Forms { byGuid = Map.copyOf(byGuid); }
+        Forms {
+            byGuid = Map.copyOf(byGuid);
+        }
     }
 
     /**
@@ -314,9 +325,14 @@ final class Model {
      * defaultFormGuid. Missing cells/forms remain locate-time rejections so
      * faulted fixtures can still demonstrate them.
      */
-    record Fixture(Scope scope, String objectId, SourceGeometry source,
-                   Grid grid, MorphSet morphs, Forms forms,
-                   String defaultFormGuid) {
+    record Fixture(
+            Scope scope,
+            String objectId,
+            SourceGeometry source,
+            Grid grid,
+            MorphSet morphs,
+            Forms forms,
+            String defaultFormGuid) {
         Fixture {
             Objects.requireNonNull(scope);
             Objects.requireNonNull(objectId);
@@ -326,38 +342,37 @@ final class Model {
             Objects.requireNonNull(forms);
             Objects.requireNonNull(defaultFormGuid);
             int arity = source.positions().positions().length;
-            for (Map.Entry<String, DomainSnapshot> e
-                    : forms.byGuid().entrySet()) {
+            for (Map.Entry<String, DomainSnapshot> e : forms.byGuid().entrySet()) {
                 DomainSnapshot snap = e.getValue();
                 float[] p = snap.positions();
                 if (p == null || p.length != arity) {
-                    throw new FixtureRejected(Reason.BAD_TOPOLOGY,
+                    throw new FixtureRejected(
+                            Reason.BAD_TOPOLOGY,
                             "form " + e.getKey() + " positions arity "
                                     + (p == null ? -1 : p.length)
                                     + " != source " + arity);
                 }
                 for (float v : p) {
                     if (!Float.isFinite(v)) {
-                        throw new FixtureRejected(Reason.NON_FINITE,
-                                "form " + e.getKey() + " non-finite position");
+                        throw new FixtureRejected(Reason.NON_FINITE, "form " + e.getKey() + " non-finite position");
                     }
                 }
             }
             CellKey defaultKey = new CellKey(grid.bindings().stream()
-                    .map(b -> new KeyPoint(b.paramGuid(), b.defaultValue())).toList());
+                    .map(b -> new KeyPoint(b.paramGuid(), b.defaultValue()))
+                    .toList());
             String located = grid.formGuidAt(defaultKey);
             // Deliberately missing cells/forms remain locator-negative fixtures.
-            if (located != null && forms.byGuid().containsKey(located)
-                    && !located.equals(defaultFormGuid)) {
-                throw new FixtureRejected(Reason.INCONSISTENT_DEFAULT,
+            if (located != null && forms.byGuid().containsKey(located) && !located.equals(defaultFormGuid)) {
+                throw new FixtureRejected(
+                        Reason.INCONSISTENT_DEFAULT,
                         "default tuple -> " + located + " but declared " + defaultFormGuid);
             }
         }
     }
 
     /** Source-level geometry domain (positions/UVs/indices), never a form. */
-    record SourceGeometry(DomainSnapshot positions, DomainSnapshot uvs,
-                          DomainSnapshot indices) {
+    record SourceGeometry(DomainSnapshot positions, DomainSnapshot uvs, DomainSnapshot indices) {
         SourceGeometry {
             Objects.requireNonNull(positions);
             Objects.requireNonNull(uvs);
@@ -366,35 +381,30 @@ final class Model {
             float[] u = uvs.uvs();
             int[] ix = indices.indices();
             if (p == null || p.length % 2 != 0 || p.length == 0) {
-                throw new FixtureRejected(Reason.BAD_TOPOLOGY,
-                        "positions missing or odd/zero length");
+                throw new FixtureRejected(Reason.BAD_TOPOLOGY, "positions missing or odd/zero length");
             }
             for (float v : p) {
                 if (!Float.isFinite(v)) {
-                    throw new FixtureRejected(Reason.NON_FINITE,
-                            "source position not finite");
+                    throw new FixtureRejected(Reason.NON_FINITE, "source position not finite");
                 }
             }
             if (u == null || u.length != p.length) {
-                throw new FixtureRejected(Reason.BAD_TOPOLOGY,
-                        "uvs length " + (u == null ? -1 : u.length)
-                                + " != positions length " + p.length);
+                throw new FixtureRejected(
+                        Reason.BAD_TOPOLOGY,
+                        "uvs length " + (u == null ? -1 : u.length) + " != positions length " + p.length);
             }
             for (float v : u) {
                 if (!Float.isFinite(v)) {
-                    throw new FixtureRejected(Reason.NON_FINITE,
-                            "source uv not finite");
+                    throw new FixtureRejected(Reason.NON_FINITE, "source uv not finite");
                 }
             }
             if (ix == null || ix.length % 3 != 0 || ix.length == 0) {
-                throw new FixtureRejected(Reason.BAD_TOPOLOGY,
-                        "indices missing or not multiple of 3");
+                throw new FixtureRejected(Reason.BAD_TOPOLOGY, "indices missing or not multiple of 3");
             }
             int verts = p.length / 2;
             for (int t : ix) {
                 if (t < 0 || t >= verts) {
-                    throw new FixtureRejected(Reason.BAD_TOPOLOGY,
-                            "index " + t + " out of range " + verts);
+                    throw new FixtureRejected(Reason.BAD_TOPOLOGY, "index " + t + " out of range " + verts);
                 }
             }
         }

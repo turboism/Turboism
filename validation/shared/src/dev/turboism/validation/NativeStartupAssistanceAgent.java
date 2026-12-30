@@ -13,8 +13,10 @@ public final class NativeStartupAssistanceAgent {
     private NativeStartupAssistanceAgent() {}
 
     static void validateTaskHome(final Path home, final String runId) {
-        if (!runId.matches("queue-[0-9a-f]{32}") || home.getFileName() == null
-                || !"turboism-home".equals(home.getFileName().toString()) || home.getParent() == null
+        if (!runId.matches("queue-[0-9a-f]{32}")
+                || home.getFileName() == null
+                || !"turboism-home".equals(home.getFileName().toString())
+                || home.getParent() == null
                 || !runId.equals(home.getParent().getFileName().toString())) {
             throw new IllegalArgumentException("Startup assistance requires a bound queue task home");
         }
@@ -31,7 +33,8 @@ public final class NativeStartupAssistanceAgent {
     }
 
     private static void assist(final Path home, final String runId) {
-        final long deadline = System.nanoTime() + java.time.Duration.ofMinutes(15).toNanos();
+        final long deadline =
+                System.nanoTime() + java.time.Duration.ofMinutes(15).toNanos();
         final Properties result = new Properties();
         result.setProperty("schemaVersion", "1");
         result.setProperty("runId", runId);
@@ -75,16 +78,19 @@ public final class NativeStartupAssistanceAgent {
                 }
                 if (acted != null) {
                     result.setProperty("action." + ++actions, acted);
-                    result.setProperty("observedLicenseMode",
-                        System.getProperty("turboism.validation.observedLicenseMode", "NOT_OBSERVED"));
+                    result.setProperty(
+                            "observedLicenseMode",
+                            System.getProperty("turboism.validation.observedLicenseMode", "NOT_OBSERVED"));
                     final Path state = home.resolve("state");
                     Files.createDirectories(state);
                     final Path pending = state.resolve("native-startup-assistance.pending");
                     try (var output = Files.newOutputStream(pending)) {
                         result.store(output, "Task-local prompt observations; not capability acceptance");
                     }
-                    Files.move(pending, state.resolve("native-startup-assistance.properties"),
-                        StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(
+                            pending,
+                            state.resolve("native-startup-assistance.properties"),
+                            StandardCopyOption.REPLACE_EXISTING);
                     System.out.println("TASK_STARTUP_ACTION " + acted);
                 }
                 Thread.sleep(500L);

@@ -3,8 +3,8 @@
 
 Verifies semantic invariants beyond structural class/member existence for:
 1. ``CubismIdConverter`` To21/To30 dispatch targets in ``-editor-command-extended.json``.
-2. Movie-track start/duration/bounds edits and anime scene fade-in/fade-out edits in
-   ``-editor-swing-history.json``.
+2. Movie-track start/duration/bounds edits, anime scene fade-in/fade-out edits,
+   and Swing layer/track reorder edits in ``-editor-swing-history.json``.
 """
 
 from __future__ import annotations
@@ -26,6 +26,9 @@ _ID_CONVERTER_ALIAS_BY_TARGET = {
 
 _IMV_TRACK_OWNER = "jp/noids/movie/track/IMvTrack"
 _MV_MOVIE_INFO_OWNER = "jp/noids/movie/core/MvMovieInfo"
+_CONTAINER_LAYER_OWNER = "jp/noids/design/layer/core/ContainerLayer"
+_LAYER_REF_OWNER = "jp/noids/design/layer/core/LayerRef"
+_MV_TRACK_GROUP_OWNER = "jp/noids/movie/track/MvTrack_Group"
 
 _SINGLE_INT_TRACK_UNDO_SPECS = (
     (
@@ -83,6 +86,45 @@ _ANIME_FADE_FIELD_SPECS = (
         "getFadeOutMSec",
         "setFadeOutMSec",
         3,
+    ),
+)
+
+_REORDER_UNDO_SPECS = (
+    (
+        "atlas.layer-order-edit",
+        "cubism.editor-swing-history.atlas.layer-order-edit.class",
+        "cubism.editor-swing-history.atlas.layer-order-edit.before-index",
+        "cubism.editor-swing-history.atlas.layer-order-edit.after-index",
+        _CONTAINER_LAYER_OWNER,
+        _LAYER_REF_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChildRef",
+        f"(L{_LAYER_REF_OWNER};I)V",
+    ),
+    (
+        "design-layer.reorder",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.class",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.before-index",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.after-index",
+        _CONTAINER_LAYER_OWNER,
+        _LAYER_REF_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChildRef",
+        f"(L{_LAYER_REF_OWNER};I)V",
+    ),
+    (
+        "movie-editor.group-reorder",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.class",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.before-index",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.after-index",
+        _MV_TRACK_GROUP_OWNER,
+        _IMV_TRACK_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChild",
+        f"(L{_IMV_TRACK_OWNER};I)V",
     ),
 )
 
@@ -442,10 +484,194 @@ def _require_int_field_selector(
     return member
 
 
+def _verify_anime_fade_edit_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)."""
+    anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
+    if anime_cls_sel is None:
+        failures.append(
+            f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
+        )
+        return
+    anime_owner = anime_cls_sel.get("ownerInternalName")
+    if not isinstance(anime_owner, str) or not anime_owner:
+        failures.append(
+            f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
+    if anime_error is not None:
+        failures.append(
+            f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
+        )
+        return
+    anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
+    anime_redo = anime_methods.get(("redo", "()V"))
+    anime_undo = anime_methods.get(("undo", "()V"))
+    if anime_init is None or anime_redo is None or anime_undo is None:
+        failures.append(
+            f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
+            "<init>(MvScene,int,int), redo(), or undo()"
+        )
+        return
+    _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
+        anime_init, anime_cp, anime_owner
+    )
+    anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
+        anime_redo, anime_cp, anime_owner
+    )
+    anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
+        anime_undo, anime_cp, anime_owner
+    )
+    if (anime_owner, "redo", "()V") not in anime_init_invokes:
+        failures.append(
+            f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
+        )
+    for (
+        before_alias,
+        after_alias,
+        getter_name,
+        setter_name,
+        param_slot,
+    ) in _ANIME_FADE_FIELD_SPECS:
+        before_field = _require_int_field_selector(
+            by_alias, before_alias, anime_owner, filename, version, failures
+        )
+        after_field = _require_int_field_selector(
+            by_alias, after_alias, anime_owner, filename, version, failures
+        )
+        if before_field is None or after_field is None:
+            continue
+        getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
+        setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
+        if after_field not in anime_init_iloads.get(param_slot, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
+                f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
+            )
+        if before_field not in anime_redo_getters.get(getter_ref, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
+                f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
+            )
+        if setter_ref not in anime_redo_setters.get(after_field, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
+                f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
+            )
+        if after_field not in anime_undo_getters.get(getter_ref, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
+                f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
+            )
+        if setter_ref not in anime_undo_setters.get(before_field, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
+                f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
+            )
+
+
+def _verify_reorder_edit_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+    spec: tuple[str, str, str, str, str, str, str, str, str, str],
+) -> None:
+    """Verify that a Swing reorder edit's <init>, redo(), and undo() bytecode matches its index selectors."""
+    (
+        label,
+        class_alias,
+        before_alias,
+        after_alias,
+        container_owner,
+        item_owner,
+        remove_name,
+        remove_desc,
+        add_name,
+        add_desc,
+    ) = spec
+    cls_sel = by_alias.get(class_alias)
+    if cls_sel is None:
+        failures.append(f"{filename}: missing required selector {class_alias!r} on {version}")
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {class_alias!r} has empty ownerInternalName on {version}"
+        )
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(f"{filename}: {label} semantic check failed on {version}: {error}")
+        return
+    outer_owner = owner.rsplit("$", 1)[0] if "$" in owner else owner
+    expected_init_desc = f"(L{outer_owner};L{container_owner};L{item_owner};II)V"
+    init_code = methods.get(("<init>", expected_init_desc))
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if init_code is None or redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} missing "
+            f"<init>{expected_init_desc}, redo(), or undo()"
+        )
+        return
+    _, _, init_iloads, _ = _extract_getter_setter_field_bindings(init_code, cp, owner)
+    _, redo_setters, _, _ = _extract_getter_setter_field_bindings(redo_code, cp, owner)
+    _, undo_setters, _, _ = _extract_getter_setter_field_bindings(undo_code, cp, owner)
+
+    before_field = _require_int_field_selector(
+        by_alias, before_alias, owner, filename, version, failures
+    )
+    after_field = _require_int_field_selector(
+        by_alias, after_alias, owner, filename, version, failures
+    )
+    if before_field is None or after_field is None:
+        return
+    remove_ref = (container_owner, remove_name, remove_desc)
+    add_ref = (container_owner, add_name, add_desc)
+    if before_field not in init_iloads.get(4, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} <init> does not store "
+            f"param slot 4 into {before_alias!r} (field {before_field!r})"
+        )
+    if after_field not in init_iloads.get(5, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} <init> does not store "
+            f"param slot 5 into {after_alias!r} (field {after_field!r})"
+        )
+    if remove_ref not in redo_setters.get(before_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} redo() does not pass "
+            f"{before_alias!r} (field {before_field!r}) to {container_owner}.{remove_name}{remove_desc}"
+        )
+    if add_ref not in redo_setters.get(after_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} redo() does not pass "
+            f"{after_alias!r} (field {after_field!r}) to {container_owner}.{add_name}{add_desc}"
+        )
+    if remove_ref not in undo_setters.get(after_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} undo() does not pass "
+            f"{after_alias!r} (field {after_field!r}) to {container_owner}.{remove_name}{remove_desc}"
+        )
+    if add_ref not in undo_setters.get(before_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} undo() does not pass "
+            f"{before_alias!r} (field {before_field!r}) to {container_owner}.{add_name}{add_desc}"
+        )
+
+
 def verify_editor_swing_history_undo_semantics(
     filename: str, version: str, jar_index: Any, selectors: list[dict[str, Any]]
 ) -> list[str]:
-    """Verify movie-track start/duration/bounds and anime fade undo bytecode matches selectors."""
+    """Verify movie-track, anime fade, and Swing reorder undo bytecode matches selectors."""
     by_alias: dict[str, dict[str, Any]] = {
         alias: sel
         for sel in selectors
@@ -538,82 +764,10 @@ def verify_editor_swing_history_undo_semantics(
 
     check_track_edit("movie-track.bounds-edit", _BOUNDS_EDIT_CLASS_ALIAS, _BOUNDS_EDIT_FIELD_SPECS)
 
-    # Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)
-    anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
-    if anime_cls_sel is None:
-        failures.append(
-            f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
+    _verify_anime_fade_edit_semantics(filename, version, jar_index, by_alias, failures)
+    for reorder_spec in _REORDER_UNDO_SPECS:
+        _verify_reorder_edit_semantics(
+            filename, version, jar_index, by_alias, failures, reorder_spec
         )
-        return failures
-    anime_owner = anime_cls_sel.get("ownerInternalName")
-    if not isinstance(anime_owner, str) or not anime_owner:
-        failures.append(
-            f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
-        )
-        return failures
-    anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
-    if anime_error is not None:
-        failures.append(
-            f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
-        )
-        return failures
-    anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
-    anime_redo = anime_methods.get(("redo", "()V"))
-    anime_undo = anime_methods.get(("undo", "()V"))
-    if anime_init is None or anime_redo is None or anime_undo is None:
-        failures.append(
-            f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
-            "<init>(MvScene,int,int), redo(), or undo()"
-        )
-        return failures
-    _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
-        anime_init, anime_cp, anime_owner
-    )
-    anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
-        anime_redo, anime_cp, anime_owner
-    )
-    anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
-        anime_undo, anime_cp, anime_owner
-    )
-    if (anime_owner, "redo", "()V") not in anime_init_invokes:
-        failures.append(
-            f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
-        )
-    for before_alias, after_alias, getter_name, setter_name, param_slot in _ANIME_FADE_FIELD_SPECS:
-        before_field = _require_int_field_selector(
-            by_alias, before_alias, anime_owner, filename, version, failures
-        )
-        after_field = _require_int_field_selector(
-            by_alias, after_alias, anime_owner, filename, version, failures
-        )
-        if before_field is None or after_field is None:
-            continue
-        getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
-        setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
-        if after_field not in anime_init_iloads.get(param_slot, set()):
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
-                f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
-            )
-        if before_field not in anime_redo_getters.get(getter_ref, set()):
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
-                f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
-            )
-        if setter_ref not in anime_redo_setters.get(after_field, set()):
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
-                f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
-            )
-        if after_field not in anime_undo_getters.get(getter_ref, set()):
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
-                f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
-            )
-        if setter_ref not in anime_undo_setters.get(before_field, set()):
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
-                f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
-            )
 
     return failures

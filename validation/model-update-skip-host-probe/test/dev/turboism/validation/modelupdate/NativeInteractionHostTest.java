@@ -10,16 +10,32 @@ public final class NativeInteractionHostTest {
         float[] point = {2, 1, 1, 0, 0, 1};
         var baseline = geometry(mesh, mesh, mesh, mesh);
         var keyformOnly = geometry(mesh, mesh, mesh, moved);
-        check(NativeInteractionHost.changed(baseline, keyformOnly).equals(List.of(0)), "keyform edits must not disappear from source-only checks");
+        check(
+                NativeInteractionHost.changed(baseline, keyformOnly).equals(List.of(0)),
+                "keyform edits must not disappear from source-only checks");
         check(NativeInteractionHost.wholeMeshChanged(baseline, keyformOnly, 0), "all keyform vertices moved");
-        check(!NativeInteractionHost.wholeMeshChanged(baseline, geometry(mesh, mesh, mesh, point), 0), "single point is not an ArtMesh translation");
+        check(
+                !NativeInteractionHost.wholeMeshChanged(baseline, geometry(mesh, mesh, mesh, point), 0),
+                "single point is not an ArtMesh translation");
         var calculatedOnly = geometry(mesh, mesh, moved, mesh);
-        check(NativeInteractionHost.changed(baseline, calculatedOnly).equals(List.of(0)), "evaluated canvas geometry must be checked");
-        check(NativeInteractionHost.changed(baseline, geometry(mesh.clone(), mesh.clone(), mesh.clone(), mesh.clone())).isEmpty(), "restoration compares content rather than array identity");
+        check(
+                NativeInteractionHost.changed(baseline, calculatedOnly).equals(List.of(0)),
+                "evaluated canvas geometry must be checked");
+        check(
+                NativeInteractionHost.changed(
+                                baseline, geometry(mesh.clone(), mesh.clone(), mesh.clone(), mesh.clone()))
+                        .isEmpty(),
+                "restoration compares content rather than array identity");
         System.out.println("NativeInteractionHostTest PASS (keyforms, source, evaluation, whole-mesh verification)");
     }
-    private static NativeInteractionHost.Geometry geometry(float[] interpolated, float[] source, float[] calculated, float[] keyform) {
-        return new NativeInteractionHost.Geometry(List.of(interpolated), List.of(source), List.of(calculated), List.of(List.of(keyform)));
+
+    private static NativeInteractionHost.Geometry geometry(
+            float[] interpolated, float[] source, float[] calculated, float[] keyform) {
+        return new NativeInteractionHost.Geometry(
+                List.of(interpolated), List.of(source), List.of(calculated), List.of(List.of(keyform)));
     }
-    private static void check(boolean result, String message) { if (!result) throw new AssertionError(message); }
+
+    private static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+    }
 }

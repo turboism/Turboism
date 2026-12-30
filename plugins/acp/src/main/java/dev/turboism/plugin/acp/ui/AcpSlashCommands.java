@@ -1,5 +1,6 @@
 package dev.turboism.plugin.acp.ui;
 
+import dev.turboism.plugin.acp.support.AcpMentionSupport;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
@@ -29,15 +30,22 @@ import javax.swing.SwingUtilities;
 /** Keeps command selection in the composer so the input method retains keyboard focus. */
 public final class AcpSlashCommands {
     private static final String CAPTION = "composer.command-completion";
+    private static final String MENTION_CAPTION = "composer.mention-completion";
     private static final String SOURCE_AGENT = "composer.command-source.agent";
     private static final String SOURCE_LOCAL = "composer.command-source.local";
     private static final String SOURCE_QUICK = "composer.command-source.quick";
+    private static final String SOURCE_ART_MESH = "composer.mention-kind.art-mesh";
+    private static final String SOURCE_WARP_DEFORMER = "composer.mention-kind.warp-deformer";
+    private static final String SOURCE_ROTATION_DEFORMER = "composer.mention-kind.rotation-deformer";
+    private static final String SOURCE_PART = "composer.mention-kind.part";
+    private static final String SOURCE_PARAMETER = "composer.mention-kind.parameter";
     private static final String SPACE = " ";
     private static final String DETAIL_SEPARATOR = " · ";
     private static final String DISABLE_HTML = "html.disable";
     private static final int FIRST = 0;
     private static final int STEP = 1;
     private static final int MAX_ROWS = 7;
+    private static final int MAX_MENTION_RESULTS = 50;
     private static final int ROW_HEIGHT = 48;
     private static final int MAX_WIDTH = 420;
     private static final int GAP = 6;
@@ -53,8 +61,15 @@ public final class AcpSlashCommands {
     enum SourceKind {
         AGENT,
         LOCAL,
-        QUICK
+        QUICK,
+        ART_MESH,
+        WARP_DEFORMER,
+        ROTATION_DEFORMER,
+        PART,
+        PARAMETER
     }
+
+    private record ActiveToken(int start, int end, String query, boolean mention) {}
 
     record CompletionItem(
             SourceKind source,
@@ -83,7 +98,9 @@ public final class AcpSlashCommands {
     private JPanel statusStrip;
     private PluginLocalization language;
     private List<CompletionItem> items = List.of();
-    private AcpSlashCommandSupport.SlashToken activeToken;
+    private List<CompletionItem> mentionItems = List.of();
+    private Runnable onMentionTrigger = () -> {};
+    private ActiveToken activeToken;
     private boolean completing;
     private AtomicBoolean composing;
 
@@ -181,6 +198,11 @@ public final class AcpSlashCommands {
             case AGENT -> language.text(SOURCE_AGENT);
             case LOCAL -> language.text(SOURCE_LOCAL);
             case QUICK -> language.text(SOURCE_QUICK);
+            case ART_MESH -> language.text(SOURCE_ART_MESH);
+            case WARP_DEFORMER -> language.text(SOURCE_WARP_DEFORMER);
+            case ROTATION_DEFORMER -> language.text(SOURCE_ROTATION_DEFORMER);
+            case PART -> language.text(SOURCE_PART);
+            case PARAMETER -> language.text(SOURCE_PARAMETER);
         };
     }
 
@@ -271,6 +293,15 @@ public final class AcpSlashCommands {
         refresh();
     }
 
+    void setMentionItems(final List<CompletionItem> nextMentionItems) {
+        mentionItems = List.copyOf(nextMentionItems);
+        refresh();
+    }
+
+    void setOnMentionTrigger(final Runnable trigger) {
+        onMentionTrigger = trigger == null ? () -> {} : trigger;
+    }
+
     private static String stripLeadingSlash(final String name) {
         return name.startsWith("/") ? name.substring(1) : name;
     }
@@ -285,23 +316,44 @@ public final class AcpSlashCommands {
                 || input.getSelectionStart() != input.getSelectionEnd()) {
             return;
         }
-        final Optional<AcpSlashCommandSupport.SlashToken> found =
-                AcpSlashCommandSupport.findSlashToken(input.getText(), input.getCaretPosition());
-        if (found.isEmpty()) return;
-        final AcpSlashCommandSupport.SlashToken token = found.get();
+        final String text = input.getText();
+        final int caret = input.getCaretPosition();
+        final ActiveToken token;
+        final List<CompletionItem> catalog;
+        final Optional<AcpSlashCommandSupport.SlashToken> slash = AcpSlashCommandSupport.findSlashToken(text, caret);
+        if (slash.isPresent()) {
+            final AcpSlashCommandSupport.SlashToken found = slash.get();
+            token = new ActiveToken(found.start(), found.end(), found.query(), false);
+            catalog = items;
+        } else {
+            final Optional<AcpMentionSupport.MentionToken> mention = AcpMentionSupport.findMentionToken(text, caret);
+            if (mention.isEmpty()) return;
+            onMentionTrigger.run();
+            final AcpMentionSupport.MentionToken found = mention.get();
+            token = new ActiveToken(found.start(), found.end(), found.query(), true);
+            catalog = mentionItems;
+        }
         final List<RankedItem> ranked = new ArrayList<>();
-        for (int index = 0; index < items.size(); index++) {
-            final CompletionItem item = items.get(index);
-            final int rank = AcpSlashCommandSupport.matchRank(
-                    token.query(), item.matchName(), item.primaryText(), item.description());
+        for (int index = 0; index < catalog.size(); index++) {
+            final CompletionItem item = catalog.get(index);
+            final int rank = token.mention()
+                    ? AcpSlashCommandSupport.matchRank(
+                            token.query(), item.matchName(), item.description(), item.inputHint())
+                    : AcpSlashCommandSupport.matchRank(
+                            token.query(), item.matchName(), item.primaryText(), item.description());
             if (rank >= FIRST) {
                 ranked.add(new RankedItem(item, rank, index));
             }
         }
         if (ranked.isEmpty()) return;
         ranked.sort(Comparator.comparingInt(RankedItem::rank).thenComparingInt(RankedItem::order));
-        final CompletionItem[] filtered = ranked.stream().map(RankedItem::item).toArray(CompletionItem[]::new);
+        final int limit = token.mention() ? Math.min(ranked.size(), MAX_MENTION_RESULTS) : ranked.size();
+        final CompletionItem[] filtered =
+                ranked.subList(FIRST, limit).stream().map(RankedItem::item).toArray(CompletionItem[]::new);
         activeToken = token;
+        if (language != null) {
+            caption.setText(language.text(token.mention() ? MENTION_CAPTION : CAPTION));
+        }
         results.setListData(filtered);
         results.setSelectedIndex(FIRST);
         results.ensureIndexIsVisible(FIRST);
@@ -348,7 +400,7 @@ public final class AcpSlashCommands {
     boolean complete() {
         if (popup.getParent() == null || (composing != null && composing.get())) return false;
         final CompletionItem value = results.getSelectedValue();
-        final AcpSlashCommandSupport.SlashToken token = activeToken;
+        final ActiveToken token = activeToken;
         hide();
         if (value != null && token != null) {
             final int length = input.getDocument().getLength();
@@ -389,6 +441,10 @@ public final class AcpSlashCommands {
 
     boolean isPopupVisible() {
         return popup.getParent() != null;
+    }
+
+    AcpComposerPanel popupPanel() {
+        return popup;
     }
 
     List<CompletionItem> displayedItems() {

@@ -19,9 +19,11 @@ final class NativeJvmContextObservation {
     private NativeJvmContextObservation() {}
 
     record Row(String kind, String name, long id, long first, long second, long third, String state) {}
-    record Snapshot(long epochStartMillis, long epochEndMillis,
-                    long nanoStart, long nanoEnd, List<Row> rows) {}
+
+    record Snapshot(long epochStartMillis, long epochEndMillis, long nanoStart, long nanoEnd, List<Row> rows) {}
+
     record Pair(Snapshot before, Snapshot after) {}
+
     private static final AtomicReference<Pair> PENDING = new AtomicReference<>();
 
     static void publish(Snapshot before, Snapshot after) {
@@ -50,35 +52,61 @@ final class NativeJvmContextObservation {
             else usage(rows, "pool", pool.getName(), value);
         }
         for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
-            rows.add(new Row("gc", gc.getName(), -1, gc.getCollectionCount(),
-                             gc.getCollectionTime(), -1, gc.isValid() ? "VALID" : "INVALID"));
+            rows.add(new Row(
+                    "gc",
+                    gc.getName(),
+                    -1,
+                    gc.getCollectionCount(),
+                    gc.getCollectionTime(),
+                    -1,
+                    gc.isValid() ? "VALID" : "INVALID"));
         }
         for (BufferPoolMXBean buffer : ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class)) {
-            rows.add(new Row("buffer", buffer.getName(), -1, buffer.getCount(),
-                             buffer.getMemoryUsed(), buffer.getTotalCapacity(), "OBSERVED"));
+            rows.add(new Row(
+                    "buffer",
+                    buffer.getName(),
+                    -1,
+                    buffer.getCount(),
+                    buffer.getMemoryUsed(),
+                    buffer.getTotalCapacity(),
+                    "OBSERVED"));
         }
         var compiler = ManagementFactory.getCompilationMXBean();
         if (compiler != null) {
             boolean supported = compiler.isCompilationTimeMonitoringSupported();
-            rows.add(new Row("compiler", compiler.getName(), -1,
-                             supported ? compiler.getTotalCompilationTime() : -1,
-                             -1, -1, supported ? "SUPPORTED" : "UNSUPPORTED"));
+            rows.add(new Row(
+                    "compiler",
+                    compiler.getName(),
+                    -1,
+                    supported ? compiler.getTotalCompilationTime() : -1,
+                    -1,
+                    -1,
+                    supported ? "SUPPORTED" : "UNSUPPORTED"));
         }
         ThreadMXBean threads = ManagementFactory.getThreadMXBean();
         boolean supported = threads.isThreadCpuTimeSupported();
         boolean enabled = supported && threads.isThreadCpuTimeEnabled();
-        rows.add(new Row("thread-count", "threads", -1, threads.getThreadCount(),
-                         threads.getPeakThreadCount(), threads.getTotalStartedThreadCount(),
-                         enabled ? "CPU_ENABLED" : "CPU_UNAVAILABLE"));
+        rows.add(new Row(
+                "thread-count",
+                "threads",
+                -1,
+                threads.getThreadCount(),
+                threads.getPeakThreadCount(),
+                threads.getTotalStartedThreadCount(),
+                enabled ? "CPU_ENABLED" : "CPU_UNAVAILABLE"));
         long[] ids = threads.getAllThreadIds();
         ThreadInfo[] infos = threads.getThreadInfo(ids, 0);
         for (int i = 0; i < ids.length; i++) {
             ThreadInfo info = infos[i];
             // A thread may exit between enumeration, info and CPU reads. Preserve unavailable values.
-            rows.add(new Row("thread", info == null ? "<exited>" : info.getThreadName(), ids[i],
-                             enabled ? threads.getThreadCpuTime(ids[i]) : -1,
-                             enabled ? threads.getThreadUserTime(ids[i]) : -1, -1,
-                             info == null ? "EXITED" : info.getThreadState().name()));
+            rows.add(new Row(
+                    "thread",
+                    info == null ? "<exited>" : info.getThreadName(),
+                    ids[i],
+                    enabled ? threads.getThreadCpuTime(ids[i]) : -1,
+                    enabled ? threads.getThreadUserTime(ids[i]) : -1,
+                    -1,
+                    info == null ? "EXITED" : info.getThreadState().name()));
         }
         return new Snapshot(startEpoch, System.currentTimeMillis(), startNano, System.nanoTime(), List.copyOf(rows));
     }
@@ -94,21 +122,43 @@ final class NativeJvmContextObservation {
     static void persist(Path run, String phase, int operation, Snapshot snapshot) throws Exception {
         Path target = run.resolve("native-jvm-context.tsv");
         if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-            Files.writeString(target,
+            Files.writeString(
+                    target,
                     "phase\toperation\tepochStartMillis\tepochEndMillis\tnanoStart\tnanoEnd\tkind\tname\tid\tfirst\tsecond\tthird\tstate\n",
-                    StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE_NEW);
         }
         if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalStateException("JVM context evidence must be a regular file");
         }
         StringBuilder text = new StringBuilder();
         for (Row row : snapshot.rows()) {
-            text.append(safe(phase)).append('\t').append(operation).append('\t')
-                .append(snapshot.epochStartMillis()).append('\t').append(snapshot.epochEndMillis()).append('\t')
-                .append(snapshot.nanoStart()).append('\t').append(snapshot.nanoEnd()).append('\t')
-                .append(row.kind()).append('\t').append(safe(row.name())).append('\t').append(row.id()).append('\t')
-                .append(row.first()).append('\t').append(row.second()).append('\t').append(row.third()).append('\t')
-                .append(row.state()).append('\n');
+            text.append(safe(phase))
+                    .append('\t')
+                    .append(operation)
+                    .append('\t')
+                    .append(snapshot.epochStartMillis())
+                    .append('\t')
+                    .append(snapshot.epochEndMillis())
+                    .append('\t')
+                    .append(snapshot.nanoStart())
+                    .append('\t')
+                    .append(snapshot.nanoEnd())
+                    .append('\t')
+                    .append(row.kind())
+                    .append('\t')
+                    .append(safe(row.name()))
+                    .append('\t')
+                    .append(row.id())
+                    .append('\t')
+                    .append(row.first())
+                    .append('\t')
+                    .append(row.second())
+                    .append('\t')
+                    .append(row.third())
+                    .append('\t')
+                    .append(row.state())
+                    .append('\n');
         }
         Files.writeString(target, text, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
     }

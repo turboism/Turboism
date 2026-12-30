@@ -1,5 +1,7 @@
 package dev.turboism.validation.parameterbatchtransfer;
 
+import static dev.turboism.validation.shared.verdict.ProbeAssertions.singleLine;
+
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -20,10 +22,6 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
-
-import static dev.turboism.validation.shared.verdict.ProbeAssertions.singleLine;
-
-import javax.swing.SwingUtilities;
 import java.awt.Robot;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -38,10 +36,10 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -50,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the parameter-batch-transfer plugin's exact-host path.
@@ -73,39 +72,29 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     private static final float DUPLICATE_EPSILON = 0.000001F;
     private static final List<Float> SCAFFOLD_POINTS = List.of(-30.0F, 0.0F, 30.0F);
     private static final long EDT_TIMEOUT_MILLIS = 30_000L;
-    private static final String SESSION_DRAWABLE_CLASS =
-        "dev.turboism.adapter.host.SessionDrawable";
+    private static final String SESSION_DRAWABLE_CLASS = "dev.turboism.adapter.host.SessionDrawable";
     private static final String PERMISSION_CHECKED_DRAWABLE_CLASS =
-        "dev.turboism.adapter.cubism.permission.PermissionCheckedDrawable";
+            "dev.turboism.adapter.cubism.permission.PermissionCheckedDrawable";
     private static final String EDITOR_DRAWABLE_CLASS =
-        "dev.turboism.adapter.cubism.editor.EditorObjectReadAccess$EditorDrawable";
+            "dev.turboism.adapter.cubism.editor.EditorObjectReadAccess$EditorDrawable";
     private static final String AVAILABILITY_HANDLER_CLASS =
-        "dev.turboism.kernel.context.CubismEditorApiAvailabilityInterceptor$Handler";
-    private static final String GENERATION_GUARD_HANDLER_CLASS =
-        "dev.turboism.kernel.PluginGenerationGuard$Handler";
+            "dev.turboism.kernel.context.CubismEditorApiAvailabilityInterceptor$Handler";
+    private static final String GENERATION_GUARD_HANDLER_CLASS = "dev.turboism.kernel.PluginGenerationGuard$Handler";
     private static final int MAX_DRAWABLE_UNWRAP_DEPTH = 5;
-    private static final String RAW_ART_MESH_SOURCE =
-        "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
-    private static final String RAW_ART_MESH_FORM =
-        "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
+    private static final String RAW_ART_MESH_SOURCE = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
+    private static final String RAW_ART_MESH_FORM = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
     private static final String RAW_MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
     private static final String RAW_PARAMETER_SOURCE = "com.live2d.cubism.doc.model.param.CParameterSource";
     private static final String RAW_PARAMETER_ID = "com.live2d.cubism.doc.model.id.CParameterId";
     private static final String RAW_PARAMETER_GUID = "com.live2d.type.CParameterGuid";
     private static final String RAW_FORM_GUID = "com.live2d.type.CFormGuid";
-    private static final String RAW_MORPH_TARGET_SET =
-        "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTargetSet";
-    private static final String RAW_MORPH_TARGET =
-        "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget";
+    private static final String RAW_MORPH_TARGET_SET = "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTargetSet";
+    private static final String RAW_MORPH_TARGET = "com.live2d.cubism.doc.model.morphTarget.KeyFormMorphTarget";
     private static final String RAW_AC_FORM = "com.live2d.cubism.doc.model.ACForm";
-    private static final String RAW_GRID_SOURCE =
-        "com.live2d.cubism.doc.model.interpolator.KeyformGridSource";
-    private static final String RAW_GRID_ENTRY =
-        "com.live2d.cubism.doc.model.interpolator.KeyformOnGrid";
-    private static final String RAW_GRID_KEY =
-        "com.live2d.cubism.doc.model.interpolator.KeyformGridAccessKey";
-    private static final String RAW_KEY_ON_PARAMETER =
-        "com.live2d.cubism.doc.model.interpolator.KeyOnParameter";
+    private static final String RAW_GRID_SOURCE = "com.live2d.cubism.doc.model.interpolator.KeyformGridSource";
+    private static final String RAW_GRID_ENTRY = "com.live2d.cubism.doc.model.interpolator.KeyformOnGrid";
+    private static final String RAW_GRID_KEY = "com.live2d.cubism.doc.model.interpolator.KeyformGridAccessKey";
+    private static final String RAW_KEY_ON_PARAMETER = "com.live2d.cubism.doc.model.interpolator.KeyOnParameter";
 
     private PluginLogger logger;
     private PluginContext context;
@@ -147,10 +136,10 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .warn(logger::warn)
-            .onTrigger(this::runMatrix)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .warn(logger::warn)
+                .onTrigger(this::runMatrix)
+                .await();
     }
 
     private void runMatrix() {
@@ -168,13 +157,13 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final String terminal = assertions.terminal().name();
         writeResultFile(startedNanos);
         logger.info("PBT_MATRIX_RESULT status=" + terminal
-            + " ownerType=" + ownerType
-            + " ownerId=" + ownerId
-            + " bound=" + boundCount
-            + " source=" + sourceParameter
-            + " target=" + targetParameter
-            + " " + assertions.counts()
-            + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
+                + " ownerType=" + ownerType
+                + " ownerId=" + ownerId
+                + " bound=" + boundCount
+                + " source=" + sourceParameter
+                + " target=" + targetParameter
+                + " " + assertions.counts()
+                + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
         try {
             Thread.sleep(3_000L);
         } catch (InterruptedException interrupted) {
@@ -191,25 +180,32 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final Owner owner = discoverOwner(model);
         if (owner == null) {
             recordAssertion(
-                "owner.discovery",
-                "an object with at least one parameter binding",
-                "none found (deformers and ArtMeshes scanned)",
-                ProbeTerminal.BLOCKED
-            );
+                    "owner.discovery",
+                    "an object with at least one parameter binding",
+                    "none found (deformers and ArtMeshes scanned)",
+                    ProbeTerminal.BLOCKED);
             return;
         }
         ownerType = owner.target().type().name();
         ownerId = owner.target().id();
         boundCount = owner.bound().size();
-        recordAssertion("owner.discovery", "object with bound parameters", ownerType + ":" + ownerId, ProbeTerminal.PASS);
-        recordAssertion("bound.count", "> 0", String.valueOf(boundCount), boundCount > 0 ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "owner.discovery", "object with bound parameters", ownerType + ":" + ownerId, ProbeTerminal.PASS);
+        recordAssertion(
+                "bound.count",
+                "> 0",
+                String.valueOf(boundCount),
+                boundCount > 0 ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final List<BoundSnapshot> bound = owner.bound();
         final List<BoundSnapshot> candidates = model.parameters().all().stream()
-            .map(parameter -> BoundSnapshot.of(parameter, null))
-            .toList();
-        recordAssertion("candidates.count", "> 0", String.valueOf(candidates.size()),
-            candidates.isEmpty() ? ProbeTerminal.FAIL : ProbeTerminal.PASS);
+                .map(parameter -> BoundSnapshot.of(parameter, null))
+                .toList();
+        recordAssertion(
+                "candidates.count",
+                "> 0",
+                String.valueOf(candidates.size()),
+                candidates.isEmpty() ? ProbeTerminal.FAIL : ProbeTerminal.PASS);
 
         boolean markersPass = true;
         boolean labelsPass = true;
@@ -223,46 +219,65 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             }
             if (!expectedMarkers.toString().equals(snapshot.markers())) {
                 markersPass = false;
-                recordAssertion("markers." + snapshot.parameterId().value(),
-                    expectedMarkers.toString(), snapshot.markers(), ProbeTerminal.FAIL);
+                recordAssertion(
+                        "markers." + snapshot.parameterId().value(),
+                        expectedMarkers.toString(),
+                        snapshot.markers(),
+                        ProbeTerminal.FAIL);
             }
-            final String expectedLabel = snapshot.parameter().name()
-                .filter(value -> !value.isBlank())
-                .orElse(snapshot.parameterId().value());
+            final String expectedLabel = snapshot.parameter()
+                    .name()
+                    .filter(value -> !value.isBlank())
+                    .orElse(snapshot.parameterId().value());
             if (!expectedLabel.equals(snapshot.label())) {
                 labelsPass = false;
-                recordAssertion("label." + snapshot.parameterId().value(),
-                    expectedLabel, snapshot.label(), ProbeTerminal.FAIL);
+                recordAssertion(
+                        "label." + snapshot.parameterId().value(), expectedLabel, snapshot.label(), ProbeTerminal.FAIL);
             }
         }
-        recordAssertion("markers.match", "all bound M/C markers match SDK types",
-            markersPass ? "match" : "mismatch", markersPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        recordAssertion("label.match", "all bound labels are name or id",
-            labelsPass ? "match" : "mismatch", labelsPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "markers.match",
+                "all bound M/C markers match SDK types",
+                markersPass ? "match" : "mismatch",
+                markersPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "label.match",
+                "all bound labels are name or id",
+                labelsPass ? "match" : "mismatch",
+                labelsPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final BoundSnapshot source = bound.get(0);
         final List<BoundSnapshot> targets = targetCandidates(candidates, bound, source);
-        recordAssertion("targetCandidates.containsSource",
-            "source itself is offered as default target",
-            targets.stream().anyMatch(value -> value.parameterId().equals(source.parameterId())) ? "yes" : "no",
-            targets.stream().anyMatch(value -> value.parameterId().equals(source.parameterId())) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        final boolean categoryFilterPass = targets.stream().allMatch(value ->
-            value.morph() == source.morph() && value.combined() == source.combined());
-        recordAssertion("targetCandidates.categoryFilter",
-            "all candidates share source morph/combined category",
-            categoryFilterPass ? "match" : "mismatch", categoryFilterPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "targetCandidates.containsSource",
+                "source itself is offered as default target",
+                targets.stream().anyMatch(value -> value.parameterId().equals(source.parameterId())) ? "yes" : "no",
+                targets.stream().anyMatch(value -> value.parameterId().equals(source.parameterId()))
+                        ? ProbeTerminal.PASS
+                        : ProbeTerminal.FAIL);
+        final boolean categoryFilterPass = targets.stream()
+                .allMatch(value -> value.morph() == source.morph() && value.combined() == source.combined());
+        recordAssertion(
+                "targetCandidates.categoryFilter",
+                "all candidates share source morph/combined category",
+                categoryFilterPass ? "match" : "mismatch",
+                categoryFilterPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         final Set<ParameterId> boundElsewhere = bound.stream()
-            .map(BoundSnapshot::parameterId)
-            .filter(id -> !id.equals(source.parameterId()))
-            .collect(Collectors.toSet());
-        final boolean exclusionPass = targets.stream()
-            .noneMatch(value -> boundElsewhere.contains(value.parameterId()));
-        recordAssertion("targetCandidates.excludesAlreadyBound",
-            "no already-bound-other parameter offered", exclusionPass ? "clean" : "contaminated",
-            exclusionPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                .map(BoundSnapshot::parameterId)
+                .filter(id -> !id.equals(source.parameterId()))
+                .collect(Collectors.toSet());
+        final boolean exclusionPass = targets.stream().noneMatch(value -> boundElsewhere.contains(value.parameterId()));
+        recordAssertion(
+                "targetCandidates.excludesAlreadyBound",
+                "no already-bound-other parameter offered",
+                exclusionPass ? "clean" : "contaminated",
+                exclusionPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         final boolean sortedPass = isSortedByLowerLabel(targets);
-        recordAssertion("targetCandidates.sorted", "sorted by lowercase label",
-            sortedPass ? "sorted" : "unsorted", sortedPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "targetCandidates.sorted",
+                "sorted by lowercase label",
+                sortedPass ? "sorted" : "unsorted",
+                sortedPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         runClassificationMatrix(candidates, bound);
     }
@@ -278,19 +293,19 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
      * without that kind of parameter does not turn the run into SKIPPED. The morph
      * transfer itself is exercised by the apply matrix on a synthesized fixture.</p>
      */
-    private void runClassificationMatrix(
-        final List<BoundSnapshot> candidates,
-        final List<BoundSnapshot> bound
-    ) {
+    private void runClassificationMatrix(final List<BoundSnapshot> candidates, final List<BoundSnapshot> bound) {
         final StringBuilder scan = new StringBuilder();
         int morphCount = 0;
         int combinedCount = 0;
         for (final BoundSnapshot candidate : candidates) {
             scan.append(candidate.parameterId().value())
-                .append(":type=").append(candidate.parameter().type())
-                .append(",combined=").append(candidate.combined())
-                .append(",markers=").append(candidate.markers().isEmpty() ? "-" : candidate.markers())
-                .append('\n');
+                    .append(":type=")
+                    .append(candidate.parameter().type())
+                    .append(",combined=")
+                    .append(candidate.combined())
+                    .append(",markers=")
+                    .append(candidate.markers().isEmpty() ? "-" : candidate.markers())
+                    .append('\n');
             if (candidate.morph()) {
                 morphCount++;
             }
@@ -298,8 +313,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 combinedCount++;
             }
         }
-        recordAssertion("classify.scan", "per-parameter type/combined/markers evidence",
-            scan.toString(), ProbeTerminal.PASS);
+        recordAssertion(
+                "classify.scan", "per-parameter type/combined/markers evidence", scan.toString(), ProbeTerminal.PASS);
 
         boolean markerConsistency = true;
         for (final BoundSnapshot candidate : candidates) {
@@ -309,65 +324,87 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final boolean hasC = candidate.markers().contains("C");
             if (expectsM != hasM || expectsC != hasC) {
                 markerConsistency = false;
-                recordAssertion("classify.markers." + candidate.parameterId().value(),
-                    "M=" + expectsM + " C=" + expectsC, candidate.markers(), ProbeTerminal.FAIL);
+                recordAssertion(
+                        "classify.markers." + candidate.parameterId().value(),
+                        "M=" + expectsM + " C=" + expectsC,
+                        candidate.markers(),
+                        ProbeTerminal.FAIL);
             }
         }
-        recordAssertion("classify.markers.consistent",
-            "markers match type()/combined() for every parameter",
-            markerConsistency ? "consistent" : "inconsistent",
-            markerConsistency ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "classify.markers.consistent",
+                "markers match type()/combined() for every parameter",
+                markerConsistency ? "consistent" : "inconsistent",
+                markerConsistency ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
-        final BoundSnapshot morphSource = candidates.stream()
-            .filter(BoundSnapshot::morph).findFirst().orElse(null);
+        final BoundSnapshot morphSource =
+                candidates.stream().filter(BoundSnapshot::morph).findFirst().orElse(null);
         if (morphSource == null) {
-            recordAssertion("classify.morph.filter",
-                "morph source row offers only morph targets",
-                "not applicable: no morph parameter in model (morphCount=" + morphCount + ")",
-                ProbeTerminal.INFO);
+            recordAssertion(
+                    "classify.morph.filter",
+                    "morph source row offers only morph targets",
+                    "not applicable: no morph parameter in model (morphCount=" + morphCount + ")",
+                    ProbeTerminal.INFO);
         } else {
             final List<BoundSnapshot> morphTargets = targetCandidates(candidates, bound, morphSource);
             final boolean onlyMorph = morphTargets.stream().allMatch(BoundSnapshot::morph);
-            recordAssertion("classify.morph.filter",
-                "morph source row offers only morph targets",
-                "morphCount=" + morphCount + " offered=" + morphTargets.size()
-                    + " nonMorphOffered=" + morphTargets.stream().filter(value -> !value.morph()).count(),
-                onlyMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+            recordAssertion(
+                    "classify.morph.filter",
+                    "morph source row offers only morph targets",
+                    "morphCount=" + morphCount + " offered=" + morphTargets.size() + " nonMorphOffered="
+                            + morphTargets.stream()
+                                    .filter(value -> !value.morph())
+                                    .count(),
+                    onlyMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         }
 
-        final BoundSnapshot combinedSource = candidates.stream()
-            .filter(BoundSnapshot::combined).findFirst().orElse(null);
+        final BoundSnapshot combinedSource =
+                candidates.stream().filter(BoundSnapshot::combined).findFirst().orElse(null);
         if (combinedSource == null) {
-            recordAssertion("classify.combined.filter",
-                "combined source row offers no morph targets",
-                "not applicable: no combined parameter in model (combinedCount=" + combinedCount + ")",
-                ProbeTerminal.INFO);
+            recordAssertion(
+                    "classify.combined.filter",
+                    "combined source row offers no morph targets",
+                    "not applicable: no combined parameter in model (combinedCount=" + combinedCount + ")",
+                    ProbeTerminal.INFO);
         } else {
             final List<BoundSnapshot> combinedTargets = targetCandidates(candidates, bound, combinedSource);
             final boolean noMorph = combinedTargets.stream().noneMatch(BoundSnapshot::morph);
-            recordAssertion("classify.combined.filter",
-                "combined source row offers no morph targets (normal and combined allowed)",
-                "combinedCount=" + combinedCount + " offered=" + combinedTargets.size()
-                    + " morphOffered=" + combinedTargets.stream().filter(BoundSnapshot::morph).count(),
-                noMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+            recordAssertion(
+                    "classify.combined.filter",
+                    "combined source row offers no morph targets (normal and combined allowed)",
+                    "combinedCount=" + combinedCount + " offered=" + combinedTargets.size() + " morphOffered="
+                            + combinedTargets.stream()
+                                    .filter(BoundSnapshot::morph)
+                                    .count(),
+                    noMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         }
 
         final BoundSnapshot normalSource = candidates.stream()
-            .filter(value -> !value.morph() && !value.combined()).findFirst().orElse(null);
+                .filter(value -> !value.morph() && !value.combined())
+                .findFirst()
+                .orElse(null);
         if (normalSource == null) {
-            recordAssertion("classify.normal.filter",
-                "normal source row offers no morph targets",
-                "not applicable: no normal parameter in model",
-                ProbeTerminal.INFO);
+            recordAssertion(
+                    "classify.normal.filter",
+                    "normal source row offers no morph targets",
+                    "not applicable: no normal parameter in model",
+                    ProbeTerminal.INFO);
         } else {
             final List<BoundSnapshot> normalTargets = targetCandidates(candidates, bound, normalSource);
             final boolean noMorph = normalTargets.stream().noneMatch(BoundSnapshot::morph);
-            recordAssertion("classify.normal.filter",
-                "normal source row offers no morph targets (normal and combined allowed)",
-                "offered=" + normalTargets.size()
-                    + " morphOffered=" + normalTargets.stream().filter(BoundSnapshot::morph).count()
-                    + " combinedOffered=" + normalTargets.stream().filter(BoundSnapshot::combined).count(),
-                noMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+            recordAssertion(
+                    "classify.normal.filter",
+                    "normal source row offers no morph targets (normal and combined allowed)",
+                    "offered=" + normalTargets.size()
+                            + " morphOffered="
+                            + normalTargets.stream()
+                                    .filter(BoundSnapshot::morph)
+                                    .count()
+                            + " combinedOffered="
+                            + normalTargets.stream()
+                                    .filter(BoundSnapshot::combined)
+                                    .count(),
+                    noMorph ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         }
     }
 
@@ -381,16 +418,19 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             morphFixture = ensureMorphFixture(model);
             if (morphFixture.owner() == null) {
                 recordAssertion(
-                    "apply.morph.transfer",
-                    "fallback or natural drawable BLEND_SHAPE binding with at least 3 points",
-                    "no usable multi-point morph fixture was prepared",
-                    ProbeTerminal.BLOCKED
-                );
+                        "apply.morph.transfer",
+                        "fallback or natural drawable BLEND_SHAPE binding with at least 3 points",
+                        "no usable multi-point morph fixture was prepared",
+                        ProbeTerminal.BLOCKED);
             } else {
                 runMorphApplyMatrix(model, morphFixture.owner());
             }
         } catch (Exception failure) {
-            recordAssertion("apply.morph.transfer", "multi-point morph fixture and rows complete", singleLine(failure), ProbeTerminal.BLOCKED);
+            recordAssertion(
+                    "apply.morph.transfer",
+                    "multi-point morph fixture and rows complete",
+                    singleLine(failure),
+                    ProbeTerminal.BLOCKED);
             logger.warn("PBT_MORPH_FIXTURE_FAILED " + singleLine(failure));
         } finally {
             cleanupMorphFixture(model, morphFixture);
@@ -404,21 +444,20 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
 
         final List<BoundSnapshot> candidates = onHostThread(() -> model.parameters().all().stream()
-            .map(parameter -> BoundSnapshot.of(parameter, null))
-            .toList());
+                .map(parameter -> BoundSnapshot.of(parameter, null))
+                .toList());
 
         // transferClamped is the keyform path; do not fake a morph-to-morph write.
         final BoundSnapshot source = owner.bound().stream()
-            .filter(value -> !value.morph())
-            .findFirst()
-            .orElse(null);
+                .filter(value -> !value.morph())
+                .findFirst()
+                .orElse(null);
         if (source == null) {
             recordAssertion(
-                "apply.source",
-                "a non-morph bound source for transferClamped",
-                "SKIPPED: fixture has no non-morph source",
-                ProbeTerminal.SKIPPED
-            );
+                    "apply.source",
+                    "a non-morph bound source for transferClamped",
+                    "SKIPPED: fixture has no non-morph source",
+                    ProbeTerminal.SKIPPED);
             return;
         }
 
@@ -428,25 +467,19 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final List<Float> originalPoints = bindingValues(model, source.parameterId(), ownerTarget);
         if (originalPoints.isEmpty()) {
             recordAssertion(
-                "apply.source",
-                "non-empty source binding points",
-                "no source points",
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.source", "non-empty source binding points", "no source points", ProbeTerminal.BLOCKED);
             return;
         }
 
-        final List<RangeCandidate> rangeCandidates = rangeCandidates(
-            model, ownerTarget, targets, source.parameterId()
-        );
+        final List<RangeCandidate> rangeCandidates = rangeCandidates(model, ownerTarget, targets, source.parameterId());
         final ParameterRange sourceRange = parameterRange(model, source.parameterId());
         final RangeCandidate rangeContained = rangeCandidates.stream()
-            .filter(candidate -> fitsInRange(originalPoints, false, candidate.range()))
-            .filter(candidate -> fitsInRange(originalPoints, true, candidate.range()))
-            .filter(candidate -> isUnique(mapPoints(originalPoints, sourceRange, false, candidate.range())))
-            .filter(candidate -> isUnique(mapPoints(originalPoints, sourceRange, true, candidate.range())))
-            .findFirst()
-            .orElse(null);
+                .filter(candidate -> fitsInRange(originalPoints, false, candidate.range()))
+                .filter(candidate -> fitsInRange(originalPoints, true, candidate.range()))
+                .filter(candidate -> isUnique(mapPoints(originalPoints, sourceRange, false, candidate.range())))
+                .filter(candidate -> isUnique(mapPoints(originalPoints, sourceRange, true, candidate.range())))
+                .findFirst()
+                .orElse(null);
         final Set<ParameterId> usedTargets = new java.util.HashSet<>();
         Robot robot = null;
 
@@ -455,86 +488,94 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             usedTargets.add(rangeContained.snapshot().parameterId());
             robot = new Robot();
             transferRow(
-                model, ownerTarget, source.parameterId(), rangeContained.snapshot().parameterId(),
-                false, "row.plain", robot
-            );
+                    model,
+                    ownerTarget,
+                    source.parameterId(),
+                    rangeContained.snapshot().parameterId(),
+                    false,
+                    "row.plain",
+                    robot);
             transferRow(
-                model, ownerTarget, source.parameterId(), rangeContained.snapshot().parameterId(),
-                true, "row.invert", robot
-            );
+                    model,
+                    ownerTarget,
+                    source.parameterId(),
+                    rangeContained.snapshot().parameterId(),
+                    true,
+                    "row.invert",
+                    robot);
         } else {
             // With candidates left, the clamped rows below carry the verdict; this step only
             // reports that they replace the unclamped plain/invert rows.
             recordAssertion(
-                "apply.destination",
-                "a same-category range-contained target besides source",
-                rangeCandidates.isEmpty()
-                    ? "none available"
-                    : "none contains source and inverted points without collision",
-                rangeCandidates.isEmpty() ? ProbeTerminal.BLOCKED : ProbeTerminal.INFO
-            );
+                    "apply.destination",
+                    "a same-category range-contained target besides source",
+                    rangeCandidates.isEmpty()
+                            ? "none available"
+                            : "none contains source and inverted points without collision",
+                    rangeCandidates.isEmpty() ? ProbeTerminal.BLOCKED : ProbeTerminal.INFO);
         }
 
-        final MappingCandidate narrow = findNarrowCandidate(
-            originalPoints, sourceRange, rangeCandidates, usedTargets, false
-        );
+        final MappingCandidate narrow =
+                findNarrowCandidate(originalPoints, sourceRange, rangeCandidates, usedTargets, false);
         if (narrow == null) {
             recordAssertion(
-                "row.clamped.plain",
-                "same-category unbound candidate with unique changed clamp",
-                "SKIPPED: no suitable narrow candidate",
-                ProbeTerminal.SKIPPED
-            );
+                    "row.clamped.plain",
+                    "same-category unbound candidate with unique changed clamp",
+                    "SKIPPED: no suitable narrow candidate",
+                    ProbeTerminal.SKIPPED);
         } else {
             if ("none".equals(targetParameter)) {
                 targetParameter = narrow.candidate().snapshot().parameterId().value();
             }
             if (robot == null) robot = new Robot();
             transferRow(
-                model, ownerTarget, source.parameterId(), narrow.candidate().snapshot().parameterId(),
-                false, "row.clamped.plain", robot
-            );
+                    model,
+                    ownerTarget,
+                    source.parameterId(),
+                    narrow.candidate().snapshot().parameterId(),
+                    false,
+                    "row.clamped.plain",
+                    robot);
             usedTargets.add(narrow.candidate().snapshot().parameterId());
         }
 
         if (rangeContained == null) {
-            final MappingCandidate inverted = findNarrowCandidate(
-                originalPoints, sourceRange, rangeCandidates, usedTargets, true
-            );
+            final MappingCandidate inverted =
+                    findNarrowCandidate(originalPoints, sourceRange, rangeCandidates, usedTargets, true);
             if (inverted == null) {
                 recordAssertion(
-                    "row.invert",
-                    "same-category unbound candidate with unique changed negate-then-clamp mapping",
-                    "SKIPPED: no suitable inverted candidate",
-                    ProbeTerminal.SKIPPED
-                );
+                        "row.invert",
+                        "same-category unbound candidate with unique changed negate-then-clamp mapping",
+                        "SKIPPED: no suitable inverted candidate",
+                        ProbeTerminal.SKIPPED);
             } else {
                 if ("none".equals(targetParameter)) {
-                    targetParameter = inverted.candidate().snapshot().parameterId().value();
+                    targetParameter =
+                            inverted.candidate().snapshot().parameterId().value();
                 }
                 if (robot == null) robot = new Robot();
                 transferRow(
-                    model, ownerTarget, source.parameterId(), inverted.candidate().snapshot().parameterId(),
-                    true, "row.invert", robot
-                );
+                        model,
+                        ownerTarget,
+                        source.parameterId(),
+                        inverted.candidate().snapshot().parameterId(),
+                        true,
+                        "row.invert",
+                        robot);
                 usedTargets.add(inverted.candidate().snapshot().parameterId());
             }
         }
 
-        final MappingCandidate collision = findCollisionCandidate(
-            originalPoints, sourceRange, rangeCandidates, usedTargets
-        );
+        final MappingCandidate collision =
+                findCollisionCandidate(originalPoints, sourceRange, rangeCandidates, usedTargets);
         if (collision == null) {
             recordAssertion(
-                "row.clamped.duplicate",
-                "same-category unbound candidate with near-duplicate mapped points",
-                "SKIPPED: no collision candidate",
-                ProbeTerminal.SKIPPED
-            );
+                    "row.clamped.duplicate",
+                    "same-category unbound candidate with near-duplicate mapped points",
+                    "SKIPPED: no collision candidate",
+                    ProbeTerminal.SKIPPED);
         } else {
-            assertDuplicateFailsBeforeMutation(
-                model, ownerTarget, source.parameterId(), collision
-            );
+            assertDuplicateFailsBeforeMutation(model, ownerTarget, source.parameterId(), collision);
         }
     }
 
@@ -547,112 +588,100 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         ownerId = target.id();
 
         final ParameterBinding sourceBinding = morphBinding(model, source, target);
-        final List<Float> sourcePoints = sourceBinding == null
-            ? List.of()
-            : bindingValues(sourceBinding);
-        final String sourceActual = sourceBinding == null
-            ? "binding=null"
-            : bindingEvidence(sourceBinding);
-        final boolean sourceShape = onHostThread(() -> findParameter(model, source).type() == ParameterType.BLEND_SHAPE);
+        final List<Float> sourcePoints = sourceBinding == null ? List.of() : bindingValues(sourceBinding);
+        final String sourceActual = sourceBinding == null ? "binding=null" : bindingEvidence(sourceBinding);
+        final boolean sourceShape =
+                onHostThread(() -> findParameter(model, source).type() == ParameterType.BLEND_SHAPE);
         final boolean sourceFinite = allFinite(sourcePoints);
         final boolean sourceHasThreePoints = sourcePoints.size() >= 3;
         final boolean sourceUnique = isUnique(sourcePoints);
         final boolean sourceReady = sourceBinding != null
-            && sourceBinding.family() == ParameterBindingFamily.BLEND_SHAPE
-            && sourceBinding.target().equals(target)
-            && sourceShape
-            && sourceFinite
-            && sourceHasThreePoints
-            && sourceUnique;
+                && sourceBinding.family() == ParameterBindingFamily.BLEND_SHAPE
+                && sourceBinding.target().equals(target)
+                && sourceShape
+                && sourceFinite
+                && sourceHasThreePoints
+                && sourceUnique;
         recordAssertion(
-            "apply.morph.source",
-            "family=BLEND_SHAPE target=" + target + " points>=3 finite unique",
-            sourceActual + " typeIsBlendShape=" + sourceShape,
-            sourceReady ? ProbeTerminal.PASS : sourceBinding == null || !sourceHasThreePoints ? ProbeTerminal.BLOCKED : ProbeTerminal.FAIL
-        );
+                "apply.morph.source",
+                "family=BLEND_SHAPE target=" + target + " points>=3 finite unique",
+                sourceActual + " typeIsBlendShape=" + sourceShape,
+                sourceReady
+                        ? ProbeTerminal.PASS
+                        : sourceBinding == null || !sourceHasThreePoints ? ProbeTerminal.BLOCKED : ProbeTerminal.FAIL);
         if (!sourceReady) return;
 
         final List<BoundSnapshot> candidates = onHostThread(() -> model.parameters().all().stream()
-            .map(parameter -> BoundSnapshot.of(parameter, null))
-            .toList());
+                .map(parameter -> BoundSnapshot.of(parameter, null))
+                .toList());
         final List<RangeCandidate> morphCandidates = morphRangeCandidates(model, target, candidates, source);
         final Set<ParameterId> usedTargets = new java.util.HashSet<>();
         final MappingCandidate wide = findWideMorphCandidate(sourcePoints, morphCandidates, usedTargets);
         if (wide == null) {
             recordAssertion(
-                "apply.morph.wide.preflight",
-                "free morph destination whose range preserves every source point",
-                "none; candidates=" + rangeEvidence(morphCandidates),
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.wide.preflight",
+                    "free morph destination whose range preserves every source point",
+                    "none; candidates=" + rangeEvidence(morphCandidates),
+                    ProbeTerminal.BLOCKED);
             recordAssertion(
-                "apply.morph.transfer",
-                "wide-preserve and narrow-clamp rows preflight before any edit",
-                "wide destination unavailable",
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.transfer",
+                    "wide-preserve and narrow-clamp rows preflight before any edit",
+                    "wide destination unavailable",
+                    ProbeTerminal.BLOCKED);
             return;
         }
         usedTargets.add(wide.candidate().snapshot().parameterId());
         recordAssertion(
-            "apply.morph.wide.preflight",
-            "free morph destination range preserves all source points",
-            mappingEvidence(wide),
-            ProbeTerminal.PASS
-        );
+                "apply.morph.wide.preflight",
+                "free morph destination range preserves all source points",
+                mappingEvidence(wide),
+                ProbeTerminal.PASS);
 
         final MappingCandidate narrow = findNarrowMorphCandidate(sourcePoints, morphCandidates, usedTargets);
         if (narrow == null) {
             recordAssertion(
-                "apply.morph.narrow.preflight",
-                "different free morph destination whose range excludes a source point (proves no clamp)",
-                "none; candidates=" + rangeEvidence(morphCandidates),
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.narrow.preflight",
+                    "different free morph destination whose range excludes a source point (proves no clamp)",
+                    "none; candidates=" + rangeEvidence(morphCandidates),
+                    ProbeTerminal.BLOCKED);
             recordAssertion(
-                "apply.morph.transfer",
-                "wide-preserve and narrow-clamp rows preflight before any edit",
-                "narrow destination unavailable after wide destination reservation",
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.transfer",
+                    "wide-preserve and narrow-clamp rows preflight before any edit",
+                    "narrow destination unavailable after wide destination reservation",
+                    ProbeTerminal.BLOCKED);
             return;
         }
         recordAssertion(
-            "apply.morph.narrow.preflight",
-            "different free morph destination has unique unchanged mapping into an excluding range",
-            mappingEvidence(narrow),
-            ProbeTerminal.PASS
-        );
+                "apply.morph.narrow.preflight",
+                "different free morph destination has unique unchanged mapping into an excluding range",
+                mappingEvidence(narrow),
+                ProbeTerminal.PASS);
 
         final MappingCandidate inverted = findInvertMorphCandidate(sourcePoints, morphCandidates);
         if (inverted == null) {
             recordAssertion(
-                "apply.morph.invert.preflight",
-                "free morph destination with unique negated mapping for every point",
-                "none; candidates=" + rangeEvidence(morphCandidates),
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.invert.preflight",
+                    "free morph destination with unique negated mapping for every point",
+                    "none; candidates=" + rangeEvidence(morphCandidates),
+                    ProbeTerminal.BLOCKED);
             recordAssertion(
-                "apply.morph.transfer",
-                "wide-preserve, narrow-clamp, and inverted morph rows preflight before any edit",
-                "inversion destination unavailable",
-                ProbeTerminal.BLOCKED
-            );
+                    "apply.morph.transfer",
+                    "wide-preserve, narrow-clamp, and inverted morph rows preflight before any edit",
+                    "inversion destination unavailable",
+                    ProbeTerminal.BLOCKED);
             return;
         }
         recordAssertion(
-            "apply.morph.invert.preflight",
-            "free morph destination has unique negated mapping",
-            mappingEvidence(inverted),
-            ProbeTerminal.PASS
-        );
+                "apply.morph.invert.preflight",
+                "free morph destination has unique negated mapping",
+                mappingEvidence(inverted),
+                ProbeTerminal.PASS);
         recordAssertion(
-            "apply.morph.preflight",
-            "source, destinations, finite values, and mapped coordinates verified before edit",
-            "sourcePoints=" + sourcePoints + " wide=" + mappingEvidence(wide)
-                + " narrow=" + mappingEvidence(narrow) + " inverted=" + mappingEvidence(inverted),
-            ProbeTerminal.PASS
-        );
+                "apply.morph.preflight",
+                "source, destinations, finite values, and mapped coordinates verified before edit",
+                "sourcePoints=" + sourcePoints + " wide=" + mappingEvidence(wide) + " narrow=" + mappingEvidence(narrow)
+                        + " inverted=" + mappingEvidence(inverted),
+                ProbeTerminal.PASS);
         targetParameter = wide.candidate().snapshot().parameterId().value();
 
         final Robot robot;
@@ -663,135 +692,145 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             return;
         }
         final MorphRowPlan widePlan = new MorphRowPlan(
-            "apply.morph.wide", target, source,
-            wide.candidate().snapshot().parameterId(), false,
-            sourcePoints, wide.mapped(), wide.candidate().range()
-        );
+                "apply.morph.wide",
+                target,
+                source,
+                wide.candidate().snapshot().parameterId(),
+                false,
+                sourcePoints,
+                wide.mapped(),
+                wide.candidate().range());
         final MorphRowPlan narrowPlan = new MorphRowPlan(
-            "apply.morph.narrow", target, source,
-            narrow.candidate().snapshot().parameterId(), false,
-            sourcePoints, narrow.mapped(), narrow.candidate().range()
-        );
+                "apply.morph.narrow",
+                target,
+                source,
+                narrow.candidate().snapshot().parameterId(),
+                false,
+                sourcePoints,
+                narrow.mapped(),
+                narrow.candidate().range());
         final MorphRowPlan invertedPlan = new MorphRowPlan(
-            "apply.morph.invert", target, source,
-            inverted.candidate().snapshot().parameterId(), true,
-            sourcePoints, inverted.mapped(), inverted.candidate().range()
-        );
+                "apply.morph.invert",
+                target,
+                source,
+                inverted.candidate().snapshot().parameterId(),
+                true,
+                sourcePoints,
+                inverted.mapped(),
+                inverted.candidate().range());
         try {
             transferMorphRow(model, widePlan, robot);
             transferMorphRow(model, narrowPlan, robot);
             transferMorphRow(model, invertedPlan, robot);
         } catch (Exception failure) {
-            recordAssertion("apply.morph.exception", "three atomic morph rows complete", singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion(
+                    "apply.morph.exception",
+                    "three atomic morph rows complete",
+                    singleLine(failure),
+                    ProbeTerminal.FAIL);
             logger.error("PBT_MORPH_TRANSFER_FAILED " + singleLine(failure), failure);
         }
     }
 
-    private void transferMorphRow(
-        final CubismModel model,
-        final MorphRowPlan plan,
-        final Robot robot
-    ) throws Exception {
+    private void transferMorphRow(final CubismModel model, final MorphRowPlan plan, final Robot robot)
+            throws Exception {
         final ParameterBinding sourceBefore = morphBinding(model, plan.source(), plan.target());
         final List<ParameterBinding> destinationBefore = bindingsForTarget(model, plan.destination(), plan.target());
         final boolean precondition = sourceBefore != null
-            && sourceBefore.points().size() == plan.sourcePoints().size()
-            && bindingValues(sourceBefore).equals(plan.sourcePoints())
-            && destinationBefore.isEmpty();
+                && sourceBefore.points().size() == plan.sourcePoints().size()
+                && bindingValues(sourceBefore).equals(plan.sourcePoints())
+                && destinationBefore.isEmpty();
         recordAssertion(
-            plan.prefix() + ".precondition",
-            "source binding has all planned points and destination has no morph/keyform binding",
-            "source=" + bindingEvidence(sourceBefore) + " destination=" + destinationEvidence(destinationBefore),
-            precondition ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".precondition",
+                "source binding has all planned points and destination has no morph/keyform binding",
+                "source=" + bindingEvidence(sourceBefore) + " destination=" + destinationEvidence(destinationBefore),
+                precondition ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (!precondition) return;
 
-        final float sourceValue = onHostThread(() -> findParameter(model, plan.source()).getValue());
-        final float destinationValue = onHostThread(() -> findParameter(model, plan.destination()).getValue());
+        final float sourceValue =
+                onHostThread(() -> findParameter(model, plan.source()).getValue());
+        final float destinationValue =
+                onHostThread(() -> findParameter(model, plan.destination()).getValue());
         final List<Object> sourceStates = captureStates(model, plan.target(), plan.source(), plan.sourcePoints());
         final Map<Float, float[]> sourceFormMap = morphFormPositions(model, plan.target(), plan.source());
         setParameterValue(model, plan.source(), sourceValue);
         onHostThread(() -> {
-            model.parameterBindingBatch().transferMorphClamped(new ParameterBindingTransferPlan(
-                plan.source(), plan.destination(), List.of(plan.target()), plan.invert()
-            ));
+            model.parameterBindingBatch()
+                    .transferMorphClamped(new ParameterBindingTransferPlan(
+                            plan.source(), plan.destination(), List.of(plan.target()), plan.invert()));
             return null;
         });
 
-        final ParameterBinding destinationAfter = awaitMorphBinding(
-            model, plan.destination(), plan.target(), plan.expectedDestination()
-        );
+        final ParameterBinding destinationAfter =
+                awaitMorphBinding(model, plan.destination(), plan.target(), plan.expectedDestination());
         final ParameterBinding sourceAfter = morphBinding(model, plan.source(), plan.target());
         final List<Float> actualDestination = bindingValues(destinationAfter);
-        final boolean guidPass = destinationAfter != null
-            && destinationAfter.parameterId().equals(plan.destination());
-        final boolean familyPass = destinationAfter != null
-            && destinationAfter.family() == ParameterBindingFamily.BLEND_SHAPE;
+        final boolean guidPass =
+                destinationAfter != null && destinationAfter.parameterId().equals(plan.destination());
+        final boolean familyPass =
+                destinationAfter != null && destinationAfter.family() == ParameterBindingFamily.BLEND_SHAPE;
         final boolean countPass = destinationAfter != null
-            && destinationAfter.points().size() == plan.sourcePoints().size();
+                && destinationAfter.points().size() == plan.sourcePoints().size();
         final boolean valuesPass = actualDestination.equals(plan.expectedDestination());
         final boolean transferred = sourceAfter == null && guidPass && familyPass && countPass;
         recordAssertion(
-            plan.prefix() + ".destination.guid",
-            plan.destination().value(),
-            destinationAfter == null ? "binding=null" : destinationAfter.parameterId().value(),
-            guidPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".destination.guid",
+                plan.destination().value(),
+                destinationAfter == null
+                        ? "binding=null"
+                        : destinationAfter.parameterId().value(),
+                guidPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         recordAssertion(
-            plan.prefix() + ".destination.points",
-            "count=" + plan.sourcePoints().size(),
-            "count=" + (destinationAfter == null ? 0 : destinationAfter.points().size())
-                + " ids=" + (destinationAfter == null ? List.of() : destinationAfter.points().stream()
-                    .map(point -> point.id().value()).toList()),
-            countPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".destination.points",
+                "count=" + plan.sourcePoints().size(),
+                "count="
+                        + (destinationAfter == null
+                                ? 0
+                                : destinationAfter.points().size())
+                        + " ids="
+                        + (destinationAfter == null
+                                ? List.of()
+                                : destinationAfter.points().stream()
+                                        .map(point -> point.id().value())
+                                        .toList()),
+                countPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         recordAssertion(
-            plan.prefix() + ".destination.values",
-            "mappedBySource=" + plan.expectedDestination() + " expectedSourceOrder=" + plan.expectedDestination(),
-            "actual=" + actualDestination + " binding=" + bindingEvidence(destinationAfter),
-            valuesPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".destination.values",
+                "mappedBySource=" + plan.expectedDestination() + " expectedSourceOrder=" + plan.expectedDestination(),
+                "actual=" + actualDestination + " binding=" + bindingEvidence(destinationAfter),
+                valuesPass ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         recordAssertion(
-            plan.prefix() + ".transferred",
-            "one whole-binding morph edit moves every point and removes source binding",
-            "source=" + bindingEvidence(sourceAfter) + " destination=" + bindingEvidence(destinationAfter),
-            transferred ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".transferred",
+                "one whole-binding morph edit moves every point and removes source binding",
+                "source=" + bindingEvidence(sourceAfter) + " destination=" + bindingEvidence(destinationAfter),
+                transferred ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (!transferred) return;
 
         pressShortcut(robot, KeyEvent.VK_Z);
         final boolean undone = awaitMorphState(
-            model, plan.target(), plan.source(), plan.destination(),
-            plan.sourcePoints(), List.of()
-        );
+                model, plan.target(), plan.source(), plan.destination(), plan.sourcePoints(), List.of());
         recordAssertion(
-            plan.prefix() + ".undo",
-            "one user Ctrl+Z restores every source point and removes destination",
-            "shortcutCount=1 source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target()))
-                + " destination=" + bindingEvidence(morphBinding(model, plan.destination(), plan.target())),
-            undone ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".undo",
+                "one user Ctrl+Z restores every source point and removes destination",
+                "shortcutCount=1 source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target()))
+                        + " destination=" + bindingEvidence(morphBinding(model, plan.destination(), plan.target())),
+                undone ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (!undone) return;
 
         pressShortcut(robot, KeyEvent.VK_Y);
         final boolean redone = awaitMorphState(
-            model, plan.target(), plan.source(), plan.destination(),
-            List.of(), plan.expectedDestination()
-        );
+                model, plan.target(), plan.source(), plan.destination(), List.of(), plan.expectedDestination());
         recordAssertion(
-            plan.prefix() + ".redo",
-            "one user Ctrl+Y restores the complete destination binding",
-            "source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target()))
-                + " destination=" + bindingEvidence(morphBinding(model, plan.destination(), plan.target())),
-            redone ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".redo",
+                "one user Ctrl+Y restores the complete destination binding",
+                "source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target())) + " destination="
+                        + bindingEvidence(morphBinding(model, plan.destination(), plan.target())),
+                redone ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (!redone) return;
 
-        final List<Object> destinationStates = captureStates(
-            model, plan.target(), plan.destination(), plan.expectedDestination()
-        );
-        final Map<Float, float[]> destinationFormMap =
-            morphFormPositions(model, plan.target(), plan.destination());
+        final List<Object> destinationStates =
+                captureStates(model, plan.target(), plan.destination(), plan.expectedDestination());
+        final Map<Float, float[]> destinationFormMap = morphFormPositions(model, plan.target(), plan.destination());
         final boolean useFormCompare = !sourceFormMap.isEmpty() || !destinationFormMap.isEmpty();
         boolean associated = sourceStates.size() == destinationStates.size();
         for (int index = 0; index < Math.min(sourceStates.size(), destinationStates.size()); index++) {
@@ -799,83 +838,83 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final String actual;
             if (useFormCompare) {
                 final float[] beforeForm = sourceFormMap.get(plan.sourcePoints().get(index));
-                final float[] afterForm = destinationFormMap.get(plan.expectedDestination().get(index));
+                final float[] afterForm =
+                        destinationFormMap.get(plan.expectedDestination().get(index));
                 matches = beforeForm != null && Arrays.equals(beforeForm, afterForm);
-                actual = "beforeForm=" + (beforeForm == null ? "absent" : Arrays.toString(beforeForm))
-                    + " afterForm=" + (afterForm == null ? "absent" : Arrays.toString(afterForm));
+                actual = "beforeForm=" + (beforeForm == null ? "absent" : Arrays.toString(beforeForm)) + " afterForm="
+                        + (afterForm == null ? "absent" : Arrays.toString(afterForm));
             } else {
                 matches = Objects.equals(sourceStates.get(index), destinationStates.get(index));
-                actual = "before=" + singleLine(sourceStates.get(index))
-                    + " after=" + singleLine(destinationStates.get(index));
+                actual = "before=" + singleLine(sourceStates.get(index)) + " after="
+                        + singleLine(destinationStates.get(index));
             }
             associated &= matches;
             recordAssertion(
-                plan.prefix() + ".association." + index,
-                "source=" + plan.sourcePoints().get(index) + " maps to destination="
-                    + plan.expectedDestination().get(index),
-                actual,
-                matches ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-            );
+                    plan.prefix() + ".association." + index,
+                    "source=" + plan.sourcePoints().get(index) + " maps to destination="
+                            + plan.expectedDestination().get(index),
+                    actual,
+                    matches ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         }
         recordAssertion(
-            plan.prefix() + ".association",
-            "every source morph point keeps its target association",
-            "sourcePoints=" + plan.sourcePoints() + " mappedBySource=" + plan.expectedDestination(),
-            associated ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".association",
+                "every source morph point keeps its target association",
+                "sourcePoints=" + plan.sourcePoints() + " mappedBySource=" + plan.expectedDestination(),
+                associated ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final int cleanupUndoSteps = pressUntil(
-            model, plan.target(), plan.source(), plan.destination(),
-            plan.sourcePoints(), plan.expectedDestination(), PressMode.UNDO, robot
-        );
+                model,
+                plan.target(),
+                plan.source(),
+                plan.destination(),
+                plan.sourcePoints(),
+                plan.expectedDestination(),
+                PressMode.UNDO,
+                robot);
         final boolean restoredBindings = awaitMorphState(
-            model, plan.target(), plan.source(), plan.destination(),
-            plan.sourcePoints(), List.of()
-        );
+                model, plan.target(), plan.source(), plan.destination(), plan.sourcePoints(), List.of());
         setParameterValue(model, plan.source(), sourceValue);
         setParameterValue(model, plan.destination(), destinationValue);
-        final boolean restoredValues = onHostThread(() ->
-            Float.compare(findParameter(model, plan.source()).getValue(), sourceValue) == 0
-                && Float.compare(findParameter(model, plan.destination()).getValue(), destinationValue) == 0
-        );
+        final boolean restoredValues = onHostThread(() -> Float.compare(
+                                findParameter(model, plan.source()).getValue(), sourceValue)
+                        == 0
+                && Float.compare(findParameter(model, plan.destination()).getValue(), destinationValue) == 0);
         recordAssertion(
-            plan.prefix() + ".restored",
-            "final source/destination bindings and parameter values restored",
-            "cleanupUndoSteps=" + cleanupUndoSteps
-                + " source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target()))
-                + " destination=" + bindingEvidence(morphBinding(model, plan.destination(), plan.target()))
-                + " valuesRestored=" + restoredValues,
-            restoredBindings && restoredValues ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                plan.prefix() + ".restored",
+                "final source/destination bindings and parameter values restored",
+                "cleanupUndoSteps=" + cleanupUndoSteps
+                        + " source=" + bindingEvidence(morphBinding(model, plan.source(), plan.target()))
+                        + " destination=" + bindingEvidence(morphBinding(model, plan.destination(), plan.target()))
+                        + " valuesRestored=" + restoredValues,
+                restoredBindings && restoredValues ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     private List<RangeCandidate> morphRangeCandidates(
-        final CubismModel model,
-        final ParameterBindingTarget target,
-        final List<BoundSnapshot> candidates,
-        final ParameterId source
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget target,
+            final List<BoundSnapshot> candidates,
+            final ParameterId source)
+            throws Exception {
         final ArrayList<RangeCandidate> result = new ArrayList<>();
         for (final BoundSnapshot candidate : candidates) {
-            if (candidate.parameterId() == null || candidate.parameterId().equals(source) || !candidate.morph()) continue;
+            if (candidate.parameterId() == null || candidate.parameterId().equals(source) || !candidate.morph())
+                continue;
             if (!bindingsForTarget(model, candidate.parameterId(), target).isEmpty()) continue;
             result.add(new RangeCandidate(candidate, parameterRange(model, candidate.parameterId())));
         }
-        result.sort(Comparator.comparing(candidate -> candidate.snapshot().label().toLowerCase(Locale.ROOT)));
+        result.sort(
+                Comparator.comparing(candidate -> candidate.snapshot().label().toLowerCase(Locale.ROOT)));
         return List.copyOf(result);
     }
 
     private ParameterBinding morphBinding(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final ParameterBindingTarget target
-    ) throws Exception {
+            final CubismModel model, final ParameterId parameterId, final ParameterBindingTarget target)
+            throws Exception {
         ParameterBinding found = null;
         for (final ParameterBinding binding : bindingsForTarget(model, parameterId, target)) {
             if (binding.family() != ParameterBindingFamily.BLEND_SHAPE) continue;
             if (found != null) {
-                throw new IllegalStateException("multiple morph bindings for " + parameterId.value()
-                    + " on " + target);
+                throw new IllegalStateException("multiple morph bindings for " + parameterId.value() + " on " + target);
             }
             found = binding;
         }
@@ -883,25 +922,22 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private List<ParameterBinding> bindingsForTarget(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final ParameterBindingTarget target
-    ) throws Exception {
+            final CubismModel model, final ParameterId parameterId, final ParameterBindingTarget target)
+            throws Exception {
         return onHostThread(() -> findParameter(model, parameterId).getParameterBindings().stream()
-            .filter(binding -> binding.target().equals(target))
-            .toList());
+                .filter(binding -> binding.target().equals(target))
+                .toList());
     }
 
     private ParameterBinding awaitMorphBinding(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final ParameterBindingTarget target,
-        final List<Float> expected
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterId parameterId,
+            final ParameterBindingTarget target,
+            final List<Float> expected)
+            throws Exception {
         final long deadline = System.currentTimeMillis() + VALUE_AWAIT_MAX_MILLIS;
         ParameterBinding actual = morphBinding(model, parameterId, target);
-        while ((actual == null || !bindingValues(actual).equals(expected))
-            && System.currentTimeMillis() < deadline) {
+        while ((actual == null || !bindingValues(actual).equals(expected)) && System.currentTimeMillis() < deadline) {
             Thread.sleep(100L);
             actual = morphBinding(model, parameterId, target);
         }
@@ -909,19 +945,18 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private boolean awaitMorphState(
-        final CubismModel model,
-        final ParameterBindingTarget target,
-        final ParameterId source,
-        final ParameterId destination,
-        final List<Float> sourceExpected,
-        final List<Float> destinationExpected
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget target,
+            final ParameterId source,
+            final ParameterId destination,
+            final List<Float> sourceExpected,
+            final List<Float> destinationExpected)
+            throws Exception {
         final long deadline = System.currentTimeMillis() + SHORTCUT_AWAIT_MAX_MILLIS;
         while (System.currentTimeMillis() < deadline) {
             final List<Float> sourceActual = bindingValues(morphBinding(model, source, target));
             final List<Float> destinationActual = bindingValues(morphBinding(model, destination, target));
-            if (sourceActual.equals(sourceExpected)
-                && destinationActual.equals(destinationExpected)) {
+            if (sourceActual.equals(sourceExpected) && destinationActual.equals(destinationExpected)) {
                 return true;
             }
             Thread.sleep(100L);
@@ -930,9 +965,9 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static List<Float> bindingValues(final ParameterBinding binding) {
-        return binding == null ? List.of() : binding.points().stream()
-            .map(ParameterBindingPoint::value)
-            .toList();
+        return binding == null
+                ? List.of()
+                : binding.points().stream().map(ParameterBindingPoint::value).toList();
     }
 
     private static boolean allFinite(final List<Float> values) {
@@ -945,16 +980,14 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static MappingCandidate findWideMorphCandidate(
-        final List<Float> sourcePoints,
-        final List<RangeCandidate> candidates,
-        final Set<ParameterId> usedTargets
-    ) {
+            final List<Float> sourcePoints, final List<RangeCandidate> candidates, final Set<ParameterId> usedTargets) {
         final List<Float> normalizedSource = normalizedPoints(sourcePoints);
         for (final RangeCandidate candidate : candidates) {
             if (usedTargets.contains(candidate.snapshot().parameterId())) continue;
             final List<Float> mapped = mapPoints(sourcePoints, false, candidate.range());
             if (fitsInRange(sourcePoints, false, candidate.range())
-                && isUnique(mapped) && mapped.equals(normalizedSource)) {
+                    && isUnique(mapped)
+                    && mapped.equals(normalizedSource)) {
                 return new MappingCandidate(candidate, false, mapped);
             }
         }
@@ -962,10 +995,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static MappingCandidate findNarrowMorphCandidate(
-        final List<Float> sourcePoints,
-        final List<RangeCandidate> candidates,
-        final Set<ParameterId> usedTargets
-    ) {
+            final List<Float> sourcePoints, final List<RangeCandidate> candidates, final Set<ParameterId> usedTargets) {
         for (final RangeCandidate candidate : candidates) {
             if (usedTargets.contains(candidate.snapshot().parameterId())) continue;
             final List<Float> mapped = mapPoints(sourcePoints, false, candidate.range());
@@ -977,9 +1007,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static MappingCandidate findInvertMorphCandidate(
-        final List<Float> sourcePoints,
-        final List<RangeCandidate> candidates
-    ) {
+            final List<Float> sourcePoints, final List<RangeCandidate> candidates) {
         for (final RangeCandidate candidate : candidates) {
             final List<Float> mapped = mapPoints(sourcePoints, true, candidate.range());
             if (isUnique(mapped)) {
@@ -995,46 +1023,53 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static String mappingEvidence(final MappingCandidate candidate) {
         return "destination=" + candidate.candidate().snapshot().parameterId().value()
-            + " range=" + candidate.candidate().range()
-            + " invert=" + candidate.invert()
-            + " mappedBySource=" + candidate.mapped();
+                + " range=" + candidate.candidate().range()
+                + " invert=" + candidate.invert()
+                + " mappedBySource=" + candidate.mapped();
     }
 
     private static String rangeEvidence(final List<RangeCandidate> candidates) {
         return candidates.stream()
-            .map(candidate -> candidate.snapshot().parameterId().value() + "=" + candidate.range())
-            .toList().toString();
+                .map(candidate -> candidate.snapshot().parameterId().value() + "=" + candidate.range())
+                .toList()
+                .toString();
     }
 
     private static String bindingEvidence(final ParameterBinding binding) {
-        return binding == null ? "binding=null" : "parameter=" + binding.parameterId().value()
-            + " target=" + binding.target() + " family=" + binding.family()
-            + " points=" + binding.points().stream()
-                .map(point -> point.id().value() + ":" + point.value()).toList();
+        return binding == null
+                ? "binding=null"
+                : "parameter=" + binding.parameterId().value()
+                        + " target=" + binding.target() + " family=" + binding.family()
+                        + " points="
+                        + binding.points().stream()
+                                .map(point -> point.id().value() + ":" + point.value())
+                                .toList();
     }
 
     private static String destinationEvidence(final List<ParameterBinding> bindings) {
-        return bindings.stream().map(ParameterBatchTransferHostValidationPlugin::bindingEvidence).toList().toString();
+        return bindings.stream()
+                .map(ParameterBatchTransferHostValidationPlugin::bindingEvidence)
+                .toList()
+                .toString();
     }
 
     private void transferRow(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId source,
-        final ParameterId destination,
-        final boolean invert,
-        final String assertionPrefix,
-        final Robot robot
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId source,
+            final ParameterId destination,
+            final boolean invert,
+            final String assertionPrefix,
+            final Robot robot)
+            throws Exception {
         final List<Float> originalPoints = bindingValues(model, source, owner);
         final List<Float> destinationBefore = bindingValues(model, destination, owner);
         if (originalPoints.isEmpty() || !destinationBefore.isEmpty()) {
             recordAssertion(
-                assertionPrefix + ".precondition",
-                "source bound and destination free before row",
-                "source=" + originalPoints + " destination=" + destinationBefore,
-                ProbeTerminal.BLOCKED
-            );
+                    assertionPrefix + ".precondition",
+                    "source bound and destination free before row",
+                    "source=" + originalPoints + " destination=" + destinationBefore,
+                    ProbeTerminal.BLOCKED);
             return;
         }
 
@@ -1043,21 +1078,21 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final List<Float> mappedBySource = mapPoints(originalPoints, sourceRange, invert, destinationRange);
         final List<Float> expectedDestination = sorted(mappedBySource);
         recordAssertion(
-            assertionPrefix + ".mapped.unique",
-            "mappedBySource has no equal or near-duplicate values",
-            mappedBySource,
-            isUnique(mappedBySource) ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                assertionPrefix + ".mapped.unique",
+                "mappedBySource has no equal or near-duplicate values",
+                mappedBySource,
+                isUnique(mappedBySource) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
-        final float sourceValue = onHostThread(() -> findParameter(model, source).getValue());
-        final float destinationValue = onHostThread(() -> findParameter(model, destination).getValue());
+        final float sourceValue =
+                onHostThread(() -> findParameter(model, source).getValue());
+        final float destinationValue =
+                onHostThread(() -> findParameter(model, destination).getValue());
         final List<Object> sourceStates = captureStates(model, owner, source, originalPoints);
         setParameterValue(model, source, sourceValue);
 
         onHostThread(() -> {
-            model.parameterBindingBatch().transferClamped(new ParameterBindingTransferPlan(
-                source, destination, List.of(owner), invert
-            ));
+            model.parameterBindingBatch()
+                    .transferClamped(new ParameterBindingTransferPlan(source, destination, List.of(owner), invert));
             return null;
         });
 
@@ -1065,119 +1100,98 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final List<Float> sourceAfterTransfer = bindingValues(model, source, owner);
         final boolean readbackSorted = !moved.isEmpty() && moved.equals(sorted(moved));
         recordAssertion(
-            assertionPrefix + ".readback.sorted",
-            "destination binding readback is sorted ascending",
-            moved,
-            readbackSorted ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
-        final boolean transferred = sourceAfterTransfer.isEmpty()
-            && moved.equals(expectedDestination);
+                assertionPrefix + ".readback.sorted",
+                "destination binding readback is sorted ascending",
+                moved,
+                readbackSorted ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        final boolean transferred = sourceAfterTransfer.isEmpty() && moved.equals(expectedDestination);
         recordAssertion(
-            assertionPrefix + ".transferred",
-            "destination bound with sorted clamp(-value/value) points",
-            "mappedBySource=" + mappedBySource + " expectedSorted=" + expectedDestination
-                + " destination=" + moved
-                + " source=" + sourceAfterTransfer,
-            transferred ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
-
+                assertionPrefix + ".transferred",
+                "destination bound with sorted clamp(-value/value) points",
+                "mappedBySource=" + mappedBySource + " expectedSorted=" + expectedDestination
+                        + " destination=" + moved
+                        + " source=" + sourceAfterTransfer,
+                transferred ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final int undoSteps = pressUntil(
-            model, owner, source, destination, originalPoints, expectedDestination,
-            PressMode.UNDO, robot
-        );
+                model, owner, source, destination, originalPoints, expectedDestination, PressMode.UNDO, robot);
         final boolean undone = bindingValues(model, source, owner).equals(originalPoints)
-            && bindingValues(model, destination, owner).isEmpty();
+                && bindingValues(model, destination, owner).isEmpty();
         recordAssertion(
-            assertionPrefix + ".undo",
-            "original binding restored on source (undoSteps=" + undoSteps + ")",
-            "source=" + bindingValues(model, source, owner)
-                + " destination=" + bindingValues(model, destination, owner),
-            undone ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                assertionPrefix + ".undo",
+                "original binding restored on source (undoSteps=" + undoSteps + ")",
+                "source=" + bindingValues(model, source, owner) + " destination="
+                        + bindingValues(model, destination, owner),
+                undone ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final int redoSteps = pressUntil(
-            model, owner, source, destination, originalPoints, expectedDestination,
-            PressMode.REDO, robot
-        );
+                model, owner, source, destination, originalPoints, expectedDestination, PressMode.REDO, robot);
         final boolean redone = bindingValues(model, destination, owner).equals(expectedDestination)
-            && bindingValues(model, source, owner).isEmpty();
+                && bindingValues(model, source, owner).isEmpty();
         recordAssertion(
-            assertionPrefix + ".redo",
-            "mapped destination restored after redo (redoSteps=" + redoSteps + ")",
-            "destination=" + bindingValues(model, destination, owner)
-                + " source=" + bindingValues(model, source, owner),
-            redone ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                assertionPrefix + ".redo",
+                "mapped destination restored after redo (redoSteps=" + redoSteps + ")",
+                "destination=" + bindingValues(model, destination, owner) + " source="
+                        + bindingValues(model, source, owner),
+                redone ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         if (transferred && redone) {
-            final List<Object> destinationStates = captureStates(
-                model, owner, destination, mappedBySource
-            );
+            final List<Object> destinationStates = captureStates(model, owner, destination, mappedBySource);
             setParameterValue(model, destination, destinationValue);
             boolean associated = true;
             for (int index = 0; index < sourceStates.size(); index++) {
                 final boolean matches = Objects.equals(sourceStates.get(index), destinationStates.get(index));
                 associated &= matches;
                 recordAssertion(
-                    assertionPrefix + ".association." + index,
-                    "state at source " + originalPoints.get(index)
-                        + " equals destination state at " + mappedBySource.get(index),
-                    "before=" + singleLine(sourceStates.get(index))
-                        + " after=" + singleLine(destinationStates.get(index)),
-                    matches ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-                );
+                        assertionPrefix + ".association." + index,
+                        "state at source " + originalPoints.get(index) + " equals destination state at "
+                                + mappedBySource.get(index),
+                        "before=" + singleLine(sourceStates.get(index)) + " after="
+                                + singleLine(destinationStates.get(index)),
+                        matches ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             }
             recordAssertion(
-                assertionPrefix + ".association",
-                "each keyform state follows its source-order mapped coordinate",
-                "mappedBySource=" + mappedBySource,
-                associated ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-            );
+                    assertionPrefix + ".association",
+                    "each keyform state follows its source-order mapped coordinate",
+                    "mappedBySource=" + mappedBySource,
+                    associated ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         } else {
             recordAssertion(
-                assertionPrefix + ".association",
-                "keyform association checked after successful transfer and redo",
-                "not evaluated because transfer or redo readback failed",
-                ProbeTerminal.FAIL
-            );
+                    assertionPrefix + ".association",
+                    "keyform association checked after successful transfer and redo",
+                    "not evaluated because transfer or redo readback failed",
+                    ProbeTerminal.FAIL);
         }
 
-        pressUntil(
-            model, owner, source, destination, originalPoints, expectedDestination,
-            PressMode.UNDO, robot
-        );
+        pressUntil(model, owner, source, destination, originalPoints, expectedDestination, PressMode.UNDO, robot);
         final boolean restored = bindingValues(model, source, owner).equals(originalPoints)
-            && bindingValues(model, destination, owner).isEmpty();
+                && bindingValues(model, destination, owner).isEmpty();
         recordAssertion(
-            assertionPrefix + ".restored",
-            "cleanup undo restored original state",
-            "source=" + bindingValues(model, source, owner)
-                + " destination=" + bindingValues(model, destination, owner),
-            restored ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                assertionPrefix + ".restored",
+                "cleanup undo restored original state",
+                "source=" + bindingValues(model, source, owner) + " destination="
+                        + bindingValues(model, destination, owner),
+                restored ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     /** Presses Undo/Redo until the expected transfer state is reached. */
     private int pressUntil(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId source,
-        final ParameterId destination,
-        final List<Float> originalPoints,
-        final List<Float> expectedDestination,
-        final PressMode mode,
-        final Robot robot
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId source,
+            final ParameterId destination,
+            final List<Float> originalPoints,
+            final List<Float> expectedDestination,
+            final PressMode mode,
+            final Robot robot)
+            throws Exception {
         // State sampling writes the parameter cursor and can add edits after a
         // transfer. Walk those edits quickly instead of spending the full value
         // readback budget on each intermediate state.
         final int maxSteps = originalPoints.size() + 2;
         for (int step = 1; step <= maxSteps; step++) {
             pressShortcut(robot, mode == PressMode.UNDO ? KeyEvent.VK_Z : KeyEvent.VK_Y);
-            if (stateReached(
-                model, owner, source, destination, originalPoints, expectedDestination, mode
-            )) {
+            if (stateReached(model, owner, source, destination, originalPoints, expectedDestination, mode)) {
                 return step;
             }
         }
@@ -1185,21 +1199,21 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private boolean stateReached(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId source,
-        final ParameterId destination,
-        final List<Float> originalPoints,
-        final List<Float> expectedDestination,
-        final PressMode mode
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId source,
+            final ParameterId destination,
+            final List<Float> originalPoints,
+            final List<Float> expectedDestination,
+            final PressMode mode)
+            throws Exception {
         final long deadline = System.currentTimeMillis() + SHORTCUT_AWAIT_MAX_MILLIS;
         while (System.currentTimeMillis() < deadline) {
             final List<Float> sourceState = bindingValues(model, source, owner);
             final List<Float> destinationState = bindingValues(model, destination, owner);
             final boolean reached = mode == PressMode.UNDO
-                ? sourceState.equals(originalPoints) && destinationState.isEmpty()
-                : destinationState.equals(expectedDestination) && sourceState.isEmpty();
+                    ? sourceState.equals(originalPoints) && destinationState.isEmpty()
+                    : destinationState.equals(expectedDestination) && sourceState.isEmpty();
             if (reached) {
                 return true;
             }
@@ -1209,43 +1223,52 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private enum PressMode {
-        UNDO, REDO
+        UNDO,
+        REDO
     }
 
     /** Evaluates the owner's rendered state at one parameter value. */
     private Object stateAt(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId parameterId,
-        final float value
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId parameterId,
+            final float value)
+            throws Exception {
         return onHostThread(() -> {
             findParameter(model, parameterId).setValue(value);
             return switch (owner.type()) {
-                case ART_MESH -> model.drawables().all().stream()
-                    .filter(drawable -> drawable.id().value().equals(owner.id()))
-                    .findFirst().orElseThrow().geometry();
-                case WARP_DEFORMER -> model.warpDeformers().all().stream()
-                    .filter(deformer -> deformer.id().value().equals(owner.id()))
-                    .findFirst().orElseThrow().grid();
-                case ROTATION_DEFORMER -> model.rotationDeformers().all().stream()
-                    .filter(deformer -> deformer.id().value().equals(owner.id()))
-                    .findFirst().orElseThrow().form();
+                case ART_MESH ->
+                    model.drawables().all().stream()
+                            .filter(drawable -> drawable.id().value().equals(owner.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .geometry();
+                case WARP_DEFORMER ->
+                    model.warpDeformers().all().stream()
+                            .filter(deformer -> deformer.id().value().equals(owner.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .grid();
+                case ROTATION_DEFORMER ->
+                    model.rotationDeformers().all().stream()
+                            .filter(deformer -> deformer.id().value().equals(owner.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .form();
             };
         });
     }
 
     private static Parameter findParameter(final CubismModel model, final ParameterId parameterId) {
         return model.parameters().all().stream()
-            .filter(parameter -> parameter.id().equals(parameterId))
-            .findFirst()
-            .orElseThrow(() -> new IllegalStateException("parameter vanished: " + parameterId.value()));
+                .filter(parameter -> parameter.id().equals(parameterId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("parameter vanished: " + parameterId.value()));
     }
 
     // ------------------------------------------------------------------
     // Discovery
     // ------------------------------------------------------------------
-
 
     private List<String> scaffoldDiagnostics = List.of();
 
@@ -1253,20 +1276,18 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final MorphOwner natural = discoverMorphOwner(model);
         if (natural != null) {
             recordAssertion(
-                "setup.natural",
-                "existing BLEND_SHAPE binding with at least three points",
-                bindingEvidence(natural.binding()),
-                ProbeTerminal.PASS
-            );
+                    "setup.natural",
+                    "existing BLEND_SHAPE binding with at least three points",
+                    bindingEvidence(natural.binding()),
+                    ProbeTerminal.PASS);
             final MorphFixtureSetup setup = MorphFixtureSetup.natural(natural);
             return setup;
         }
         recordAssertion(
-            "setup.natural",
-            "existing BLEND_SHAPE binding with at least three points",
-            "none; task-scoped fallback setup required",
-            ProbeTerminal.PASS
-        );
+                "setup.natural",
+                "existing BLEND_SHAPE binding with at least three points",
+                "none; task-scoped fallback setup required",
+                ProbeTerminal.PASS);
         final MorphFixtureSetup setup = prepareFallbackMorphFixture(model);
         return setup;
     }
@@ -1297,29 +1318,26 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             originalBindingPresent = fallback.originalBindingPresent();
             final Object setupRawSet = rawSet;
             final MorphOwner setupOwner = owner;
-            final List<Float> setupPoints = fallback.selectedKeys().stream()
-                .map(RawKeyform::value)
-                .toList();
+            final List<Float> setupPoints =
+                    fallback.selectedKeys().stream().map(RawKeyform::value).toList();
             recordAssertion(
-                "setup.fallback.source",
-                "existing global BLEND_SHAPE parameter + Drawable with >=3 distinct existing ACForms",
-                "sourceId=" + owner.source().value()
-                    + " ownerId=" + owner.target().id()
-                    + " originalTargetCount=" + originalTargets.size()
-                    + " originalTargets=" + rawTargetEvidence(originalTargets)
-                    + " selectedForms=" + rawKeyEvidence(fallback.selectedKeys())
-                    + " originalBindingPresent=" + originalBindingPresent,
-                ProbeTerminal.PASS
-            );
+                    "setup.fallback.source",
+                    "existing global BLEND_SHAPE parameter + Drawable with >=3 distinct existing ACForms",
+                    "sourceId=" + owner.source().value()
+                            + " ownerId=" + owner.target().id()
+                            + " originalTargetCount=" + originalTargets.size()
+                            + " originalTargets=" + rawTargetEvidence(originalTargets)
+                            + " selectedForms=" + rawKeyEvidence(fallback.selectedKeys())
+                            + " originalBindingPresent=" + originalBindingPresent,
+                    ProbeTerminal.PASS);
 
             restores = selectFallbackTargets(model, owner.source());
             final DefinitionPlans definitions = fallbackDefinitions(setupPoints, restores);
             recordAssertion(
-                "setup.fallback.targets.preflight",
-                "two globally unbound NORMAL parameters with legal planned definitions",
-                definitionPlansEvidence(definitions),
-                ProbeTerminal.PASS
-            );
+                    "setup.fallback.targets.preflight",
+                    "two globally unbound NORMAL parameters with legal planned definitions",
+                    definitionPlansEvidence(definitions),
+                    ProbeTerminal.PASS);
 
             final List<RawKeyform> existingKeys = fallback.selectedKeys();
             final List<Object> setupOriginalTargets = originalTargets;
@@ -1333,7 +1351,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                         }
                     }
                     if (alreadyBound) continue;
-                    final Object target = newRawMorphTarget(setupRawSet, key.form(), fallback.sourceGuid(), key.value());
+                    final Object target =
+                            newRawMorphTarget(setupRawSet, key.form(), fallback.sourceGuid(), key.value());
                     invokeExact(setupRawSet, "add", target);
                     addedTargets.add(target);
                 }
@@ -1344,40 +1363,37 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final ParameterBinding preparedBinding = morphBinding(model, owner.source(), owner.target());
             final List<Float> preparedPoints = bindingValues(preparedBinding);
             final boolean morphReady = preparedBinding != null
-                && preparedBinding.family() == ParameterBindingFamily.BLEND_SHAPE
-                && preparedPoints.size() >= 3
-                && sorted(preparedPoints).equals(sorted(setupPoints))
-                && allFinite(preparedPoints)
-                && isUnique(preparedPoints)
-                && onHostThread(() -> findParameter(model, setupOwner.source()).type() == ParameterType.BLEND_SHAPE);
+                    && preparedBinding.family() == ParameterBindingFamily.BLEND_SHAPE
+                    && preparedPoints.size() >= 3
+                    && sorted(preparedPoints).equals(sorted(setupPoints))
+                    && allFinite(preparedPoints)
+                    && isUnique(preparedPoints)
+                    && onHostThread(
+                            () -> findParameter(model, setupOwner.source()).type() == ParameterType.BLEND_SHAPE);
             recordAssertion(
-                "setup.fallback.morph",
-                "public binding family=BLEND_SHAPE selected points>=3 finite unique",
-                bindingEvidence(preparedBinding) + " selectedPoints=" + setupPoints,
-                morphReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.fallback.morph",
+                    "public binding family=BLEND_SHAPE selected points>=3 finite unique",
+                    bindingEvidence(preparedBinding) + " selectedPoints=" + setupPoints,
+                    morphReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!morphReady) {
-                throw new IllegalStateException("Fallback MorphTarget setup did not project as the selected public three-point binding.");
+                throw new IllegalStateException(
+                        "Fallback MorphTarget setup did not project as the selected public three-point binding.");
             }
 
-            final List<Object> associationStates = captureStates(
-                model,
-                setupOwner.target(),
-                setupOwner.source(),
-                setupPoints
-            );
+            final List<Object> associationStates =
+                    captureStates(model, setupOwner.target(), setupOwner.source(), setupPoints);
             final boolean distinctStates = setupPoints.size() >= 3
-                && associationStates.size() == setupPoints.size()
-                && arePairwiseDistinct(associationStates);
+                    && associationStates.size() == setupPoints.size()
+                    && arePairwiseDistinct(associationStates);
             recordAssertion(
-                "setup.fallback.association",
-                "at least three selected ACForm source points have pairwise-distinct owner states",
-                "points=" + setupPoints
-                    + " states=" + associationStates.stream()
-                        .map(ProbeAssertions::singleLine)
-                        .toList(),
-                distinctStates ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.fallback.association",
+                    "at least three selected ACForm source points have pairwise-distinct owner states",
+                    "points=" + setupPoints
+                            + " states="
+                            + associationStates.stream()
+                                    .map(ProbeAssertions::singleLine)
+                                    .toList(),
+                    distinctStates ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!distinctStates) {
                 throw new IllegalStateException("Fallback source ACForm association states are not pairwise distinct.");
             }
@@ -1388,52 +1404,28 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     return null;
                 });
             }
-            final boolean definitionsReady = onHostThread(() -> definitions.plans().stream().allMatch(plan ->
-                definitionMatches(findParameter(model, plan.restore().definition().id()), plan.definition())
-            ));
+            final boolean definitionsReady = onHostThread(() -> definitions.plans().stream()
+                    .allMatch(plan -> definitionMatches(
+                            findParameter(model, plan.restore().definition().id()), plan.definition())));
             recordAssertion(
-                "setup.fallback.targets",
-                "two BLEND_SHAPE definitions with planned wide/narrow ranges",
-                definitionPlansEvidence(definitions),
-                definitionsReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.fallback.targets",
+                    "two BLEND_SHAPE definitions with planned wide/narrow ranges",
+                    definitionPlansEvidence(definitions),
+                    definitionsReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!definitionsReady) {
                 throw new IllegalStateException("Fallback target definition readback did not match the planned setup.");
             }
             recordAssertion(
-                "setup.fallback",
-                "task-scoped existing-form three-point source plus wide/narrow morph destinations prepared",
-                "sourceId=" + owner.source().value()
-                    + " ownerId=" + owner.target().id()
-                    + " originalTargetCount=" + originalTargets.size()
-                    + " selectedForms=" + rawKeyEvidence(fallback.selectedKeys())
-                    + " points=" + preparedPoints
-                    + " targets=" + definitionPlansEvidence(definitions),
-                ProbeTerminal.PASS
-            );
+                    "setup.fallback",
+                    "task-scoped existing-form three-point source plus wide/narrow morph destinations prepared",
+                    "sourceId=" + owner.source().value()
+                            + " ownerId=" + owner.target().id()
+                            + " originalTargetCount=" + originalTargets.size()
+                            + " selectedForms=" + rawKeyEvidence(fallback.selectedKeys())
+                            + " points=" + preparedPoints
+                            + " targets=" + definitionPlansEvidence(definitions),
+                    ProbeTerminal.PASS);
             return new MorphFixtureSetup(
-                owner,
-                rawOwner,
-                rawSet,
-                rawModelSource,
-                addedTargets,
-                restores,
-                originalPoints,
-                originalTargets,
-                originalBindingPresent,
-                true,
-                null
-            );
-        } catch (Exception failure) {
-            recordAssertion(
-                "setup.fallback",
-                "fallback setup completes without leaving partial fixture state",
-                singleLine(failure),
-                ProbeTerminal.BLOCKED
-            );
-            cleanupMorphFixture(
-                model,
-                new MorphFixtureSetup(
                     owner,
                     rawOwner,
                     rawSet,
@@ -1444,9 +1436,27 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     originalTargets,
                     originalBindingPresent,
                     true,
-                    null
-                )
-            );
+                    null);
+        } catch (Exception failure) {
+            recordAssertion(
+                    "setup.fallback",
+                    "fallback setup completes without leaving partial fixture state",
+                    singleLine(failure),
+                    ProbeTerminal.BLOCKED);
+            cleanupMorphFixture(
+                    model,
+                    new MorphFixtureSetup(
+                            owner,
+                            rawOwner,
+                            rawSet,
+                            rawModelSource,
+                            addedTargets,
+                            restores,
+                            originalPoints,
+                            originalTargets,
+                            originalBindingPresent,
+                            true,
+                            null));
             return MorphFixtureSetup.none();
         }
     }
@@ -1475,11 +1485,10 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final ScaffoldSource scaffold = discoverScaffoldSource(model);
             if (scaffold == null) {
                 recordAssertion(
-                    "setup.scaffold.source",
-                    "existing BLEND_SHAPE source plus separate legal NORMAL scaffold parameter",
-                    "no compatible source/owner/scaffold group; rejects=" + rejectEvidence(scaffoldDiagnostics),
-                    ProbeTerminal.BLOCKED
-                );
+                        "setup.scaffold.source",
+                        "existing BLEND_SHAPE source plus separate legal NORMAL scaffold parameter",
+                        "no compatible source/owner/scaffold group; rejects=" + rejectEvidence(scaffoldDiagnostics),
+                        ProbeTerminal.BLOCKED);
                 return MorphFixtureSetup.none();
             }
             rawOwner = scaffold.rawOwner();
@@ -1509,17 +1518,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             restores = selectFallbackTargets(model, owner.source(), scaffoldParameter);
             final DefinitionPlans definitions = fallbackDefinitions(setupPoints, restores);
             recordAssertion(
-                "setup.scaffold.preflight",
-                "source/scaffold definitions admit [-30,0,30], scaffold grid is unbound, and two distinct destinations are reserved",
-                "sourceId=" + owner.source().value()
-                    + " scaffoldId=" + scaffoldParameter.value()
-                    + " sourceRange=" + definitionEvidence(scaffold.sourceDefinition())
-                    + " scaffoldRange=" + definitionEvidence(scaffoldDefinition)
-                    + " baselineGridKeys=" + setupBaseline.gridKeys().size()
-                    + " baselineForms=" + setupBaseline.formPositions().size()
-                    + " targets=" + definitionPlansEvidence(definitions),
-                ProbeTerminal.PASS
-            );
+                    "setup.scaffold.preflight",
+                    "source/scaffold definitions admit [-30,0,30], scaffold grid is unbound, and two distinct destinations are reserved",
+                    "sourceId=" + owner.source().value()
+                            + " scaffoldId=" + scaffoldParameter.value()
+                            + " sourceRange=" + definitionEvidence(scaffold.sourceDefinition())
+                            + " scaffoldRange=" + definitionEvidence(scaffoldDefinition)
+                            + " baselineGridKeys=" + setupBaseline.gridKeys().size()
+                            + " baselineForms=" + setupBaseline.formPositions().size()
+                            + " targets=" + definitionPlansEvidence(definitions),
+                    ProbeTerminal.PASS);
 
             final List<RawKeyform> selected = new ArrayList<>();
             for (final float point : setupPoints) {
@@ -1528,29 +1536,23 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     invokeExact(setupRawGrid, "addKey", point, setupScaffoldGuid);
                     return null;
                 });
-                final RawKeyform key = onHostThread(() -> scaffoldKeyForValue(
-                    setupRawOwner,
-                    setupScaffoldGuid,
-                    point
-                ));
+                final RawKeyform key = onHostThread(() -> scaffoldKeyForValue(setupRawOwner, setupScaffoldGuid, point));
                 selected.add(key);
                 if (!setupBaseline.formPositions().containsKey(key.formGuid())) {
                     addedFormGuids.add(key.formGuid());
                 }
             }
             final boolean distinctForms = arePairwiseDistinct(
-                selected.stream().map(RawKeyform::formGuid).toList()
-            );
+                    selected.stream().map(RawKeyform::formGuid).toList());
             final long newFormCount = selected.stream()
-                .map(RawKeyform::formGuid)
-                .filter(formGuid -> !setupBaseline.formPositions().containsKey(formGuid))
-                .distinct()
-                .count();
+                    .map(RawKeyform::formGuid)
+                    .filter(formGuid -> !setupBaseline.formPositions().containsKey(formGuid))
+                    .distinct()
+                    .count();
             if (!distinctForms || newFormCount < 2) {
                 throw new IllegalStateException(
-                    "Scaffold keys did not produce three distinct forms with at least two new forms: "
-                        + rawKeyEvidence(selected) + " newFormCount=" + newFormCount
-                );
+                        "Scaffold keys did not produce three distinct forms with at least two new forms: "
+                                + rawKeyEvidence(selected) + " newFormCount=" + newFormCount);
             }
 
             final Map<Object, float[]> nudgedPositions = new LinkedHashMap<>();
@@ -1563,23 +1565,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final List<RawKeyform> afterGrid = flattenGridEntries(afterGridEntries);
             final List<RawKeyform> selectedAfter = scaffoldKeyforms(afterGrid, setupScaffoldGuid, setupPoints);
             onHostThread(() -> {
-                requireScaffoldGridReadback(
-                    setupBaseline,
-                    afterGridEntries,
-                    afterGrid,
-                    selectedAfter,
-                    nudgedPositions
-                );
+                requireScaffoldGridReadback(setupBaseline, afterGridEntries, afterGrid, selectedAfter, nudgedPositions);
                 return null;
             });
             recordAssertion(
-                "setup.scaffold.grid",
-                "exact scaffold points [-30,0,30] map to three distinct forms and at least two new forms; existing forms unchanged",
-                "keys=" + rawKeyEvidence(selectedAfter)
-                    + " newFormCount=" + newFormCount
-                    + " nudgedForms=" + nudgedPositions.keySet(),
-                ProbeTerminal.PASS
-            );
+                    "setup.scaffold.grid",
+                    "exact scaffold points [-30,0,30] map to three distinct forms and at least two new forms; existing forms unchanged",
+                    "keys=" + rawKeyEvidence(selectedAfter)
+                            + " newFormCount=" + newFormCount
+                            + " nudgedForms=" + nudgedPositions.keySet(),
+                    ProbeTerminal.PASS);
 
             onHostThread(() -> {
                 for (final RawKeyform key : selectedAfter) {
@@ -1594,40 +1589,37 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final ParameterBinding preparedBinding = morphBinding(model, owner.source(), owner.target());
             final List<Float> preparedPoints = bindingValues(preparedBinding);
             final boolean morphReady = preparedBinding != null
-                && preparedBinding.family() == ParameterBindingFamily.BLEND_SHAPE
-                && preparedBinding.target().equals(owner.target())
-                && preparedPoints.equals(setupPoints)
-                && preparedPoints.size() == 3
-                && allFinite(preparedPoints)
-                && isUnique(preparedPoints)
-                && onHostThread(() -> findParameter(model, setupOwner.source()).type() == ParameterType.BLEND_SHAPE);
+                    && preparedBinding.family() == ParameterBindingFamily.BLEND_SHAPE
+                    && preparedBinding.target().equals(owner.target())
+                    && preparedPoints.equals(setupPoints)
+                    && preparedPoints.size() == 3
+                    && allFinite(preparedPoints)
+                    && isUnique(preparedPoints)
+                    && onHostThread(
+                            () -> findParameter(model, setupOwner.source()).type() == ParameterType.BLEND_SHAPE);
             recordAssertion(
-                "setup.scaffold.morph",
-                "public source binding is exactly BLEND_SHAPE [-30,0,30], finite and unique",
-                bindingEvidence(preparedBinding) + " selectedPoints=" + setupPoints,
-                morphReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.scaffold.morph",
+                    "public source binding is exactly BLEND_SHAPE [-30,0,30], finite and unique",
+                    bindingEvidence(preparedBinding) + " selectedPoints=" + setupPoints,
+                    morphReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!morphReady) {
-                throw new IllegalStateException("Scaffold MorphTarget setup did not project as the exact public three-point binding.");
+                throw new IllegalStateException(
+                        "Scaffold MorphTarget setup did not project as the exact public three-point binding.");
             }
 
-            final List<Object> associationStates = captureStates(
-                model,
-                setupOwner.target(),
-                setupOwner.source(),
-                setupPoints
-            );
-            final boolean distinctStates = associationStates.size() == setupPoints.size()
-                && arePairwiseDistinct(associationStates);
+            final List<Object> associationStates =
+                    captureStates(model, setupOwner.target(), setupOwner.source(), setupPoints);
+            final boolean distinctStates =
+                    associationStates.size() == setupPoints.size() && arePairwiseDistinct(associationStates);
             recordAssertion(
-                "setup.scaffold.association",
-                "three scaffold source points have pairwise-distinct owner states",
-                "points=" + setupPoints
-                    + " states=" + associationStates.stream()
-                        .map(ProbeAssertions::singleLine)
-                        .toList(),
-                distinctStates ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.scaffold.association",
+                    "three scaffold source points have pairwise-distinct owner states",
+                    "points=" + setupPoints
+                            + " states="
+                            + associationStates.stream()
+                                    .map(ProbeAssertions::singleLine)
+                                    .toList(),
+                    distinctStates ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!distinctStates) {
                 throw new IllegalStateException("Scaffold source form states are not pairwise distinct.");
             }
@@ -1638,79 +1630,28 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     return null;
                 });
             }
-            final boolean definitionsReady = onHostThread(() -> definitions.plans().stream().allMatch(plan ->
-                definitionMatches(findParameter(model, plan.restore().definition().id()), plan.definition())
-            ));
+            final boolean definitionsReady = onHostThread(() -> definitions.plans().stream()
+                    .allMatch(plan -> definitionMatches(
+                            findParameter(model, plan.restore().definition().id()), plan.definition())));
             recordAssertion(
-                "setup.scaffold.targets",
-                "two BLEND_SHAPE definitions with planned wide/narrow ranges",
-                definitionPlansEvidence(definitions),
-                definitionsReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED
-            );
+                    "setup.scaffold.targets",
+                    "two BLEND_SHAPE definitions with planned wide/narrow ranges",
+                    definitionPlansEvidence(definitions),
+                    definitionsReady ? ProbeTerminal.PASS : ProbeTerminal.BLOCKED);
             if (!definitionsReady) {
                 throw new IllegalStateException("Scaffold target definition readback did not match the planned setup.");
             }
             recordAssertion(
-                "setup.scaffold",
-                "task-scoped keyform scaffold plus exact three-point morph source and destinations prepared",
-                "sourceId=" + owner.source().value()
-                    + " scaffoldId=" + scaffoldParameter.value()
-                    + " points=" + preparedPoints
-                    + " forms=" + rawKeyEvidence(selectedAfter)
-                    + " newForms=" + addedFormGuids
-                    + " targets=" + definitionPlansEvidence(definitions),
-                ProbeTerminal.PASS
-            );
+                    "setup.scaffold",
+                    "task-scoped keyform scaffold plus exact three-point morph source and destinations prepared",
+                    "sourceId=" + owner.source().value()
+                            + " scaffoldId=" + scaffoldParameter.value()
+                            + " points=" + preparedPoints
+                            + " forms=" + rawKeyEvidence(selectedAfter)
+                            + " newForms=" + addedFormGuids
+                            + " targets=" + definitionPlansEvidence(definitions),
+                    ProbeTerminal.PASS);
             return new MorphFixtureSetup(
-                owner,
-                rawOwner,
-                rawSet,
-                rawModelSource,
-                addedTargets,
-                restores,
-                originalPoints,
-                originalTargets,
-                originalBindingPresent,
-                true,
-                new ScaffoldState(
-                    rawGrid,
-                    scaffoldGuid,
-                    scaffoldParameter,
-                    sourceValue,
-                    addedValues,
-                    addedFormGuids,
-                    scaffoldDefinition,
-                    scaffoldValue,
-                    baseline
-                )
-            );
-        } catch (Exception failure) {
-            recordAssertion(
-                "setup.scaffold",
-                "scaffold setup completes without leaving partial grid/form/target state",
-                singleLine(failure),
-                ProbeTerminal.BLOCKED
-            );
-            final ScaffoldState partialScaffold = rawGrid == null
-                    || scaffoldGuid == null
-                    || scaffoldParameter == null
-                    || scaffoldDefinition == null
-                    || baseline == null
-                ? null
-                : new ScaffoldState(
-                    rawGrid,
-                    scaffoldGuid,
-                    scaffoldParameter,
-                    sourceValue,
-                    addedValues,
-                    addedFormGuids,
-                    scaffoldDefinition,
-                    scaffoldValue,
-                    baseline
-                );
-            cleanupMorphFixture(
-                model,
-                new MorphFixtureSetup(
                     owner,
                     rawOwner,
                     rawSet,
@@ -1721,9 +1662,52 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     originalTargets,
                     originalBindingPresent,
                     true,
-                    partialScaffold
-                )
-            );
+                    new ScaffoldState(
+                            rawGrid,
+                            scaffoldGuid,
+                            scaffoldParameter,
+                            sourceValue,
+                            addedValues,
+                            addedFormGuids,
+                            scaffoldDefinition,
+                            scaffoldValue,
+                            baseline));
+        } catch (Exception failure) {
+            recordAssertion(
+                    "setup.scaffold",
+                    "scaffold setup completes without leaving partial grid/form/target state",
+                    singleLine(failure),
+                    ProbeTerminal.BLOCKED);
+            final ScaffoldState partialScaffold = rawGrid == null
+                            || scaffoldGuid == null
+                            || scaffoldParameter == null
+                            || scaffoldDefinition == null
+                            || baseline == null
+                    ? null
+                    : new ScaffoldState(
+                            rawGrid,
+                            scaffoldGuid,
+                            scaffoldParameter,
+                            sourceValue,
+                            addedValues,
+                            addedFormGuids,
+                            scaffoldDefinition,
+                            scaffoldValue,
+                            baseline);
+            cleanupMorphFixture(
+                    model,
+                    new MorphFixtureSetup(
+                            owner,
+                            rawOwner,
+                            rawSet,
+                            rawModelSource,
+                            addedTargets,
+                            restores,
+                            originalPoints,
+                            originalTargets,
+                            originalBindingPresent,
+                            true,
+                            partialScaffold));
             return MorphFixtureSetup.none();
         }
     }
@@ -1739,29 +1723,27 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     private FallbackSource discoverFallbackSource(final CubismModel model) throws Exception {
         final List<String> rejects = new ArrayList<>();
         final List<ParameterId> sourceParameters = onHostThread(() -> model.parameters().all().stream()
-            .filter(parameter -> parameter.type() == ParameterType.BLEND_SHAPE)
-            .map(Parameter::id)
-            .sorted(Comparator.comparing(ParameterId::value))
-            .toList());
+                .filter(parameter -> parameter.type() == ParameterType.BLEND_SHAPE)
+                .map(Parameter::id)
+                .sorted(Comparator.comparing(ParameterId::value))
+                .toList());
         if (sourceParameters.isEmpty()) {
             recordAssertion(
-                "setup.fallback.source.parameter",
-                "optional existing-form fast path: existing global BLEND_SHAPE parameter",
-                "none; the scaffold fixture setup runs instead",
-                ProbeTerminal.INFO
-            );
+                    "setup.fallback.source.parameter",
+                    "optional existing-form fast path: existing global BLEND_SHAPE parameter",
+                    "none; the scaffold fixture setup runs instead",
+                    ProbeTerminal.INFO);
             return null;
         }
 
         final List<Drawable> drawables = onHostThread(() -> model.drawables().all().stream()
-            .sorted(Comparator.comparing(drawable -> drawable.id().value()))
-            .toList());
+                .sorted(Comparator.comparing(drawable -> drawable.id().value()))
+                .toList());
         final ParameterId probeSource = sourceParameters.get(0);
         for (final Drawable drawable : drawables) {
             final ParameterBindingTarget target =
-                ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value()));
-            final List<ParameterBinding> publicBindings =
-                readBindings(drawable::getMorphParameterBindings);
+                    ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value()));
+            final List<ParameterBinding> publicBindings = readBindings(drawable::getMorphParameterBindings);
             if (publicBindings == null) {
                 noteReject(rejects, drawable.id().value() + ":publicBindings=null");
                 continue;
@@ -1782,95 +1764,103 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 final List<Object> originalTargets;
                 try {
                     sourceGuid = source.equals(probeSource)
-                        ? raw.sourceGuid()
-                        : onHostThread(() -> rawParameter(raw.rawModelSource(), source).guid());
+                            ? raw.sourceGuid()
+                            : onHostThread(() ->
+                                    rawParameter(raw.rawModelSource(), source).guid());
                     originalTargets = onHostThread(() -> rawTargetsForParameter(raw.rawSet(), sourceGuid));
                 } catch (Exception incompatibleSource) {
-                    noteReject(rejects, drawable.id().value() + "/" + source.value() + ":source " + singleLine(incompatibleSource));
+                    noteReject(
+                            rejects,
+                            drawable.id().value() + "/" + source.value() + ":source " + singleLine(incompatibleSource));
                     continue;
                 }
 
                 final List<RawKeyform> selected = selectFallbackKeyforms(originalTargets, keyforms);
-                if (selected == null || selected.size() < 3
-                    || !isUnique(selected.stream().map(RawKeyform::value).toList())) {
-                    noteReject(rejects, drawable.id().value() + "/" + source.value()
-                        + ":keyforms=" + keyforms.size()
-                        + " selected=" + (selected == null ? "null" : selected.size())
-                        + " originalTargets=" + originalTargets.size());
+                if (selected == null
+                        || selected.size() < 3
+                        || !isUnique(selected.stream().map(RawKeyform::value).toList())) {
+                    noteReject(
+                            rejects,
+                            drawable.id().value() + "/" + source.value()
+                                    + ":keyforms=" + keyforms.size()
+                                    + " selected=" + (selected == null ? "null" : selected.size())
+                                    + " originalTargets=" + originalTargets.size());
                     continue;
                 }
 
                 final List<ParameterBinding> existingBindings = publicBindings.stream()
-                    .filter(binding -> binding.target().equals(target))
-                    .filter(binding -> binding.parameterId().equals(source))
-                    .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
-                    .toList();
+                        .filter(binding -> binding.target().equals(target))
+                        .filter(binding -> binding.parameterId().equals(source))
+                        .filter(binding -> binding.family() == ParameterBindingFamily.BLEND_SHAPE)
+                        .toList();
                 if (existingBindings.size() > 1) {
-                    noteReject(rejects, drawable.id().value() + "/" + source.value() + ":existingBindings=" + existingBindings.size());
+                    noteReject(
+                            rejects,
+                            drawable.id().value() + "/" + source.value() + ":existingBindings="
+                                    + existingBindings.size());
                     continue;
                 }
-                final ParameterBinding existingBinding = existingBindings.isEmpty()
-                    ? null
-                    : existingBindings.get(0);
-                final List<Float> originalPoints = existingBinding == null
-                    ? List.of()
-                    : bindingValues(existingBinding);
+                final ParameterBinding existingBinding = existingBindings.isEmpty() ? null : existingBindings.get(0);
+                final List<Float> originalPoints = existingBinding == null ? List.of() : bindingValues(existingBinding);
                 if (!originalTargets.isEmpty() && existingBinding == null) {
-                    noteReject(rejects, drawable.id().value() + "/" + source.value() + ":rawTargets=" + originalTargets.size() + " no public binding");
+                    noteReject(
+                            rejects,
+                            drawable.id().value() + "/" + source.value() + ":rawTargets=" + originalTargets.size()
+                                    + " no public binding");
                     continue;
                 }
                 if (originalTargets.isEmpty() && existingBinding != null && !originalPoints.isEmpty()) {
-                    noteReject(rejects, drawable.id().value() + "/" + source.value() + ":binding points without raw targets");
+                    noteReject(
+                            rejects,
+                            drawable.id().value() + "/" + source.value() + ":binding points without raw targets");
                     continue;
                 }
-                if (!originalTargets.isEmpty()
-                    && !sorted(originalPoints).equals(rawTargetValues(originalTargets))) {
+                if (!originalTargets.isEmpty() && !sorted(originalPoints).equals(rawTargetValues(originalTargets))) {
                     noteReject(rejects, drawable.id().value() + "/" + source.value() + ":public/raw value mismatch");
                     continue;
                 }
                 final ParameterBinding descriptor = existingBinding == null
-                    ? new ParameterBinding(target, source, ParameterBindingFamily.BLEND_SHAPE, List.of())
-                    : existingBinding;
+                        ? new ParameterBinding(target, source, ParameterBindingFamily.BLEND_SHAPE, List.of())
+                        : existingBinding;
                 return new FallbackSource(
-                    new MorphOwner(target, source, descriptor),
-                    raw.rawOwner(),
-                    raw.rawSet(),
-                    raw.rawModelSource(),
-                    sourceGuid,
-                    originalTargets,
-                    selected,
-                    originalPoints,
-                    existingBinding != null
-                );
+                        new MorphOwner(target, source, descriptor),
+                        raw.rawOwner(),
+                        raw.rawSet(),
+                        raw.rawModelSource(),
+                        sourceGuid,
+                        originalTargets,
+                        selected,
+                        originalPoints,
+                        existingBinding != null);
             }
         }
         recordAssertion(
-            "setup.fallback.source",
-            "optional existing-form fast path: existing global BLEND_SHAPE parameter + Drawable with >=3 distinct existing ACForms",
-            "none; blendShapeParameters=" + sourceParameters.stream().map(ParameterId::value).toList()
-                + " rejects=" + rejectEvidence(rejects),
-            ProbeTerminal.INFO
-        );
+                "setup.fallback.source",
+                "optional existing-form fast path: existing global BLEND_SHAPE parameter + Drawable with >=3 distinct existing ACForms",
+                "none; blendShapeParameters="
+                        + sourceParameters.stream().map(ParameterId::value).toList() + " rejects="
+                        + rejectEvidence(rejects),
+                ProbeTerminal.INFO);
         return null;
     }
 
     private ScaffoldSource discoverScaffoldSource(final CubismModel model) throws Exception {
         final List<String> scaffoldRejects = new ArrayList<>();
         final List<ParameterCandidate> parameters = onHostThread(() -> model.parameters().all().stream()
-            .map(ParameterBatchTransferHostValidationPlugin::parameterCandidate)
-            .sorted(Comparator.comparing(candidate -> candidate.id().value()))
-            .toList());
+                .map(ParameterBatchTransferHostValidationPlugin::parameterCandidate)
+                .sorted(Comparator.comparing(candidate -> candidate.id().value()))
+                .toList());
         final List<ParameterCandidate> sources = parameters.stream()
-            .filter(candidate -> candidate.type() == ParameterType.BLEND_SHAPE)
-            .filter(candidate -> Float.isFinite(candidate.value()))
-            .filter(candidate -> admitsScaffoldPoints(candidate.definition()))
-            .toList();
+                .filter(candidate -> candidate.type() == ParameterType.BLEND_SHAPE)
+                .filter(candidate -> Float.isFinite(candidate.value()))
+                .filter(candidate -> admitsScaffoldPoints(candidate.definition()))
+                .toList();
         final List<ParameterCandidate> scaffolds = parameters.stream()
-            .filter(candidate -> candidate.type() == ParameterType.NORMAL)
-            .filter(candidate -> Float.isFinite(candidate.value()))
-            .filter(candidate -> !candidate.combined())
-            .filter(candidate -> admitsScaffoldPoints(candidate.definition()))
-            .toList();
+                .filter(candidate -> candidate.type() == ParameterType.NORMAL)
+                .filter(candidate -> Float.isFinite(candidate.value()))
+                .filter(candidate -> !candidate.combined())
+                .filter(candidate -> admitsScaffoldPoints(candidate.definition()))
+                .toList();
         if (sources.isEmpty() || scaffolds.isEmpty()) {
             noteReject(scaffoldRejects, "sources=" + sources.size() + " scaffolds=" + scaffolds.size());
             scaffoldDiagnostics = scaffoldRejects;
@@ -1878,13 +1868,12 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
 
         final List<Drawable> drawables = onHostThread(() -> model.drawables().all().stream()
-            .sorted(Comparator.comparing(drawable -> drawable.id().value()))
-            .toList());
+                .sorted(Comparator.comparing(drawable -> drawable.id().value()))
+                .toList());
         for (final Drawable drawable : drawables) {
             final ParameterBindingTarget target =
-                ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value()));
-            final List<ParameterBinding> publicBindings =
-                readBindings(drawable::getMorphParameterBindings);
+                    ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value()));
+            final List<ParameterBinding> publicBindings = readBindings(drawable::getMorphParameterBindings);
             if (publicBindings == null) {
                 noteReject(scaffoldRejects, drawable.id().value() + ":publicBindings=null");
                 continue;
@@ -1900,71 +1889,77 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                     gridEntries = onHostThread(() -> rawGridEntries(raw.rawOwner()));
                     keyforms = flattenGridEntries(gridEntries);
                 } catch (Exception incompatibleDrawable) {
-                    noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value()
-                        + ":raw " + singleLine(incompatibleDrawable));
+                    noteReject(
+                            scaffoldRejects,
+                            drawable.id().value() + "/" + source.id().value() + ":raw "
+                                    + singleLine(incompatibleDrawable));
                     continue;
                 }
                 final boolean sourceBound = publicBindings.stream()
-                    .anyMatch(binding -> binding.target().equals(target)
-                        && binding.parameterId().equals(source.id()));
+                        .anyMatch(binding -> binding.target().equals(target)
+                                && binding.parameterId().equals(source.id()));
                 if (sourceBound) {
-                    noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value() + ":sourceBound");
+                    noteReject(
+                            scaffoldRejects,
+                            drawable.id().value() + "/" + source.id().value() + ":sourceBound");
                     continue;
                 }
-                final List<Object> originalTargets = onHostThread(() ->
-                    rawTargetsForParameter(raw.rawSet(), raw.sourceGuid())
-                );
+                final List<Object> originalTargets =
+                        onHostThread(() -> rawTargetsForParameter(raw.rawSet(), raw.sourceGuid()));
                 if (!originalTargets.isEmpty()) {
-                    noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value()
-                        + ":originalTargets=" + originalTargets.size());
+                    noteReject(
+                            scaffoldRejects,
+                            drawable.id().value() + "/" + source.id().value() + ":originalTargets="
+                                    + originalTargets.size());
                     continue;
                 }
 
                 for (final ParameterCandidate scaffold : scaffolds) {
                     if (scaffold.id().equals(source.id())) continue;
                     try {
-                        final Object scaffoldGuid = onHostThread(() ->
-                            rawParameter(raw.rawModelSource(), scaffold.id()).guid()
-                        );
+                        final Object scaffoldGuid = onHostThread(() -> rawParameter(raw.rawModelSource(), scaffold.id())
+                                .guid());
                         if (rawGridContains(grid, scaffoldGuid)
-                            || keyforms.stream().anyMatch(key -> Objects.equals(key.parameterGuid(), scaffoldGuid))) {
-                            noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value()
-                                + "/" + scaffold.id().value() + ":scaffoldInGrid");
+                                || keyforms.stream()
+                                        .anyMatch(key -> Objects.equals(key.parameterGuid(), scaffoldGuid))) {
+                            noteReject(
+                                    scaffoldRejects,
+                                    drawable.id().value() + "/" + source.id().value() + "/"
+                                            + scaffold.id().value() + ":scaffoldInGrid");
                             continue;
                         }
                         if (!bindingsForTarget(model, scaffold.id(), target).isEmpty()) {
-                            noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value()
-                                + "/" + scaffold.id().value() + ":scaffoldBound");
+                            noteReject(
+                                    scaffoldRejects,
+                                    drawable.id().value() + "/" + source.id().value() + "/"
+                                            + scaffold.id().value() + ":scaffoldBound");
                             continue;
                         }
                         final ScaffoldBaseline baseline = onHostThread(() -> scaffoldBaseline(gridEntries));
                         final ParameterBinding descriptor = new ParameterBinding(
-                            target,
-                            source.id(),
-                            ParameterBindingFamily.BLEND_SHAPE,
-                            List.of()
-                        );
+                                target, source.id(), ParameterBindingFamily.BLEND_SHAPE, List.of());
                         return new ScaffoldSource(
-                            new MorphOwner(target, source.id(), descriptor),
-                            raw.rawOwner(),
-                            raw.rawSet(),
-                            raw.rawModelSource(),
-                            grid,
-                            raw.sourceGuid(),
-                            scaffoldGuid,
-                            scaffold.id(),
-                            source.definition(),
-                            source.value(),
-                            scaffold.definition(),
-                            scaffold.value(),
-                            originalTargets,
-                            List.of(),
-                            false,
-                            baseline
-                        );
+                                new MorphOwner(target, source.id(), descriptor),
+                                raw.rawOwner(),
+                                raw.rawSet(),
+                                raw.rawModelSource(),
+                                grid,
+                                raw.sourceGuid(),
+                                scaffoldGuid,
+                                scaffold.id(),
+                                source.definition(),
+                                source.value(),
+                                scaffold.definition(),
+                                scaffold.value(),
+                                originalTargets,
+                                List.of(),
+                                false,
+                                baseline);
                     } catch (Exception incompatibleScaffold) {
-                        noteReject(scaffoldRejects, drawable.id().value() + "/" + source.id().value()
-                            + "/" + scaffold.id().value() + ":" + singleLine(incompatibleScaffold));
+                        noteReject(
+                                scaffoldRejects,
+                                drawable.id().value() + "/" + source.id().value() + "/"
+                                        + scaffold.id().value() + ":" + singleLine(incompatibleScaffold));
                         // Try the next exact, legal NORMAL parameter on this owner.
                     }
                 }
@@ -1976,23 +1971,22 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static ParameterCandidate parameterCandidate(final Parameter parameter) {
         return new ParameterCandidate(
-            parameter.id(),
-            parameter.type(),
-            parameter.combined().orElse(false),
-            !parameter.getParameterBindings().isEmpty(),
-            parameterDefinition(parameter),
-            parameter.getValue()
-        );
+                parameter.id(),
+                parameter.type(),
+                parameter.combined().orElse(false),
+                !parameter.getParameterBindings().isEmpty(),
+                parameterDefinition(parameter),
+                parameter.getValue());
     }
 
     private static boolean admitsScaffoldPoints(final ParameterDefinition definition) {
         return Float.isFinite(definition.minimumValue())
-            && Float.isFinite(definition.maximumValue())
-            && definition.minimumValue() <= SCAFFOLD_POINTS.get(0)
-            && definition.maximumValue() >= SCAFFOLD_POINTS.get(SCAFFOLD_POINTS.size() - 1)
-            && Float.isFinite(definition.defaultValue())
-            && definition.defaultValue() >= definition.minimumValue()
-            && definition.defaultValue() <= definition.maximumValue();
+                && Float.isFinite(definition.maximumValue())
+                && definition.minimumValue() <= SCAFFOLD_POINTS.get(0)
+                && definition.maximumValue() >= SCAFFOLD_POINTS.get(SCAFFOLD_POINTS.size() - 1)
+                && Float.isFinite(definition.defaultValue())
+                && definition.defaultValue() >= definition.minimumValue()
+                && definition.defaultValue() <= definition.maximumValue();
     }
 
     private RawOwner inspectRawOwner(final Drawable drawable, final ParameterId source) throws Exception {
@@ -2001,12 +1995,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             rawOwner = nativeDrawableSource(drawable);
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation raw owner lookup failed: wrapper=" + drawable.getClass().getName()
-                    + " proxyHandler=" + (Proxy.isProxyClass(drawable.getClass())
-                        ? Proxy.getInvocationHandler(drawable).getClass().getName() : "none")
-                    + " cause=" + causeChain(failure),
-                failure
-            );
+                    "Validation raw owner lookup failed: wrapper="
+                            + drawable.getClass().getName()
+                            + " proxyHandler="
+                            + (Proxy.isProxyClass(drawable.getClass())
+                                    ? Proxy.getInvocationHandler(drawable)
+                                            .getClass()
+                                            .getName()
+                                    : "none")
+                            + " cause=" + causeChain(failure),
+                    failure);
         }
         requireRawType(rawOwner, RAW_ART_MESH_SOURCE);
         final Object rawSet = invokeExact(rawOwner, "getKeyformMorphTargetSet");
@@ -2116,9 +2114,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static List<RawKeyform> flattenGridEntries(final List<RawGridEntry> entries) {
-        return entries.stream()
-            .flatMap(entry -> entry.keyforms().stream())
-            .toList();
+        return entries.stream().flatMap(entry -> entry.keyforms().stream()).toList();
     }
 
     private static ScaffoldBaseline scaffoldBaseline(final List<RawGridEntry> entries) throws Exception {
@@ -2155,57 +2151,43 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         invokeExact(form, "setPositions", positions.clone());
     }
 
-    private RawKeyform scaffoldKeyForValue(
-        final Object rawOwner,
-        final Object parameterGuid,
-        final float value
-    ) throws Exception {
+    private RawKeyform scaffoldKeyForValue(final Object rawOwner, final Object parameterGuid, final float value)
+            throws Exception {
         return scaffoldKeyForValue(rawKeyforms(rawOwner), parameterGuid, value);
     }
 
-    private boolean scaffoldKeyPresent(
-        final Object rawOwner,
-        final Object parameterGuid,
-        final float value
-    ) throws Exception {
+    private boolean scaffoldKeyPresent(final Object rawOwner, final Object parameterGuid, final float value)
+            throws Exception {
         return rawKeyforms(rawOwner).stream()
-            .anyMatch(keyform -> Objects.equals(keyform.parameterGuid(), parameterGuid)
-                && Float.compare(keyform.value(), value) == 0);
+                .anyMatch(keyform -> Objects.equals(keyform.parameterGuid(), parameterGuid)
+                        && Float.compare(keyform.value(), value) == 0);
     }
 
     private static RawKeyform scaffoldKeyForValue(
-        final List<RawKeyform> keyforms,
-        final Object parameterGuid,
-        final float value
-    ) throws Exception {
+            final List<RawKeyform> keyforms, final Object parameterGuid, final float value) throws Exception {
         final List<RawKeyform> matches = keyforms.stream()
-            .filter(keyform -> Objects.equals(keyform.parameterGuid(), parameterGuid))
-            .filter(keyform -> Float.compare(keyform.value(), value) == 0)
-            .toList();
+                .filter(keyform -> Objects.equals(keyform.parameterGuid(), parameterGuid))
+                .filter(keyform -> Float.compare(keyform.value(), value) == 0)
+                .toList();
         if (matches.size() != 1) {
-            throw new IllegalStateException(
-                "Scaffold key value did not resolve to exactly one form: value=" + value
-                    + " matches=" + matches.size()
-            );
+            throw new IllegalStateException("Scaffold key value did not resolve to exactly one form: value=" + value
+                    + " matches=" + matches.size());
         }
         return matches.get(0);
     }
 
     private static List<RawKeyform> scaffoldKeyforms(
-        final List<RawKeyform> keyforms,
-        final Object parameterGuid,
-        final List<Float> values
-    ) throws Exception {
+            final List<RawKeyform> keyforms, final Object parameterGuid, final List<Float> values) throws Exception {
         final ArrayList<RawKeyform> result = new ArrayList<>(values.size());
         for (final float value : values) result.add(scaffoldKeyForValue(keyforms, parameterGuid, value));
         return List.copyOf(result);
     }
 
     private static void nudgeScaffoldForms(
-        final List<RawKeyform> selected,
-        final ScaffoldBaseline baseline,
-        final Map<Object, float[]> nudgedPositions
-    ) throws Exception {
+            final List<RawKeyform> selected,
+            final ScaffoldBaseline baseline,
+            final Map<Object, float[]> nudgedPositions)
+            throws Exception {
         int ordinal = 0;
         for (final RawKeyform keyform : selected) {
             if (baseline.formPositions().containsKey(keyform.formGuid())) continue;
@@ -2221,12 +2203,12 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static void requireScaffoldGridReadback(
-        final ScaffoldBaseline baseline,
-        final List<RawGridEntry> currentEntries,
-        final List<RawKeyform> current,
-        final List<RawKeyform> selected,
-        final Map<Object, float[]> nudgedPositions
-    ) throws Exception {
+            final ScaffoldBaseline baseline,
+            final List<RawGridEntry> currentEntries,
+            final List<RawKeyform> current,
+            final List<RawKeyform> selected,
+            final Map<Object, float[]> nudgedPositions)
+            throws Exception {
         final ArrayList<GridKeySnapshot> expectedKeys = new ArrayList<>(baseline.gridKeys());
         for (final RawKeyform keyform : selected) {
             expectedKeys.add(new GridKeySnapshot(keyform.formGuid(), keyform.parameterGuid(), keyform.value()));
@@ -2241,15 +2223,17 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             throw new IllegalStateException("An existing form changed during scaffold setup.");
         }
         if (selected.size() != SCAFFOLD_POINTS.size()
-            || !SCAFFOLD_POINTS.equals(selected.stream().map(RawKeyform::value).toList())
-            || !arePairwiseDistinct(selected.stream().map(RawKeyform::formGuid).toList())) {
+                || !SCAFFOLD_POINTS.equals(
+                        selected.stream().map(RawKeyform::value).toList())
+                || !arePairwiseDistinct(
+                        selected.stream().map(RawKeyform::formGuid).toList())) {
             throw new IllegalStateException("Scaffold readback did not preserve exact points and distinct forms.");
         }
         final long newFormCount = selected.stream()
-            .map(RawKeyform::formGuid)
-            .filter(formGuid -> !baseline.formPositions().containsKey(formGuid))
-            .distinct()
-            .count();
+                .map(RawKeyform::formGuid)
+                .filter(formGuid -> !baseline.formPositions().containsKey(formGuid))
+                .distinct()
+                .count();
         if (newFormCount < 2) throw new IllegalStateException("Scaffold readback has fewer than two new forms.");
         for (final RawKeyform keyform : selected) {
             final float[] positions = rawFormPositions(keyform.form());
@@ -2263,13 +2247,10 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
     }
 
-    private static boolean containsGridKeys(
-        final List<RawKeyform> current,
-        final List<GridKeySnapshot> expected
-    ) {
+    private static boolean containsGridKeys(final List<RawKeyform> current, final List<GridKeySnapshot> expected) {
         final List<GridKeySnapshot> actual = current.stream()
-            .map(keyform -> new GridKeySnapshot(keyform.formGuid(), keyform.parameterGuid(), keyform.value()))
-            .toList();
+                .map(keyform -> new GridKeySnapshot(keyform.formGuid(), keyform.parameterGuid(), keyform.value()))
+                .toList();
         if (actual.size() != expected.size()) return false;
         final boolean[] matched = new boolean[actual.size()];
         for (final GridKeySnapshot expectedKey : expected) {
@@ -2278,8 +2259,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 if (matched[index]) continue;
                 final GridKeySnapshot actualKey = actual.get(index);
                 if (Objects.equals(expectedKey.formGuid(), actualKey.formGuid())
-                    && Objects.equals(expectedKey.parameterGuid(), actualKey.parameterGuid())
-                    && Float.compare(expectedKey.value(), actualKey.value()) == 0) {
+                        && Objects.equals(expectedKey.parameterGuid(), actualKey.parameterGuid())
+                        && Float.compare(expectedKey.value(), actualKey.value()) == 0) {
                     matched[index] = true;
                     found = true;
                     break;
@@ -2291,49 +2272,41 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static boolean gridFormSetMatches(
-        final ScaffoldBaseline baseline,
-        final List<RawGridEntry> current,
-        final List<RawKeyform> selected
-    ) {
-        final Set<Object> expected = new java.util.LinkedHashSet<>(baseline.formPositions().keySet());
+            final ScaffoldBaseline baseline, final List<RawGridEntry> current, final List<RawKeyform> selected) {
+        final Set<Object> expected =
+                new java.util.LinkedHashSet<>(baseline.formPositions().keySet());
         selected.stream().map(RawKeyform::formGuid).forEach(expected::add);
         final Set<Object> actual = current.stream().map(RawGridEntry::formGuid).collect(Collectors.toSet());
         return current.size() == actual.size() && actual.equals(expected);
     }
 
     private static boolean baselineFormPositionsMatch(
-        final ScaffoldBaseline baseline,
-        final List<RawGridEntry> current
-    ) {
+            final ScaffoldBaseline baseline, final List<RawGridEntry> current) {
         for (final Map.Entry<Object, float[]> entry : baseline.formPositions().entrySet()) {
             final RawGridEntry found = current.stream()
-                .filter(candidate -> Objects.equals(entry.getKey(), candidate.formGuid()))
-                .findFirst()
-                .orElse(null);
+                    .filter(candidate -> Objects.equals(entry.getKey(), candidate.formGuid()))
+                    .findFirst()
+                    .orElse(null);
             if (found == null || !Arrays.equals(entry.getValue(), found.positions())) return false;
         }
         return true;
     }
 
-    private static boolean exactFormSet(
-        final ScaffoldBaseline baseline,
-        final List<RawGridEntry> current
-    ) {
-        final Set<Object> currentGuids = current.stream()
-            .map(RawGridEntry::formGuid)
-            .collect(Collectors.toSet());
+    private static boolean exactFormSet(final ScaffoldBaseline baseline, final List<RawGridEntry> current) {
+        final Set<Object> currentGuids =
+                current.stream().map(RawGridEntry::formGuid).collect(Collectors.toSet());
         return current.size() == baseline.entries().size()
-            && current.size() == currentGuids.size()
-            && currentGuids.equals(baseline.formPositions().keySet());
+                && current.size() == currentGuids.size()
+                && currentGuids.equals(baseline.formPositions().keySet());
     }
 
     private static List<RawKeyform> selectFallbackKeyforms(
-        final List<Object> sourceTargets,
-        final List<RawKeyform> keyforms
-    ) throws Exception {
+            final List<Object> sourceTargets, final List<RawKeyform> keyforms) throws Exception {
         final Map<Object, List<RawKeyform>> byParameter = new LinkedHashMap<>();
         for (final RawKeyform keyform : keyforms) {
-            byParameter.computeIfAbsent(keyform.parameterGuid(), ignored -> new ArrayList<>()).add(keyform);
+            byParameter
+                    .computeIfAbsent(keyform.parameterGuid(), ignored -> new ArrayList<>())
+                    .add(keyform);
         }
         for (final List<RawKeyform> group : byParameter.values()) {
             final Map<Object, RawKeyform> byForm = new LinkedHashMap<>();
@@ -2357,18 +2330,19 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             }
             if (selected.isEmpty() && !sourceTargets.isEmpty()) continue;
             final List<RawKeyform> ordered = group.stream()
-                .distinct()
-                .sorted(Comparator.comparing(RawKeyform::value))
-                .toList();
+                    .distinct()
+                    .sorted(Comparator.comparing(RawKeyform::value))
+                    .toList();
             while (selected.size() < 3) {
                 RawKeyform best = null;
                 float distance = -1.0F;
                 for (final RawKeyform candidate : ordered) {
-                    if (selected.stream().anyMatch(value -> Objects.equals(value.formGuid(), candidate.formGuid()))) continue;
+                    if (selected.stream().anyMatch(value -> Objects.equals(value.formGuid(), candidate.formGuid())))
+                        continue;
                     final float candidateDistance = (float) selected.stream()
-                        .mapToDouble(value -> Math.abs(value.value() - candidate.value()))
-                        .min()
-                        .orElse(Double.POSITIVE_INFINITY);
+                            .mapToDouble(value -> Math.abs(value.value() - candidate.value()))
+                            .min()
+                            .orElse(Double.POSITIVE_INFINITY);
                     if (best == null || candidateDistance > distance) {
                         best = candidate;
                         distance = candidateDistance;
@@ -2377,46 +2351,40 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 if (best == null) break;
                 selected.add(best);
             }
-            if (selected.size() >= 3 && isUnique(selected.stream().map(RawKeyform::value).toList())) {
-                return selected.stream().sorted(Comparator.comparing(RawKeyform::value)).toList();
+            if (selected.size() >= 3
+                    && isUnique(selected.stream().map(RawKeyform::value).toList())) {
+                return selected.stream()
+                        .sorted(Comparator.comparing(RawKeyform::value))
+                        .toList();
             }
         }
         return null;
     }
 
-    private List<ParameterRestore> selectFallbackTargets(
-        final CubismModel model,
-        final ParameterId source
-    ) throws Exception {
+    private List<ParameterRestore> selectFallbackTargets(final CubismModel model, final ParameterId source)
+            throws Exception {
         return selectFallbackTargets(model, source, null);
     }
 
     private List<ParameterRestore> selectFallbackTargets(
-        final CubismModel model,
-        final ParameterId source,
-        final ParameterId excluded
-    ) throws Exception {
+            final CubismModel model, final ParameterId source, final ParameterId excluded) throws Exception {
         return onHostThread(() -> {
             final ArrayList<ParameterRestore> candidates = new ArrayList<>();
             for (final Parameter parameter : model.parameters().all()) {
                 if (parameter.id().equals(source)
-                    || parameter.id().equals(excluded)
-                    || parameter.type() != ParameterType.NORMAL
-                    || parameter.combined().orElse(false)
-                    || !parameter.getParameterBindings().isEmpty()) {
+                        || parameter.id().equals(excluded)
+                        || parameter.type() != ParameterType.NORMAL
+                        || parameter.combined().orElse(false)
+                        || !parameter.getParameterBindings().isEmpty()) {
                     continue;
                 }
-                candidates.add(new ParameterRestore(
-                    parameter,
-                    parameterDefinition(parameter),
-                    parameter.getValue()
-                ));
+                candidates.add(new ParameterRestore(parameter, parameterDefinition(parameter), parameter.getValue()));
             }
-            candidates.sort(Comparator.comparing(value -> value.definition().id().value()));
+            candidates.sort(
+                    Comparator.comparing(value -> value.definition().id().value()));
             if (candidates.size() < 2) {
                 throw new IllegalStateException(
-                    "Fallback requires two globally unbound NORMAL parameters; found " + candidates.size()
-                );
+                        "Fallback requires two globally unbound NORMAL parameters; found " + candidates.size());
             }
             return List.copyOf(candidates.subList(0, 2));
         });
@@ -2424,22 +2392,24 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static ParameterDefinition parameterDefinition(final Parameter parameter) {
         return new ParameterDefinition(
-            parameter.id(),
-            parameter.name().filter(value -> !value.isBlank()).orElse(parameter.id().value()),
-            parameter.getMinimumValue(),
-            parameter.getDefaultValue(),
-            parameter.getMaximumValue(),
-            parameter.type(),
-            parameter.repeat().orElse(false)
-        );
+                parameter.id(),
+                parameter
+                        .name()
+                        .filter(value -> !value.isBlank())
+                        .orElse(parameter.id().value()),
+                parameter.getMinimumValue(),
+                parameter.getDefaultValue(),
+                parameter.getMaximumValue(),
+                parameter.type(),
+                parameter.repeat().orElse(false));
     }
 
     private static DefinitionPlans fallbackDefinitions(
-        final List<Float> sourcePoints,
-        final List<ParameterRestore> restores
-    ) {
-        final float sourceMinimum = (float) sourcePoints.stream().mapToDouble(Float::doubleValue).min().orElseThrow();
-        final float sourceMaximum = (float) sourcePoints.stream().mapToDouble(Float::doubleValue).max().orElseThrow();
+            final List<Float> sourcePoints, final List<ParameterRestore> restores) {
+        final float sourceMinimum = (float)
+                sourcePoints.stream().mapToDouble(Float::doubleValue).min().orElseThrow();
+        final float sourceMaximum = (float)
+                sourcePoints.stream().mapToDouble(Float::doubleValue).max().orElseThrow();
         float wideMinimum = Math.min(-70.0F, sourceMinimum);
         float wideMaximum = Math.max(50.0F, sourceMaximum);
         wideMinimum = Math.min(wideMinimum, -sourceMaximum);
@@ -2455,31 +2425,27 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final ParameterRestore wide = restores.get(0);
         final ParameterRestore narrow = restores.get(1);
         final ParameterRange wideRange = new ParameterRange(wideMinimum, wideMaximum);
-        final ParameterRange narrowRange = narrowRange(sourcePoints, narrow.definition().defaultValue());
+        final ParameterRange narrowRange =
+                narrowRange(sourcePoints, narrow.definition().defaultValue());
         return new DefinitionPlans(
-            List.of(
-                new DefinitionPlan(wide, withType(wide.definition(), wideRange, ParameterType.BLEND_SHAPE)),
-                new DefinitionPlan(narrow, withType(narrow.definition(), narrowRange, ParameterType.BLEND_SHAPE))
-            ),
-            wideRange,
-            narrowRange
-        );
+                List.of(
+                        new DefinitionPlan(wide, withType(wide.definition(), wideRange, ParameterType.BLEND_SHAPE)),
+                        new DefinitionPlan(
+                                narrow, withType(narrow.definition(), narrowRange, ParameterType.BLEND_SHAPE))),
+                wideRange,
+                narrowRange);
     }
 
     private static ParameterDefinition withType(
-        final ParameterDefinition current,
-        final ParameterRange range,
-        final ParameterType type
-    ) {
+            final ParameterDefinition current, final ParameterRange range, final ParameterType type) {
         return new ParameterDefinition(
-            current.id(),
-            current.name(),
-            range.minimum(),
-            current.defaultValue(),
-            range.maximum(),
-            type,
-            current.repeat()
-        );
+                current.id(),
+                current.name(),
+                range.minimum(),
+                current.defaultValue(),
+                range.maximum(),
+                type,
+                current.repeat());
     }
 
     private static ParameterRange narrowRange(final List<Float> sourcePoints, final float defaultValue) {
@@ -2522,31 +2488,36 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 return candidate;
             }
         }
-        throw new IllegalStateException("No narrow range excludes a source point with unique plain and inverted mappings.");
+        throw new IllegalStateException(
+                "No narrow range excludes a source point with unique plain and inverted mappings.");
     }
 
     private static boolean definitionMatches(final Parameter parameter, final ParameterDefinition expected) {
         return parameter.id().equals(expected.id())
-            && parameter.name().filter(value -> !value.isBlank()).orElse(parameter.id().value()).equals(expected.name())
-            && Float.compare(parameter.getMinimumValue(), expected.minimumValue()) == 0
-            && Float.compare(parameter.getDefaultValue(), expected.defaultValue()) == 0
-            && Float.compare(parameter.getMaximumValue(), expected.maximumValue()) == 0
-            && parameter.type() == expected.type()
-            && parameter.repeat().orElse(false) == expected.repeat();
+                && parameter
+                        .name()
+                        .filter(value -> !value.isBlank())
+                        .orElse(parameter.id().value())
+                        .equals(expected.name())
+                && Float.compare(parameter.getMinimumValue(), expected.minimumValue()) == 0
+                && Float.compare(parameter.getDefaultValue(), expected.defaultValue()) == 0
+                && Float.compare(parameter.getMaximumValue(), expected.maximumValue()) == 0
+                && parameter.type() == expected.type()
+                && parameter.repeat().orElse(false) == expected.repeat();
     }
 
     private static String definitionEvidence(final ParameterDefinition definition) {
         return definition.id().value()
-            + "[" + definition.minimumValue() + "," + definition.defaultValue() + ","
-            + definition.maximumValue() + ",type=" + definition.type() + ",repeat=" + definition.repeat() + "]";
+                + "[" + definition.minimumValue() + "," + definition.defaultValue() + ","
+                + definition.maximumValue() + ",type=" + definition.type() + ",repeat=" + definition.repeat() + "]";
     }
 
     private static String definitionPlansEvidence(final DefinitionPlans definitions) {
         if (definitions.plans().size() != 2) {
             throw new IllegalStateException("Fallback definition plan must contain exactly wide and narrow entries.");
         }
-        return "wide=" + definitionEvidence(definitions.plans().get(0).definition())
-            + " narrow=" + definitionEvidence(definitions.plans().get(1).definition());
+        return "wide=" + definitionEvidence(definitions.plans().get(0).definition()) + " narrow="
+                + definitionEvidence(definitions.plans().get(1).definition());
     }
 
     private void cleanupMorphFixture(final CubismModel model, final MorphFixtureSetup fixture) {
@@ -2576,33 +2547,31 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             try {
                 final List<Object> currentTargets = onHostThread(() -> {
                     final Object sourceGuid = rawParameter(
-                        fixture.rawModelSource(),
-                        fixture.owner().source()
-                    ).guid();
+                                    fixture.rawModelSource(), fixture.owner().source())
+                            .guid();
                     return rawTargetsForParameter(fixture.rawSet(), sourceGuid);
                 });
                 final boolean addedAbsent = onHostThread(() -> rawMorphTargets(fixture.rawSet()).stream()
-                    .noneMatch(candidate -> fixture.addedTargets().stream().anyMatch(added -> added == candidate)));
+                        .noneMatch(candidate -> fixture.addedTargets().stream().anyMatch(added -> added == candidate)));
                 final boolean originalPreserved = rawTargetsMatch(fixture.originalTargets(), currentTargets);
                 rawRemoved &= addedAbsent && originalPreserved;
                 recordAssertion(
-                    "setup.cleanup.morphTargets",
-                    "all fallback MorphTargets removed and original raw targets preserved",
-                    "added=" + fixture.addedTargets().size()
-                        + " absent=" + addedAbsent
-                        + " originalTargetCount=" + fixture.originalTargets().size()
-                        + " original=" + rawTargetEvidence(fixture.originalTargets())
-                        + " current=" + rawTargetEvidence(currentTargets),
-                    addedAbsent && originalPreserved ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-                );
+                        "setup.cleanup.morphTargets",
+                        "all fallback MorphTargets removed and original raw targets preserved",
+                        "added=" + fixture.addedTargets().size()
+                                + " absent=" + addedAbsent
+                                + " originalTargetCount="
+                                + fixture.originalTargets().size()
+                                + " original=" + rawTargetEvidence(fixture.originalTargets())
+                                + " current=" + rawTargetEvidence(currentTargets),
+                        addedAbsent && originalPreserved ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             } catch (Exception failure) {
                 rawRemoved = false;
                 recordAssertion(
-                    "setup.cleanup.morphTargets",
-                    "all fallback MorphTargets removed and original raw targets preserved",
-                    singleLine(failure),
-                    ProbeTerminal.FAIL
-                );
+                        "setup.cleanup.morphTargets",
+                        "all fallback MorphTargets removed and original raw targets preserved",
+                        singleLine(failure),
+                        ProbeTerminal.FAIL);
             }
         }
 
@@ -2612,11 +2581,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             for (int index = scaffold.addedValues().size() - 1; index >= 0; index--) {
                 final float value = scaffold.addedValues().get(index);
                 try {
-                    final boolean present = onHostThread(() -> scaffoldKeyPresent(
-                        fixture.rawOwner(),
-                        scaffold.scaffoldGuid(),
-                        value
-                    ));
+                    final boolean present =
+                            onHostThread(() -> scaffoldKeyPresent(fixture.rawOwner(), scaffold.scaffoldGuid(), value));
                     if (!present) continue;
                     onHostThread(() -> {
                         invokeExact(scaffold.rawGrid(), "removeKey", value, scaffold.scaffoldGuid());
@@ -2636,59 +2602,59 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             try {
                 final List<RawGridEntry> currentEntries = onHostThread(() -> rawGridEntries(fixture.rawOwner()));
                 final List<RawKeyform> current = flattenGridEntries(currentEntries);
-                final boolean gridRestored = currentEntries.size() == scaffold.baseline().entries().size()
-                    && containsGridKeys(current, scaffold.baseline().gridKeys());
+                final boolean gridRestored =
+                        currentEntries.size() == scaffold.baseline().entries().size()
+                                && containsGridKeys(current, scaffold.baseline().gridKeys());
                 final boolean positionsRestored = baselineFormPositionsMatch(scaffold.baseline(), currentEntries);
                 final boolean formsRestored = exactFormSet(scaffold.baseline(), currentEntries);
                 final boolean addedFormsAbsent = scaffold.addedFormGuids().stream()
-                    .noneMatch(added -> currentEntries.stream().anyMatch(entry -> Objects.equals(added, entry.formGuid())));
-                final boolean scaffoldRawUnbound = !onHostThread(() -> rawGridContains(
-                    scaffold.rawGrid(),
-                    scaffold.scaffoldGuid()
-                )) && current.stream()
-                    .noneMatch(key -> Objects.equals(key.parameterGuid(), scaffold.scaffoldGuid()));
+                        .noneMatch(added ->
+                                currentEntries.stream().anyMatch(entry -> Objects.equals(added, entry.formGuid())));
+                final boolean scaffoldRawUnbound =
+                        !onHostThread(() -> rawGridContains(scaffold.rawGrid(), scaffold.scaffoldGuid()))
+                                && current.stream()
+                                        .noneMatch(key -> Objects.equals(key.parameterGuid(), scaffold.scaffoldGuid()));
                 final boolean scaffoldPublicUnbound = bindingsForTarget(
-                    model,
-                    scaffold.scaffoldParameter(),
-                    fixture.owner().target()
-                ).isEmpty();
+                                model,
+                                scaffold.scaffoldParameter(),
+                                fixture.owner().target())
+                        .isEmpty();
                 final boolean definitionRestored = onHostThread(() -> {
                     final Parameter parameter = findParameter(model, scaffold.scaffoldParameter());
                     parameter.setValue(scaffold.originalValue());
                     return definitionMatches(parameter, scaffold.originalDefinition())
-                        && Float.compare(parameter.getValue(), scaffold.originalValue()) == 0
-                        && parameter.type() == ParameterType.NORMAL;
+                            && Float.compare(parameter.getValue(), scaffold.originalValue()) == 0
+                            && parameter.type() == ParameterType.NORMAL;
                 });
                 scaffoldRestored &= gridRestored
-                    && positionsRestored
-                    && formsRestored
-                    && addedFormsAbsent
-                    && scaffoldRawUnbound
-                    && scaffoldPublicUnbound
-                    && definitionRestored;
+                        && positionsRestored
+                        && formsRestored
+                        && addedFormsAbsent
+                        && scaffoldRawUnbound
+                        && scaffoldPublicUnbound
+                        && definitionRestored;
                 recordAssertion(
-                    "setup.cleanup.scaffold",
-                    "added scaffold keys/forms removed and baseline grid/forms/positions plus NORMAL scaffold state restored exactly",
-                    "entries=" + currentEntries.size()
-                        + " baselineEntries=" + scaffold.baseline().entries().size()
-                        + " grid=" + gridRestored
-                        + " positions=" + positionsRestored
-                        + " forms=" + formsRestored
-                        + " addedFormsAbsent=" + addedFormsAbsent
-                        + " scaffoldRawUnbound=" + scaffoldRawUnbound
-                        + " scaffoldPublicUnbound=" + scaffoldPublicUnbound
-                        + " definition=" + definitionRestored
-                        + " addedFormGuids=" + scaffold.addedFormGuids(),
-                    scaffoldRestored ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-                );
+                        "setup.cleanup.scaffold",
+                        "added scaffold keys/forms removed and baseline grid/forms/positions plus NORMAL scaffold state restored exactly",
+                        "entries=" + currentEntries.size()
+                                + " baselineEntries="
+                                + scaffold.baseline().entries().size()
+                                + " grid=" + gridRestored
+                                + " positions=" + positionsRestored
+                                + " forms=" + formsRestored
+                                + " addedFormsAbsent=" + addedFormsAbsent
+                                + " scaffoldRawUnbound=" + scaffoldRawUnbound
+                                + " scaffoldPublicUnbound=" + scaffoldPublicUnbound
+                                + " definition=" + definitionRestored
+                                + " addedFormGuids=" + scaffold.addedFormGuids(),
+                        scaffoldRestored ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             } catch (Exception failure) {
                 scaffoldRestored = false;
                 recordAssertion(
-                    "setup.cleanup.scaffold",
-                    "added scaffold keys/forms removed and baseline grid/forms/positions restored exactly",
-                    singleLine(failure),
-                    ProbeTerminal.FAIL
-                );
+                        "setup.cleanup.scaffold",
+                        "added scaffold keys/forms removed and baseline grid/forms/positions restored exactly",
+                        singleLine(failure),
+                        ProbeTerminal.FAIL);
             }
         }
 
@@ -2707,22 +2673,28 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             }
         }
         try {
-            final boolean definitionReadback = onHostThread(() -> fixture.restores().stream().allMatch(restore -> {
-                final Parameter parameter = findParameter(model, restore.definition().id());
-                return definitionMatches(parameter, restore.definition())
-                    && Float.compare(parameter.getValue(), restore.value()) == 0;
-            }));
+            final boolean definitionReadback =
+                    onHostThread(() -> fixture.restores().stream().allMatch(restore -> {
+                        final Parameter parameter =
+                                findParameter(model, restore.definition().id());
+                        return definitionMatches(parameter, restore.definition())
+                                && Float.compare(parameter.getValue(), restore.value()) == 0;
+                    }));
             definitionsRestored &= definitionReadback;
             recordAssertion(
-                "setup.cleanup.definitions",
-                "fallback target definitions and values restored exactly",
-                fixture.restores().stream().map(restore -> definitionEvidence(restore.definition())).toList()
-                    + " readback=" + definitionReadback,
-                definitionReadback ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-            );
+                    "setup.cleanup.definitions",
+                    "fallback target definitions and values restored exactly",
+                    fixture.restores().stream()
+                                    .map(restore -> definitionEvidence(restore.definition()))
+                                    .toList() + " readback=" + definitionReadback,
+                    definitionReadback ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         } catch (Exception failure) {
             definitionsRestored = false;
-            recordAssertion("setup.cleanup.definitions", "fallback target definitions restored exactly", singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion(
+                    "setup.cleanup.definitions",
+                    "fallback target definitions restored exactly",
+                    singleLine(failure),
+                    ProbeTerminal.FAIL);
         }
 
         boolean sourceRestored = true;
@@ -2736,29 +2708,34 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                         return null;
                     });
                     sourceValueRestored = onHostThread(() -> Float.compare(
-                        findParameter(model, fixture.owner().source()).getValue(),
-                        scaffold.sourceValue()
-                    ) == 0);
+                                    findParameter(model, fixture.owner().source())
+                                            .getValue(),
+                                    scaffold.sourceValue())
+                            == 0);
                 }
-                final ParameterBinding restored = morphBinding(model, fixture.owner().source(), fixture.owner().target());
+                final ParameterBinding restored = morphBinding(
+                        model, fixture.owner().source(), fixture.owner().target());
                 final boolean bindingRestored = fixture.originalBindingPresent()
-                    ? restored != null && bindingValues(restored).equals(fixture.originalPoints())
-                    : restored == null;
+                        ? restored != null && bindingValues(restored).equals(fixture.originalPoints())
+                        : restored == null;
                 sourceRestored = bindingRestored && sourceValueRestored;
                 recordAssertion(
-                    "setup.cleanup.source",
-                    fixture.originalBindingPresent()
-                        ? "original source morph binding and value restored"
-                        : "source remains unbound and value restored when it was originally unbound",
-                    "originalBindingPresent=" + fixture.originalBindingPresent()
-                        + " restored=" + bindingEvidence(restored)
-                        + " expected=" + fixture.originalPoints()
-                        + " valueRestored=" + sourceValueRestored,
-                    sourceRestored ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-                );
+                        "setup.cleanup.source",
+                        fixture.originalBindingPresent()
+                                ? "original source morph binding and value restored"
+                                : "source remains unbound and value restored when it was originally unbound",
+                        "originalBindingPresent=" + fixture.originalBindingPresent()
+                                + " restored=" + bindingEvidence(restored)
+                                + " expected=" + fixture.originalPoints()
+                                + " valueRestored=" + sourceValueRestored,
+                        sourceRestored ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             } catch (Exception failure) {
                 sourceRestored = false;
-                recordAssertion("setup.cleanup.source", "original source morph binding and value restored", singleLine(failure), ProbeTerminal.FAIL);
+                recordAssertion(
+                        "setup.cleanup.source",
+                        "original source morph binding and value restored",
+                        singleLine(failure),
+                        ProbeTerminal.FAIL);
             }
         }
         if (!(rawRemoved && scaffoldRestored && definitionsRestored && sourceRestored)) {
@@ -2782,21 +2759,17 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         int unwrapDepth = 0;
         while (isAllowedDrawableWrapper(candidate.getClass().getName()) || isAllowedDrawableProxy(candidate)) {
             if (unwrapDepth++ >= MAX_DRAWABLE_UNWRAP_DEPTH) {
-                throw new IllegalStateException(
-                    "Validation Drawable unwrap depth exceeded: wrapper=" + wrapperClass
-                        + " underlying=" + candidate.getClass().getName()
-                );
+                throw new IllegalStateException("Validation Drawable unwrap depth exceeded: wrapper=" + wrapperClass
+                        + " underlying=" + candidate.getClass().getName());
             }
             candidate = isAllowedDrawableProxy(candidate)
-                ? unwrapDrawableProxy(candidate, wrapperClass)
-                : unwrapDrawableDelegate(candidate, wrapperClass);
+                    ? unwrapDrawableProxy(candidate, wrapperClass)
+                    : unwrapDrawableDelegate(candidate, wrapperClass);
         }
         final String underlyingClass = candidate.getClass().getName();
         if (!EDITOR_DRAWABLE_CLASS.equals(underlyingClass)) {
-            throw new IllegalStateException(
-                "Validation Drawable base is not whitelisted: wrapper=" + wrapperClass
-                    + " underlying=" + underlyingClass
-            );
+            throw new IllegalStateException("Validation Drawable base is not whitelisted: wrapper=" + wrapperClass
+                    + " underlying=" + underlyingClass);
         }
         Method nativeSource = null;
         for (Class<?> type = candidate.getClass(); type != null && nativeSource == null; type = type.getSuperclass()) {
@@ -2806,18 +2779,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 // Continue through the verified SDK wrapper hierarchy only.
             } catch (SecurityException failure) {
                 throw new IllegalStateException(
-                    "Validation Drawable nativeSource reflection lookup failed: wrapper=" + wrapperClass
-                        + " underlying=" + underlyingClass,
-                    failure
-                );
+                        "Validation Drawable nativeSource reflection lookup failed: wrapper=" + wrapperClass
+                                + " underlying=" + underlyingClass,
+                        failure);
             }
         }
-        if (nativeSource == null || nativeSource.getParameterCount() != 0
-            || nativeSource.getReturnType() != Object.class) {
-            throw new IllegalStateException(
-                "The validation-only Drawable nativeSource seam is unavailable: wrapper=" + wrapperClass
-                    + " underlying=" + underlyingClass
-            );
+        if (nativeSource == null
+                || nativeSource.getParameterCount() != 0
+                || nativeSource.getReturnType() != Object.class) {
+            throw new IllegalStateException("The validation-only Drawable nativeSource seam is unavailable: wrapper="
+                    + wrapperClass + " underlying=" + underlyingClass);
         }
         try {
             nativeSource.setAccessible(true);
@@ -2826,71 +2797,63 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             return raw;
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation Drawable nativeSource failed: wrapper=" + wrapperClass
-                    + " underlying=" + underlyingClass,
-                failure
-            );
+                    "Validation Drawable nativeSource failed: wrapper=" + wrapperClass + " underlying="
+                            + underlyingClass,
+                    failure);
         }
     }
 
     private static Object unwrapDrawableDelegate(final Object wrapper, final String wrapperClass) throws Exception {
         final String actualClass = wrapper.getClass().getName();
         if (!isAllowedDrawableWrapper(actualClass)) {
-            throw new IllegalStateException(
-                "Validation Drawable wrapper is not whitelisted: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass
-            );
+            throw new IllegalStateException("Validation Drawable wrapper is not whitelisted: wrapper=" + wrapperClass
+                    + " underlying=" + actualClass);
         }
         final Field delegate;
         try {
             delegate = wrapper.getClass().getDeclaredField("delegate");
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation Drawable delegate field is unavailable: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass,
-                failure
-            );
+                    "Validation Drawable delegate field is unavailable: wrapper=" + wrapperClass + " underlying="
+                            + actualClass,
+                    failure);
         }
         if (!Drawable.class.isAssignableFrom(delegate.getType())) {
             throw new IllegalStateException(
-                "Validation Drawable delegate field type is not Drawable: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass + " fieldType=" + delegate.getType().getName()
-            );
+                    "Validation Drawable delegate field type is not Drawable: wrapper=" + wrapperClass + " underlying="
+                            + actualClass + " fieldType=" + delegate.getType().getName());
         }
         try {
             delegate.setAccessible(true);
             final Object value = delegate.get(wrapper);
             if (!(value instanceof Drawable)) {
                 throw new IllegalStateException(
-                    "Validation Drawable delegate value is not Drawable: wrapper=" + wrapperClass
-                        + " underlying=" + actualClass
-                        + " delegate=" + (value == null ? "null" : value.getClass().getName())
-                );
+                        "Validation Drawable delegate value is not Drawable: wrapper=" + wrapperClass
+                                + " underlying=" + actualClass
+                                + " delegate="
+                                + (value == null ? "null" : value.getClass().getName()));
             }
             return value;
         } catch (IllegalStateException failure) {
             throw failure;
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation Drawable delegate read failed: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass,
-                failure
-            );
+                    "Validation Drawable delegate read failed: wrapper=" + wrapperClass + " underlying=" + actualClass,
+                    failure);
         }
     }
 
     private static boolean isAllowedDrawableWrapper(final String className) {
-        return SESSION_DRAWABLE_CLASS.equals(className)
-            || PERMISSION_CHECKED_DRAWABLE_CLASS.equals(className);
+        return SESSION_DRAWABLE_CLASS.equals(className) || PERMISSION_CHECKED_DRAWABLE_CLASS.equals(className);
     }
 
     private static boolean isAllowedDrawableProxy(final Object candidate) {
         if (!Proxy.isProxyClass(candidate.getClass())) {
             return false;
         }
-        final String handlerClass = Proxy.getInvocationHandler(candidate).getClass().getName();
-        return AVAILABILITY_HANDLER_CLASS.equals(handlerClass)
-            || GENERATION_GUARD_HANDLER_CLASS.equals(handlerClass);
+        final String handlerClass =
+                Proxy.getInvocationHandler(candidate).getClass().getName();
+        return AVAILABILITY_HANDLER_CLASS.equals(handlerClass) || GENERATION_GUARD_HANDLER_CLASS.equals(handlerClass);
     }
 
     private static Object unwrapDrawableProxy(final Object proxy, final String wrapperClass) throws Exception {
@@ -2901,48 +2864,44 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             delegate = handler.getClass().getDeclaredField("delegate");
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation Drawable availability handler delegate is unavailable: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass + " handler=" + handler.getClass().getName(),
-                failure
-            );
+                    "Validation Drawable availability handler delegate is unavailable: wrapper=" + wrapperClass
+                            + " underlying=" + actualClass + " handler="
+                            + handler.getClass().getName(),
+                    failure);
         }
         try {
             delegate.setAccessible(true);
             final Object value = delegate.get(handler);
             if (!(value instanceof Drawable)) {
                 throw new IllegalStateException(
-                    "Validation Drawable availability delegate is not Drawable: wrapper=" + wrapperClass
-                        + " underlying=" + actualClass
-                        + " delegate=" + (value == null ? "null" : value.getClass().getName())
-                );
+                        "Validation Drawable availability delegate is not Drawable: wrapper=" + wrapperClass
+                                + " underlying=" + actualClass
+                                + " delegate="
+                                + (value == null ? "null" : value.getClass().getName()));
             }
             return value;
         } catch (IllegalStateException failure) {
             throw failure;
         } catch (Exception failure) {
             throw new IllegalStateException(
-                "Validation Drawable availability delegate read failed: wrapper=" + wrapperClass
-                    + " underlying=" + actualClass,
-                failure
-            );
+                    "Validation Drawable availability delegate read failed: wrapper=" + wrapperClass + " underlying="
+                            + actualClass,
+                    failure);
         }
     }
 
     private static Object newRawMorphTarget(
-        final Object loaderSource,
-        final Object form,
-        final Object parameterGuid,
-        final float value
-    ) throws Exception {
+            final Object loaderSource, final Object form, final Object parameterGuid, final float value)
+            throws Exception {
         requireRawType(loaderSource, RAW_MORPH_TARGET_SET);
         requireRawType(form, RAW_ART_MESH_FORM);
         requireRawType(parameterGuid, RAW_PARAMETER_GUID);
         final ClassLoader loader = loaderSource.getClass().getClassLoader();
-        final Constructor<?> constructor = Class.forName(RAW_MORPH_TARGET, true, loader).getConstructor(
-            Class.forName(RAW_AC_FORM, true, loader),
-            Class.forName(RAW_PARAMETER_GUID, true, loader),
-            float.class
-        );
+        final Constructor<?> constructor = Class.forName(RAW_MORPH_TARGET, true, loader)
+                .getConstructor(
+                        Class.forName(RAW_AC_FORM, true, loader),
+                        Class.forName(RAW_PARAMETER_GUID, true, loader),
+                        float.class);
         final Object target = constructor.newInstance(form, parameterGuid, value);
         requireRawType(target, RAW_MORPH_TARGET);
         return target;
@@ -2977,8 +2936,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
         if (match == null) {
             throw new IllegalStateException(
-                "Exact host method is unavailable: " + receiver.getClass().getName() + "." + name
-            );
+                    "Exact host method is unavailable: " + receiver.getClass().getName() + "." + name);
         }
         match.setAccessible(true);
         return invokeMethod(match, receiver, args);
@@ -2988,13 +2946,14 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         if (argument == null) return !parameterType.isPrimitive();
         if (!parameterType.isPrimitive()) return parameterType.isAssignableFrom(argument.getClass());
         return (parameterType == boolean.class && argument instanceof Boolean)
-            || (parameterType == float.class && argument instanceof Float)
-            || (parameterType == double.class && argument instanceof Double)
-            || (parameterType == int.class && argument instanceof Integer)
-            || (parameterType == long.class && argument instanceof Long);
+                || (parameterType == float.class && argument instanceof Float)
+                || (parameterType == double.class && argument instanceof Double)
+                || (parameterType == int.class && argument instanceof Integer)
+                || (parameterType == long.class && argument instanceof Long);
     }
 
-    private static Object invokeMethod(final Method method, final Object receiver, final Object... args) throws Exception {
+    private static Object invokeMethod(final Method method, final Object receiver, final Object... args)
+            throws Exception {
         try {
             return method.invoke(receiver, args);
         } catch (InvocationTargetException failure) {
@@ -3007,10 +2966,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static void requireRawType(final Object value, final String expectedClass) {
         if (value == null || !expectedClass.equals(value.getClass().getName())) {
-            throw new IllegalStateException(
-                "Exact host class mismatch: expected " + expectedClass
-                    + " actual=" + (value == null ? "null" : value.getClass().getName())
-            );
+            throw new IllegalStateException("Exact host class mismatch: expected " + expectedClass + " actual="
+                    + (value == null ? "null" : value.getClass().getName()));
         }
     }
 
@@ -3035,13 +2992,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static String rawTargetEvidence(final List<?> targets) throws Exception {
-        return targets.stream().map(target -> {
-            try {
-                return rawTargetFormGuid(target) + ":" + rawTargetKeyValue(target);
-            } catch (Exception failure) {
-                return "invalid(" + singleLine(failure) + ")";
-            }
-        }).toList().toString();
+        return targets.stream()
+                .map(target -> {
+                    try {
+                        return rawTargetFormGuid(target) + ":" + rawTargetKeyValue(target);
+                    } catch (Exception failure) {
+                        return "invalid(" + singleLine(failure) + ")";
+                    }
+                })
+                .toList()
+                .toString();
     }
 
     private static List<Float> rawTargetValues(final List<?> targets) throws Exception {
@@ -3060,7 +3020,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 if (matched[index]) continue;
                 final Object actualTarget = actual.get(index);
                 if (Objects.equals(rawTargetFormGuid(expectedTarget), rawTargetFormGuid(actualTarget))
-                    && Float.compare(rawTargetKeyValue(expectedTarget), rawTargetKeyValue(actualTarget)) == 0) {
+                        && Float.compare(rawTargetKeyValue(expectedTarget), rawTargetKeyValue(actualTarget)) == 0) {
                     matched[index] = true;
                     found = true;
                     break;
@@ -3073,9 +3033,9 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static String rawKeyEvidence(final List<RawKeyform> keyforms) {
         return keyforms.stream()
-            .map(keyform -> keyform.formGuid() + ":" + keyform.value())
-            .toList()
-            .toString();
+                .map(keyform -> keyform.formGuid() + ":" + keyform.value())
+                .toList()
+                .toString();
     }
 
     private MorphOwner discoverMorphOwner(final CubismModel model) throws Exception {
@@ -3084,20 +3044,24 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             final List<ParameterBinding> bindings = readBindings(drawable::getMorphParameterBindings);
             if (bindings == null) continue;
             for (final ParameterBinding binding : bindings) {
-                if (binding.family() != ParameterBindingFamily.BLEND_SHAPE || binding.points().size() < 3) continue;
-                final ParameterBindingTarget target =
-                    ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value()));
+                if (binding.family() != ParameterBindingFamily.BLEND_SHAPE
+                        || binding.points().size() < 3) continue;
+                final ParameterBindingTarget target = ParameterBindingTarget.artMesh(
+                        new ArtMeshId(drawable.id().value()));
                 return new MorphOwner(target, binding.parameterId(), binding);
             }
         }
         return null;
     }
+
     private Owner discoverOwner(final CubismModel model) throws Exception {
         final List<Deformer> deformers = onHostThread(model.deformers()::all);
         final Set<String> warpIds = onHostThread(() -> model.warpDeformers().all().stream()
-            .map(value -> value.id().value()).collect(Collectors.toSet()));
+                .map(value -> value.id().value())
+                .collect(Collectors.toSet()));
         final Set<String> rotationIds = onHostThread(() -> model.rotationDeformers().all().stream()
-            .map(value -> value.id().value()).collect(Collectors.toSet()));
+                .map(value -> value.id().value())
+                .collect(Collectors.toSet()));
         for (final Deformer deformer : deformers) {
             final List<ParameterBinding> bindings = readBindings(() -> deformer.getParameterBindings());
             if (bindings == null || bindings.isEmpty()) {
@@ -3118,24 +3082,20 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 continue;
             }
             return owner(
-                ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value())),
-                model,
-                bindings
-            );
+                    ParameterBindingTarget.artMesh(new ArtMeshId(drawable.id().value())), model, bindings);
         }
         return null;
     }
 
     private Owner owner(
-        final ParameterBindingTarget target,
-        final CubismModel model,
-        final List<ParameterBinding> bindings
-    ) throws Exception {
+            final ParameterBindingTarget target, final CubismModel model, final List<ParameterBinding> bindings)
+            throws Exception {
         final List<BoundSnapshot> bound = new ArrayList<>();
         for (final ParameterBinding binding : bindings) {
             final Parameter parameter = onHostThread(() -> model.parameters().all().stream()
-                .filter(value -> value.id().equals(binding.parameterId()))
-                .findFirst().orElse(null));
+                    .filter(value -> value.id().equals(binding.parameterId()))
+                    .findFirst()
+                    .orElse(null));
             bound.add(BoundSnapshot.of(parameter, binding));
         }
         return new Owner(target, bound);
@@ -3153,21 +3113,18 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private List<BoundSnapshot> targetCandidates(
-        final List<BoundSnapshot> candidates,
-        final List<BoundSnapshot> bound,
-        final BoundSnapshot source
-    ) {
+            final List<BoundSnapshot> candidates, final List<BoundSnapshot> bound, final BoundSnapshot source) {
         final Set<ParameterId> boundElsewhere = bound.stream()
-            .map(BoundSnapshot::parameterId)
-            .filter(id -> !id.equals(source.parameterId()))
-            .collect(Collectors.toSet());
+                .map(BoundSnapshot::parameterId)
+                .filter(id -> !id.equals(source.parameterId()))
+                .collect(Collectors.toSet());
         // A morph source is offered only morph targets; a non-morph source
         // (normal or combined) is offered every non-morph target.
         return candidates.stream()
-            .filter(candidate -> candidate.morph() == source.morph())
-            .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
-            .sorted(Comparator.comparing(candidate -> candidate.label().toLowerCase(Locale.ROOT)))
-            .toList();
+                .filter(candidate -> candidate.morph() == source.morph())
+                .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
+                .sorted(Comparator.comparing(candidate -> candidate.label().toLowerCase(Locale.ROOT)))
+                .toList();
     }
 
     private static boolean isSortedByLowerLabel(final List<BoundSnapshot> values) {
@@ -3186,29 +3143,27 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     // ------------------------------------------------------------------
 
     private List<Float> bindingValues(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final ParameterBindingTarget target
-    ) throws Exception {
+            final CubismModel model, final ParameterId parameterId, final ParameterBindingTarget target)
+            throws Exception {
         return onHostThread(() -> model.parameters().all().stream()
-            .filter(parameter -> parameter.id().equals(parameterId))
-            .findFirst()
-            .map(parameter -> parameter.getParameterBindings().stream()
-                .filter(binding -> binding.target().equals(target))
+                .filter(parameter -> parameter.id().equals(parameterId))
                 .findFirst()
-                .map(binding -> binding.points().stream()
-                    .map(ParameterBindingPoint::value)
-                    .toList())
-                .orElseGet(List::of))
-            .orElseGet(List::of));
+                .map(parameter -> parameter.getParameterBindings().stream()
+                        .filter(binding -> binding.target().equals(target))
+                        .findFirst()
+                        .map(binding -> binding.points().stream()
+                                .map(ParameterBindingPoint::value)
+                                .toList())
+                        .orElseGet(List::of))
+                .orElseGet(List::of));
     }
 
     private List<Float> awaitBindingValues(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final ParameterBindingTarget target,
-        final List<Float> expected
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterId parameterId,
+            final ParameterBindingTarget target,
+            final List<Float> expected)
+            throws Exception {
         final long deadline = System.currentTimeMillis() + VALUE_AWAIT_MAX_MILLIS;
         List<Float> actual = bindingValues(model, parameterId, target);
         while (!actual.equals(expected) && System.currentTimeMillis() < deadline) {
@@ -3218,10 +3173,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         return actual;
     }
 
-    private ParameterRange parameterRange(
-        final CubismModel model,
-        final ParameterId parameterId
-    ) throws Exception {
+    private ParameterRange parameterRange(final CubismModel model, final ParameterId parameterId) throws Exception {
         return onHostThread(() -> {
             final Parameter parameter = findParameter(model, parameterId);
             return new ParameterRange(parameter.getMinimumValue(), parameter.getMaximumValue());
@@ -3229,11 +3181,11 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private List<Object> captureStates(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId parameterId,
-        final List<Float> values
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId parameterId,
+            final List<Float> values)
+            throws Exception {
         final ArrayList<Object> states = new ArrayList<>(values.size());
         for (final float value : values) {
             states.add(stateAt(model, owner, parameterId, value));
@@ -3242,17 +3194,15 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private Map<Float, float[]> morphFormPositions(
-        final CubismModel model,
-        final ParameterBindingTarget target,
-        final ParameterId parameterId
-    ) throws Exception {
+            final CubismModel model, final ParameterBindingTarget target, final ParameterId parameterId)
+            throws Exception {
         if (target.type() != ParameterBindingTargetType.ART_MESH) {
             return Map.of();
         }
         final Drawable drawable = onHostThread(() -> model.drawables().all().stream()
-            .filter(candidate -> candidate.id().value().equals(target.id()))
-            .findFirst()
-            .orElseThrow(() -> new IllegalStateException("morph owner drawable vanished: " + target.id())));
+                .filter(candidate -> candidate.id().value().equals(target.id()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("morph owner drawable vanished: " + target.id())));
         final RawOwner raw = inspectRawOwner(drawable, parameterId);
         final LinkedHashMap<Float, float[]> result = new LinkedHashMap<>();
         for (final Object morphTarget : rawTargetsForParameter(raw.rawSet(), raw.sourceGuid())) {
@@ -3263,11 +3213,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         return result;
     }
 
-    private void setParameterValue(
-        final CubismModel model,
-        final ParameterId parameterId,
-        final float value
-    ) throws Exception {
+    private void setParameterValue(final CubismModel model, final ParameterId parameterId, final float value)
+            throws Exception {
         onHostThread(() -> {
             findParameter(model, parameterId).setValue(value);
             return null;
@@ -3275,39 +3222,37 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private List<RangeCandidate> rangeCandidates(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final List<BoundSnapshot> candidates,
-        final ParameterId source
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final List<BoundSnapshot> candidates,
+            final ParameterId source)
+            throws Exception {
         final ArrayList<RangeCandidate> result = new ArrayList<>();
         for (final BoundSnapshot candidate : candidates) {
             if (candidate.parameterId().equals(source)) continue;
             if (!bindingValues(model, candidate.parameterId(), owner).isEmpty()) continue;
             result.add(new RangeCandidate(candidate, parameterRange(model, candidate.parameterId())));
         }
-        result.sort(
-            Comparator.comparingInt((RangeCandidate candidate) -> isZeroOne(candidate.range()) ? 0 : 1)
-                .thenComparing(candidate -> candidate.snapshot().label().toLowerCase(Locale.ROOT))
-        );
+        result.sort(Comparator.comparingInt((RangeCandidate candidate) -> isZeroOne(candidate.range()) ? 0 : 1)
+                .thenComparing(candidate -> candidate.snapshot().label().toLowerCase(Locale.ROOT)));
         return List.copyOf(result);
     }
 
     private void assertDuplicateFailsBeforeMutation(
-        final CubismModel model,
-        final ParameterBindingTarget owner,
-        final ParameterId source,
-        final MappingCandidate candidate
-    ) throws Exception {
+            final CubismModel model,
+            final ParameterBindingTarget owner,
+            final ParameterId source,
+            final MappingCandidate candidate)
+            throws Exception {
         final ParameterId destination = candidate.candidate().snapshot().parameterId();
         final List<Float> sourceBefore = bindingValues(model, source, owner);
         final List<Float> destinationBefore = bindingValues(model, destination, owner);
         RuntimeException failure = null;
         try {
             onHostThread(() -> {
-                model.parameterBindingBatch().transferClamped(new ParameterBindingTransferPlan(
-                    source, destination, List.of(owner), candidate.invert()
-                ));
+                model.parameterBindingBatch()
+                        .transferClamped(new ParameterBindingTransferPlan(
+                                source, destination, List.of(owner), candidate.invert()));
                 return null;
             });
         } catch (RuntimeException expected) {
@@ -3316,28 +3261,26 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final List<Float> sourceAfter = bindingValues(model, source, owner);
         final List<Float> destinationAfter = bindingValues(model, destination, owner);
         final boolean passed = failure instanceof IllegalStateException
-            && destinationBefore.isEmpty()
-            && sourceAfter.equals(sourceBefore)
-            && destinationAfter.equals(destinationBefore);
+                && destinationBefore.isEmpty()
+                && sourceAfter.equals(sourceBefore)
+                && destinationAfter.equals(destinationBefore);
         recordAssertion(
-            "row.clamped.duplicate",
-            "transferClamped throws before mutation and leaves source/destination bindings unchanged",
-            "invert=" + candidate.invert()
-                + " mappedBySource=" + candidate.mapped()
-                + " exception=" + (failure == null ? "none" : singleLine(failure))
-                + " sourceBefore=" + sourceBefore + " sourceAfter=" + sourceAfter
-                + " destinationBefore=" + destinationBefore + " destinationAfter=" + destinationAfter,
-            passed ? ProbeTerminal.PASS : ProbeTerminal.FAIL
-        );
+                "row.clamped.duplicate",
+                "transferClamped throws before mutation and leaves source/destination bindings unchanged",
+                "invert=" + candidate.invert()
+                        + " mappedBySource=" + candidate.mapped()
+                        + " exception=" + (failure == null ? "none" : singleLine(failure))
+                        + " sourceBefore=" + sourceBefore + " sourceAfter=" + sourceAfter
+                        + " destinationBefore=" + destinationBefore + " destinationAfter=" + destinationAfter,
+                passed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     private static MappingCandidate findNarrowCandidate(
-        final List<Float> originalPoints,
-        final ParameterRange sourceRange,
-        final List<RangeCandidate> candidates,
-        final Set<ParameterId> usedTargets,
-        final boolean invert
-    ) {
+            final List<Float> originalPoints,
+            final ParameterRange sourceRange,
+            final List<RangeCandidate> candidates,
+            final Set<ParameterId> usedTargets,
+            final boolean invert) {
         for (int pass = 0; pass < 2; pass++) {
             final boolean skipUsed = pass == 0;
             for (final RangeCandidate candidate : candidates) {
@@ -3352,11 +3295,10 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static MappingCandidate findCollisionCandidate(
-        final List<Float> originalPoints,
-        final ParameterRange sourceRange,
-        final List<RangeCandidate> candidates,
-        final Set<ParameterId> usedTargets
-    ) {
+            final List<Float> originalPoints,
+            final ParameterRange sourceRange,
+            final List<RangeCandidate> candidates,
+            final Set<ParameterId> usedTargets) {
         for (int pass = 0; pass < 2; pass++) {
             final boolean skipUsed = pass == 0;
             for (final RangeCandidate candidate : candidates) {
@@ -3378,19 +3320,17 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
      * and clamp to that range; a degenerate source range skips remapping entirely.
      */
     private static List<Float> mapPoints(
-        final List<Float> sourcePoints,
-        final ParameterRange sourceRange,
-        final boolean invert,
-        final ParameterRange range
-    ) {
+            final List<Float> sourcePoints,
+            final ParameterRange sourceRange,
+            final boolean invert,
+            final ParameterRange range) {
         final float sourceSpan = sourceRange.maximum() - sourceRange.minimum();
         final boolean remaps = Math.abs(sourceSpan) >= 0.000000001F;
         final ArrayList<Float> mapped = new ArrayList<>(sourcePoints.size());
         for (final float value : sourcePoints) {
             final float normalized = value == 0.0F ? 0.0F : value;
-            final float requested = invert
-                ? sourceRange.minimum() + sourceRange.maximum() - normalized + 0.0F
-                : normalized;
+            final float requested =
+                    invert ? sourceRange.minimum() + sourceRange.maximum() - normalized + 0.0F : normalized;
             final float result;
             if (remaps) {
                 final float ratio = (requested - sourceRange.minimum()) / sourceSpan;
@@ -3405,10 +3345,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static List<Float> mapPoints(
-        final List<Float> sourcePoints,
-        final boolean invert,
-        final ParameterRange range
-    ) {
+            final List<Float> sourcePoints, final boolean invert, final ParameterRange range) {
         final ArrayList<Float> mapped = new ArrayList<>(sourcePoints.size());
         for (final float value : sourcePoints) {
             final float normalized = value == 0.0F ? 0.0F : value;
@@ -3425,10 +3362,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static boolean fitsInRange(
-        final List<Float> sourcePoints,
-        final boolean invert,
-        final ParameterRange range
-    ) {
+            final List<Float> sourcePoints, final boolean invert, final ParameterRange range) {
         for (final float value : sourcePoints) {
             final float normalized = value == 0.0F ? 0.0F : value;
             final float requested = invert ? -normalized + 0.0F : normalized;
@@ -3467,8 +3401,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static boolean isZeroOne(final ParameterRange range) {
-        return Float.compare(range.minimum(), 0.0F) == 0
-            && Float.compare(range.maximum(), 1.0F) == 0;
+        return Float.compare(range.minimum(), 0.0F) == 0 && Float.compare(range.maximum(), 1.0F) == 0;
     }
 
     private static float clamp(final float value, final float minimum, final float maximum) {
@@ -3483,15 +3416,9 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
     }
 
-    private record RangeCandidate(BoundSnapshot snapshot, ParameterRange range) {
-    }
+    private record RangeCandidate(BoundSnapshot snapshot, ParameterRange range) {}
 
-    private record MappingCandidate(
-        RangeCandidate candidate,
-        boolean invert,
-        List<Float> mapped
-    ) {
-    }
+    private record MappingCandidate(RangeCandidate candidate, boolean invert, List<Float> mapped) {}
 
     // ------------------------------------------------------------------
     // Undo/Redo shortcut (house pattern: Swing accelerator first, Robot fallback)
@@ -3560,14 +3487,12 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private static void findMenuShortcut(
-        final javax.swing.JMenuItem item,
-        final int key,
-        final AtomicReference<javax.swing.JMenuItem> match
-    ) {
+            final javax.swing.JMenuItem item, final int key, final AtomicReference<javax.swing.JMenuItem> match) {
         if (item == null || match.get() != null) return;
         final javax.swing.KeyStroke accelerator = item.getAccelerator();
-        if (accelerator != null && accelerator.getKeyCode() == key
-            && (accelerator.getModifiers() & InputEvent.CTRL_DOWN_MASK) != 0) {
+        if (accelerator != null
+                && accelerator.getKeyCode() == key
+                && (accelerator.getModifiers() & InputEvent.CTRL_DOWN_MASK) != 0) {
             match.set(item);
             return;
         }
@@ -3604,9 +3529,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         });
         try {
             if (!completed.await(EDT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                throw new IllegalStateException(
-                    "EDT operation timed out after " + EDT_TIMEOUT_MILLIS + " ms"
-                );
+                throw new IllegalStateException("EDT operation timed out after " + EDT_TIMEOUT_MILLIS + " ms");
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -3648,8 +3571,10 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         Exception lastFailure = null;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
-                final boolean hasDrawables = onHostThread(() -> !model.drawables().all().isEmpty());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
+                final boolean hasDrawables =
+                        onHostThread(() -> !model.drawables().all().isEmpty());
                 if (model != null && hasDrawables) {
                     return model;
                 }
@@ -3659,16 +3584,15 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             Thread.sleep(1_000L);
         }
         throw new IllegalStateException(
-            "No active model with drawables was observed within " + MODEL_AWAIT_MAX_MILLIS + " ms",
-            lastFailure
-        );
+                "No active model with drawables was observed within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
     }
 
     // ------------------------------------------------------------------
     // Evidence
     // ------------------------------------------------------------------
 
-    private void recordAssertion(final String name, final Object expected, final Object actual, final ProbeTerminal status) {
+    private void recordAssertion(
+            final String name, final Object expected, final Object actual, final ProbeTerminal status) {
         assertions.record(name, expected, actual, status);
     }
 
@@ -3685,24 +3609,44 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final Path result = stateDir.getParent().resolve("parameter-batch-transfer-validation-result.properties");
         try {
             final StringBuilder report = new StringBuilder()
-                .append("schemaVersion=1\n")
-                .append("runId=").append(System.getProperty("turboism.validation.runId", "unknown")).append('\n')
-                .append("pluginId=dev.turboism.validation.parameter-batch-transfer\n")
-                .append("hostVersion=").append(System.getProperty("turboism.validation.hostVersion", "unknown")).append('\n')
-                .append("fixtureName=").append(System.getProperty("turboism.validation.fixtureName", "unknown")).append('\n')
-                .append("modelId=").append(modelId).append('\n')
-                .append("ownerType=").append(ownerType).append('\n')
-                .append("ownerId=").append(ownerId).append('\n')
-                .append("boundCount=").append(boundCount).append('\n')
-                .append("sourceParameter=").append(sourceParameter).append('\n')
-                .append("targetParameter=").append(targetParameter).append('\n')
-                .append("durationMillis=").append((System.nanoTime() - startedNanos) / 1_000_000L).append('\n');
+                    .append("schemaVersion=1\n")
+                    .append("runId=")
+                    .append(System.getProperty("turboism.validation.runId", "unknown"))
+                    .append('\n')
+                    .append("pluginId=dev.turboism.validation.parameter-batch-transfer\n")
+                    .append("hostVersion=")
+                    .append(System.getProperty("turboism.validation.hostVersion", "unknown"))
+                    .append('\n')
+                    .append("fixtureName=")
+                    .append(System.getProperty("turboism.validation.fixtureName", "unknown"))
+                    .append('\n')
+                    .append("modelId=")
+                    .append(modelId)
+                    .append('\n')
+                    .append("ownerType=")
+                    .append(ownerType)
+                    .append('\n')
+                    .append("ownerId=")
+                    .append(ownerId)
+                    .append('\n')
+                    .append("boundCount=")
+                    .append(boundCount)
+                    .append('\n')
+                    .append("sourceParameter=")
+                    .append(sourceParameter)
+                    .append('\n')
+                    .append("targetParameter=")
+                    .append(targetParameter)
+                    .append('\n')
+                    .append("durationMillis=")
+                    .append((System.nanoTime() - startedNanos) / 1_000_000L)
+                    .append('\n');
             assertions.appendPublication(report, ProbeAssertions.Records.NAMED, "status");
             Files.createDirectories(result.getParent());
-            Files.writeString(result, report.toString(),
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            logger.info("PBT_RESULT_WRITTEN result=" + result
-                + " status=" + assertions.terminal().name() + " " + assertions.counts());
+            Files.writeString(
+                    result, report.toString(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            logger.info("PBT_RESULT_WRITTEN result=" + result + " status="
+                    + assertions.terminal().name() + " " + assertions.counts());
         } catch (Exception failure) {
             logger.error("PBT_RESULT_WRITE_FAILED result=" + result + " " + singleLine(failure));
         }
@@ -3710,20 +3654,21 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     /** One parameter source snapshot (mirrors BoundParameterSnapshot semantics). */
     private record BoundSnapshot(
-        Parameter parameter,
-        ParameterId parameterId,
-        String label,
-        String markers,
-        boolean morph,
-        boolean combined
-    ) {
+            Parameter parameter,
+            ParameterId parameterId,
+            String label,
+            String markers,
+            boolean morph,
+            boolean combined) {
         static BoundSnapshot of(final Parameter parameter, final ParameterBinding binding) {
             if (parameter == null) {
                 final ParameterId id = binding == null ? null : binding.parameterId();
                 return new BoundSnapshot(null, id, id == null ? "" : id.value(), "", false, false);
             }
-            final String label = parameter.name().filter(value -> !value.isBlank())
-                .orElse(parameter.id().value());
+            final String label = parameter
+                    .name()
+                    .filter(value -> !value.isBlank())
+                    .orElse(parameter.id().value());
             final StringBuilder markers = new StringBuilder();
             if (parameter.type() == ParameterType.BLEND_SHAPE) {
                 markers.append('M');
@@ -3732,21 +3677,16 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 markers.append('C');
             }
             return new BoundSnapshot(
-                parameter,
-                parameter.id(),
-                label,
-                markers.toString(),
-                parameter.type() == ParameterType.BLEND_SHAPE,
-                parameter.combined().orElse(false)
-            );
+                    parameter,
+                    parameter.id(),
+                    label,
+                    markers.toString(),
+                    parameter.type() == ParameterType.BLEND_SHAPE,
+                    parameter.combined().orElse(false));
         }
     }
 
-    private record MorphOwner(
-        ParameterBindingTarget target,
-        ParameterId source,
-        ParameterBinding binding
-    ) {
+    private record MorphOwner(ParameterBindingTarget target, ParameterId source, ParameterBinding binding) {
         MorphOwner {
             target = Objects.requireNonNull(target, "target");
             source = Objects.requireNonNull(source, "source");
@@ -3755,15 +3695,14 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private record MorphRowPlan(
-        String prefix,
-        ParameterBindingTarget target,
-        ParameterId source,
-        ParameterId destination,
-        boolean invert,
-        List<Float> sourcePoints,
-        List<Float> expectedDestination,
-        ParameterRange range
-    ) {
+            String prefix,
+            ParameterBindingTarget target,
+            ParameterId source,
+            ParameterId destination,
+            boolean invert,
+            List<Float> sourcePoints,
+            List<Float> expectedDestination,
+            ParameterRange range) {
         MorphRowPlan {
             prefix = Objects.requireNonNull(prefix, "prefix");
             target = Objects.requireNonNull(target, "target");
@@ -3784,18 +3723,17 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private record MorphFixtureSetup(
-        MorphOwner owner,
-        Object rawOwner,
-        Object rawSet,
-        Object rawModelSource,
-        List<Object> addedTargets,
-        List<ParameterRestore> restores,
-        List<Float> originalPoints,
-        List<Object> originalTargets,
-        boolean originalBindingPresent,
-        boolean fallback,
-        ScaffoldState scaffold
-    ) {
+            MorphOwner owner,
+            Object rawOwner,
+            Object rawSet,
+            Object rawModelSource,
+            List<Object> addedTargets,
+            List<ParameterRestore> restores,
+            List<Float> originalPoints,
+            List<Object> originalTargets,
+            boolean originalBindingPresent,
+            boolean fallback,
+            ScaffoldState scaffold) {
         MorphFixtureSetup {
             addedTargets = List.copyOf(Objects.requireNonNull(addedTargets, "addedTargets"));
             restores = List.copyOf(Objects.requireNonNull(restores, "restores"));
@@ -3804,75 +3742,65 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
 
         static MorphFixtureSetup none() {
-            return new MorphFixtureSetup(null, null, null, null, List.of(), List.of(), List.of(), List.of(), false, false, null);
+            return new MorphFixtureSetup(
+                    null, null, null, null, List.of(), List.of(), List.of(), List.of(), false, false, null);
         }
 
         static MorphFixtureSetup natural(final MorphOwner owner) {
-            return new MorphFixtureSetup(owner, null, null, null, List.of(), List.of(), List.of(), List.of(), false, false, null);
+            return new MorphFixtureSetup(
+                    owner, null, null, null, List.of(), List.of(), List.of(), List.of(), false, false, null);
         }
     }
 
-    private record ParameterRestore(
-        Parameter parameter,
-        ParameterDefinition definition,
-        float value
-    ) {
-    }
+    private record ParameterRestore(Parameter parameter, ParameterDefinition definition, float value) {}
 
     private record ParameterCandidate(
-        ParameterId id,
-        ParameterType type,
-        boolean combined,
-        boolean hasBindings,
-        ParameterDefinition definition,
-        float value
-    ) {
-    }
+            ParameterId id,
+            ParameterType type,
+            boolean combined,
+            boolean hasBindings,
+            ParameterDefinition definition,
+            float value) {}
 
-    private record GridKeySnapshot(Object formGuid, Object parameterGuid, float value) {
-    }
+    private record GridKeySnapshot(Object formGuid, Object parameterGuid, float value) {}
 
-    private record ScaffoldBaseline(
-        List<RawGridEntry> entries,
-        Map<Object, float[]> formPositions
-    ) {
+    private record ScaffoldBaseline(List<RawGridEntry> entries, Map<Object, float[]> formPositions) {
         ScaffoldBaseline {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
             final Map<Object, float[]> copiedPositions = new LinkedHashMap<>();
-            for (final Map.Entry<Object, float[]> entry : Objects.requireNonNull(formPositions, "formPositions").entrySet()) {
+            for (final Map.Entry<Object, float[]> entry :
+                    Objects.requireNonNull(formPositions, "formPositions").entrySet()) {
                 copiedPositions.put(
-                    Objects.requireNonNull(entry.getKey(), "formGuid"),
-                    Objects.requireNonNull(entry.getValue(), "positions").clone()
-                );
+                        Objects.requireNonNull(entry.getKey(), "formGuid"),
+                        Objects.requireNonNull(entry.getValue(), "positions").clone());
             }
             formPositions = Map.copyOf(copiedPositions);
         }
 
         List<GridKeySnapshot> gridKeys() {
             return flattenGridEntries(entries).stream()
-                .map(keyform -> new GridKeySnapshot(keyform.formGuid(), keyform.parameterGuid(), keyform.value()))
-                .toList();
+                    .map(keyform -> new GridKeySnapshot(keyform.formGuid(), keyform.parameterGuid(), keyform.value()))
+                    .toList();
         }
     }
 
     private record ScaffoldSource(
-        MorphOwner owner,
-        Object rawOwner,
-        Object rawSet,
-        Object rawModelSource,
-        Object rawGrid,
-        Object sourceGuid,
-        Object scaffoldGuid,
-        ParameterId scaffoldParameter,
-        ParameterDefinition sourceDefinition,
-        float sourceValue,
-        ParameterDefinition scaffoldDefinition,
-        float scaffoldValue,
-        List<Object> originalTargets,
-        List<Float> originalPoints,
-        boolean originalBindingPresent,
-        ScaffoldBaseline baseline
-    ) {
+            MorphOwner owner,
+            Object rawOwner,
+            Object rawSet,
+            Object rawModelSource,
+            Object rawGrid,
+            Object sourceGuid,
+            Object scaffoldGuid,
+            ParameterId scaffoldParameter,
+            ParameterDefinition sourceDefinition,
+            float sourceValue,
+            ParameterDefinition scaffoldDefinition,
+            float scaffoldValue,
+            List<Object> originalTargets,
+            List<Float> originalPoints,
+            boolean originalBindingPresent,
+            ScaffoldBaseline baseline) {
         ScaffoldSource {
             owner = Objects.requireNonNull(owner, "owner");
             rawOwner = Objects.requireNonNull(rawOwner, "rawOwner");
@@ -3891,16 +3819,15 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
     }
 
     private record ScaffoldState(
-        Object rawGrid,
-        Object scaffoldGuid,
-        ParameterId scaffoldParameter,
-        float sourceValue,
-        List<Float> addedValues,
-        List<Object> addedFormGuids,
-        ParameterDefinition originalDefinition,
-        float originalValue,
-        ScaffoldBaseline baseline
-    ) {
+            Object rawGrid,
+            Object scaffoldGuid,
+            ParameterId scaffoldParameter,
+            float sourceValue,
+            List<Float> addedValues,
+            List<Object> addedFormGuids,
+            ParameterDefinition originalDefinition,
+            float originalValue,
+            ScaffoldBaseline baseline) {
         ScaffoldState {
             rawGrid = Objects.requireNonNull(rawGrid, "rawGrid");
             scaffoldGuid = Objects.requireNonNull(scaffoldGuid, "scaffoldGuid");
@@ -3911,36 +3838,20 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             baseline = Objects.requireNonNull(baseline, "baseline");
         }
     }
-    private record DefinitionPlan(ParameterRestore restore, ParameterDefinition definition) {
-    }
 
-    private record DefinitionPlans(
-        List<DefinitionPlan> plans,
-        ParameterRange wideRange,
-        ParameterRange narrowRange
-    ) {
+    private record DefinitionPlan(ParameterRestore restore, ParameterDefinition definition) {}
+
+    private record DefinitionPlans(List<DefinitionPlan> plans, ParameterRange wideRange, ParameterRange narrowRange) {
         DefinitionPlans {
             plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
         }
     }
 
-    private record RawOwner(
-        Object rawOwner,
-        Object rawSet,
-        Object rawModelSource,
-        Object sourceGuid
-    ) {
-    }
+    private record RawOwner(Object rawOwner, Object rawSet, Object rawModelSource, Object sourceGuid) {}
 
-    private record RawParameter(Object source, Object guid) {
-    }
+    private record RawParameter(Object source, Object guid) {}
 
-    private record RawGridEntry(
-        Object formGuid,
-        Object form,
-        float[] positions,
-        List<RawKeyform> keyforms
-    ) {
+    private record RawGridEntry(Object formGuid, Object form, float[] positions, List<RawKeyform> keyforms) {
         RawGridEntry {
             formGuid = Objects.requireNonNull(formGuid, "formGuid");
             form = Objects.requireNonNull(form, "form");
@@ -3949,25 +3860,18 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         }
     }
 
-    private record RawKeyform(
-        Object formGuid,
-        Object form,
-        Object parameterGuid,
-        float value
-    ) {
-    }
+    private record RawKeyform(Object formGuid, Object form, Object parameterGuid, float value) {}
 
     private record FallbackSource(
-        MorphOwner owner,
-        Object rawOwner,
-        Object rawSet,
-        Object rawModelSource,
-        Object sourceGuid,
-        List<Object> originalTargets,
-        List<RawKeyform> selectedKeys,
-        List<Float> originalPoints,
-        boolean originalBindingPresent
-    ) {
+            MorphOwner owner,
+            Object rawOwner,
+            Object rawSet,
+            Object rawModelSource,
+            Object sourceGuid,
+            List<Object> originalTargets,
+            List<RawKeyform> selectedKeys,
+            List<Float> originalPoints,
+            boolean originalBindingPresent) {
         FallbackSource {
             originalTargets = List.copyOf(Objects.requireNonNull(originalTargets, "originalTargets"));
             selectedKeys = List.copyOf(Objects.requireNonNull(selectedKeys, "selectedKeys"));

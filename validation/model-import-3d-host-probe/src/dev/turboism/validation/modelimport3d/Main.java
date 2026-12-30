@@ -50,13 +50,11 @@ final class Main {
             return 3;
         }
         if (out == null) {
-            System.err.println(
-                    "usage: Main --out <fresh child of this build's run> [--fault <name>]");
+            System.err.println("usage: Main --out <fresh child of this build's run> [--fault <name>]");
             return 3;
         }
         if (fault != null && !Fixtures.FAULTS.contains(fault)) {
-            System.err.println("unknown fault: " + fault + " (known: "
-                    + Fixtures.FAULTS + ")");
+            System.err.println("unknown fault: " + fault + " (known: " + Fixtures.FAULTS + ")");
             return 3;
         }
 
@@ -75,8 +73,7 @@ final class Main {
         try {
             f = Fixtures.fixture(fault);
         } catch (Model.FixtureRejected e) {
-            System.err.println("fixture construction rejected: " + e.reason
-                    + " " + e.getMessage());
+            System.err.println("fixture construction rejected: " + e.reason + " " + e.getMessage());
             return 3;
         }
 
@@ -96,30 +93,36 @@ final class Main {
             return 3;
         }
 
-        String json = Report.toJson(offline, rejections, natives, blocked,
-                f.scope(), Checks.domainDigests(f), samples, fault, build,
+        String json = Report.toJson(
+                offline,
+                rejections,
+                natives,
+                blocked,
+                f.scope(),
+                Checks.domainDigests(f),
+                samples,
+                fault,
+                build,
                 materialSha);
         try {
             Files.createDirectory(OutputPaths.freshOutput(orig));
             // material first: a failed report write never leaves a stale PASS
-            Files.write(material, png,
-                    java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(material, png, java.nio.file.StandardOpenOption.CREATE_NEW);
             Report.write(report, json);
         } catch (FileAlreadyExistsException e) {
-            System.err.println("refused: output leaf already exists: "
-                    + e.getMessage());
+            System.err.println("refused: output leaf already exists: " + e.getMessage());
             return 3;
         } catch (IOException | UncheckedIOException e) {
             System.err.println("io error: " + e.getMessage());
             return 3;
         }
 
-        long fail = java.util.stream.Stream.concat(offline.stream(),
-                        rejections.stream())
-                .filter(c -> c.status() == Status.FAIL).count();
-        long pass = java.util.stream.Stream.concat(offline.stream(),
-                        rejections.stream())
-                .filter(c -> c.status() == Status.PASS).count();
+        long fail = java.util.stream.Stream.concat(offline.stream(), rejections.stream())
+                .filter(c -> c.status() == Status.FAIL)
+                .count();
+        long pass = java.util.stream.Stream.concat(offline.stream(), rejections.stream())
+                .filter(c -> c.status() == Status.PASS)
+                .count();
         System.out.println("offline checks: pass=" + pass + " fail=" + fail
                 + " native NOT_RUN=" + natives.size()
                 + " seam BLOCKED=" + blocked.size());
@@ -134,5 +137,4 @@ final class Main {
         }
         return args[i];
     }
-
 }

@@ -45,7 +45,8 @@ public final class AtlasImageLoadProbeAgent {
             }
             final Map<String, String> hashes = config.verifyArtifact();
             final Path run = config.claimRun();
-            final Recorder recorder = new Recorder(hashes, config.artifact.toUri().toString(), FILTER);
+            final Recorder recorder =
+                    new Recorder(hashes, config.artifact.toUri().toString(), FILTER);
             final Properties identity = new Properties();
             identity.setProperty("schemaVersion", "1");
             identity.setProperty("scene", SCENE);
@@ -66,8 +67,8 @@ public final class AtlasImageLoadProbeAgent {
             }
         } catch (Exception failure) {
             // Do not abort the host JVM or misreport readiness if the observer cannot arm.
-            System.err.println("ATLAS_IMAGE_LOAD_PROBE_BLOCKED " + failure.getClass().getSimpleName()
-                + " reason=" + safeMessage(failure));
+            System.err.println("ATLAS_IMAGE_LOAD_PROBE_BLOCKED "
+                    + failure.getClass().getSimpleName() + " reason=" + safeMessage(failure));
         }
     }
 
@@ -77,19 +78,31 @@ public final class AtlasImageLoadProbeAgent {
     }
 
     static List<String> targets(final String version) {
-        final String utilBucket = switch (version) {
-            case "5000", "5001", "5002" -> "d";
-            case "5003", "5004", "5005", "5006",
-                    "5100", "5101", "5102", "5103",
-                    "5200", "5201", "5202", "5203" -> "e";
-            case "5300", "5301", "5302", "5303", "5304" -> "f";
-            default -> throw new IllegalArgumentException("unsupported version: " + version);
-        };
-        return List.of(FILTER, "com/live2d/cubism/CEAppCtrl",
-            "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
-            "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
-            "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
-            "com/live2d/util/" + utilBucket + "/g");
+        final String utilBucket =
+                switch (version) {
+                    case "5000", "5001", "5002" -> "d";
+                    case "5003",
+                            "5004",
+                            "5005",
+                            "5006",
+                            "5100",
+                            "5101",
+                            "5102",
+                            "5103",
+                            "5200",
+                            "5201",
+                            "5202",
+                            "5203" -> "e";
+                    case "5300", "5301", "5302", "5303", "5304" -> "f";
+                    default -> throw new IllegalArgumentException("unsupported version: " + version);
+                };
+        return List.of(
+                FILTER,
+                "com/live2d/cubism/CEAppCtrl",
+                "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+                "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+                "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+                "com/live2d/util/" + utilBucket + "/g");
     }
 
     static String required(final Properties properties, final String key) {
@@ -123,14 +136,14 @@ public final class AtlasImageLoadProbeAgent {
             final Path normalized = Path.of(entry).toAbsolutePath().normalize();
             if (!"Live2D_Cubism.jar".equals(String.valueOf(normalized.getFileName()))) continue;
             if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IllegalArgumentException("java.class.path Live2D_Cubism.jar entry is not a regular file: "
-                    + normalized);
+                throw new IllegalArgumentException(
+                        "java.class.path Live2D_Cubism.jar entry is not a regular file: " + normalized);
             }
             matches.add(normalized.toRealPath());
         }
         if (matches.size() != 1) {
-            throw new IllegalArgumentException("expected exactly one java.class.path Live2D_Cubism.jar entry, found "
-                + matches.size());
+            throw new IllegalArgumentException(
+                    "expected exactly one java.class.path Live2D_Cubism.jar entry, found " + matches.size());
         }
         return matches.get(0);
     }
@@ -188,9 +201,15 @@ public final class AtlasImageLoadProbeAgent {
         private final String fixture;
         private final String fixtureName;
 
-        private ProbeConfig(final String version, final Path artifact, final Path outputRoot,
-                            final String runId, final String mode, final Path home,
-                            final String fixture, final String fixtureName) {
+        private ProbeConfig(
+                final String version,
+                final Path artifact,
+                final Path outputRoot,
+                final String runId,
+                final String mode,
+                final Path home,
+                final String fixture,
+                final String fixtureName) {
             this.version = version;
             this.artifact = artifact;
             this.outputRoot = outputRoot;
@@ -204,11 +223,12 @@ public final class AtlasImageLoadProbeAgent {
         static ProbeConfig fromProperties(final Properties properties) {
             final String version = required(properties, "version");
             reviewed(version);
-            final Path artifact = Path.of(required(properties, "editorJar")).toAbsolutePath().normalize();
-            final Path outputRoot = Path.of(required(properties, "outputRoot")).toAbsolutePath().normalize();
+            final Path artifact =
+                    Path.of(required(properties, "editorJar")).toAbsolutePath().normalize();
+            final Path outputRoot =
+                    Path.of(required(properties, "outputRoot")).toAbsolutePath().normalize();
             final String runId = validRunId(required(properties, "runId"));
-            return new ProbeConfig(version, artifact, outputRoot, runId,
-                "PROPERTIES_PATH", null, "", "");
+            return new ProbeConfig(version, artifact, outputRoot, runId, "PROPERTIES_PATH", null, "", "");
         }
 
         static ProbeConfig fromSystemProperties() throws Exception {
@@ -225,7 +245,8 @@ public final class AtlasImageLoadProbeAgent {
             final String version = requiredSystem(NAMED_PREFIX + "version");
             reviewed(version);
             final String hostVersion = System.getProperty("turboism.validation.hostVersion", version);
-            if (!version.equals(hostVersion)) throw new IllegalArgumentException("scene version differs from hostVersion");
+            if (!version.equals(hostVersion))
+                throw new IllegalArgumentException("scene version differs from hostVersion");
             final String fixture = requiredSystem(NAMED_PREFIX + "fixture");
             final String fixtureName = requiredSystem(NAMED_PREFIX + "fixtureName");
             AtlasImageObserveContract.requireNamedFixture(fixture, fixtureName, runId);
@@ -234,8 +255,15 @@ public final class AtlasImageLoadProbeAgent {
                 throw new IllegalArgumentException("outputRelative is fixed to " + OUTPUT_RELATIVE);
             }
             final Path artifact = findUniqueOfficialJar(System.getProperty("java.class.path"));
-            return new ProbeConfig(version, artifact, home.resolve(OUTPUT_RELATIVE), runId,
-                "NAMED_SYSTEM_PROPERTIES", home, fixture, fixtureName);
+            return new ProbeConfig(
+                    version,
+                    artifact,
+                    home.resolve(OUTPUT_RELATIVE),
+                    runId,
+                    "NAMED_SYSTEM_PROPERTIES",
+                    home,
+                    fixture,
+                    fixtureName);
         }
 
         private static String requiredSystem(final String key) {
@@ -296,8 +324,12 @@ public final class AtlasImageLoadProbeAgent {
         }
 
         @Override
-        public byte[] transform(final ClassLoader loader, final String name, final Class<?> redefining,
-                                final ProtectionDomain domain, final byte[] bytes) {
+        public byte[] transform(
+                final ClassLoader loader,
+                final String name,
+                final Class<?> redefining,
+                final ProtectionDomain domain,
+                final byte[] bytes) {
             if (name == null || !hashes.containsKey(name)) return null;
             synchronized (this) {
                 if (ended) return null;
@@ -307,17 +339,18 @@ public final class AtlasImageLoadProbeAgent {
                 }
                 try {
                     final String actualOrigin = domain == null || domain.getCodeSource() == null
-                        ? "" : domain.getCodeSource().getLocation().toURI().toString();
-                    final String actualHash = HexFormat.of().formatHex(
-                        MessageDigest.getInstance("SHA-256").digest(bytes));
+                            ? ""
+                            : domain.getCodeSource().getLocation().toURI().toString();
+                    final String actualHash = HexFormat.of()
+                            .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
                     final boolean matches = java.net.URI.create(origin).equals(java.net.URI.create(actualOrigin))
-                        && hashes.get(name).equals(actualHash);
+                            && hashes.get(name).equals(actualHash);
                     if (!matches || redefining != null) bad = true;
                     if (matches && redefining == null && name.equals(requiredTarget)) sawRequired = true;
                     add(name + ";firstDefinition=" + (redefining == null) + ";identity=" + matches
-                        + ";source=" + actualOrigin + ";sha256=" + actualHash
-                        + ";loaderDiagnostic=" + System.identityHashCode(loader)
-                        + ";thread=" + Thread.currentThread().getId() + ";nanoTime=" + System.nanoTime());
+                            + ";source=" + actualOrigin + ";sha256=" + actualHash
+                            + ";loaderDiagnostic=" + System.identityHashCode(loader)
+                            + ";thread=" + Thread.currentThread().getId() + ";nanoTime=" + System.nanoTime());
                 } catch (Throwable failure) {
                     bad = true;
                     add(name + ";observationError=true");
@@ -340,10 +373,11 @@ public final class AtlasImageLoadProbeAgent {
             try {
                 final ProtectionDomain domain = type.getProtectionDomain();
                 final String source = domain == null || domain.getCodeSource() == null
-                    ? "" : domain.getCodeSource().getLocation().toURI().toString();
+                        ? ""
+                        : domain.getCodeSource().getLocation().toURI().toString();
                 add(name + ";alreadyLoaded=true;source=" + source + ";runtimeByteHash=NOT_OBSERVED"
-                    + ";loaderDiagnostic=" + System.identityHashCode(type.getClassLoader())
-                    + ";thread=" + Thread.currentThread().getId() + ";nanoTime=" + System.nanoTime());
+                        + ";loaderDiagnostic=" + System.identityHashCode(type.getClassLoader())
+                        + ";thread=" + Thread.currentThread().getId() + ";nanoTime=" + System.nanoTime());
             } catch (Throwable failure) {
                 add(name + ";alreadyLoaded=true;metadata=NOT_OBSERVED");
             }

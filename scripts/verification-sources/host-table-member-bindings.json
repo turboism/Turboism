@@ -17504,6 +17504,32 @@
         "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
       }
     },
+    "modeling-solo.json": {
+      "displayToggleDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "setEnableApplyColorMethod": {
+        "owner": "@cubism.view.context.CEViewContext_ModelingView",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "setEnableApplyOpacityMethod": {
+        "owner": "@cubism.view.context.CEViewContext_ModelingView",
+        "memberKind": "method",
+        "descriptor": "(Z)V"
+      },
+      "supportsDisplayControls": {
+        "kind": "literal"
+      },
+      "updateSoloStateDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "updateSoloStateMethod": {
+        "owner": "@cubism.view.context.CEViewContext_ModelingView",
+        "memberKind": "method",
+        "descriptor": "()V"
+      }
+    },
     "motionsync-native-engine.json": {
       "analysisResultGetProcessedSampleCountMethod": {
         "owner": "@sdk.cubism.motionsync.CubismMotionSyncAnalysisResult",

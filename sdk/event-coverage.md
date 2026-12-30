@@ -177,6 +177,10 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   WebSocket link connection state and active session snapshots; requires
   `turboism.network.fetch`.
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
+- `sdk.cubism.modeling.ModelingSoloStateChangedEvent` — modeling-view solo mode
+  state transitions (`active`, target object IDs, mask RGBA color, and Cubism
+  5.3.00+ opacity/color display controls) dispatched asynchronously when the
+  effective solo state changes; requires `turboism.cubism.model.observe`.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
 - `sdk.cubism.worktime.ProjectWorkTimeChangedEvent` — active-project work-time
