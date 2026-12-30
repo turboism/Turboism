@@ -21,8 +21,6 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private static final String AUTO_FACE_CLASS = "cubism.editor-history.semantic.auto-face-slider.class";
-    private static final String AUTO_FACE_BEFORE = "cubism.editor-history.semantic.auto-face-slider.before";
-    private static final String AUTO_FACE_AFTER = "cubism.editor-history.semantic.auto-face-slider.after";
     private static final String AUTO_FACE_OBJ = "cubism.editor-history.semantic.auto-face-slider.obj";
     private static final String AUTO_FACE_SLIDER = "cubism.editor-history.semantic.auto-face-slider.slider";
     private static final String AUTO_FACE_SLIDER_VALUE = "cubism.editor-history.semantic.auto-face-slider.slider-value";
