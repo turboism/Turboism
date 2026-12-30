@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "description": "Strictly non-increasing ratchet locking legacy handwritten *CallSites.java and *CallSiteTable.java files and line counts in runtime/src/main/java. New handwritten *CallSites.java or *CallSiteTable.java files are forbidden; declare JSON manifests under runtime/src/main/resources/dev/turboism/mapping/call-site-bundles/ instead.",
   "maxFileCount": 26,
-  "maxTotalLines": 17542,
+  "maxTotalLines": 17520,
   "files": {
     "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandBaseCallSites.java": 900,
     "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandCallSites.java": 907,
@@ -29,6 +29,6 @@
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineParameterGroupCallSites.java": 168,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelinePasteParameterCallSites.java": 62,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelinePointCurveCallSites.java": 61,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineSceneMovieCallSites.java": 806
+    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineSceneMovieCallSites.java": 784
   }
 }

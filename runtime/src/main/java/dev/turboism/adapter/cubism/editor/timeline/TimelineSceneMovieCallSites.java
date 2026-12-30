@@ -10,6 +10,8 @@ import dev.turboism.mapping.verification.VerifiedMethodCallSite;
  */
 final class TimelineSceneMovieCallSites {
 
+    private static final String PREFIX = "cubism.editor-model.";
+
     final VerifiedMethodCallSite animationFileContentSceneDocs;
     final VerifiedClassCheck sceneDocumentClass;
     final VerifiedMethodCallSite sceneDocumentSceneSource;
@@ -137,694 +139,646 @@ final class TimelineSceneMovieCallSites {
     final VerifiedMethodCallSite floatColorSetAlpha;
 
     TimelineSceneMovieCallSites(final VerifiedCallSiteBundle bundle) {
-        this.animationFileContentSceneDocs =
-                bundle.bindOptional("cubism.editor-model.animation-file-content.scene-docs");
-        this.sceneDocumentClass = bundle.bindClassOptional("cubism.editor-model.scene-document.class");
-        this.sceneDocumentSceneSource = bundle.bindOptional("cubism.editor-model.scene-document.scene-source");
-        this.sceneDocumentWidth = bundle.bindOptional("cubism.editor-model.scene-document.width");
-        this.sceneDocumentSetWidth = bundle.bindOptional("cubism.editor-model.scene-document.set-width");
-        this.sceneDocumentHeight = bundle.bindOptional("cubism.editor-model.scene-document.height");
-        this.sceneDocumentSetHeight = bundle.bindOptional("cubism.editor-model.scene-document.set-height");
-        this.animationFileContentCurrentSceneDoc =
-                bundle.bindOptional("cubism.editor-model.animation-file-content.current-scene-doc");
-        this.vector2X = bundle.bindOptional("cubism.editor-model.vector2.x");
-        this.vector2Y = bundle.bindOptional("cubism.editor-model.vector2.y");
-        this.vector2Class = bundle.bindClassOptional("cubism.editor-model.vector2.class");
-        this.guidValue = bundle.bindOptional("cubism.editor-model.guid.value");
-        this.sceneSourceSetSceneName = bundle.bindOptional("cubism.editor-model.scene-source.set-scene-name");
-        this.sceneSourceSceneName = bundle.bindOptional("cubism.editor-model.scene-source.scene-name");
-        this.sceneTimeFrame = bundle.bindOptional("cubism.editor-model.scene-time.frame");
-        this.sceneTimeSetFrame = bundle.bindOptional("cubism.editor-model.scene-time.set-frame");
-        this.animationFileContentSetCurrentSceneDoc =
-                bundle.bindOptional("cubism.editor-model.animation-file-content.set-current-scene-doc");
-        this.sceneDocumentAnimation = bundle.bindOptional("cubism.editor-model.scene-document.animation");
-        this.animationSetCurrentScene = bundle.bindOptional("cubism.editor-model.animation.set-current-scene");
-        this.sceneSourceDefaultCurveType = bundle.bindOptional("cubism.editor-model.scene-source.default-curve-type");
-        this.sceneSourceSetDefaultCurveType =
-                bundle.bindOptional("cubism.editor-model.scene-source.set-default-curve-type");
-        this.sceneSourceDefaultPartCurveType =
-                bundle.bindOptional("cubism.editor-model.scene-source.default-part-curve-type");
-        this.sceneSourceSetDefaultPartCurveType =
-                bundle.bindOptional("cubism.editor-model.scene-source.set-default-part-curve-type");
-        this.sceneSourceLockMarker = bundle.bindOptional("cubism.editor-model.scene-source.lock-marker");
-        this.sceneSourceSetLockMarker = bundle.bindOptional("cubism.editor-model.scene-source.set-lock-marker");
-        this.sceneSourceFreezeMode = bundle.bindOptional("cubism.editor-model.scene-source.freeze-mode");
-        this.sceneSourceSetFreezeMode = bundle.bindOptional("cubism.editor-model.scene-source.set-freeze-mode");
-        this.sceneSourceFreezePos = bundle.bindOptional("cubism.editor-model.scene-source.freeze-pos");
-        this.sceneSourceSetFreezePos = bundle.bindOptional("cubism.editor-model.scene-source.set-freeze-pos");
-        this.sceneSourceFixAspect = bundle.bindOptional("cubism.editor-model.scene-source.fix-aspect");
-        this.sceneSourceSetFixAspect = bundle.bindOptional("cubism.editor-model.scene-source.set-fix-aspect");
-        this.sceneSourceExportMotionFile = bundle.bindOptional("cubism.editor-model.scene-source.export-motion-file");
-        this.sceneSourceSetExportMotionFile =
-                bundle.bindOptional("cubism.editor-model.scene-source.set-export-motion-file");
-        this.sceneSourceLoopMotionEditAssist =
-                bundle.bindOptional("cubism.editor-model.scene-source.loop-motion-edit-assist");
-        this.sceneSourceSetLoopMotionEditAssist =
-                bundle.bindOptional("cubism.editor-model.scene-source.set-loop-motion-edit-assist");
-        this.movieInfoSetStartFrame = bundle.bindOptional("cubism.editor-model.movie-info.set-start-frame");
-        this.movieInfoStartFrame = bundle.bindOptional("cubism.editor-model.movie-info.start-frame");
-        this.movieInfoSetDuration = bundle.bindOptional("cubism.editor-model.movie-info.set-duration");
-        this.movieInfoDuration = bundle.bindOptional("cubism.editor-model.movie-info.duration");
-        this.movieInfoSetFps = bundle.bindOptional("cubism.editor-model.movie-info.set-fps");
-        this.movieInfoFps = bundle.bindOptional("cubism.editor-model.movie-info.fps");
-        this.movieInfoSetWidth = bundle.bindOptional("cubism.editor-model.movie-info.set-width");
-        this.movieInfoWidth = bundle.bindOptional("cubism.editor-model.movie-info.width");
-        this.movieInfoSetHeight = bundle.bindOptional("cubism.editor-model.movie-info.set-height");
-        this.movieInfoHeight = bundle.bindOptional("cubism.editor-model.movie-info.height");
-        this.movieInfoSetLoopMotion = bundle.bindOptional("cubism.editor-model.movie-info.set-loop-motion");
-        this.movieInfoLoopMotion = bundle.bindOptional("cubism.editor-model.movie-info.loop-motion");
-        this.movieInfoSetWorkspaceStart = bundle.bindOptional("cubism.editor-model.movie-info.set-workspace-start");
-        this.movieInfoSetWorkspaceEnd = bundle.bindOptional("cubism.editor-model.movie-info.set-workspace-end");
-        this.movieInfoWorkspaceStart = bundle.bindOptional("cubism.editor-model.movie-info.workspace-start");
-        this.movieInfoWorkspaceEnd = bundle.bindOptional("cubism.editor-model.movie-info.workspace-end");
-        this.movieInfoFadeInMsec = bundle.bindOptional("cubism.editor-model.movie-info.fade-in-msec");
-        this.movieInfoSetFadeInMsec = bundle.bindOptional("cubism.editor-model.movie-info.set-fade-in-msec");
-        this.movieInfoFadeOutMsec = bundle.bindOptional("cubism.editor-model.movie-info.fade-out-msec");
-        this.movieInfoSetFadeOutMsec = bundle.bindOptional("cubism.editor-model.movie-info.set-fade-out-msec");
-        this.movieInfoBezierRestricted = bundle.bindOptional("cubism.editor-model.movie-info.bezier-restricted");
-        this.movieInfoSetBezierRestricted = bundle.bindOptional("cubism.editor-model.movie-info.set-bezier-restricted");
-        this.movieInfoBackground = bundle.bindOptional("cubism.editor-model.movie-info.background");
-        this.movieInfoSetBackground = bundle.bindOptional("cubism.editor-model.movie-info.set-background");
-        this.movieInfoFrameIndexType = bundle.bindOptional("cubism.editor-model.movie-info.frame-index-type");
-        this.movieInfoSetFrameIndexType = bundle.bindOptional("cubism.editor-model.movie-info.set-frame-index-type");
-        this.movieInfoDurationLock = bundle.bindOptional("cubism.editor-model.movie-info.duration-lock");
-        this.movieInfoSetDurationLock = bundle.bindOptional("cubism.editor-model.movie-info.set-duration-lock");
-        this.sceneSourceTargetVersion = bundle.bindOptional("cubism.editor-model.scene-source.target-version");
-        this.sceneSourceSetTargetVersion = bundle.bindOptional("cubism.editor-model.scene-source.set-target-version");
-        this.animationTargetVersion = bundle.bindOptional("cubism.editor-model.animation.target-version");
-        this.animationSetTargetVersion = bundle.bindOptional("cubism.editor-model.animation.set-target-version");
-        this.animationSetSmoothCurveLegacyMode =
-                bundle.bindOptional("cubism.editor-model.animation.set-smooth-curve-legacy-mode");
-        this.colorClass = bundle.bindClassOptional("cubism.editor-model.color.class");
-        this.colorRed = bundle.bindOptional("cubism.editor-model.color.red");
-        this.colorGreen = bundle.bindOptional("cubism.editor-model.color.green");
-        this.colorBlue = bundle.bindOptional("cubism.editor-model.color.blue");
-        this.colorAlpha = bundle.bindOptional("cubism.editor-model.color.alpha");
-        this.animTargetVersionUnselected =
-                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.unselected");
-        this.animTargetVersionForMovie =
-                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-movie");
-        this.animTargetVersionForUnitySdk =
-                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-unity-sdk");
-        this.animTargetVersionForSdk =
-                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-sdk");
-        this.animTargetVersionForAePlugin =
-                bundle.bindStaticFieldOptional("cubism.editor-model.anim-target-version.for-ae-plugin");
-        this.frameIndexTypeZeroIndex =
-                bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.zero-index");
-        this.frameIndexTypeOneIndex = bundle.bindStaticFieldOptional("cubism.editor-model.frame-index-type.one-index");
-        this.sceneSourceSetTag = bundle.bindOptional("cubism.editor-model.scene-source.set-tag");
-        this.sceneSourceTag = bundle.bindOptional("cubism.editor-model.scene-source.tag");
-        this.sceneSourceSetMarker = bundle.bindOptional("cubism.editor-model.scene-source.set-marker");
-        this.sceneSourceMovieInfo = bundle.bindOptional("cubism.editor-model.scene-source.movie-info");
-        this.sceneSourceRootTrack = bundle.bindOptional("cubism.editor-model.scene-source.root-track");
-        this.sceneSourceMarker = bundle.bindOptional("cubism.editor-model.scene-source.marker");
-        this.sceneSourceSceneInstances = bundle.bindOptional("cubism.editor-model.scene-source.scene-instances");
-        this.sceneInstanceCurrentTime = bundle.bindOptional("cubism.editor-model.scene-instance.current-time");
-        this.idValue = bundle.bindOptional("cubism.editor-model.id.value");
-        this.sceneSourceGuid = bundle.bindOptional("cubism.editor-model.scene-source.guid");
-        this.textLayerCreateSample = bundle.bindStaticOptional("cubism.editor-model.text-layer.create-sample");
-        this.textLayerSetText = bundle.bindOptional("cubism.editor-model.text-layer.set-text");
-        this.textLayerSetDirty = bundle.bindOptional("cubism.editor-model.text-layer.set-dirty");
-        this.textLayerText = bundle.bindOptional("cubism.editor-model.text-layer.text");
-        this.textLayerSetFontSize = bundle.bindOptional("cubism.editor-model.text-layer.set-font-size");
-        this.textLayerSetFont = bundle.bindOptional("cubism.editor-model.text-layer.set-font");
-        this.textLayerSetFillColor = bundle.bindOptional("cubism.editor-model.text-layer.set-fill-color");
-        this.textLayerSetDrawColor = bundle.bindOptional("cubism.editor-model.text-layer.set-draw-color");
-        this.textLayerSetStrokeWidth = bundle.bindOptional("cubism.editor-model.text-layer.set-stroke-width");
-        this.textLayerSetLineFeed = bundle.bindOptional("cubism.editor-model.text-layer.set-line-feed");
-        this.textLayerSetVerticalLine = bundle.bindOptional("cubism.editor-model.text-layer.set-vertical-line");
-        this.textLayerSetTextAlign = bundle.bindOptional("cubism.editor-model.text-layer.set-text-align");
-        this.textLayerSetCap = bundle.bindOptional("cubism.editor-model.text-layer.set-cap");
-        this.textLayerSetJoin = bundle.bindOptional("cubism.editor-model.text-layer.set-join");
-        this.textLayerSetMiterLimit = bundle.bindOptional("cubism.editor-model.text-layer.set-miter-limit");
-        this.movieInfoCenter = bundle.bindOptional("cubism.editor-model.movie-info.center");
-        this.sceneInstanceRootTrack = bundle.bindOptional("cubism.editor-model.scene-instance.root-track");
-        this.sceneInstanceClass = bundle.bindClassOptional("cubism.editor-model.scene-instance.class");
-        this.sceneInstanceAllTracks = bundle.bindOptional("cubism.editor-model.scene-instance.all-tracks");
-        this.animationFileContentClass = bundle.bindClassOptional("cubism.editor-model.animation-file-content.class");
-        this.movieInfoClass = bundle.bindClassOptional("cubism.editor-model.movie-info.class");
-        this.sceneSourceClass = bundle.bindClassOptional("cubism.editor-model.scene-source.class");
-        this.ldColorClass = bundle.bindClassOptional("cubism.editor-model.ld-color.class");
-        this.resourceManagerClass = bundle.bindClassOptional("cubism.editor-model.resource-manager.class");
-        this.resourceGroupClass = bundle.bindClassOptional("cubism.editor-model.resource-group.class");
-        this.vectorX = bundle.bindOptional("cubism.editor-model.vector.x");
-        this.vectorY = bundle.bindOptional("cubism.editor-model.vector.y");
-        this.floatColorRed = bundle.bindOptional("cubism.editor-model.float-color.red");
-        this.floatColorGreen = bundle.bindOptional("cubism.editor-model.float-color.green");
-        this.floatColorBlue = bundle.bindOptional("cubism.editor-model.float-color.blue");
-        this.floatColorAlpha = bundle.bindOptional("cubism.editor-model.float-color.alpha");
-        this.floatColorSetRed = bundle.bindOptional("cubism.editor-model.float-color.set-red");
-        this.floatColorSetGreen = bundle.bindOptional("cubism.editor-model.float-color.set-green");
-        this.floatColorSetBlue = bundle.bindOptional("cubism.editor-model.float-color.set-blue");
-        this.floatColorSetAlpha = bundle.bindOptional("cubism.editor-model.float-color.set-alpha");
+        this.animationFileContentSceneDocs = bind(bundle, "animation-file-content.scene-docs");
+        this.sceneDocumentClass = bindClass(bundle, "scene-document.class");
+        this.sceneDocumentSceneSource = bind(bundle, "scene-document.scene-source");
+        this.sceneDocumentWidth = bind(bundle, "scene-document.width");
+        this.sceneDocumentSetWidth = bind(bundle, "scene-document.set-width");
+        this.sceneDocumentHeight = bind(bundle, "scene-document.height");
+        this.sceneDocumentSetHeight = bind(bundle, "scene-document.set-height");
+        this.animationFileContentCurrentSceneDoc = bind(bundle, "animation-file-content.current-scene-doc");
+        this.vector2X = bind(bundle, "vector2.x");
+        this.vector2Y = bind(bundle, "vector2.y");
+        this.vector2Class = bindClass(bundle, "vector2.class");
+        this.guidValue = bind(bundle, "guid.value");
+        this.sceneSourceSetSceneName = bind(bundle, "scene-source.set-scene-name");
+        this.sceneSourceSceneName = bind(bundle, "scene-source.scene-name");
+        this.sceneTimeFrame = bind(bundle, "scene-time.frame");
+        this.sceneTimeSetFrame = bind(bundle, "scene-time.set-frame");
+        this.animationFileContentSetCurrentSceneDoc = bind(bundle, "animation-file-content.set-current-scene-doc");
+        this.sceneDocumentAnimation = bind(bundle, "scene-document.animation");
+        this.animationSetCurrentScene = bind(bundle, "animation.set-current-scene");
+        this.sceneSourceDefaultCurveType = bind(bundle, "scene-source.default-curve-type");
+        this.sceneSourceSetDefaultCurveType = bind(bundle, "scene-source.set-default-curve-type");
+        this.sceneSourceDefaultPartCurveType = bind(bundle, "scene-source.default-part-curve-type");
+        this.sceneSourceSetDefaultPartCurveType = bind(bundle, "scene-source.set-default-part-curve-type");
+        this.sceneSourceLockMarker = bind(bundle, "scene-source.lock-marker");
+        this.sceneSourceSetLockMarker = bind(bundle, "scene-source.set-lock-marker");
+        this.sceneSourceFreezeMode = bind(bundle, "scene-source.freeze-mode");
+        this.sceneSourceSetFreezeMode = bind(bundle, "scene-source.set-freeze-mode");
+        this.sceneSourceFreezePos = bind(bundle, "scene-source.freeze-pos");
+        this.sceneSourceSetFreezePos = bind(bundle, "scene-source.set-freeze-pos");
+        this.sceneSourceFixAspect = bind(bundle, "scene-source.fix-aspect");
+        this.sceneSourceSetFixAspect = bind(bundle, "scene-source.set-fix-aspect");
+        this.sceneSourceExportMotionFile = bind(bundle, "scene-source.export-motion-file");
+        this.sceneSourceSetExportMotionFile = bind(bundle, "scene-source.set-export-motion-file");
+        this.sceneSourceLoopMotionEditAssist = bind(bundle, "scene-source.loop-motion-edit-assist");
+        this.sceneSourceSetLoopMotionEditAssist = bind(bundle, "scene-source.set-loop-motion-edit-assist");
+        this.movieInfoSetStartFrame = bind(bundle, "movie-info.set-start-frame");
+        this.movieInfoStartFrame = bind(bundle, "movie-info.start-frame");
+        this.movieInfoSetDuration = bind(bundle, "movie-info.set-duration");
+        this.movieInfoDuration = bind(bundle, "movie-info.duration");
+        this.movieInfoSetFps = bind(bundle, "movie-info.set-fps");
+        this.movieInfoFps = bind(bundle, "movie-info.fps");
+        this.movieInfoSetWidth = bind(bundle, "movie-info.set-width");
+        this.movieInfoWidth = bind(bundle, "movie-info.width");
+        this.movieInfoSetHeight = bind(bundle, "movie-info.set-height");
+        this.movieInfoHeight = bind(bundle, "movie-info.height");
+        this.movieInfoSetLoopMotion = bind(bundle, "movie-info.set-loop-motion");
+        this.movieInfoLoopMotion = bind(bundle, "movie-info.loop-motion");
+        this.movieInfoSetWorkspaceStart = bind(bundle, "movie-info.set-workspace-start");
+        this.movieInfoSetWorkspaceEnd = bind(bundle, "movie-info.set-workspace-end");
+        this.movieInfoWorkspaceStart = bind(bundle, "movie-info.workspace-start");
+        this.movieInfoWorkspaceEnd = bind(bundle, "movie-info.workspace-end");
+        this.movieInfoFadeInMsec = bind(bundle, "movie-info.fade-in-msec");
+        this.movieInfoSetFadeInMsec = bind(bundle, "movie-info.set-fade-in-msec");
+        this.movieInfoFadeOutMsec = bind(bundle, "movie-info.fade-out-msec");
+        this.movieInfoSetFadeOutMsec = bind(bundle, "movie-info.set-fade-out-msec");
+        this.movieInfoBezierRestricted = bind(bundle, "movie-info.bezier-restricted");
+        this.movieInfoSetBezierRestricted = bind(bundle, "movie-info.set-bezier-restricted");
+        this.movieInfoBackground = bind(bundle, "movie-info.background");
+        this.movieInfoSetBackground = bind(bundle, "movie-info.set-background");
+        this.movieInfoFrameIndexType = bind(bundle, "movie-info.frame-index-type");
+        this.movieInfoSetFrameIndexType = bind(bundle, "movie-info.set-frame-index-type");
+        this.movieInfoDurationLock = bind(bundle, "movie-info.duration-lock");
+        this.movieInfoSetDurationLock = bind(bundle, "movie-info.set-duration-lock");
+        this.sceneSourceTargetVersion = bind(bundle, "scene-source.target-version");
+        this.sceneSourceSetTargetVersion = bind(bundle, "scene-source.set-target-version");
+        this.animationTargetVersion = bind(bundle, "animation.target-version");
+        this.animationSetTargetVersion = bind(bundle, "animation.set-target-version");
+        this.animationSetSmoothCurveLegacyMode = bind(bundle, "animation.set-smooth-curve-legacy-mode");
+        this.colorClass = bindClass(bundle, "color.class");
+        this.colorRed = bind(bundle, "color.red");
+        this.colorGreen = bind(bundle, "color.green");
+        this.colorBlue = bind(bundle, "color.blue");
+        this.colorAlpha = bind(bundle, "color.alpha");
+        this.animTargetVersionUnselected = bindStaticField(bundle, "anim-target-version.unselected");
+        this.animTargetVersionForMovie = bindStaticField(bundle, "anim-target-version.for-movie");
+        this.animTargetVersionForUnitySdk = bindStaticField(bundle, "anim-target-version.for-unity-sdk");
+        this.animTargetVersionForSdk = bindStaticField(bundle, "anim-target-version.for-sdk");
+        this.animTargetVersionForAePlugin = bindStaticField(bundle, "anim-target-version.for-ae-plugin");
+        this.frameIndexTypeZeroIndex = bindStaticField(bundle, "frame-index-type.zero-index");
+        this.frameIndexTypeOneIndex = bindStaticField(bundle, "frame-index-type.one-index");
+        this.sceneSourceSetTag = bind(bundle, "scene-source.set-tag");
+        this.sceneSourceTag = bind(bundle, "scene-source.tag");
+        this.sceneSourceSetMarker = bind(bundle, "scene-source.set-marker");
+        this.sceneSourceMovieInfo = bind(bundle, "scene-source.movie-info");
+        this.sceneSourceRootTrack = bind(bundle, "scene-source.root-track");
+        this.sceneSourceMarker = bind(bundle, "scene-source.marker");
+        this.sceneSourceSceneInstances = bind(bundle, "scene-source.scene-instances");
+        this.sceneInstanceCurrentTime = bind(bundle, "scene-instance.current-time");
+        this.idValue = bind(bundle, "id.value");
+        this.sceneSourceGuid = bind(bundle, "scene-source.guid");
+        this.textLayerCreateSample = bundle.bindStaticOptional(PREFIX + "text-layer.create-sample");
+        this.textLayerSetText = bind(bundle, "text-layer.set-text");
+        this.textLayerSetDirty = bind(bundle, "text-layer.set-dirty");
+        this.textLayerText = bind(bundle, "text-layer.text");
+        this.textLayerSetFontSize = bind(bundle, "text-layer.set-font-size");
+        this.textLayerSetFont = bind(bundle, "text-layer.set-font");
+        this.textLayerSetFillColor = bind(bundle, "text-layer.set-fill-color");
+        this.textLayerSetDrawColor = bind(bundle, "text-layer.set-draw-color");
+        this.textLayerSetStrokeWidth = bind(bundle, "text-layer.set-stroke-width");
+        this.textLayerSetLineFeed = bind(bundle, "text-layer.set-line-feed");
+        this.textLayerSetVerticalLine = bind(bundle, "text-layer.set-vertical-line");
+        this.textLayerSetTextAlign = bind(bundle, "text-layer.set-text-align");
+        this.textLayerSetCap = bind(bundle, "text-layer.set-cap");
+        this.textLayerSetJoin = bind(bundle, "text-layer.set-join");
+        this.textLayerSetMiterLimit = bind(bundle, "text-layer.set-miter-limit");
+        this.movieInfoCenter = bind(bundle, "movie-info.center");
+        this.sceneInstanceRootTrack = bind(bundle, "scene-instance.root-track");
+        this.sceneInstanceClass = bindClass(bundle, "scene-instance.class");
+        this.sceneInstanceAllTracks = bind(bundle, "scene-instance.all-tracks");
+        this.animationFileContentClass = bindClass(bundle, "animation-file-content.class");
+        this.movieInfoClass = bindClass(bundle, "movie-info.class");
+        this.sceneSourceClass = bindClass(bundle, "scene-source.class");
+        this.ldColorClass = bindClass(bundle, "ld-color.class");
+        this.resourceManagerClass = bindClass(bundle, "resource-manager.class");
+        this.resourceGroupClass = bindClass(bundle, "resource-group.class");
+        this.vectorX = bind(bundle, "vector.x");
+        this.vectorY = bind(bundle, "vector.y");
+        this.floatColorRed = bind(bundle, "float-color.red");
+        this.floatColorGreen = bind(bundle, "float-color.green");
+        this.floatColorBlue = bind(bundle, "float-color.blue");
+        this.floatColorAlpha = bind(bundle, "float-color.alpha");
+        this.floatColorSetRed = bind(bundle, "float-color.set-red");
+        this.floatColorSetGreen = bind(bundle, "float-color.set-green");
+        this.floatColorSetBlue = bind(bundle, "float-color.set-blue");
+        this.floatColorSetAlpha = bind(bundle, "float-color.set-alpha");
     }
 
     VerifiedMethodCallSite animationFileContentSceneDocs() {
-        return EditorTimelineCallSites.require(
-                animationFileContentSceneDocs, "cubism.editor-model.animation-file-content.scene-docs");
+        return req(animationFileContentSceneDocs, "animation-file-content.scene-docs");
     }
 
     VerifiedClassCheck sceneDocumentClass() {
-        return EditorTimelineCallSites.require(sceneDocumentClass, "cubism.editor-model.scene-document.class");
+        return req(sceneDocumentClass, "scene-document.class");
     }
 
     VerifiedMethodCallSite sceneDocumentSceneSource() {
-        return EditorTimelineCallSites.require(
-                sceneDocumentSceneSource, "cubism.editor-model.scene-document.scene-source");
+        return req(sceneDocumentSceneSource, "scene-document.scene-source");
     }
 
     VerifiedMethodCallSite sceneDocumentWidth() {
-        return EditorTimelineCallSites.require(sceneDocumentWidth, "cubism.editor-model.scene-document.width");
+        return req(sceneDocumentWidth, "scene-document.width");
     }
 
     VerifiedMethodCallSite sceneDocumentSetWidth() {
-        return EditorTimelineCallSites.require(sceneDocumentSetWidth, "cubism.editor-model.scene-document.set-width");
+        return req(sceneDocumentSetWidth, "scene-document.set-width");
     }
 
     VerifiedMethodCallSite sceneDocumentHeight() {
-        return EditorTimelineCallSites.require(sceneDocumentHeight, "cubism.editor-model.scene-document.height");
+        return req(sceneDocumentHeight, "scene-document.height");
     }
 
     VerifiedMethodCallSite sceneDocumentSetHeight() {
-        return EditorTimelineCallSites.require(sceneDocumentSetHeight, "cubism.editor-model.scene-document.set-height");
+        return req(sceneDocumentSetHeight, "scene-document.set-height");
     }
 
     VerifiedMethodCallSite animationFileContentCurrentSceneDoc() {
-        return EditorTimelineCallSites.require(
-                animationFileContentCurrentSceneDoc, "cubism.editor-model.animation-file-content.current-scene-doc");
+        return req(animationFileContentCurrentSceneDoc, "animation-file-content.current-scene-doc");
     }
 
     VerifiedMethodCallSite vector2X() {
-        return EditorTimelineCallSites.require(vector2X, "cubism.editor-model.vector2.x");
+        return req(vector2X, "vector2.x");
     }
 
     VerifiedMethodCallSite vector2Y() {
-        return EditorTimelineCallSites.require(vector2Y, "cubism.editor-model.vector2.y");
+        return req(vector2Y, "vector2.y");
     }
 
     VerifiedClassCheck vector2Class() {
-        return EditorTimelineCallSites.require(vector2Class, "cubism.editor-model.vector2.class");
+        return req(vector2Class, "vector2.class");
     }
 
     VerifiedMethodCallSite guidValue() {
-        return EditorTimelineCallSites.require(guidValue, "cubism.editor-model.guid.value");
+        return req(guidValue, "guid.value");
     }
 
     VerifiedMethodCallSite sceneSourceSetSceneName() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetSceneName, "cubism.editor-model.scene-source.set-scene-name");
+        return req(sceneSourceSetSceneName, "scene-source.set-scene-name");
     }
 
     VerifiedMethodCallSite sceneSourceSceneName() {
-        return EditorTimelineCallSites.require(sceneSourceSceneName, "cubism.editor-model.scene-source.scene-name");
+        return req(sceneSourceSceneName, "scene-source.scene-name");
     }
 
     VerifiedMethodCallSite sceneTimeFrame() {
-        return EditorTimelineCallSites.require(sceneTimeFrame, "cubism.editor-model.scene-time.frame");
+        return req(sceneTimeFrame, "scene-time.frame");
     }
 
     VerifiedMethodCallSite sceneTimeSetFrame() {
-        return EditorTimelineCallSites.require(sceneTimeSetFrame, "cubism.editor-model.scene-time.set-frame");
+        return req(sceneTimeSetFrame, "scene-time.set-frame");
     }
 
     VerifiedMethodCallSite animationFileContentSetCurrentSceneDoc() {
-        return EditorTimelineCallSites.require(
-                animationFileContentSetCurrentSceneDoc,
-                "cubism.editor-model.animation-file-content.set-current-scene-doc");
+        return req(animationFileContentSetCurrentSceneDoc, "animation-file-content.set-current-scene-doc");
     }
 
     VerifiedMethodCallSite sceneDocumentAnimation() {
-        return EditorTimelineCallSites.require(sceneDocumentAnimation, "cubism.editor-model.scene-document.animation");
+        return req(sceneDocumentAnimation, "scene-document.animation");
     }
 
     VerifiedMethodCallSite animationSetCurrentScene() {
-        return EditorTimelineCallSites.require(
-                animationSetCurrentScene, "cubism.editor-model.animation.set-current-scene");
+        return req(animationSetCurrentScene, "animation.set-current-scene");
     }
 
     VerifiedMethodCallSite sceneSourceDefaultCurveType() {
-        return EditorTimelineCallSites.require(
-                sceneSourceDefaultCurveType, "cubism.editor-model.scene-source.default-curve-type");
+        return req(sceneSourceDefaultCurveType, "scene-source.default-curve-type");
     }
 
     VerifiedMethodCallSite sceneSourceSetDefaultCurveType() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetDefaultCurveType, "cubism.editor-model.scene-source.set-default-curve-type");
+        return req(sceneSourceSetDefaultCurveType, "scene-source.set-default-curve-type");
     }
 
     VerifiedMethodCallSite sceneSourceDefaultPartCurveType() {
-        return EditorTimelineCallSites.require(
-                sceneSourceDefaultPartCurveType, "cubism.editor-model.scene-source.default-part-curve-type");
+        return req(sceneSourceDefaultPartCurveType, "scene-source.default-part-curve-type");
     }
 
     VerifiedMethodCallSite sceneSourceSetDefaultPartCurveType() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetDefaultPartCurveType, "cubism.editor-model.scene-source.set-default-part-curve-type");
+        return req(sceneSourceSetDefaultPartCurveType, "scene-source.set-default-part-curve-type");
     }
 
     VerifiedMethodCallSite sceneSourceLockMarker() {
-        return EditorTimelineCallSites.require(sceneSourceLockMarker, "cubism.editor-model.scene-source.lock-marker");
+        return req(sceneSourceLockMarker, "scene-source.lock-marker");
     }
 
     VerifiedMethodCallSite sceneSourceSetLockMarker() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetLockMarker, "cubism.editor-model.scene-source.set-lock-marker");
+        return req(sceneSourceSetLockMarker, "scene-source.set-lock-marker");
     }
 
     VerifiedMethodCallSite sceneSourceFreezeMode() {
-        return EditorTimelineCallSites.require(sceneSourceFreezeMode, "cubism.editor-model.scene-source.freeze-mode");
+        return req(sceneSourceFreezeMode, "scene-source.freeze-mode");
     }
 
     VerifiedMethodCallSite sceneSourceSetFreezeMode() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetFreezeMode, "cubism.editor-model.scene-source.set-freeze-mode");
+        return req(sceneSourceSetFreezeMode, "scene-source.set-freeze-mode");
     }
 
     VerifiedMethodCallSite sceneSourceFreezePos() {
-        return EditorTimelineCallSites.require(sceneSourceFreezePos, "cubism.editor-model.scene-source.freeze-pos");
+        return req(sceneSourceFreezePos, "scene-source.freeze-pos");
     }
 
     VerifiedMethodCallSite sceneSourceSetFreezePos() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetFreezePos, "cubism.editor-model.scene-source.set-freeze-pos");
+        return req(sceneSourceSetFreezePos, "scene-source.set-freeze-pos");
     }
 
     VerifiedMethodCallSite sceneSourceFixAspect() {
-        return EditorTimelineCallSites.require(sceneSourceFixAspect, "cubism.editor-model.scene-source.fix-aspect");
+        return req(sceneSourceFixAspect, "scene-source.fix-aspect");
     }
 
     VerifiedMethodCallSite sceneSourceSetFixAspect() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetFixAspect, "cubism.editor-model.scene-source.set-fix-aspect");
+        return req(sceneSourceSetFixAspect, "scene-source.set-fix-aspect");
     }
 
     VerifiedMethodCallSite sceneSourceExportMotionFile() {
-        return EditorTimelineCallSites.require(
-                sceneSourceExportMotionFile, "cubism.editor-model.scene-source.export-motion-file");
+        return req(sceneSourceExportMotionFile, "scene-source.export-motion-file");
     }
 
     VerifiedMethodCallSite sceneSourceSetExportMotionFile() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetExportMotionFile, "cubism.editor-model.scene-source.set-export-motion-file");
+        return req(sceneSourceSetExportMotionFile, "scene-source.set-export-motion-file");
     }
 
     VerifiedMethodCallSite sceneSourceLoopMotionEditAssist() {
-        return EditorTimelineCallSites.require(
-                sceneSourceLoopMotionEditAssist, "cubism.editor-model.scene-source.loop-motion-edit-assist");
+        return req(sceneSourceLoopMotionEditAssist, "scene-source.loop-motion-edit-assist");
     }
 
     VerifiedMethodCallSite sceneSourceSetLoopMotionEditAssist() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetLoopMotionEditAssist, "cubism.editor-model.scene-source.set-loop-motion-edit-assist");
+        return req(sceneSourceSetLoopMotionEditAssist, "scene-source.set-loop-motion-edit-assist");
     }
 
     VerifiedMethodCallSite movieInfoSetStartFrame() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetStartFrame, "cubism.editor-model.movie-info.set-start-frame");
+        return req(movieInfoSetStartFrame, "movie-info.set-start-frame");
     }
 
     VerifiedMethodCallSite movieInfoStartFrame() {
-        return EditorTimelineCallSites.require(movieInfoStartFrame, "cubism.editor-model.movie-info.start-frame");
+        return req(movieInfoStartFrame, "movie-info.start-frame");
     }
 
     VerifiedMethodCallSite movieInfoSetDuration() {
-        return EditorTimelineCallSites.require(movieInfoSetDuration, "cubism.editor-model.movie-info.set-duration");
+        return req(movieInfoSetDuration, "movie-info.set-duration");
     }
 
     VerifiedMethodCallSite movieInfoDuration() {
-        return EditorTimelineCallSites.require(movieInfoDuration, "cubism.editor-model.movie-info.duration");
+        return req(movieInfoDuration, "movie-info.duration");
     }
 
     VerifiedMethodCallSite movieInfoSetFps() {
-        return EditorTimelineCallSites.require(movieInfoSetFps, "cubism.editor-model.movie-info.set-fps");
+        return req(movieInfoSetFps, "movie-info.set-fps");
     }
 
     VerifiedMethodCallSite movieInfoFps() {
-        return EditorTimelineCallSites.require(movieInfoFps, "cubism.editor-model.movie-info.fps");
+        return req(movieInfoFps, "movie-info.fps");
     }
 
     VerifiedMethodCallSite movieInfoSetWidth() {
-        return EditorTimelineCallSites.require(movieInfoSetWidth, "cubism.editor-model.movie-info.set-width");
+        return req(movieInfoSetWidth, "movie-info.set-width");
     }
 
     VerifiedMethodCallSite movieInfoWidth() {
-        return EditorTimelineCallSites.require(movieInfoWidth, "cubism.editor-model.movie-info.width");
+        return req(movieInfoWidth, "movie-info.width");
     }
 
     VerifiedMethodCallSite movieInfoSetHeight() {
-        return EditorTimelineCallSites.require(movieInfoSetHeight, "cubism.editor-model.movie-info.set-height");
+        return req(movieInfoSetHeight, "movie-info.set-height");
     }
 
     VerifiedMethodCallSite movieInfoHeight() {
-        return EditorTimelineCallSites.require(movieInfoHeight, "cubism.editor-model.movie-info.height");
+        return req(movieInfoHeight, "movie-info.height");
     }
 
     VerifiedMethodCallSite movieInfoSetLoopMotion() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetLoopMotion, "cubism.editor-model.movie-info.set-loop-motion");
+        return req(movieInfoSetLoopMotion, "movie-info.set-loop-motion");
     }
 
     VerifiedMethodCallSite movieInfoLoopMotion() {
-        return EditorTimelineCallSites.require(movieInfoLoopMotion, "cubism.editor-model.movie-info.loop-motion");
+        return req(movieInfoLoopMotion, "movie-info.loop-motion");
     }
 
     VerifiedMethodCallSite movieInfoSetWorkspaceStart() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetWorkspaceStart, "cubism.editor-model.movie-info.set-workspace-start");
+        return req(movieInfoSetWorkspaceStart, "movie-info.set-workspace-start");
     }
 
     VerifiedMethodCallSite movieInfoSetWorkspaceEnd() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetWorkspaceEnd, "cubism.editor-model.movie-info.set-workspace-end");
+        return req(movieInfoSetWorkspaceEnd, "movie-info.set-workspace-end");
     }
 
     VerifiedMethodCallSite movieInfoWorkspaceStart() {
-        return EditorTimelineCallSites.require(
-                movieInfoWorkspaceStart, "cubism.editor-model.movie-info.workspace-start");
+        return req(movieInfoWorkspaceStart, "movie-info.workspace-start");
     }
 
     VerifiedMethodCallSite movieInfoWorkspaceEnd() {
-        return EditorTimelineCallSites.require(movieInfoWorkspaceEnd, "cubism.editor-model.movie-info.workspace-end");
+        return req(movieInfoWorkspaceEnd, "movie-info.workspace-end");
     }
 
     VerifiedMethodCallSite movieInfoFadeInMsec() {
-        return EditorTimelineCallSites.require(movieInfoFadeInMsec, "cubism.editor-model.movie-info.fade-in-msec");
+        return req(movieInfoFadeInMsec, "movie-info.fade-in-msec");
     }
 
     VerifiedMethodCallSite movieInfoSetFadeInMsec() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetFadeInMsec, "cubism.editor-model.movie-info.set-fade-in-msec");
+        return req(movieInfoSetFadeInMsec, "movie-info.set-fade-in-msec");
     }
 
     VerifiedMethodCallSite movieInfoFadeOutMsec() {
-        return EditorTimelineCallSites.require(movieInfoFadeOutMsec, "cubism.editor-model.movie-info.fade-out-msec");
+        return req(movieInfoFadeOutMsec, "movie-info.fade-out-msec");
     }
 
     VerifiedMethodCallSite movieInfoSetFadeOutMsec() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetFadeOutMsec, "cubism.editor-model.movie-info.set-fade-out-msec");
+        return req(movieInfoSetFadeOutMsec, "movie-info.set-fade-out-msec");
     }
 
     VerifiedMethodCallSite movieInfoBezierRestricted() {
-        return EditorTimelineCallSites.require(
-                movieInfoBezierRestricted, "cubism.editor-model.movie-info.bezier-restricted");
+        return req(movieInfoBezierRestricted, "movie-info.bezier-restricted");
     }
 
     VerifiedMethodCallSite movieInfoSetBezierRestricted() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetBezierRestricted, "cubism.editor-model.movie-info.set-bezier-restricted");
+        return req(movieInfoSetBezierRestricted, "movie-info.set-bezier-restricted");
     }
 
     VerifiedMethodCallSite movieInfoBackground() {
-        return EditorTimelineCallSites.require(movieInfoBackground, "cubism.editor-model.movie-info.background");
+        return req(movieInfoBackground, "movie-info.background");
     }
 
     VerifiedMethodCallSite movieInfoSetBackground() {
-        return EditorTimelineCallSites.require(movieInfoSetBackground, "cubism.editor-model.movie-info.set-background");
+        return req(movieInfoSetBackground, "movie-info.set-background");
     }
 
     VerifiedMethodCallSite movieInfoFrameIndexType() {
-        return EditorTimelineCallSites.require(
-                movieInfoFrameIndexType, "cubism.editor-model.movie-info.frame-index-type");
+        return req(movieInfoFrameIndexType, "movie-info.frame-index-type");
     }
 
     VerifiedMethodCallSite movieInfoSetFrameIndexType() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetFrameIndexType, "cubism.editor-model.movie-info.set-frame-index-type");
+        return req(movieInfoSetFrameIndexType, "movie-info.set-frame-index-type");
     }
 
     VerifiedMethodCallSite movieInfoDurationLock() {
-        return EditorTimelineCallSites.require(movieInfoDurationLock, "cubism.editor-model.movie-info.duration-lock");
+        return req(movieInfoDurationLock, "movie-info.duration-lock");
     }
 
     VerifiedMethodCallSite movieInfoSetDurationLock() {
-        return EditorTimelineCallSites.require(
-                movieInfoSetDurationLock, "cubism.editor-model.movie-info.set-duration-lock");
+        return req(movieInfoSetDurationLock, "movie-info.set-duration-lock");
     }
 
     VerifiedMethodCallSite sceneSourceTargetVersion() {
-        return EditorTimelineCallSites.require(
-                sceneSourceTargetVersion, "cubism.editor-model.scene-source.target-version");
+        return req(sceneSourceTargetVersion, "scene-source.target-version");
     }
 
     VerifiedMethodCallSite sceneSourceSetTargetVersion() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSetTargetVersion, "cubism.editor-model.scene-source.set-target-version");
+        return req(sceneSourceSetTargetVersion, "scene-source.set-target-version");
     }
 
     VerifiedMethodCallSite animationTargetVersion() {
-        return EditorTimelineCallSites.require(animationTargetVersion, "cubism.editor-model.animation.target-version");
+        return req(animationTargetVersion, "animation.target-version");
     }
 
     VerifiedMethodCallSite animationSetTargetVersion() {
-        return EditorTimelineCallSites.require(
-                animationSetTargetVersion, "cubism.editor-model.animation.set-target-version");
+        return req(animationSetTargetVersion, "animation.set-target-version");
     }
 
     VerifiedMethodCallSite animationSetSmoothCurveLegacyMode() {
-        return EditorTimelineCallSites.require(
-                animationSetSmoothCurveLegacyMode, "cubism.editor-model.animation.set-smooth-curve-legacy-mode");
+        return req(animationSetSmoothCurveLegacyMode, "animation.set-smooth-curve-legacy-mode");
     }
 
     VerifiedClassCheck colorClass() {
-        return EditorTimelineCallSites.require(colorClass, "cubism.editor-model.color.class");
+        return req(colorClass, "color.class");
     }
 
     VerifiedMethodCallSite colorRed() {
-        return EditorTimelineCallSites.require(colorRed, "cubism.editor-model.color.red");
+        return req(colorRed, "color.red");
     }
 
     VerifiedMethodCallSite colorGreen() {
-        return EditorTimelineCallSites.require(colorGreen, "cubism.editor-model.color.green");
+        return req(colorGreen, "color.green");
     }
 
     VerifiedMethodCallSite colorBlue() {
-        return EditorTimelineCallSites.require(colorBlue, "cubism.editor-model.color.blue");
+        return req(colorBlue, "color.blue");
     }
 
     VerifiedMethodCallSite colorAlpha() {
-        return EditorTimelineCallSites.require(colorAlpha, "cubism.editor-model.color.alpha");
+        return req(colorAlpha, "color.alpha");
     }
 
     VerifiedFieldHandle animTargetVersionUnselected() {
-        return EditorTimelineCallSites.require(
-                animTargetVersionUnselected, "cubism.editor-model.anim-target-version.unselected");
+        return req(animTargetVersionUnselected, "anim-target-version.unselected");
     }
 
     VerifiedFieldHandle animTargetVersionForMovie() {
-        return EditorTimelineCallSites.require(
-                animTargetVersionForMovie, "cubism.editor-model.anim-target-version.for-movie");
+        return req(animTargetVersionForMovie, "anim-target-version.for-movie");
     }
 
     VerifiedFieldHandle animTargetVersionForUnitySdk() {
-        return EditorTimelineCallSites.require(
-                animTargetVersionForUnitySdk, "cubism.editor-model.anim-target-version.for-unity-sdk");
+        return req(animTargetVersionForUnitySdk, "anim-target-version.for-unity-sdk");
     }
 
     VerifiedFieldHandle animTargetVersionForSdk() {
-        return EditorTimelineCallSites.require(
-                animTargetVersionForSdk, "cubism.editor-model.anim-target-version.for-sdk");
+        return req(animTargetVersionForSdk, "anim-target-version.for-sdk");
     }
 
     VerifiedFieldHandle animTargetVersionForAePlugin() {
-        return EditorTimelineCallSites.require(
-                animTargetVersionForAePlugin, "cubism.editor-model.anim-target-version.for-ae-plugin");
+        return req(animTargetVersionForAePlugin, "anim-target-version.for-ae-plugin");
     }
 
     VerifiedFieldHandle frameIndexTypeZeroIndex() {
-        return EditorTimelineCallSites.require(
-                frameIndexTypeZeroIndex, "cubism.editor-model.frame-index-type.zero-index");
+        return req(frameIndexTypeZeroIndex, "frame-index-type.zero-index");
     }
 
     VerifiedFieldHandle frameIndexTypeOneIndex() {
-        return EditorTimelineCallSites.require(
-                frameIndexTypeOneIndex, "cubism.editor-model.frame-index-type.one-index");
+        return req(frameIndexTypeOneIndex, "frame-index-type.one-index");
     }
 
     VerifiedMethodCallSite sceneSourceSetTag() {
-        return EditorTimelineCallSites.require(sceneSourceSetTag, "cubism.editor-model.scene-source.set-tag");
+        return req(sceneSourceSetTag, "scene-source.set-tag");
     }
 
     VerifiedMethodCallSite sceneSourceTag() {
-        return EditorTimelineCallSites.require(sceneSourceTag, "cubism.editor-model.scene-source.tag");
+        return req(sceneSourceTag, "scene-source.tag");
     }
 
     VerifiedMethodCallSite sceneSourceSetMarker() {
-        return EditorTimelineCallSites.require(sceneSourceSetMarker, "cubism.editor-model.scene-source.set-marker");
+        return req(sceneSourceSetMarker, "scene-source.set-marker");
     }
 
     VerifiedMethodCallSite sceneSourceMovieInfo() {
-        return EditorTimelineCallSites.require(sceneSourceMovieInfo, "cubism.editor-model.scene-source.movie-info");
+        return req(sceneSourceMovieInfo, "scene-source.movie-info");
     }
 
     VerifiedMethodCallSite sceneSourceRootTrack() {
-        return EditorTimelineCallSites.require(sceneSourceRootTrack, "cubism.editor-model.scene-source.root-track");
+        return req(sceneSourceRootTrack, "scene-source.root-track");
     }
 
     VerifiedMethodCallSite sceneSourceMarker() {
-        return EditorTimelineCallSites.require(sceneSourceMarker, "cubism.editor-model.scene-source.marker");
+        return req(sceneSourceMarker, "scene-source.marker");
     }
 
     VerifiedMethodCallSite sceneSourceSceneInstances() {
-        return EditorTimelineCallSites.require(
-                sceneSourceSceneInstances, "cubism.editor-model.scene-source.scene-instances");
+        return req(sceneSourceSceneInstances, "scene-source.scene-instances");
     }
 
     VerifiedMethodCallSite sceneInstanceCurrentTime() {
-        return EditorTimelineCallSites.require(
-                sceneInstanceCurrentTime, "cubism.editor-model.scene-instance.current-time");
+        return req(sceneInstanceCurrentTime, "scene-instance.current-time");
     }
 
     VerifiedMethodCallSite idValue() {
-        return EditorTimelineCallSites.require(idValue, "cubism.editor-model.id.value");
+        return req(idValue, "id.value");
     }
 
     VerifiedMethodCallSite sceneSourceGuid() {
-        return EditorTimelineCallSites.require(sceneSourceGuid, "cubism.editor-model.scene-source.guid");
+        return req(sceneSourceGuid, "scene-source.guid");
     }
 
     VerifiedMethodCallSite textLayerCreateSample() {
-        return EditorTimelineCallSites.require(textLayerCreateSample, "cubism.editor-model.text-layer.create-sample");
+        return req(textLayerCreateSample, "text-layer.create-sample");
     }
 
     VerifiedMethodCallSite textLayerSetText() {
-        return EditorTimelineCallSites.require(textLayerSetText, "cubism.editor-model.text-layer.set-text");
+        return req(textLayerSetText, "text-layer.set-text");
     }
 
     VerifiedMethodCallSite textLayerSetDirty() {
-        return EditorTimelineCallSites.require(textLayerSetDirty, "cubism.editor-model.text-layer.set-dirty");
+        return req(textLayerSetDirty, "text-layer.set-dirty");
     }
 
     VerifiedMethodCallSite textLayerText() {
-        return EditorTimelineCallSites.require(textLayerText, "cubism.editor-model.text-layer.text");
+        return req(textLayerText, "text-layer.text");
     }
 
     VerifiedMethodCallSite textLayerSetFontSize() {
-        return EditorTimelineCallSites.require(textLayerSetFontSize, "cubism.editor-model.text-layer.set-font-size");
+        return req(textLayerSetFontSize, "text-layer.set-font-size");
     }
 
     VerifiedMethodCallSite textLayerSetFont() {
-        return EditorTimelineCallSites.require(textLayerSetFont, "cubism.editor-model.text-layer.set-font");
+        return req(textLayerSetFont, "text-layer.set-font");
     }
 
     VerifiedMethodCallSite textLayerSetFillColor() {
-        return EditorTimelineCallSites.require(textLayerSetFillColor, "cubism.editor-model.text-layer.set-fill-color");
+        return req(textLayerSetFillColor, "text-layer.set-fill-color");
     }
 
     VerifiedMethodCallSite textLayerSetDrawColor() {
-        return EditorTimelineCallSites.require(textLayerSetDrawColor, "cubism.editor-model.text-layer.set-draw-color");
+        return req(textLayerSetDrawColor, "text-layer.set-draw-color");
     }
 
     VerifiedMethodCallSite textLayerSetStrokeWidth() {
-        return EditorTimelineCallSites.require(
-                textLayerSetStrokeWidth, "cubism.editor-model.text-layer.set-stroke-width");
+        return req(textLayerSetStrokeWidth, "text-layer.set-stroke-width");
     }
 
     VerifiedMethodCallSite textLayerSetLineFeed() {
-        return EditorTimelineCallSites.require(textLayerSetLineFeed, "cubism.editor-model.text-layer.set-line-feed");
+        return req(textLayerSetLineFeed, "text-layer.set-line-feed");
     }
 
     VerifiedMethodCallSite textLayerSetVerticalLine() {
-        return EditorTimelineCallSites.require(
-                textLayerSetVerticalLine, "cubism.editor-model.text-layer.set-vertical-line");
+        return req(textLayerSetVerticalLine, "text-layer.set-vertical-line");
     }
 
     VerifiedMethodCallSite textLayerSetTextAlign() {
-        return EditorTimelineCallSites.require(textLayerSetTextAlign, "cubism.editor-model.text-layer.set-text-align");
+        return req(textLayerSetTextAlign, "text-layer.set-text-align");
     }
 
     VerifiedMethodCallSite textLayerSetCap() {
-        return EditorTimelineCallSites.require(textLayerSetCap, "cubism.editor-model.text-layer.set-cap");
+        return req(textLayerSetCap, "text-layer.set-cap");
     }
 
     VerifiedMethodCallSite textLayerSetJoin() {
-        return EditorTimelineCallSites.require(textLayerSetJoin, "cubism.editor-model.text-layer.set-join");
+        return req(textLayerSetJoin, "text-layer.set-join");
     }
 
     VerifiedMethodCallSite textLayerSetMiterLimit() {
-        return EditorTimelineCallSites.require(
-                textLayerSetMiterLimit, "cubism.editor-model.text-layer.set-miter-limit");
+        return req(textLayerSetMiterLimit, "text-layer.set-miter-limit");
     }
 
     VerifiedMethodCallSite movieInfoCenter() {
-        return EditorTimelineCallSites.require(movieInfoCenter, "cubism.editor-model.movie-info.center");
+        return req(movieInfoCenter, "movie-info.center");
     }
 
     VerifiedMethodCallSite sceneInstanceRootTrack() {
-        return EditorTimelineCallSites.require(sceneInstanceRootTrack, "cubism.editor-model.scene-instance.root-track");
+        return req(sceneInstanceRootTrack, "scene-instance.root-track");
     }
 
     VerifiedClassCheck sceneInstanceClass() {
-        return EditorTimelineCallSites.require(sceneInstanceClass, "cubism.editor-model.scene-instance.class");
+        return req(sceneInstanceClass, "scene-instance.class");
     }
 
     VerifiedMethodCallSite sceneInstanceAllTracks() {
-        return EditorTimelineCallSites.require(sceneInstanceAllTracks, "cubism.editor-model.scene-instance.all-tracks");
+        return req(sceneInstanceAllTracks, "scene-instance.all-tracks");
     }
 
     VerifiedClassCheck animationFileContentClass() {
-        return EditorTimelineCallSites.require(
-                animationFileContentClass, "cubism.editor-model.animation-file-content.class");
+        return req(animationFileContentClass, "animation-file-content.class");
     }
 
     VerifiedClassCheck movieInfoClass() {
-        return EditorTimelineCallSites.require(movieInfoClass, "cubism.editor-model.movie-info.class");
+        return req(movieInfoClass, "movie-info.class");
     }
 
     VerifiedClassCheck sceneSourceClass() {
-        return EditorTimelineCallSites.require(sceneSourceClass, "cubism.editor-model.scene-source.class");
+        return req(sceneSourceClass, "scene-source.class");
     }
 
     VerifiedClassCheck ldColorClass() {
-        return EditorTimelineCallSites.require(ldColorClass, "cubism.editor-model.ld-color.class");
+        return req(ldColorClass, "ld-color.class");
     }
 
     VerifiedClassCheck resourceManagerClass() {
-        return EditorTimelineCallSites.require(resourceManagerClass, "cubism.editor-model.resource-manager.class");
+        return req(resourceManagerClass, "resource-manager.class");
     }
 
     VerifiedClassCheck resourceGroupClass() {
-        return EditorTimelineCallSites.require(resourceGroupClass, "cubism.editor-model.resource-group.class");
+        return req(resourceGroupClass, "resource-group.class");
     }
 
     VerifiedMethodCallSite vectorX() {
-        return EditorTimelineCallSites.require(vectorX, "cubism.editor-model.vector.x");
+        return req(vectorX, "vector.x");
     }
 
     VerifiedMethodCallSite vectorY() {
-        return EditorTimelineCallSites.require(vectorY, "cubism.editor-model.vector.y");
+        return req(vectorY, "vector.y");
     }
 
     VerifiedMethodCallSite floatColorRed() {
-        return EditorTimelineCallSites.require(floatColorRed, "cubism.editor-model.float-color.red");
+        return req(floatColorRed, "float-color.red");
     }
 
     VerifiedMethodCallSite floatColorGreen() {
-        return EditorTimelineCallSites.require(floatColorGreen, "cubism.editor-model.float-color.green");
+        return req(floatColorGreen, "float-color.green");
     }
 
     VerifiedMethodCallSite floatColorBlue() {
-        return EditorTimelineCallSites.require(floatColorBlue, "cubism.editor-model.float-color.blue");
+        return req(floatColorBlue, "float-color.blue");
     }
 
     VerifiedMethodCallSite floatColorAlpha() {
-        return EditorTimelineCallSites.require(floatColorAlpha, "cubism.editor-model.float-color.alpha");
+        return req(floatColorAlpha, "float-color.alpha");
     }
 
     VerifiedMethodCallSite floatColorSetRed() {
-        return EditorTimelineCallSites.require(floatColorSetRed, "cubism.editor-model.float-color.set-red");
+        return req(floatColorSetRed, "float-color.set-red");
     }
 
     VerifiedMethodCallSite floatColorSetGreen() {
-        return EditorTimelineCallSites.require(floatColorSetGreen, "cubism.editor-model.float-color.set-green");
+        return req(floatColorSetGreen, "float-color.set-green");
     }
 
     VerifiedMethodCallSite floatColorSetBlue() {
-        return EditorTimelineCallSites.require(floatColorSetBlue, "cubism.editor-model.float-color.set-blue");
+        return req(floatColorSetBlue, "float-color.set-blue");
     }
 
     VerifiedMethodCallSite floatColorSetAlpha() {
-        return EditorTimelineCallSites.require(floatColorSetAlpha, "cubism.editor-model.float-color.set-alpha");
+        return req(floatColorSetAlpha, "float-color.set-alpha");
+    }
+
+    private static VerifiedMethodCallSite bind(final VerifiedCallSiteBundle bundle, final String suffix) {
+        return bundle.bindOptional(PREFIX + suffix);
+    }
+
+    private static VerifiedClassCheck bindClass(final VerifiedCallSiteBundle bundle, final String suffix) {
+        return bundle.bindClassOptional(PREFIX + suffix);
+    }
+
+    private static VerifiedFieldHandle bindStaticField(final VerifiedCallSiteBundle bundle, final String suffix) {
+        return bundle.bindStaticFieldOptional(PREFIX + suffix);
+    }
+
+    private static <T> T req(final T handle, final String suffix) {
+        return EditorTimelineCallSites.require(handle, PREFIX + suffix);
     }
 }
