@@ -1,5 +1,10 @@
 package dev.turboism.plugin.protectedexport;
 
+import dev.turboism.plugin.protectedexport.service.ProtectedExportPlanner;
+import dev.turboism.plugin.protectedexport.service.ProtectedExportSettings;
+import dev.turboism.plugin.protectedexport.service.ProtectedExportWatermarkInspector;
+import dev.turboism.plugin.protectedexport.ui.ExportPreflightWindow;
+
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -1194,13 +1199,8 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         }
 
         final CubismModel activeModel = cubism.model().active();
-        if (activeModel == null) {
-            return null;
-        }
-        final ModelId activeModelId = activeModel.id();
-        if (activeModelId == null
-                || !callbackModelId.equals(activeModelId)
-                || activeModelId.value().isBlank()) {
+        final ModelId activeModelId = activeModel == null ? null : activeModel.id();
+        if (activeModelId == null || !callbackModelId.equals(activeModelId) || activeModelId.value().isBlank()) {
             return null;
         }
         return activeModel;
@@ -1211,32 +1211,29 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     }
 
     private void closeSafely(final Registration handle, final String warning) {
-        if (handle == null) {
-            return;
-        }
-        try {
-            handle.close();
-        } catch (RuntimeException failure) {
-            warnSafely(context, warning);
+        if (handle != null) {
+            try {
+                handle.close();
+            } catch (RuntimeException failure) {
+                warnSafely(context, warning);
+            }
         }
     }
 
     private static void warnSafely(final PluginContext context, final String message) {
-        if (context == null) {
-            return;
-        }
-        try {
-            context.logger().warn(message);
-        } catch (RuntimeException ignored) {
-            // A diagnostic sink must not alter the fixed fail-closed decision.
+        if (context != null) {
+            try {
+                context.logger().warn(message);
+            } catch (RuntimeException ignored) {
+                // A diagnostic sink must not alter the fixed fail-closed decision.
+            }
         }
     }
 
     private PluginContext requireContext() {
-        final PluginContext activeContext = context;
-        if (activeContext == null) {
+        if (context == null) {
             throw new IllegalStateException("Protected Export must be initialized before enable");
         }
-        return activeContext;
+        return context;
     }
 }

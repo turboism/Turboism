@@ -1,5 +1,12 @@
 package dev.turboism.plugin.mirrorrelation;
 
+import dev.turboism.plugin.mirrorrelation.domain.MirrorRelationPersistenceCoordinator;
+import dev.turboism.plugin.mirrorrelation.service.MirrorRelationModelHelper;
+import dev.turboism.plugin.mirrorrelation.service.MirrorRelationModelHelper.ActiveRelation;
+import dev.turboism.plugin.mirrorrelation.service.MirrorRelationModelHelper.TopologyPrecheck;
+import dev.turboism.plugin.mirrorrelation.ui.MirrorRelationDialogCoordinator;
+import dev.turboism.plugin.mirrorrelation.ui.MirrorRelationInspectorController;
+import dev.turboism.plugin.mirrorrelation.ui.MirrorRelationPartsTreeBridge;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismPlugin;
@@ -7,14 +14,8 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
-import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.id.DeformerId;
-import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
-import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
-import dev.turboism.sdk.cubism.mirror.MirrorAxisMode;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
-import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
 import dev.turboism.sdk.cubism.mirror.MirrorDirection;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
@@ -24,12 +25,9 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationTarget;
-import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
 import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
-import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -44,21 +42,14 @@ import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuContribution;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ObjectKind;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
-import dev.turboism.sdk.ui.partstree.PartsTreeCustomObject;
-import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectAction;
-import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectHandler;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
-import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectStatus;
-import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectType;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -76,13 +67,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final String ACTION_LINK_EXISTING = "mirror-relation.link-existing";
     private static final String ACTION_EDIT_SELECTION = "mirror-relation.edit-selection";
     private static final String ACTION_UNBIND_SELECTION = "mirror-relation.unbind-selection";
-
-    private static final String NODE_ACTION_EDIT = "edit";
-    private static final String NODE_ACTION_TOGGLE = "toggle-enabled";
-    private static final String NODE_ACTION_SYNC_AB = "sync-a-to-b";
-    private static final String NODE_ACTION_SYNC_BA = "sync-b-to-a";
-    private static final String NODE_ACTION_SELECT_BOTH = "select-both";
-    private static final String NODE_ACTION_UNBIND = "unbind";
 
     private static final int MENU_PRIORITY_DUPLICATE = 210;
     private static final int MENU_PRIORITY_LINK = 211;
@@ -106,24 +90,13 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
     private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
-    private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final MirrorRelationPersistenceCoordinator persistence = new MirrorRelationPersistenceCoordinator(closed);
-
-    private static final class ActiveRelation {
-        volatile MirrorRelationDefinition definition;
-        Registration liveRegistration;
-        volatile MirrorRelationHealthStatus health = MirrorRelationHealthStatus.HEALTHY;
-        volatile String healthMessage = "";
-
-        ActiveRelation(final MirrorRelationDefinition definition, final Registration liveRegistration) {
-            this.definition = definition;
-            this.liveRegistration = liveRegistration;
-            if (!definition.enabled()) {
-                this.health = MirrorRelationHealthStatus.PAUSED;
-            }
-        }
-    }
+    private final PluginHost pluginHost = new PluginHost();
+    private final MirrorRelationInspectorController inspectorController =
+            new MirrorRelationInspectorController(pluginHost);
+    private final MirrorRelationDialogCoordinator dialogCoordinator =
+            new MirrorRelationDialogCoordinator(pluginHost);
 
     @Override
     public void init(final PluginContext context) {
@@ -241,38 +214,12 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         final List<MirrorRelationDefinition> existing = snapshotDefinitions(fromModelGuid);
         unloadModelRelations(fromModelGuid);
         for (final MirrorRelationDefinition def : existing) {
-            activateInMemory(rebindDefinitionModelGuid(def, toModelGuid));
+            activateInMemory(MirrorRelationModelHelper.rebindDefinitionModelGuid(def, toModelGuid));
         }
     }
 
-    private static MirrorRelationDefinition rebindDefinitionModelGuid(
-            final MirrorRelationDefinition def, final String targetModelGuid) {
-        return new MirrorRelationDefinition(
-                def.relationId(),
-                targetModelGuid,
-                def.displayName(),
-                def.kind(),
-                def.leftGuid(),
-                def.rightGuid(),
-                def.leftId(),
-                def.rightId(),
-                def.parentPartId(),
-                def.axis(),
-                def.vertexMapAtoB(),
-                def.parameterRules(),
-                def.defaultParamPolicy(),
-                def.defaultInvertNewParams(),
-                def.channels(),
-                def.enabled());
-    }
-
     private static boolean sameRawModelGuid(final String first, final String second) {
-        return rawModelGuid(first).equals(rawModelGuid(second));
-    }
-
-    private static String rawModelGuid(final String scopedModelGuid) {
-        final int sep = scopedModelGuid.indexOf(MODEL_SCOPE_SEPARATOR);
-        return sep < 0 ? scopedModelGuid : scopedModelGuid.substring(0, sep);
+        return MirrorRelationModelHelper.sameRawModelGuid(first, second);
     }
 
     private void restoreSwitchedActiveModel(final String documentId) {
@@ -374,64 +321,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void registerPartsTreeType() {
-        if (!partsTreeRegistry.isAvailable()) {
-            return;
-        }
-        final List<PartsTreeCustomObjectAction> actions = List.of(
-                PartsTreeCustomObjectAction.item(NODE_ACTION_EDIT, i18n.text("partstree.action.edit")),
-                PartsTreeCustomObjectAction.item(NODE_ACTION_TOGGLE, i18n.text("partstree.action.toggleEnabled")),
-                PartsTreeCustomObjectAction.separatedItem(NODE_ACTION_SYNC_AB, i18n.text("partstree.action.syncAtoB")),
-                PartsTreeCustomObjectAction.item(NODE_ACTION_SYNC_BA, i18n.text("partstree.action.syncBtoA")),
-                PartsTreeCustomObjectAction.separatedItem(
-                        NODE_ACTION_SELECT_BOTH, i18n.text("partstree.action.selectBoth")),
-                PartsTreeCustomObjectAction.separatedItem(NODE_ACTION_UNBIND, i18n.text("partstree.action.unbind")));
-
-        final PartsTreeCustomObjectType type = new PartsTreeCustomObjectType(
-                CUSTOM_TYPE_ID,
-                i18n.text("partstree.typeName"),
-                Optional.of(MirrorRelationIcons.forStatus(PartsTreeCustomObjectStatus.ACTIVE)),
-                actions,
-                new PartsTreeCustomObjectHandler() {
-                    @Override
-                    public void onActivated(final PartsTreeCustomObject object) {
-                        SwingUtilities.invokeLater(() -> openEditDialog(object.modelGuid(), object.objectId()));
-                    }
-
-                    @Override
-                    public void onAction(final PartsTreeCustomObject object, final String actionId) {
-                        handleNodeAction(object.modelGuid(), object.objectId(), actionId);
-                    }
-
-                    @Override
-                    public void onDeleteRequested(final PartsTreeCustomObject object) {
-                        SwingUtilities.invokeLater(() -> confirmAndUnbind(object.modelGuid(), object.objectId()));
-                    }
-
-                    @Override
-                    public void onReparentRequested(
-                            final PartsTreeCustomObject object, final Optional<PartId> targetPartId) {
-                        reparentRelation(object.modelGuid(), object.objectId(), targetPartId);
-                    }
-
-                    @Override
-                    public void onVisibilityToggled(final PartsTreeCustomObject object, final boolean visible) {
-                        setRelationEnabled(object.modelGuid(), object.objectId(), visible);
-                    }
-
-                    @Override
-                    public Optional<PanelView> buildInspectorView(final PartsTreeCustomObject object) {
-                        return buildRelationInspector(object.modelGuid(), object.objectId());
-                    }
-
-                    @Override
-                    public void onInspectorAction(
-                            final PartsTreeCustomObject object,
-                            final String actionId,
-                            final Optional<UiActionEvent> event) {
-                        handleInspectorAction(object.modelGuid(), object.objectId(), actionId, event);
-                    }
-                });
-        context.disposableScope().register(partsTreeRegistry.registerType(type));
+        MirrorRelationPartsTreeBridge.registerType(context, partsTreeRegistry, i18n, CUSTOM_TYPE_ID, pluginHost);
     }
 
     private void registerActionsAndContextMenus() {
@@ -528,255 +418,46 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private void openDuplicateDialog(final ContextMenuSelection selection) {
-        if (!ensureServicesReady()) {
-            return;
-        }
-        final String modelGuid = resolveModelGuid(selection);
-        if (modelGuid == null || selection.items().size() != 1) {
-            notifyStatus("WARNING", i18n.text("status.noModel"));
-            return;
-        }
-        final ContextMenuSelection.Item item = selection.items().get(0);
-        final MirrorObjectKind kind = toMirrorKind(item.kind());
-        if (kind == null) {
-            return;
-        }
-        final MirrorRelationTarget left = mirrorService.resolveTarget(modelGuid, kind, item.id());
-        if (left == null) {
-            return;
-        }
-        final ActiveRelation existing = findConflictingRelation(modelGuid, left.objectGuid(), null);
-        if (existing != null) {
-            showDuplicateRelationWarning(existing.definition);
-            return;
-        }
-        final var boundParams = mirrorService.inspectBoundParameters(modelGuid, kind, left.objectGuid());
-        final var allParams = mirrorService.listModelParameters(modelGuid);
-        final var partOptions = collectPartOptions();
-        final Optional<PartId> defaultPartId = resolveDefaultParentPartId(kind, left, null, partOptions);
-
-        final MirrorRelationDialog dialog = new MirrorRelationDialog(
-                MirrorRelationDialog.Mode.DUPLICATE_AND_LINK,
-                i18n,
-                kind,
-                left,
-                null,
-                boundParams,
-                allParams,
-                partOptions,
-                defaultPartId,
-                persistence.lastPreferredAxis(),
-                null,
-                null);
-        dialog.showModal().ifPresent(result -> {
-            persistence.rememberAxisPreference(result.axis());
-            final DuplicateMirroredResult dup = mirrorService.duplicateMirrored(new DuplicateMirroredRequest(
-                    modelGuid,
-                    kind,
-                    left.objectGuid(),
-                    result.mirroredObjectName(),
-                    result.parentPartId(),
-                    result.axis(),
-                    result.parameterRules(),
-                    result.channels()));
-            if (!dup.succeeded()) {
-                notifyStatus("ERROR", i18n.format("status.syncFailed", dup.message()));
-                return;
-            }
-            final MirrorAxisSpec relationAxis = normalizeLinkAxis(result.axis());
-            persistence.rememberAxisPreference(relationAxis);
-            final MirrorRelationDefinition def = new MirrorRelationDefinition(
-                    UUID.randomUUID().toString(),
-                    modelGuid,
-                    result.displayName(),
-                    kind,
-                    left.objectGuid(),
-                    dup.createdGuid(),
-                    left.objectId(),
-                    dup.createdId(),
-                    result.parentPartId(),
-                    relationAxis,
-                    dup.vertexMapAtoB(),
-                    dup.resolvedParameterRules(),
-                    result.defaultParamPolicy(),
-                    false,
-                    result.channels(),
-                    true);
-            activateAndStore(def);
-            notifyStatus("INFO", i18n.format("status.created", def.displayName()));
-        });
+        dialogCoordinator.openDuplicateDialog(selection);
     }
 
     private void openLinkExistingDialog(final ContextMenuSelection selection) {
-        if (!ensureServicesReady()) {
-            return;
-        }
-        final String modelGuid = resolveModelGuid(selection);
-        if (modelGuid == null || selection.items().size() != 2) {
-            notifyStatus("WARNING", i18n.text("status.noModel"));
-            return;
-        }
-        final MirrorObjectKind kind = toMirrorKind(selection.items().get(0).kind());
-        final MirrorObjectKind kind2 = toMirrorKind(selection.items().get(1).kind());
-        if (kind == null || kind != kind2) {
-            return;
-        }
-        final MirrorRelationTarget left = mirrorService.resolveTarget(
-                modelGuid, kind, selection.items().get(0).id());
-        final MirrorRelationTarget right = mirrorService.resolveTarget(
-                modelGuid, kind, selection.items().get(1).id());
-        if (left == null || right == null) {
-            return;
-        }
-        final ActiveRelation existing = findConflictingRelation(modelGuid, left.objectGuid(), right.objectGuid());
-        if (existing != null) {
-            showDuplicateRelationWarning(existing.definition);
-            return;
-        }
-        final TopologyPrecheck precheck = precheckLinkTopology(modelGuid, left, right);
-        if (!precheck.result().compatible()) {
-            showTopologyCheckFailedDialog(precheck.result());
-            return;
-        }
-        final var boundParams = mirrorService.inspectBoundParameters(modelGuid, kind, left.objectGuid());
-        final var allParams = mirrorService.listModelParameters(modelGuid);
-        final var partOptions = collectPartOptions();
-        final Optional<PartId> defaultPartId = resolveDefaultParentPartId(kind, left, right, partOptions);
-
-        final MirrorRelationDialog dialog = new MirrorRelationDialog(
-                MirrorRelationDialog.Mode.LINK_EXISTING,
-                i18n,
-                kind,
-                left,
-                right,
-                boundParams,
-                allParams,
-                partOptions,
-                defaultPartId,
-                precheck.axis(),
-                null,
-                axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
-        dialog.showModal().ifPresent(result -> {
-            persistence.rememberAxisPreference(result.axis());
-            MirrorRelationDefinition def = new MirrorRelationDefinition(
-                    UUID.randomUUID().toString(),
-                    modelGuid,
-                    result.displayName(),
-                    kind,
-                    left.objectGuid(),
-                    right.objectGuid(),
-                    left.objectId(),
-                    right.objectId(),
-                    result.parentPartId(),
-                    result.axis(),
-                    result.verifiedVertexMap(),
-                    result.parameterRules(),
-                    result.defaultParamPolicy(),
-                    false,
-                    result.channels(),
-                    true);
-            if (result.initialSyncDirection().isPresent()) {
-                final MirrorSyncResult sync =
-                        mirrorService.syncNow(def, result.initialSyncDirection().get());
-                if (sync.succeeded() && !sync.updatedRules().isEmpty()) {
-                    def = def.withParameterRules(sync.updatedRules());
-                }
-            }
-            activateAndStore(def);
-            notifyStatus("INFO", i18n.format("status.created", def.displayName()));
-        });
+        dialogCoordinator.openLinkExistingDialog(selection);
     }
 
     private void openEditDialog(final String modelGuid, final String relationId) {
-        if (!ensureServicesReady()) {
-            return;
-        }
-        final ActiveRelation active = findActive(modelGuid, relationId);
-        if (active == null) {
-            return;
-        }
-        final MirrorRelationDefinition existing = active.definition;
-        final MirrorRelationTarget left =
-                resolveTargetOrPlaceholder(modelGuid, existing.kind(), existing.leftGuid(), existing.leftId());
-        final MirrorRelationTarget right =
-                resolveTargetOrPlaceholder(modelGuid, existing.kind(), existing.rightGuid(), existing.rightId());
-        final var boundParams = mirrorService.inspectBoundParameters(modelGuid, existing.kind(), existing.leftGuid());
-        final var allParams = mirrorService.listModelParameters(modelGuid);
-        final var partOptions = collectPartOptions();
-
-        final MirrorRelationDialog dialog = new MirrorRelationDialog(
-                MirrorRelationDialog.Mode.EDIT_EXISTING,
-                i18n,
-                existing.kind(),
-                left,
-                right,
-                boundParams,
-                allParams,
-                partOptions,
-                existing.parentPartId(),
-                existing.axis(),
-                existing,
-                axis -> mirrorService.validateTopology(modelGuid, left, right, axis));
-        dialog.showModal().ifPresent(result -> {
-            persistence.rememberAxisPreference(result.axis());
-            final MirrorRelationDefinition updated = new MirrorRelationDefinition(
-                    existing.relationId(),
-                    existing.modelGuid(),
-                    result.displayName(),
-                    existing.kind(),
-                    existing.leftGuid(),
-                    existing.rightGuid(),
-                    existing.leftId(),
-                    existing.rightId(),
-                    result.parentPartId(),
-                    result.axis(),
-                    result.verifiedVertexMap().isEmpty() ? existing.vertexMapAtoB() : result.verifiedVertexMap(),
-                    result.parameterRules(),
-                    result.defaultParamPolicy(),
-                    existing.defaultInvertNewParams(),
-                    result.channels(),
-                    result.enabled());
-            active.definition = updated;
-            active.health = updated.enabled() ? MirrorRelationHealthStatus.HEALTHY : MirrorRelationHealthStatus.PAUSED;
-            mirrorService.updateRelation(updated);
-            upsertPartsTreeNode(active);
-            notifyStatus("INFO", i18n.format("status.updated", updated.displayName()));
-        });
+        dialogCoordinator.openEditDialog(modelGuid, relationId);
     }
 
     private void handleNodeAction(final String modelGuid, final String relationId, final String actionId) {
         switch (actionId) {
-            case NODE_ACTION_EDIT -> SwingUtilities.invokeLater(() -> openEditDialog(modelGuid, relationId));
-            case NODE_ACTION_TOGGLE -> {
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_EDIT ->
+                SwingUtilities.invokeLater(() -> openEditDialog(modelGuid, relationId));
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_TOGGLE -> {
                 final ActiveRelation active = findActive(modelGuid, relationId);
                 if (active != null) {
                     setRelationEnabled(modelGuid, relationId, !active.definition.enabled());
                 }
             }
-            case NODE_ACTION_SYNC_AB -> runExplicitSync(modelGuid, relationId, MirrorDirection.LEFT_TO_RIGHT);
-            case NODE_ACTION_SYNC_BA -> runExplicitSync(modelGuid, relationId, MirrorDirection.RIGHT_TO_LEFT);
-            case NODE_ACTION_SELECT_BOTH -> {
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_SYNC_AB ->
+                runExplicitSync(modelGuid, relationId, MirrorDirection.LEFT_TO_RIGHT);
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_SYNC_BA ->
+                runExplicitSync(modelGuid, relationId, MirrorDirection.RIGHT_TO_LEFT);
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_SELECT_BOTH -> {
                 final ActiveRelation active = findActive(modelGuid, relationId);
                 if (active != null && mirrorService.isAvailable()) {
                     mirrorService.selectTargets(
                             modelGuid, List.of(active.definition.leftGuid(), active.definition.rightGuid()));
                 }
             }
-            case NODE_ACTION_UNBIND -> SwingUtilities.invokeLater(() -> confirmAndUnbind(modelGuid, relationId));
+            case MirrorRelationPartsTreeBridge.NODE_ACTION_UNBIND ->
+                SwingUtilities.invokeLater(() -> confirmAndUnbind(modelGuid, relationId));
             default -> {}
         }
     }
 
     private Optional<PanelView> buildRelationInspector(final String modelGuid, final String relationId) {
-        final ActiveRelation active = findActive(modelGuid, relationId);
-        if (active == null) {
-            return Optional.empty();
-        }
-        final MirrorRelationDefinition def = active.definition;
-        final String leftName = resolveEndpointName(modelGuid, def.kind(), def.leftGuid(), def.leftId());
-        final String rightName = resolveEndpointName(modelGuid, def.kind(), def.rightGuid(), def.rightId());
-        return Optional.of(
-                MirrorRelationInspectorView.build(def, active.health, active.healthMessage, leftName, rightName, i18n));
+        return inspectorController.buildRelationInspector(modelGuid, relationId);
     }
 
     private void handleInspectorAction(
@@ -784,210 +465,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             final String relationId,
             final String actionId,
             final Optional<UiActionEvent> event) {
-        final ActiveRelation active = findActive(modelGuid, relationId);
-        if (active == null) {
-            return;
-        }
-        final MirrorRelationDefinition def = active.definition;
-        switch (actionId) {
-            case MirrorRelationInspectorView.ACTION_RENAME -> {
-                final String nextName = textPayload(event).trim();
-                if (!nextName.isEmpty() && !nextName.equals(def.displayName())) {
-                    commitDefinitionUpdate(
-                            active,
-                            withUpdatedFields(
-                                    def,
-                                    nextName,
-                                    def.axis(),
-                                    def.vertexMapAtoB(),
-                                    def.defaultParamPolicy(),
-                                    def.channels(),
-                                    def.enabled()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_TOGGLE_ENABLED ->
-                setRelationEnabled(modelGuid, relationId, togglePayload(event, !def.enabled()));
-            case MirrorRelationInspectorView.ACTION_SELECT_LEFT -> {
-                if (mirrorService.isAvailable()) {
-                    mirrorService.selectTargets(modelGuid, List.of(def.leftGuid()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_SELECT_RIGHT -> {
-                if (mirrorService.isAvailable()) {
-                    mirrorService.selectTargets(modelGuid, List.of(def.rightGuid()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_SELECT_BOTH -> {
-                if (mirrorService.isAvailable()) {
-                    mirrorService.selectTargets(modelGuid, List.of(def.leftGuid(), def.rightGuid()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_AXIS_MODE -> {
-                final MirrorAxisMode nextMode = parseAxisMode(selectionPayload(event));
-                if (nextMode != null && nextMode != def.axis().mode()) {
-                    final boolean mirrorPos = def.axis().mirrorPosition();
-                    final MirrorAxisSpec nextAxis =
-                            switch (nextMode) {
-                                case CANVAS_X_ZERO -> MirrorAxisSpec.canvasVertical();
-                                case CANVAS_Y_ZERO -> MirrorAxisSpec.canvasHorizontal();
-                                case OBJECT_MIDPOINT_X -> MirrorAxisSpec.midpointVertical();
-                                case OBJECT_MIDPOINT_Y -> MirrorAxisSpec.midpointHorizontal();
-                                case CUSTOM ->
-                                    MirrorAxisSpec.custom(
-                                            def.axis().pivotX(),
-                                            def.axis().pivotY(),
-                                            def.axis().angleRadians());
-                            };
-                    applyAxisChange(active, nextAxis.withMirrorPosition(mirrorPos));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_MIRROR_POSITION -> {
-                final boolean nextMirrorPos = togglePayload(event, !def.axis().mirrorPosition());
-                if (nextMirrorPos != def.axis().mirrorPosition()) {
-                    applyAxisChange(active, def.axis().withMirrorPosition(nextMirrorPos));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_AXIS_PIVOT_X -> {
-                final Float parsed = parseFiniteFloat(textPayload(event));
-                if (parsed != null) {
-                    applyAxisChange(
-                            active,
-                            MirrorAxisSpec.custom(
-                                            parsed,
-                                            def.axis().pivotY(),
-                                            def.axis().angleRadians())
-                                    .withMirrorPosition(def.axis().mirrorPosition()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_AXIS_PIVOT_Y -> {
-                final Float parsed = parseFiniteFloat(textPayload(event));
-                if (parsed != null) {
-                    applyAxisChange(
-                            active,
-                            MirrorAxisSpec.custom(
-                                            def.axis().pivotX(),
-                                            parsed,
-                                            def.axis().angleRadians())
-                                    .withMirrorPosition(def.axis().mirrorPosition()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_AXIS_ANGLE -> {
-                final Float parsed = parseFiniteFloat(textPayload(event));
-                if (parsed != null) {
-                    applyAxisChange(
-                            active,
-                            MirrorAxisSpec.custom(
-                                            def.axis().pivotX(), def.axis().pivotY(), Math.toRadians(parsed))
-                                    .withMirrorPosition(def.axis().mirrorPosition()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_CHANNEL_GEOMETRY -> {
-                final MirrorSyncChannels ch = def.channels();
-                final boolean next = togglePayload(event, !ch.geometry());
-                commitDefinitionUpdate(
-                        active,
-                        withUpdatedFields(
-                                def,
-                                def.displayName(),
-                                def.axis(),
-                                def.vertexMapAtoB(),
-                                def.defaultParamPolicy(),
-                                new MirrorSyncChannels(next, ch.opacity(), ch.drawOrder(), ch.blendShapes()),
-                                def.enabled()));
-            }
-            case MirrorRelationInspectorView.ACTION_CHANNEL_OPACITY -> {
-                final MirrorSyncChannels ch = def.channels();
-                final boolean next = togglePayload(event, !ch.opacity());
-                commitDefinitionUpdate(
-                        active,
-                        withUpdatedFields(
-                                def,
-                                def.displayName(),
-                                def.axis(),
-                                def.vertexMapAtoB(),
-                                def.defaultParamPolicy(),
-                                new MirrorSyncChannels(ch.geometry(), next, ch.drawOrder(), ch.blendShapes()),
-                                def.enabled()));
-            }
-            case MirrorRelationInspectorView.ACTION_CHANNEL_DRAW_ORDER -> {
-                final MirrorSyncChannels ch = def.channels();
-                final boolean next = togglePayload(event, !ch.drawOrder());
-                commitDefinitionUpdate(
-                        active,
-                        withUpdatedFields(
-                                def,
-                                def.displayName(),
-                                def.axis(),
-                                def.vertexMapAtoB(),
-                                def.defaultParamPolicy(),
-                                new MirrorSyncChannels(ch.geometry(), ch.opacity(), next, ch.blendShapes()),
-                                def.enabled()));
-            }
-            case MirrorRelationInspectorView.ACTION_CHANNEL_BLENDSHAPES -> {
-                final MirrorSyncChannels ch = def.channels();
-                final boolean next = togglePayload(event, !ch.blendShapes());
-                commitDefinitionUpdate(
-                        active,
-                        withUpdatedFields(
-                                def,
-                                def.displayName(),
-                                def.axis(),
-                                def.vertexMapAtoB(),
-                                def.defaultParamPolicy(),
-                                new MirrorSyncChannels(ch.geometry(), ch.opacity(), ch.drawOrder(), next),
-                                def.enabled()));
-            }
-            case MirrorRelationInspectorView.ACTION_DEFAULT_POLICY -> {
-                final MirrorDefaultParamPolicy nextPolicy = parseDefaultPolicy(selectionPayload(event));
-                if (nextPolicy != null && nextPolicy != def.defaultParamPolicy()) {
-                    commitDefinitionUpdate(
-                            active,
-                            withUpdatedFields(
-                                    def,
-                                    def.displayName(),
-                                    def.axis(),
-                                    def.vertexMapAtoB(),
-                                    nextPolicy,
-                                    def.channels(),
-                                    def.enabled()));
-                }
-            }
-            case MirrorRelationInspectorView.ACTION_SYNC_AB ->
-                runExplicitSync(modelGuid, relationId, MirrorDirection.LEFT_TO_RIGHT);
-            case MirrorRelationInspectorView.ACTION_SYNC_BA ->
-                runExplicitSync(modelGuid, relationId, MirrorDirection.RIGHT_TO_LEFT);
-            case MirrorRelationInspectorView.ACTION_OPEN_DIALOG ->
-                SwingUtilities.invokeLater(() -> openEditDialog(modelGuid, relationId));
-            case MirrorRelationInspectorView.ACTION_UNBIND ->
-                SwingUtilities.invokeLater(() -> confirmAndUnbind(modelGuid, relationId));
-            default -> {}
-        }
-    }
-
-    private void applyAxisChange(final ActiveRelation active, final MirrorAxisSpec nextAxis) {
-        final MirrorRelationDefinition def = active.definition;
-        List<Integer> nextVertexMap = def.vertexMapAtoB();
-        if (mirrorService.isAvailable()) {
-            final MirrorRelationTarget left =
-                    resolveTargetOrPlaceholder(def.modelGuid(), def.kind(), def.leftGuid(), def.leftId());
-            final MirrorRelationTarget right =
-                    resolveTargetOrPlaceholder(def.modelGuid(), def.kind(), def.rightGuid(), def.rightId());
-            final TopologyCheckResult check = mirrorService.validateTopology(def.modelGuid(), left, right, nextAxis);
-            if (check.compatible() && !check.vertexMapAtoB().isEmpty()) {
-                nextVertexMap = check.vertexMapAtoB();
-            }
-        }
-        commitDefinitionUpdate(
-                active,
-                withUpdatedFields(
-                        def,
-                        def.displayName(),
-                        nextAxis,
-                        nextVertexMap,
-                        def.defaultParamPolicy(),
-                        def.channels(),
-                        def.enabled()));
-        persistence.rememberAxisPreference(nextAxis);
+        inspectorController.handleInspectorAction(modelGuid, relationId, actionId, event);
     }
 
     private void commitDefinitionUpdate(final ActiveRelation active, final MirrorRelationDefinition updated) {
@@ -996,99 +474,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             mirrorService.updateRelation(updated);
         }
         upsertPartsTreeNode(active);
-    }
-
-    private static MirrorRelationDefinition withUpdatedFields(
-            final MirrorRelationDefinition base,
-            final String displayName,
-            final MirrorAxisSpec axis,
-            final List<Integer> vertexMapAtoB,
-            final MirrorDefaultParamPolicy defaultParamPolicy,
-            final MirrorSyncChannels channels,
-            final boolean enabled) {
-        return new MirrorRelationDefinition(
-                base.relationId(),
-                base.modelGuid(),
-                displayName,
-                base.kind(),
-                base.leftGuid(),
-                base.rightGuid(),
-                base.leftId(),
-                base.rightId(),
-                base.parentPartId(),
-                axis,
-                vertexMapAtoB,
-                base.parameterRules(),
-                defaultParamPolicy,
-                base.defaultInvertNewParams(),
-                channels,
-                enabled);
-    }
-
-    private String resolveEndpointName(
-            final String modelGuid, final MirrorObjectKind kind, final String guid, final String fallbackId) {
-        if (mirrorService != null && mirrorService.isAvailable()) {
-            final MirrorRelationTarget target = mirrorService.resolveTarget(modelGuid, kind, guid);
-            if (target != null && !target.displayName().isBlank()) {
-                return target.displayName();
-            }
-        }
-        return fallbackId == null || fallbackId.isBlank() ? guid : fallbackId;
-    }
-
-    private static String textPayload(final Optional<UiActionEvent> event) {
-        if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.TextValue text) {
-            return text.value();
-        }
-        return "";
-    }
-
-    private static String selectionPayload(final Optional<UiActionEvent> event) {
-        if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.SelectionValue sel) {
-            return sel.value();
-        }
-        return "";
-    }
-
-    private static boolean togglePayload(final Optional<UiActionEvent> event, final boolean fallback) {
-        if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.ToggleValue toggle) {
-            return toggle.value();
-        }
-        return fallback;
-    }
-
-    private static MirrorAxisMode parseAxisMode(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return MirrorAxisMode.valueOf(raw);
-        } catch (final IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
-    private static MirrorDefaultParamPolicy parseDefaultPolicy(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return MirrorDefaultParamPolicy.valueOf(raw);
-        } catch (final IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
-    private static Float parseFiniteFloat(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final float value = Float.parseFloat(raw.trim());
-            return Float.isFinite(value) ? value : null;
-        } catch (final NumberFormatException ignored) {
-            return null;
-        }
     }
 
     private void runExplicitSync(final String modelGuid, final String relationId, final MirrorDirection direction) {
@@ -1246,89 +631,26 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private static boolean linksEndpoint(final MirrorRelationDefinition def, final String objectGuid) {
-        return objectGuid != null && (objectGuid.equals(def.leftGuid()) || objectGuid.equals(def.rightGuid()));
+        return MirrorRelationModelHelper.linksEndpoint(def, objectGuid);
     }
 
     private static boolean sameEndpointPair(
             final MirrorRelationDefinition first, final MirrorRelationDefinition second) {
-        final String a1 = first.leftGuid();
-        final String b1 = first.rightGuid();
-        final String a2 = second.leftGuid();
-        final String b2 = second.rightGuid();
-        return (a1.equals(a2) && b1.equals(b2)) || (a1.equals(b2) && b1.equals(a2));
-    }
-
-    private void showDuplicateRelationWarning(final MirrorRelationDefinition existing) {
-        final String message = i18n.format("duplicate.message", existing.displayName());
-        notifyStatus("WARNING", message);
-        JOptionPane.showMessageDialog(
-                TurboismWindowFactory.editorOwner(),
-                message,
-                i18n.text("duplicate.title"),
-                JOptionPane.WARNING_MESSAGE);
+        return MirrorRelationModelHelper.sameEndpointPair(first, second);
     }
 
     /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
     TopologyPrecheck precheckLinkTopology(
             final String modelGuid, final MirrorRelationTarget left, final MirrorRelationTarget right) {
-        final MirrorAxisSpec preferred = normalizeLinkAxis(persistence.lastPreferredAxis());
-        final boolean mirrorPos = preferred.mirrorPosition();
-        final List<MirrorAxisSpec> candidates = new ArrayList<>();
-        addUniqueAxis(candidates, preferred);
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical().withMirrorPosition(mirrorPos));
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal().withMirrorPosition(mirrorPos));
-
-        dev.turboism.sdk.cubism.mirror.TopologyCheckResult firstFailure = null;
-        for (final MirrorAxisSpec candidate : candidates) {
-            final dev.turboism.sdk.cubism.mirror.TopologyCheckResult check =
-                    mirrorService.validateTopology(modelGuid, left, right, candidate);
-            if (check != null && check.compatible()) {
-                return new TopologyPrecheck(candidate, check);
-            }
-            if (firstFailure == null && check != null) {
-                firstFailure = check;
-            }
-        }
-        final dev.turboism.sdk.cubism.mirror.TopologyCheckResult failure = firstFailure != null
-                ? firstFailure
-                : dev.turboism.sdk.cubism.mirror.TopologyCheckResult.incompatible(
-                        "Topology check failed.", "", 0, 0, 0, 0, 0, 0, 0, 0);
-        return new TopologyPrecheck(preferred, failure);
+        return MirrorRelationModelHelper.precheckLinkTopology(
+                mirrorService, persistence.lastPreferredAxis(), modelGuid, left, right);
     }
-
-    private static MirrorAxisSpec normalizeLinkAxis(final MirrorAxisSpec axis) {
-        if (axis == null) {
-            return MirrorAxisSpec.midpointVertical();
-        }
-        return switch (axis.mode()) {
-            case CANVAS_X_ZERO -> MirrorAxisSpec.midpointVertical().withMirrorPosition(axis.mirrorPosition());
-            case CANVAS_Y_ZERO -> MirrorAxisSpec.midpointHorizontal().withMirrorPosition(axis.mirrorPosition());
-            case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> axis;
-        };
-    }
-
-    private static void addUniqueAxis(final List<MirrorAxisSpec> axes, final MirrorAxisSpec candidate) {
-        if (candidate != null && !axes.contains(candidate)) {
-            axes.add(candidate);
-        }
-    }
-
-    private void showTopologyCheckFailedDialog(final dev.turboism.sdk.cubism.mirror.TopologyCheckResult result) {
-        final String summary = i18n.format("topology.failed", result.summary());
-        final String detail = result.details();
-        final String message = (detail == null || detail.isBlank()) ? summary : summary + "\n\n" + detail;
-        notifyStatus("WARNING", summary);
-        JOptionPane.showMessageDialog(
-                TurboismWindowFactory.editorOwner(), message, i18n.text("topology.title"), JOptionPane.ERROR_MESSAGE);
-    }
-
-    record TopologyPrecheck(MirrorAxisSpec axis, dev.turboism.sdk.cubism.mirror.TopologyCheckResult result) {}
 
     private MirrorRelationListener createRelationListener(final String modelGuid) {
         return new MirrorRelationListener() {
             @Override
             public void onSimultaneousEditBlocked(final MirrorConflictEvent event) {
-                showConflictDialog(event);
+                dialogCoordinator.showConflictDialog(event);
             }
 
             @Override
@@ -1355,58 +677,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         }
     }
 
-    private void showConflictDialog(final MirrorConflictEvent event) {
-        if (!conflictDialogVisible.compareAndSet(false, true)) {
-            return;
-        }
-        SwingUtilities.invokeLater(() -> {
-            try {
-                JOptionPane.showMessageDialog(
-                        TurboismWindowFactory.editorOwner(),
-                        i18n.format("conflict.message", event.leftName(), event.rightName()),
-                        i18n.text("conflict.title"),
-                        JOptionPane.WARNING_MESSAGE);
-            } finally {
-                conflictDialogVisible.set(false);
-            }
-        });
-    }
-
     private void upsertPartsTreeNode(final ActiveRelation active) {
-        if (!partsTreeRegistry.isAvailable()) {
-            return;
-        }
-        final MirrorRelationDefinition def = active.definition;
-        final PartsTreeCustomObjectStatus status =
-                switch (active.health) {
-                    case HEALTHY ->
-                        def.enabled() ? PartsTreeCustomObjectStatus.ACTIVE : PartsTreeCustomObjectStatus.PAUSED;
-                    case PAUSED -> PartsTreeCustomObjectStatus.PAUSED;
-                    case TOPOLOGY_MISMATCH -> PartsTreeCustomObjectStatus.WARNING;
-                    case MISSING_LEFT, MISSING_RIGHT -> PartsTreeCustomObjectStatus.ERROR;
-                };
-        final String badge =
-                switch (status) {
-                    case ACTIVE -> "";
-                    case PAUSED -> i18n.text("badge.paused");
-                    case WARNING -> i18n.text("badge.topologyBroken");
-                    case ERROR -> i18n.text("badge.missing");
-                };
-        final String tooltip = active.healthMessage.isBlank()
-                ? def.displayName() + " (" + def.leftId() + " <-> " + def.rightId() + ")"
-                : def.displayName() + " - " + active.healthMessage;
-
-        partsTreeRegistry.upsertObject(
-                PartsTreeCustomObject.builder(def.modelGuid(), def.relationId(), CUSTOM_TYPE_ID, def.displayName())
-                        .parentPartId(def.parentPartId())
-                        .status(status)
-                        .statusBadge(badge)
-                        .tooltip(tooltip)
-                        .visible(def.enabled())
-                        .locked(false)
-                        .iconOverride(Optional.of(MirrorRelationIcons.forStatus(status)))
-                        .linkedTargetGuids(List.of(def.leftGuid(), def.rightGuid()))
-                        .build());
+        MirrorRelationPartsTreeBridge.upsertNode(partsTreeRegistry, i18n, CUSTOM_TYPE_ID, active);
     }
 
     private void loadModelRelationsAsync(final String modelGuid) {
@@ -1519,75 +791,10 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         return perModel == null ? null : perModel.get(relationId);
     }
 
-    private MirrorRelationTarget resolveTargetOrPlaceholder(
-            final String modelGuid, final MirrorObjectKind kind, final String guid, final String id) {
-        final MirrorRelationTarget live = mirrorService.resolveTarget(modelGuid, kind, guid);
-        return live != null ? live : new MirrorRelationTarget(kind, guid, id, id.isBlank() ? guid : id);
-    }
-
-    private Optional<PartId> resolveDefaultParentPartId(
-            final MirrorObjectKind kind,
-            final MirrorRelationTarget left,
-            final MirrorRelationTarget right,
-            final List<MirrorRelationDialog.PartOption> partOptions) {
-        final CubismModel model = activeModelOrNull();
-        if (model == null) {
-            return Optional.empty();
-        }
-        final Set<PartId> validPartIds = new HashSet<>();
-        for (final MirrorRelationDialog.PartOption option : partOptions) {
-            option.partId().ifPresent(validPartIds::add);
-        }
-        final Optional<PartId> partA = resolveObjectParentPartId(model, kind, left);
-        final Optional<PartId> partB = resolveObjectParentPartId(model, kind, right);
-        return selectNearestParentPart(partA, partB, validPartIds);
-    }
-
     /** Picks the nearest non-root owning Part of object A, falling back to object B, then root. */
     static Optional<PartId> selectNearestParentPart(
             final Optional<PartId> partA, final Optional<PartId> partB, final Set<PartId> validPartIds) {
-        if (partA != null && partA.isPresent() && validPartIds.contains(partA.get())) {
-            return partA;
-        }
-        if (partB != null && partB.isPresent() && validPartIds.contains(partB.get())) {
-            return partB;
-        }
-        return Optional.empty();
-    }
-
-    private Optional<PartId> resolveObjectParentPartId(
-            final CubismModel model, final MirrorObjectKind kind, final MirrorRelationTarget target) {
-        if (model == null || target == null || target.objectId().isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            return switch (kind) {
-                case ART_MESH ->
-                    model.drawables().find(new ArtMeshId(target.objectId())).parentPartId();
-                case WARP_DEFORMER, ROTATION_DEFORMER ->
-                    model.deformers().find(new DeformerId(target.objectId())).parentPartId();
-            };
-        } catch (final RuntimeException ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private List<MirrorRelationDialog.PartOption> collectPartOptions() {
-        final List<MirrorRelationDialog.PartOption> options = new ArrayList<>();
-        options.add(new MirrorRelationDialog.PartOption(Optional.empty(), i18n.text("dialog.targetPart.root")));
-        final CubismModel model = activeModelOrNull();
-        if (model != null) {
-            try {
-                for (final Part part : model.parts().all()) {
-                    options.add(new MirrorRelationDialog.PartOption(
-                            Optional.of(part.id()),
-                            part.name() + " (" + part.id().value() + ")"));
-                }
-            } catch (final RuntimeException ignored) {
-                // Fall back to root Part only when model Parts enumeration is unavailable.
-            }
-        }
-        return options;
+        return MirrorRelationModelHelper.selectNearestParentPart(partA, partB, validPartIds);
     }
 
     private String resolveModelGuid(final ContextMenuSelection selection) {
@@ -1626,12 +833,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     }
 
     private static MirrorObjectKind toMirrorKind(final ObjectKind kind) {
-        return switch (kind) {
-            case ART_MESH -> MirrorObjectKind.ART_MESH;
-            case WARP_DEFORMER -> MirrorObjectKind.WARP_DEFORMER;
-            case ROTATION_DEFORMER -> MirrorObjectKind.ROTATION_DEFORMER;
-            default -> null;
-        };
+        return MirrorRelationModelHelper.toMirrorKind(kind);
     }
 
     private void registerAction(
@@ -1653,5 +855,121 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             }
         });
         context.disposableScope().register(registration);
+    }
+
+    private final class PluginHost
+            implements MirrorRelationInspectorController.Host,
+                    MirrorRelationDialogCoordinator.Host,
+                    MirrorRelationPartsTreeBridge.Callbacks {
+        @Override
+        public boolean ensureServicesReady() {
+            return MirrorRelationPlugin.this.ensureServicesReady();
+        }
+
+        @Override
+        public String resolveModelGuid(final ContextMenuSelection selection) {
+            return MirrorRelationPlugin.this.resolveModelGuid(selection);
+        }
+
+        @Override
+        public CubismModel activeModelOrNull() {
+            return MirrorRelationPlugin.this.activeModelOrNull();
+        }
+
+        @Override
+        public ObjectMirrorRelationService mirrorService() {
+            return mirrorService;
+        }
+
+        @Override
+        public PluginLocalization i18n() {
+            return i18n;
+        }
+
+        @Override
+        public MirrorRelationPersistenceCoordinator persistence() {
+            return persistence;
+        }
+
+        @Override
+        public ActiveRelation findConflictingRelation(
+                final String modelGuid, final String firstGuid, final String secondGuid) {
+            return MirrorRelationPlugin.this.findConflictingRelation(modelGuid, firstGuid, secondGuid);
+        }
+
+        @Override
+        public ActiveRelation findActive(final String modelGuid, final String relationId) {
+            return MirrorRelationPlugin.this.findActive(modelGuid, relationId);
+        }
+
+        @Override
+        public void activateAndStore(final MirrorRelationDefinition def) {
+            MirrorRelationPlugin.this.activateAndStore(def);
+        }
+
+        @Override
+        public void upsertPartsTreeNode(final ActiveRelation active) {
+            MirrorRelationPlugin.this.upsertPartsTreeNode(active);
+        }
+
+        @Override
+        public void notifyStatus(final String severity, final String message) {
+            MirrorRelationPlugin.this.notifyStatus(severity, message);
+        }
+
+        @Override
+        public void setRelationEnabled(final String modelGuid, final String relationId, final boolean enabled) {
+            MirrorRelationPlugin.this.setRelationEnabled(modelGuid, relationId, enabled);
+        }
+
+        @Override
+        public void runExplicitSync(final String modelGuid, final String relationId, final MirrorDirection direction) {
+            MirrorRelationPlugin.this.runExplicitSync(modelGuid, relationId, direction);
+        }
+
+        @Override
+        public void openEditDialog(final String modelGuid, final String relationId) {
+            MirrorRelationPlugin.this.openEditDialog(modelGuid, relationId);
+        }
+
+        @Override
+        public void confirmAndUnbind(final String modelGuid, final String relationId) {
+            MirrorRelationPlugin.this.confirmAndUnbind(modelGuid, relationId);
+        }
+
+        @Override
+        public void commitDefinitionUpdate(final ActiveRelation active, final MirrorRelationDefinition updated) {
+            MirrorRelationPlugin.this.commitDefinitionUpdate(active, updated);
+        }
+
+        @Override
+        public void rememberAxisPreference(final MirrorAxisSpec axis) {
+            persistence.rememberAxisPreference(axis);
+        }
+
+        @Override
+        public void handleNodeAction(final String modelGuid, final String relationId, final String actionId) {
+            MirrorRelationPlugin.this.handleNodeAction(modelGuid, relationId, actionId);
+        }
+
+        @Override
+        public void reparentRelation(
+                final String modelGuid, final String relationId, final Optional<PartId> targetPartId) {
+            MirrorRelationPlugin.this.reparentRelation(modelGuid, relationId, targetPartId);
+        }
+
+        @Override
+        public Optional<PanelView> buildRelationInspector(final String modelGuid, final String relationId) {
+            return MirrorRelationPlugin.this.buildRelationInspector(modelGuid, relationId);
+        }
+
+        @Override
+        public void handleInspectorAction(
+                final String modelGuid,
+                final String relationId,
+                final String actionId,
+                final Optional<UiActionEvent> event) {
+            MirrorRelationPlugin.this.handleInspectorAction(modelGuid, relationId, actionId, event);
+        }
     }
 }

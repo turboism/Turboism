@@ -1,5 +1,6 @@
 package dev.turboism.plugin.atlasmaxrectsbssf;
 
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigDocument;
 import dev.turboism.sdk.config.ConfigKey;
@@ -116,18 +117,17 @@ final class TextureAtlasSettingsBinding {
 
     private static final ConfigSchema SCHEMA = new ConfigSchema(CONFIG_ID, CONFIG_PATH, 4, List.of(MODE));
 
-    private PluginConfigRegistry registry;
+    private ConfigRevisionBridge bridge;
     private volatile TextureAtlasSettings confirmed = TextureAtlasSettings.defaults();
     private volatile dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection pendingLegacySelection;
-    private long revision;
     private long epoch;
     private boolean initialized;
     private boolean enabled;
 
     CompletionStage<Boolean> init(final PluginConfigRegistry value) {
-        registry = Objects.requireNonNull(value, "value");
+        bridge = new ConfigRevisionBridge(Objects.requireNonNull(value, "value"));
         try {
-            return registry.registerSchema(SCHEMA, List.of(V1_TO_V2, V2_TO_V3, V3_TO_V4))
+            return bridge.registerSchema(SCHEMA, List.of(V1_TO_V2, V2_TO_V3, V3_TO_V4))
                     .handle((ignored, failure) -> {
                         initialized = failure == null;
                         return initialized;
@@ -138,15 +138,14 @@ final class TextureAtlasSettingsBinding {
     }
 
     CompletionStage<Boolean> enable() {
-        if (!initialized || registry == null) return CompletableFuture.completedStage(false);
+        if (!initialized || bridge == null) return CompletableFuture.completedStage(false);
         enabled = true;
         final long active = ++epoch;
         try {
-            return registry.read(MODE).handle((modeRead, failure) -> {
+            return bridge.readResultAsync(MODE).handle((modeRead, failure) -> {
                 if (failure != null || !enabled || epoch != active) return false;
                 if (modeRead.error().isPresent()) return false;
                 confirmed = new TextureAtlasSettings(modeRead.value().value());
-                revision = modeRead.value().revision();
                 return true;
             });
         } catch (UnsupportedOperationException failure) {
@@ -156,15 +155,14 @@ final class TextureAtlasSettingsBinding {
 
     CompletionStage<Boolean> update(final TextureAtlasSettings value) {
         Objects.requireNonNull(value, "value");
-        if (!enabled || registry == null) return CompletableFuture.completedStage(false);
+        if (!enabled || bridge == null) return CompletableFuture.completedStage(false);
         if (value.equals(confirmed)) return CompletableFuture.completedStage(true);
         final long active = epoch;
         try {
-            return registry.write(MODE, value.layoutMode(), revision).handle((modeWrite, failure) -> {
+            return bridge.writeResultAsync(MODE, value.layoutMode()).handle((modeWrite, failure) -> {
                 if (failure != null || !enabled || epoch != active) return false;
                 if (!modeWrite.written()) return false;
                 confirmed = value;
-                revision = modeWrite.revision();
                 return true;
             });
         } catch (UnsupportedOperationException failure) {
@@ -195,6 +193,6 @@ final class TextureAtlasSettingsBinding {
     void shutdown() {
         disable();
         initialized = false;
-        registry = null;
+        bridge = null;
     }
 }

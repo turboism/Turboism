@@ -1,15 +1,15 @@
 package dev.turboism.plugin.webdavbackup;
 
+import dev.turboism.plugin.webdavbackup.application.AutoBackupDirectoryWatcher;
 import dev.turboism.plugin.webdavbackup.application.ConfigBindingResult;
-import dev.turboism.plugin.webdavbackup.application.RemoteBackupRestoreWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
-import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavErrorMapper;
 import dev.turboism.plugin.webdavbackup.application.WebDavSettingsBinding;
 import dev.turboism.plugin.webdavbackup.application.WebDavSettingsContribution;
-import dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
+import dev.turboism.plugin.webdavbackup.application.WebDavUploadCoordinator;
 import dev.turboism.plugin.webdavbackup.ui.WebDavBackupWindow;
+import dev.turboism.plugin.webdavbackup.ui.WebDavBackupWindowCoordinator;
 import dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
@@ -30,8 +30,6 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.storage.StoragePath;
-import dev.turboism.sdk.storage.StorageRoot;
 import dev.turboism.sdk.task.PluginTaskKind;
 import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskRequest;
@@ -40,17 +38,10 @@ import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
-import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
-import java.awt.GraphicsEnvironment;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,7 +67,18 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     static final String RESTORED_SUBDIR = "restored";
 
     /** Creates the plugin. */
-    public BackupPlugin() {}
+    public BackupPlugin() {
+        final PluginHost pluginHost = new PluginHost();
+        this.uploadCoordinator = new WebDavUploadCoordinator(
+                pluginHost, syncHistory, pendingTempArtifacts, scannedArtifacts, uploadSequence);
+        this.windowCoordinator =
+                new WebDavBackupWindowCoordinator(pluginHost, syncHistory, uploadSequence, RESTORED_SUBDIR);
+        this.directoryWatcher = new AutoBackupDirectoryWatcher(
+                this::currentContext,
+                () -> triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC,
+                this::submitAutoBackupScan,
+                workerSequence);
+    }
 
     private final WebDavSettingsBinding binding = new WebDavSettingsBinding();
     private final WebDavSyncHistory syncHistory = new WebDavSyncHistory();
@@ -89,13 +91,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     private final AtomicLong uploadSequence = new AtomicLong();
     private final AtomicLong refreshGeneration = new AtomicLong();
     volatile Runnable refreshCallbackHook;
-
-    // Window lifecycle state guarded by windowLock (follows plugins/UI_LIFECYCLE.md).
-    private final Object windowLock = new Object();
-    private UiScheduler cachedUiScheduler;
-    private PluginLogger cachedLogger;
-    private long windowGeneration;
-    private WebDavBackupWindow backupWindow;
 
     /**
      * Plugin-scoped worker lifecycle: every reader and scanner thread
@@ -122,11 +117,10 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     /** Set while the worker executors are stopped; guards late rebuilds. */
     private boolean workersShutdown = true;
 
-    private final Object watchLock = new Object();
-    private java.nio.file.WatchService backupWatchService;
-    private Thread backupWatchThread;
-    private Path watchedBackupDir;
     private final AtomicLong workerSequence = new AtomicLong();
+    private final WebDavUploadCoordinator uploadCoordinator;
+    private final WebDavBackupWindowCoordinator windowCoordinator;
+    private final AutoBackupDirectoryWatcher directoryWatcher;
 
     /** Bound on concurrent artifact uploads per batch. */
     static final int MAX_CONCURRENT_UPLOADS = 4;
@@ -137,11 +131,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     @Override
     public void init(final PluginContext context) {
         super.init(context);
-        synchronized (windowLock) {
-            cachedUiScheduler = context.uiScheduler();
-            cachedLogger = context.logger();
-        }
-        context.disposableScope().register(this::disposeWindow);
+        windowCoordinator.bindUiRuntime(context.uiScheduler(), context.logger());
+        context.disposableScope().register(windowCoordinator::disposeWindow);
         binding.init(context.config()).whenComplete((result, failure) -> {
             if (result == ConfigBindingResult.APPLIED) {
                 context.logger().info("WebDAV backup sync binding initialized");
@@ -190,11 +181,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
             target = null;
             lastSavedConfig = null;
         }
-        stopScanner();
-        cleanupPendingTempArtifacts();
+        directoryWatcher.stop();
+        uploadCoordinator.cleanupPendingTempArtifacts();
         syncHistory.clearRetryHandles();
         try (DisposableScope cleanup = new DisposableScope()) {
-            cleanup.register(this::disposeWindow);
+            cleanup.register(windowCoordinator::disposeWindow);
             cleanup.register(this::shutdownWorkers);
             cleanup.register(super::disable);
         } catch (Exception failure) {
@@ -566,141 +557,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * Fails closed in headless JVMs and rejects stale opens across disable/reload.
      */
     void openBackupWindow() {
-        final long openGeneration;
-        final UiScheduler scheduler;
-        final PluginLogger logger;
-        synchronized (windowLock) {
-            if (!enabled) {
-                return;
-            }
-            openGeneration = windowGeneration;
-            scheduler = cachedUiScheduler;
-            logger = cachedLogger;
-        }
-        if (GraphicsEnvironment.isHeadless()) {
-            if (logger != null) {
-                logger.warn("WEBDAV_WINDOW_UNAVAILABLE reason=headless");
-            }
-            return;
-        }
-        if (scheduler == null) {
-            return;
-        }
-        scheduler.runOnUiThread(() -> {
-            final WebDavBackupWindow current;
-            synchronized (windowLock) {
-                if (!enabled || windowGeneration != openGeneration) {
-                    return;
-                }
-                final PluginContext ctx = currentContext();
-                if (ctx == null) {
-                    return;
-                }
-                if (backupWindow == null) {
-                    backupWindow = new WebDavBackupWindow(
-                            ctx.localization(), syncHistory, createWindowActions(ctx), scheduler);
-                }
-                current = backupWindow;
-            }
-            current.showAndFront();
-        });
-    }
-
-    private void disposeWindow() {
-        final WebDavBackupWindow captured;
-        final UiScheduler scheduler;
-        final PluginLogger logger;
-        synchronized (windowLock) {
-            windowGeneration++;
-            captured = backupWindow;
-            backupWindow = null;
-            scheduler = cachedUiScheduler;
-            logger = cachedLogger;
-        }
-        if (captured != null && scheduler != null) {
-            if (!scheduler.runUiTeardown(captured::dispose, Duration.ofSeconds(2)) && logger != null) {
-                logger.warn("WEBDAV_WINDOW_DISPOSAL_DEFERRED");
-            }
-        }
-    }
-
-    private WebDavBackupWindow.HostActions createWindowActions(final PluginContext ctx) {
-        final WebDavConfigWriter writer = new WebDavConfigWriter(ctx.config());
-        return new WebDavBackupWindow.HostActions() {
-            @Override
-            public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
-                Objects.requireNonNull(onLoaded, "onLoaded");
-                writer.readConfigAsync()
-                        .whenComplete((config, failure) -> onLoaded.accept(failure == null ? config : null));
-            }
-
-            @Override
-            public void saveConfig(
-                    final boolean syncEnabled,
-                    final String url,
-                    final String username,
-                    final WebDavConfigWriter.PasswordUpdate passwordUpdate,
-                    final String newPassword,
-                    final String remotePath,
-                    final boolean verifyTls,
-                    final WebDavConfig.RemoteTrigger remoteTrigger,
-                    final int timeoutSeconds,
-                    final Consumer<Boolean> onResult) {
-                Objects.requireNonNull(onResult, "onResult");
-                writer.saveWindowSettingsAsync(
-                                syncEnabled,
-                                url,
-                                username,
-                                passwordUpdate,
-                                newPassword,
-                                remotePath,
-                                verifyTls,
-                                remoteTrigger,
-                                timeoutSeconds)
-                        .whenComplete((saved, failure) -> {
-                            final boolean ok = failure == null && Boolean.TRUE.equals(saved);
-                            if (ok) {
-                                refreshTarget();
-                            }
-                            onResult.accept(ok);
-                        });
-            }
-
-            @Override
-            public void testConnection(
-                    final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
-                probeConnection(candidate, onResult);
-            }
-
-            @Override
-            public void retryEvent(final long eventId) {
-                retrySyncEvent(eventId);
-            }
-
-            @Override
-            public void retryAllFailed() {
-                retryFailedEvents();
-            }
-
-            @Override
-            public void listRemoteBackups(
-                    final WebDavConfig candidate, final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
-                BackupPlugin.this.listRemoteBackups(candidate, onResult);
-            }
-
-            @Override
-            public void restoreRemoteBackup(
-                    final WebDavConfig candidate,
-                    final RemoteBackupEntry entry,
-                    final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
-                BackupPlugin.this.restoreRemoteBackup(candidate, entry, onResult);
-            }
-
-            @Override
-            public WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
-                return BackupPlugin.this.openRestoredDirectory();
-            }
-        };
+        windowCoordinator.openBackupWindow();
     }
 
     /**
@@ -709,44 +566,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * error message.
      */
     void listRemoteBackups(final WebDavConfig candidate, final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(onResult, "onResult");
-        final PluginContext active = currentContext();
-        if (active == null) {
-            onResult.accept(new WebDavBackupWindow.RemoteListResult(false, List.of(), "WebDAV plugin is not active."));
-            return;
-        }
-        final TaskSubmission submission = active.tasks()
-                .submit(new PluginTaskRequest(
-                        new TaskId("webdav-list-" + uploadSequence.incrementAndGet()),
-                        PluginTaskKind.LONG_RUNNING,
-                        PluginTaskPriority.NORMAL,
-                        token -> {
-                            try (WebDavSyncTarget listTarget = new WebDavSyncTarget(
-                                    candidate, reason -> active.logger().warn("webdav-list " + reason))) {
-                                final List<RemoteBackupEntry> entries = listTarget.listSnapshots();
-                                onResult.accept(new WebDavBackupWindow.RemoteListResult(true, entries, ""));
-                            } catch (ThreadDeath | VirtualMachineError fatal) {
-                                throw fatal;
-                            } catch (RuntimeException | Error failure) {
-                                onResult.accept(new WebDavBackupWindow.RemoteListResult(
-                                        false,
-                                        List.of(),
-                                        WebDavErrorMapper.toUserMessage(active.localization(), failure)));
-                            }
-                        }));
-        if (!submission.accepted()) {
-            active.logger()
-                    .warn("WEBDAV_LIST_REJECTED reason="
-                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
-            onResult.accept(new WebDavBackupWindow.RemoteListResult(
-                    false,
-                    List.of(),
-                    active.localization()
-                            .text(
-                                    "window.status.list-rejected",
-                                    "Could not load remote backups right now. Please try again.")));
-        }
+        windowCoordinator.listRemoteBackups(candidate, onResult);
     }
 
     /**
@@ -759,62 +579,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
             final WebDavConfig candidate,
             final RemoteBackupEntry entry,
             final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(entry, "entry");
-        Objects.requireNonNull(onResult, "onResult");
-        final PluginContext active = currentContext();
-        if (active == null) {
-            onResult.accept(new WebDavBackupWindow.RestoreResult(false, "", "WebDAV plugin is not active."));
-            return;
-        }
-        final TaskSubmission submission = active.tasks()
-                .submit(new PluginTaskRequest(
-                        new TaskId("webdav-restore-" + uploadSequence.incrementAndGet()),
-                        PluginTaskKind.LONG_RUNNING,
-                        PluginTaskPriority.NORMAL,
-                        token -> {
-                            try (WebDavSyncTarget restoreTarget = new WebDavSyncTarget(
-                                    candidate, reason -> active.logger().warn("webdav-restore " + reason))) {
-                                final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
-                                final String restoreDirText =
-                                        restoreDir.toAbsolutePath().normalize().toString();
-                                final RemoteBackupRestoreWriter.RestoredCopy restored =
-                                        RemoteBackupRestoreWriter.restoreCopy(restoreTarget, entry, restoreDir);
-                                active.logger()
-                                        .info("WEBDAV_RESTORE_OK file=" + restored.fileName() + " bytes="
-                                                + restored.bytesWritten());
-                                openRestoredDirectoryQuietly(active);
-                                onResult.accept(new WebDavBackupWindow.RestoreResult(
-                                        true,
-                                        restored.fileName(),
-                                        restoreDirText,
-                                        active.localization()
-                                                .format(
-                                                        "window.status.restored-in-dir",
-                                                        restored.fileName(),
-                                                        restoreDirText)));
-                            } catch (ThreadDeath | VirtualMachineError fatal) {
-                                throw fatal;
-                            } catch (IOException | RuntimeException | Error failure) {
-                                active.logger()
-                                        .warn("WEBDAV_RESTORE_FAILED "
-                                                + failure.getClass().getSimpleName());
-                                onResult.accept(new WebDavBackupWindow.RestoreResult(
-                                        false, "", WebDavErrorMapper.toUserMessage(active.localization(), failure)));
-                            }
-                        }));
-        if (!submission.accepted()) {
-            active.logger()
-                    .warn("WEBDAV_RESTORE_REJECTED reason="
-                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
-            onResult.accept(new WebDavBackupWindow.RestoreResult(
-                    false,
-                    "",
-                    active.localization()
-                            .text(
-                                    "window.status.restore-rejected",
-                                    "Could not start backup restore right now. Please try again.")));
-        }
+        windowCoordinator.restoreRemoteBackup(candidate, entry, onResult);
     }
 
     /**
@@ -823,58 +588,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * @return result indicating whether the directory was opened, along with the resolved directory path
      */
     WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
-        final PluginContext active = currentContext();
-        if (active == null) {
-            return new WebDavBackupWindow.OpenDirectoryResult(false, "", "WebDAV plugin is not active.");
-        }
-        final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
-        final String restoreDirText = restoreDir.toAbsolutePath().normalize().toString();
-        try {
-            Files.createDirectories(restoreDir);
-        } catch (IOException failure) {
-            active.logger()
-                    .warn("WEBDAV_RESTORE_CREATE_DIR_FAILED "
-                            + failure.getClass().getSimpleName());
-            return new WebDavBackupWindow.OpenDirectoryResult(
-                    false,
-                    restoreDirText,
-                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
-        }
-        final UiHostCapabilityService ui = uiHost(active);
-        if (ui == null) {
-            return new WebDavBackupWindow.OpenDirectoryResult(
-                    false,
-                    restoreDirText,
-                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
-        }
-        try {
-            ui.openDirectory(new StoragePath(StorageRoot.DATA, RESTORED_SUBDIR));
-            return new WebDavBackupWindow.OpenDirectoryResult(true, restoreDirText, "");
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException | Error failure) {
-            active.logger()
-                    .warn("WEBDAV_RESTORE_OPEN_DIR_FAILED " + failure.getClass().getSimpleName());
-            return new WebDavBackupWindow.OpenDirectoryResult(
-                    false,
-                    restoreDirText,
-                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
-        }
-    }
-
-    private static void openRestoredDirectoryQuietly(final PluginContext active) {
-        final UiHostCapabilityService ui = uiHost(active);
-        if (ui == null) {
-            return;
-        }
-        try {
-            ui.openDirectory(new StoragePath(StorageRoot.DATA, RESTORED_SUBDIR));
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException | Error failure) {
-            active.logger()
-                    .warn("WEBDAV_RESTORE_OPEN_DIR_FAILED " + failure.getClass().getSimpleName());
-        }
+        return windowCoordinator.openRestoredDirectory();
     }
 
     /**
@@ -882,109 +596,17 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
      * {@code onResult} with a plain-language localized outcome.
      */
     void probeConnection(final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(onResult, "onResult");
-        final PluginContext active = currentContext();
-        if (active == null) {
-            onResult.accept(new WebDavBackupWindow.ProbeResult(false, "WebDAV plugin is not active."));
-            return;
-        }
-        final TaskSubmission submission = active.tasks()
-                .submit(new PluginTaskRequest(
-                        new TaskId("webdav-verify-" + uploadSequence.incrementAndGet()),
-                        PluginTaskKind.LONG_RUNNING,
-                        PluginTaskPriority.NORMAL,
-                        token -> {
-                            try (WebDavSyncTarget probeTarget = new WebDavSyncTarget(
-                                    candidate, reason -> active.logger().warn("webdav-verify " + reason))) {
-                                probeTarget.verify();
-                                onResult.accept(new WebDavBackupWindow.ProbeResult(
-                                        true,
-                                        active.localization()
-                                                .text(
-                                                        "settings.test-result.connected",
-                                                        "Connected to the WebDAV server.")));
-                            } catch (ThreadDeath | VirtualMachineError fatal) {
-                                throw fatal;
-                            } catch (RuntimeException | Error failure) {
-                                onResult.accept(new WebDavBackupWindow.ProbeResult(
-                                        false, WebDavErrorMapper.toUserMessage(active.localization(), failure)));
-                            }
-                        }));
-        if (!submission.accepted()) {
-            active.logger()
-                    .warn("WEBDAV_VERIFY_REJECTED reason="
-                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
-            onResult.accept(new WebDavBackupWindow.ProbeResult(
-                    false,
-                    active.localization()
-                            .text(
-                                    "window.status.probe-rejected",
-                                    "Could not start connection test right now. Please try again.")));
-        }
+        windowCoordinator.probeConnection(candidate, onResult);
     }
 
     /** Retries a single failed sync event by id. */
     void retrySyncEvent(final long eventId) {
-        final PluginContext active = currentContext();
-        if (active == null || !enabled) {
-            return;
-        }
-        final Optional<BackupArtifactHandle> retained = syncHistory.retryHandle(eventId);
-        if (retained.isPresent()) {
-            final BackupArtifactHandle handle = retained.get();
-            scannedArtifacts.remove(handle.fileName() + ":" + handle.sizeBytes());
-            submitUpload(active, List.of(handle));
-            return;
-        }
-        // Temporary save-triggered artifacts were already discarded: re-run the current auto-backup artifact list.
-        final List<BackupArtifactHandle> current = currentArtifactHandles();
-        if (!current.isEmpty()) {
-            for (BackupArtifactHandle handle : current) {
-                scannedArtifacts.remove(handle.fileName() + ":" + handle.sizeBytes());
-            }
-            submitUpload(active, current);
-        }
+        uploadCoordinator.retrySyncEvent(eventId);
     }
 
     /** Retries all failed sync events (non-temporary retained handles, or current auto-backup list). */
     void retryFailedEvents() {
-        final PluginContext active = currentContext();
-        if (active == null || !enabled) {
-            return;
-        }
-        final List<WebDavSyncEvent> failed = syncHistory.failedEvents();
-        if (failed.isEmpty()) {
-            return;
-        }
-        final List<BackupArtifactHandle> handles = new ArrayList<>();
-        final Set<String> seenKeys = new java.util.HashSet<>();
-        boolean needsCurrentAutoBackupList = false;
-        for (WebDavSyncEvent event : failed) {
-            final Optional<BackupArtifactHandle> retained = syncHistory.retryHandle(event.id());
-            if (retained.isPresent()) {
-                final BackupArtifactHandle handle = retained.get();
-                final String key = handle.fileName() + ":" + handle.sizeBytes();
-                if (seenKeys.add(key)) {
-                    scannedArtifacts.remove(key);
-                    handles.add(handle);
-                }
-            } else {
-                needsCurrentAutoBackupList = true;
-            }
-        }
-        if (needsCurrentAutoBackupList) {
-            for (BackupArtifactHandle handle : currentArtifactHandles()) {
-                final String key = handle.fileName() + ":" + handle.sizeBytes();
-                if (seenKeys.add(key)) {
-                    scannedArtifacts.remove(key);
-                    handles.add(handle);
-                }
-            }
-        }
-        if (!handles.isEmpty()) {
-            submitUpload(active, handles);
-        }
+        uploadCoordinator.retryFailedEvents();
     }
 
     WebDavSyncHistory syncHistory() {
@@ -992,9 +614,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     }
 
     WebDavBackupWindow backupWindowForTests() {
-        synchronized (windowLock) {
-            return backupWindow;
-        }
+        return windowCoordinator.backupWindowForTests();
     }
 
     /** Alerts the user in the host status bar when a backup or upload fails. Never logs or displays credentials. */
@@ -1184,52 +804,14 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
 
     /** Reads the artifacts the runtime currently exposes through the auto-backup service. */
     private List<BackupArtifactHandle> currentArtifactHandles() {
-        final PluginContext current = currentContext();
-        if (current == null) {
-            return List.of();
-        }
-        try {
-            return current.services().require(EditorAutoBackupService.class).artifacts();
-        } catch (RuntimeException unavailable) {
-            current.logger()
-                    .warn("WEBDAV_ARTIFACTS_UNAVAILABLE reason="
-                            + unavailable.getClass().getSimpleName());
-            return List.of();
-        }
+        return uploadCoordinator.currentArtifactHandles();
     }
 
-    /**
-     * Hands the upload to the long-task lane: the save completion callback runs on the
-     * plugin's completion lane, whose 5s bound would interrupt ordinary WebDAV transfers.
-     */
     private void submitUpload(final PluginContext active, final List<BackupArtifactHandle> artifacts) {
-        final List<BackupArtifactHandle> pending = List.copyOf(artifacts);
-        final TaskSubmission submission = active.tasks()
-                .submit(new PluginTaskRequest(
-                        new TaskId("webdav-upload-" + uploadSequence.incrementAndGet()),
-                        PluginTaskKind.LONG_RUNNING,
-                        PluginTaskPriority.NORMAL,
-                        token -> syncCompletedArtifacts(pending)));
-        if (!submission.accepted()) {
-            active.logger()
-                    .warn("WEBDAV_SYNC_REJECTED reason="
-                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
-            final String rejectedReason = active.localization()
-                    .text(
-                            "error.upload-rejected",
-                            "Upload could not be scheduled right now. Open WebDAV Backup to retry.");
-            for (BackupArtifactHandle artifact : pending) {
-                syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), rejectedReason, artifact);
-            }
-            if (!pending.isEmpty()) {
-                notifyFailureStatus(active, pending.get(0).fileName());
-            }
-            cleanupTempArtifacts(pending);
-        }
+        uploadCoordinator.submitUpload(active, artifacts);
     }
 
-    private void syncCompletedArtifacts(final List<BackupArtifactHandle> artifacts) {
-        final PluginContext ctx = requireContext();
+    private WebDavSyncTarget resolveOrRebuildTarget(final PluginContext ctx) {
         WebDavSyncTarget active = target;
         if (active == null && lastSavedConfig != null) {
             synchronized (this) {
@@ -1244,159 +826,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
                 active = target;
             }
         }
-        if (active == null) {
-            ctx.logger().info("WEBDAV_SYNC_SKIPPED reason=target-unavailable");
-            final String unavailableReason = ctx.localization()
-                    .text(
-                            "error.target-unavailable",
-                            "WebDAV configuration is not ready. Open WebDAV Backup to check settings.");
-            for (BackupArtifactHandle artifact : artifacts) {
-                syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), unavailableReason, artifact);
-            }
-            if (!artifacts.isEmpty()) {
-                notifyFailureStatus(ctx, artifacts.get(0).fileName());
-            }
-            cleanupTempArtifacts(artifacts);
-            return;
-        }
-        final boolean syncEnabled = lastSavedConfig == null || lastSavedConfig.enabled();
-        try {
-            final int uploadedCount = uploadBatch(ctx, active, artifacts, syncEnabled);
-            if (uploadedCount > 0) {
-                ctx.logger().info("WEBDAV_SYNC_COMPLETED files=" + uploadedCount);
-            }
-        } finally {
-            cleanupTempArtifacts(artifacts);
-        }
-    }
-
-    /**
-     * Uploads a batch of artifacts concurrently up to {@link #MAX_CONCURRENT_UPLOADS}
-     * on the dedicated dispatch pool, waiting for every submitted upload to finish
-     * before returning so callers can safely clean up temporary artifacts afterward.
-     */
-    private int uploadBatch(
-            final PluginContext ctx,
-            final WebDavSyncTarget active,
-            final List<BackupArtifactHandle> artifacts,
-            final boolean syncEnabled) {
-        if (artifacts.isEmpty()) {
-            return 0;
-        }
-        final java.util.concurrent.ExecutorService dispatcher = batchUploadWorkers();
-        if (dispatcher == null) {
-            for (BackupArtifactHandle artifact : artifacts) {
-                scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
-            }
-            return 0;
-        }
-        record SubmittedUpload(BackupArtifactHandle artifact, java.util.concurrent.Future<Boolean> future) {}
-        final List<SubmittedUpload> submitted = new ArrayList<>(artifacts.size());
-        for (int index = 0; index < artifacts.size(); index++) {
-            final BackupArtifactHandle artifact = artifacts.get(index);
-            try {
-                final java.util.concurrent.Future<Boolean> future =
-                        dispatcher.submit(() -> uploadSingleArtifact(ctx, active, artifact, syncEnabled));
-                submitted.add(new SubmittedUpload(artifact, future));
-            } catch (java.util.concurrent.RejectedExecutionException stopped) {
-                for (int remaining = index; remaining < artifacts.size(); remaining++) {
-                    final BackupArtifactHandle unsubmitted = artifacts.get(remaining);
-                    scannedArtifacts.remove(unsubmitted.fileName() + ":" + unsubmitted.sizeBytes());
-                }
-                break;
-            }
-        }
-        int uploadedCount = 0;
-        boolean interrupted = false;
-        for (SubmittedUpload entry : submitted) {
-            if (interrupted) {
-                entry.future().cancel(true);
-                scannedArtifacts.remove(
-                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
-                continue;
-            }
-            try {
-                if (Boolean.TRUE.equals(entry.future().get())) {
-                    uploadedCount++;
-                }
-            } catch (InterruptedException caught) {
-                interrupted = true;
-                Thread.currentThread().interrupt();
-                entry.future().cancel(true);
-                scannedArtifacts.remove(
-                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
-            } catch (java.util.concurrent.CancellationException cancelled) {
-                scannedArtifacts.remove(
-                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
-            } catch (java.util.concurrent.ExecutionException failure) {
-                final Throwable cause = failure.getCause();
-                if (cause instanceof ThreadDeath || cause instanceof VirtualMachineError) {
-                    throw (Error) cause;
-                }
-                scannedArtifacts.remove(
-                        entry.artifact().fileName() + ":" + entry.artifact().sizeBytes());
-            }
-        }
-        return uploadedCount;
-    }
-
-    private boolean uploadSingleArtifact(
-            final PluginContext ctx,
-            final WebDavSyncTarget active,
-            final BackupArtifactHandle artifact,
-            final boolean syncEnabled) {
-        ctx.logger().info("WEBDAV_SYNC_UPLOAD file=" + artifact.fileName());
-        try {
-            active.sync(List.of(artifact));
-            if (syncEnabled) {
-                syncHistory.recordSuccess(artifact.fileName(), artifact.sizeBytes());
-            }
-            return true;
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException | Error failure) {
-            ctx.logger().warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
-            scannedArtifacts.remove(artifact.fileName() + ":" + artifact.sizeBytes());
-            final String friendlyReason = WebDavErrorMapper.toUserMessage(ctx.localization(), failure);
-            syncHistory.recordFailure(artifact.fileName(), artifact.sizeBytes(), friendlyReason, artifact);
-            notifyFailureStatus(ctx, artifact.fileName());
-            return false;
-        }
-    }
-
-    private void cleanupTempArtifacts(final List<BackupArtifactHandle> artifacts) {
-        for (BackupArtifactHandle artifact : artifacts) {
-            if (artifact.temporary()) {
-                pendingTempArtifacts.remove(artifact);
-                discardTempArtifact(artifact);
-            }
-        }
-    }
-
-    private void cleanupPendingTempArtifacts() {
-        for (BackupArtifactHandle artifact : List.copyOf(pendingTempArtifacts)) {
-            pendingTempArtifacts.remove(artifact);
-            discardTempArtifact(artifact);
-        }
-    }
-
-    /**
-     * Discards one runtime-created temporary artifact through the handle: the
-     * runtime performs the confined delete (and prunes the empty temp
-     * directory), so the plugin never touches the filesystem.
-     */
-    private void discardTempArtifact(final BackupArtifactHandle artifact) {
-        final PluginContext active = currentContext();
-        try {
-            artifact.discard();
-            if (active != null) {
-                active.logger().info("WEBDAV_TEMP_CLEANUP file=" + artifact.fileName());
-            }
-        } catch (IOException | RuntimeException failure) {
-            if (active != null) {
-                active.logger().warn("WEBDAV_TEMP_CLEANUP_FAILED file=" + artifact.fileName());
-            }
-        }
+        return active;
     }
 
     /** Applies the trigger mode from the active config and (re)starts/stopping the scanner. */
@@ -1410,35 +840,30 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
                     || !sameUploadDestination(previousConfig, config);
             startScanner(resetDedup);
         } else {
-            stopScanner();
+            directoryWatcher.stop();
         }
     }
 
     private static boolean sameUploadDestination(final WebDavConfig first, final WebDavConfig second) {
-        return java.util.Objects.equals(first.url(), second.url())
-                && java.util.Objects.equals(first.remotePath(), second.remotePath())
-                && java.util.Objects.equals(first.username(), second.username());
+        return Objects.equals(first.url(), second.url())
+                && Objects.equals(first.remotePath(), second.remotePath())
+                && Objects.equals(first.username(), second.username());
     }
 
     // Preserve active watch and dedup state when refreshTarget repeats for the same upload destination.
     private void startScanner(final boolean resetDedup) {
-        final Path backupDir = resolveHostBackupDir();
-        synchronized (watchLock) {
-            if (!resetDedup
-                    && backupWatchThread != null
-                    && backupWatchThread.isAlive()
-                    && java.util.Objects.equals(watchedBackupDir, backupDir)) {
-                return;
-            }
+        final Path backupDir = directoryWatcher.resolveHostBackupDir();
+        if (!resetDedup && directoryWatcher.isWatching(backupDir)) {
+            return;
         }
-        stopScanner();
+        directoryWatcher.stop();
         if (resetDedup) {
             scannedArtifacts.clear();
         }
         // Subscribe to directory events BEFORE running the single startup reconciliation pass
         // so artifacts written concurrently during startup are never missed.
         if (backupDir != null) {
-            startDirectoryWatcher(backupDir);
+            directoryWatcher.start(backupDir);
         }
         submitAutoBackupScan();
     }
@@ -1458,218 +883,12 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    private Path resolveHostBackupDir() {
-        final PluginContext ctx = currentContext();
-        if (ctx == null) {
-            return null;
-        }
-        try {
-            final EditorAutoBackupService service =
-                    ctx.services().find(EditorAutoBackupService.class).orElse(null);
-            if (service == null || !service.isAvailable()) {
-                return null;
-            }
-            final java.util.Optional<String> display = service.settings().backupDirDisplay();
-            if (display.isEmpty() || display.get().isBlank()) {
-                return null;
-            }
-            return Path.of(display.get());
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
-    }
-
-    private void startDirectoryWatcher(final Path backupDir) {
-        final Path targetBackupDir = backupDir.toAbsolutePath().normalize();
-        final ActiveWatch initialWatch = registerNearestWatchDirectory(targetBackupDir, null);
-        if (initialWatch == null) {
-            return;
-        }
-        final Thread watcher = new Thread(
-                () -> watchBackupDirectory(targetBackupDir, initialWatch.registration(), initialWatch.watchedDir()),
-                "turboism-webdav-autobackup-watch-" + workerSequence.incrementAndGet());
-        watcher.setDaemon(true);
-        synchronized (watchLock) {
-            backupWatchService = initialWatch.registration().watchService();
-            backupWatchThread = watcher;
-            watchedBackupDir = backupDir;
-        }
-        watcher.start();
-    }
-
     record WatchRegistration(java.nio.file.WatchService watchService, java.nio.file.WatchKey watchKey) {}
 
-    private record ActiveWatch(Path watchedDir, WatchRegistration registration) {}
-
-    private ActiveWatch registerNearestWatchDirectory(final Path targetBackupDir, final Path stopAtDir) {
-        Path candidate = targetBackupDir;
-        while (candidate != null && !candidate.equals(stopAtDir)) {
-            java.nio.file.WatchService watchService = null;
-            try {
-                watchService = candidate.getFileSystem().newWatchService();
-                final java.nio.file.WatchKey watchKey = candidate.register(
-                        watchService,
-                        java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
-                        java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
-                        java.nio.file.StandardWatchEventKinds.OVERFLOW);
-                return new ActiveWatch(candidate, new WatchRegistration(watchService, watchKey));
-            } catch (java.nio.file.NoSuchFileException | java.nio.file.NotDirectoryException missing) {
-                closeWatchServiceQuietly(watchService);
-                candidate = candidate.getParent();
-            } catch (IOException | RuntimeException failure) {
-                closeWatchServiceQuietly(watchService);
-                final PluginContext active = currentContext();
-                if (active != null) {
-                    active.logger()
-                            .warn("WEBDAV_AUTO_WATCH_FAILED "
-                                    + failure.getClass().getSimpleName());
-                }
-                return null;
-            }
-        }
-        if (stopAtDir == null) {
-            final PluginContext active = currentContext();
-            if (active != null) {
-                active.logger().warn("WEBDAV_AUTO_WATCH_FAILED NoExistingAncestor");
-            }
-        }
-        return null;
-    }
-
     WatchRegistration registerWatchDirectory(final Path directory) {
-        java.nio.file.WatchService watchService = null;
-        try {
-            watchService = directory.getFileSystem().newWatchService();
-            final java.nio.file.WatchKey watchKey = directory.register(
-                    watchService,
-                    java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
-                    java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
-                    java.nio.file.StandardWatchEventKinds.OVERFLOW);
-            return new WatchRegistration(watchService, watchKey);
-        } catch (IOException | RuntimeException failure) {
-            closeWatchServiceQuietly(watchService);
-            final PluginContext active = currentContext();
-            if (active != null) {
-                active.logger()
-                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
-            }
-            return null;
-        }
-    }
-
-    private static void closeWatchServiceQuietly(final java.nio.file.WatchService watchService) {
-        if (watchService == null) {
-            return;
-        }
-        try {
-            watchService.close();
-        } catch (IOException ignored) {
-            // Already closed or closing.
-        }
-    }
-
-    private void watchBackupDirectory(
-            final Path targetBackupDir, final WatchRegistration initialRegistration, final Path initialWatchDir) {
-        java.nio.file.WatchService currentService = initialRegistration.watchService();
-        java.nio.file.WatchKey currentKey = initialRegistration.watchKey();
-        Path currentWatchDir = initialWatchDir;
-        try {
-            while (!Thread.currentThread().isInterrupted()) {
-                if (!currentWatchDir.equals(targetBackupDir)) {
-                    final ActiveWatch promotedWatch = registerNearestWatchDirectory(targetBackupDir, currentWatchDir);
-                    if (promotedWatch != null) {
-                        final WatchRegistration promoted = promotedWatch.registration();
-                        final boolean activeWatcher;
-                        synchronized (watchLock) {
-                            activeWatcher = backupWatchThread == Thread.currentThread();
-                            if (activeWatcher) {
-                                backupWatchService = promoted.watchService();
-                            }
-                        }
-                        if (!activeWatcher) {
-                            promoted.watchKey().cancel();
-                            closeWatchServiceQuietly(promoted.watchService());
-                            return;
-                        }
-                        currentKey.cancel();
-                        closeWatchServiceQuietly(currentService);
-                        currentService = promoted.watchService();
-                        currentKey = promoted.watchKey();
-                        currentWatchDir = promotedWatch.watchedDir();
-                        if (currentWatchDir.equals(targetBackupDir)
-                                && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
-                            submitAutoBackupScan();
-                        }
-                        continue;
-                    }
-                }
-                final java.nio.file.WatchKey key;
-                try {
-                    key = currentService.take();
-                } catch (InterruptedException | java.nio.file.ClosedWatchServiceException stopped) {
-                    return;
-                }
-                boolean relevant = false;
-                final boolean watchingTarget = currentWatchDir.equals(targetBackupDir);
-                for (java.nio.file.WatchEvent<?> event : key.pollEvents()) {
-                    final java.nio.file.WatchEvent.Kind<?> kind = event.kind();
-                    if (kind == java.nio.file.StandardWatchEventKinds.OVERFLOW) {
-                        relevant = true;
-                        continue;
-                    }
-                    if (!watchingTarget) {
-                        continue;
-                    }
-                    final Object context = event.context();
-                    if (context instanceof Path relative) {
-                        final String name = relative.getFileName().toString();
-                        if (name.contains("_backup") && name.endsWith(".cmo3")) {
-                            relevant = true;
-                        }
-                    }
-                }
-                final boolean valid = key.reset();
-                if (watchingTarget && relevant && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
-                    submitAutoBackupScan();
-                }
-                if (!valid) {
-                    return;
-                }
-            }
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException | Error failure) {
-            final PluginContext active = currentContext();
-            if (active != null) {
-                active.logger()
-                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
-            }
-        } finally {
-            currentKey.cancel();
-            closeWatchServiceQuietly(currentService);
-        }
-    }
-
-    private void stopScanner() {
-        final java.nio.file.WatchService service;
-        final Thread thread;
-        synchronized (watchLock) {
-            service = backupWatchService;
-            thread = backupWatchThread;
-            backupWatchService = null;
-            backupWatchThread = null;
-            watchedBackupDir = null;
-        }
-        if (service != null) {
-            try {
-                service.close();
-            } catch (IOException ignored) {
-                // Best-effort close on teardown.
-            }
-        }
-        if (thread != null) {
-            thread.interrupt();
-        }
+        final AutoBackupDirectoryWatcher.WatchRegistration registration =
+                directoryWatcher.registerWatchDirectory(directory);
+        return registration == null ? null : new WatchRegistration(registration.watchService(), registration.watchKey());
     }
 
     /** One scanner pass; runs on the plugin's scan worker thread. */
@@ -1701,7 +920,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
                         .sorted(java.util.Comparator.comparing(BackupArtifactHandle::fileName))
                         .toList();
         final boolean syncEnabled = lastSavedConfig == null || lastSavedConfig.enabled();
-        uploadBatch(ctx, active, fresh, syncEnabled);
+        uploadCoordinator.uploadBatch(ctx, active, fresh, syncEnabled);
     }
 
     boolean isEnabled() {
@@ -1718,5 +937,62 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
 
     private PluginContext requireContext() {
         return context();
+    }
+
+    private final class PluginHost implements WebDavUploadCoordinator.Host, WebDavBackupWindowCoordinator.Host {
+        @Override
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        @Override
+        public PluginContext currentContext() {
+            return BackupPlugin.this.currentContext();
+        }
+
+        @Override
+        public PluginContext requireContext() {
+            return BackupPlugin.this.requireContext();
+        }
+
+        @Override
+        public WebDavSyncTarget resolveOrRebuildTarget(final PluginContext ctx) {
+            return BackupPlugin.this.resolveOrRebuildTarget(ctx);
+        }
+
+        @Override
+        public boolean isSyncEnabled() {
+            return lastSavedConfig == null || lastSavedConfig.enabled();
+        }
+
+        @Override
+        public java.util.concurrent.ExecutorService batchUploadWorkers() {
+            return BackupPlugin.this.batchUploadWorkers();
+        }
+
+        @Override
+        public void notifyFailureStatus(final PluginContext active, final String fileName) {
+            BackupPlugin.this.notifyFailureStatus(active, fileName);
+        }
+
+        @Override
+        public void refreshTarget() {
+            BackupPlugin.this.refreshTarget();
+        }
+
+        @Override
+        public void retrySyncEvent(final long eventId) {
+            BackupPlugin.this.retrySyncEvent(eventId);
+        }
+
+        @Override
+        public void retryFailedEvents() {
+            BackupPlugin.this.retryFailedEvents();
+        }
+
+        @Override
+        public UiHostCapabilityService uiHost(final PluginContext active) {
+            return BackupPlugin.uiHost(active);
+        }
     }
 }

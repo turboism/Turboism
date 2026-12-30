@@ -48,7 +48,7 @@ final class PaletteColors {
         if (selected) {
             candidates = SELECTED_HIGHLIGHTS;
         } else {
-            candidates = isDark(background) ? DARK_BG_HIGHLIGHTS : LIGHT_BG_HIGHLIGHTS;
+            candidates = TurboismThemeTokens.isDark(background) ? DARK_BG_HIGHLIGHTS : LIGHT_BG_HIGHLIGHTS;
         }
         for (final Color candidate : candidates) {
             if (contrastRatio(candidate, background) >= MIN_CONTRAST_RATIO) {
@@ -58,7 +58,7 @@ final class PaletteColors {
         if (contrastRatio(foreground, background) >= MIN_CONTRAST_RATIO) {
             return foreground;
         }
-        return isDark(background) ? Color.WHITE : Color.BLACK;
+        return TurboismThemeTokens.isDark(background) ? Color.WHITE : Color.BLACK;
     }
 
     /**
@@ -67,23 +67,24 @@ final class PaletteColors {
      */
     static Color secondaryForeground(final Color background, final Color foreground, final boolean selected) {
         final double weight = selected ? 0.80 : 0.68;
-        return ensureContrast(blend(foreground, background, weight), background, foreground);
+        return ensureContrast(TurboismThemeTokens.blend(foreground, background, weight), background, foreground);
     }
 
     /** Computes a readable (&ge; 4.5:1) muted foreground color for section header labels. */
     static Color sectionHeaderForeground(final Color background, final Color foreground) {
-        return ensureContrast(blend(foreground, background, 0.62), background, foreground);
+        return ensureContrast(TurboismThemeTokens.blend(foreground, background, 0.62), background, foreground);
     }
 
     /** Subtle tinted surface for the inline error banner. */
     static Color bannerBackground(final Color panelBackground) {
-        final Color tint = isDark(panelBackground) ? new Color(0x6B1C23) : new Color(0xFDE8E8);
-        return blend(tint, panelBackground, isDark(panelBackground) ? 0.55 : 0.85);
+        final boolean dark = TurboismThemeTokens.isDark(panelBackground);
+        final Color tint = dark ? new Color(0x6B1C23) : new Color(0xFDE8E8);
+        return TurboismThemeTokens.blend(tint, panelBackground, dark ? 0.55 : 0.85);
     }
 
     /** Left-edge accent stripe for the inline error banner. */
     static Color bannerAccent(final Color panelBackground) {
-        return isDark(panelBackground) ? new Color(0xEEC200) : new Color(0xC81E1E);
+        return TurboismThemeTokens.isDark(panelBackground) ? new Color(0xEEC200) : new Color(0xC81E1E);
     }
 
     /** High-contrast foreground for text inside the inline error banner. */
@@ -91,38 +92,37 @@ final class PaletteColors {
         if (contrastRatio(panelForeground, bannerBackground) >= MIN_CONTRAST_RATIO) {
             return panelForeground;
         }
-        return isDark(bannerBackground) ? new Color(0xF5F5F7) : new Color(0x1F1F22);
+        return TurboismThemeTokens.isDark(bannerBackground) ? new Color(0xF5F5F7) : new Color(0x1F1F22);
     }
 
     /** Subtle 1px divider color derived from background and foreground. */
     static Color dividerColor(final Color background, final Color foreground) {
-        return blend(foreground, background, isDark(background) ? 0.20 : 0.16);
+        return TurboismThemeTokens.blend(
+                foreground, background, TurboismThemeTokens.isDark(background) ? 0.20 : 0.16);
     }
 
     /** Subtle pill background for inline keyboard shortcut badges. */
     static Color badgeBackground(final Color rowBackground, final Color rowForeground, final boolean selected) {
+        final boolean dark = TurboismThemeTokens.isDark(rowBackground);
         if (selected) {
-            return isDark(rowBackground)
-                    ? blend(Color.BLACK, rowBackground, 0.28)
-                    : blend(Color.WHITE, rowBackground, 0.35);
+            return dark
+                    ? TurboismThemeTokens.blend(Color.BLACK, rowBackground, 0.28)
+                    : TurboismThemeTokens.blend(Color.WHITE, rowBackground, 0.35);
         }
-        return blend(rowForeground, rowBackground, isDark(rowBackground) ? 0.14 : 0.08);
+        return TurboismThemeTokens.blend(rowForeground, rowBackground, dark ? 0.14 : 0.08);
     }
 
     /** Subtle 1px border for inline keyboard shortcut badges. */
     static Color badgeBorder(final Color rowBackground, final Color rowForeground, final boolean selected) {
-        final double weight = selected ? 0.38 : (isDark(rowBackground) ? 0.28 : 0.22);
-        return blend(rowForeground, rowBackground, weight);
+        final double weight = selected ? 0.38 : (TurboismThemeTokens.isDark(rowBackground) ? 0.28 : 0.22);
+        return TurboismThemeTokens.blend(rowForeground, rowBackground, weight);
     }
 
     /** Contrast-verified (&ge; 4.5:1) foreground for text inside an inline shortcut badge. */
     static Color badgeForeground(final Color badgeBackground, final Color rowForeground, final boolean selected) {
         final double weight = selected ? 0.92 : 0.82;
-        return ensureContrast(blend(rowForeground, badgeBackground, weight), badgeBackground, rowForeground);
-    }
-
-    static boolean isDark(final Color color) {
-        return TurboismThemeTokens.isDark(color);
+        return ensureContrast(
+                TurboismThemeTokens.blend(rowForeground, badgeBackground, weight), badgeBackground, rowForeground);
     }
 
     /** WCAG 2.1 relative luminance in {@code [0.0, 1.0]}. */
@@ -153,23 +153,14 @@ final class PaletteColors {
         // Step toward fallback (or white/black) until minimum contrast is reached.
         final Color target = contrastRatio(fallback, background) >= MIN_CONTRAST_RATIO
                 ? fallback
-                : (isDark(background) ? Color.WHITE : Color.BLACK);
+                : (TurboismThemeTokens.isDark(background) ? Color.WHITE : Color.BLACK);
         for (int step = 1; step <= 10; step++) {
-            final Color candidate = blend(target, preferred, step / 10.0);
+            final Color candidate = TurboismThemeTokens.blend(target, preferred, step / 10.0);
             if (contrastRatio(candidate, background) >= MIN_CONTRAST_RATIO) {
                 return candidate;
             }
         }
         return target;
-    }
-
-    static Color blend(final Color a, final Color b, final double weightA) {
-        final double clamped = Math.max(0.0, Math.min(1.0, weightA));
-        final double weightB = 1.0 - clamped;
-        final int r = (int) Math.round(a.getRed() * clamped + b.getRed() * weightB);
-        final int g = (int) Math.round(a.getGreen() * clamped + b.getGreen() * weightB);
-        final int bl = (int) Math.round(a.getBlue() * clamped + b.getBlue() * weightB);
-        return new Color(Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, bl)));
     }
 
     private static double linearize(final double channel) {

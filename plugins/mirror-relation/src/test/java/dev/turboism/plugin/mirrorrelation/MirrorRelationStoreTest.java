@@ -1,5 +1,10 @@
 package dev.turboism.plugin.mirrorrelation;
 
+import dev.turboism.plugin.mirrorrelation.domain.MirrorRelationStore;
+import dev.turboism.plugin.mirrorrelation.domain.MirrorRelationParameterSuggestion;
+import dev.turboism.plugin.mirrorrelation.ui.MirrorRelationInspectorView;
+import dev.turboism.plugin.mirrorrelation.ui.MirrorRelationIcons;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

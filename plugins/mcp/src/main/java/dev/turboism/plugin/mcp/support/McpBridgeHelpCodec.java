@@ -430,7 +430,7 @@ final class McpBridgeHelpCodec {
             sb.append(n);
         } else if (value instanceof String s) {
             sb.append('"');
-            appendEscapedJson(sb, s);
+            sb.append(McpBridgeJson.escape(s));
             sb.append('"');
         } else if (value instanceof Map<?, ?> map) {
             sb.append('{');
@@ -441,7 +441,7 @@ final class McpBridgeHelpCodec {
                 }
                 first = false;
                 sb.append('"');
-                appendEscapedJson(sb, String.valueOf(entry.getKey()));
+                sb.append(McpBridgeJson.escape(String.valueOf(entry.getKey())));
                 sb.append("\":");
                 writeJson(sb, entry.getValue());
             }
@@ -457,30 +457,8 @@ final class McpBridgeHelpCodec {
             sb.append(']');
         } else {
             sb.append('"');
-            appendEscapedJson(sb, String.valueOf(value));
+            sb.append(McpBridgeJson.escape(String.valueOf(value)));
             sb.append('"');
-        }
-    }
-
-    private static void appendEscapedJson(final StringBuilder sb, final String value) {
-        for (int i = 0; i < value.length(); i++) {
-            final char c = value.charAt(i);
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\b' -> sb.append("\\b");
-                case '\f' -> sb.append("\\f");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
         }
     }
 
