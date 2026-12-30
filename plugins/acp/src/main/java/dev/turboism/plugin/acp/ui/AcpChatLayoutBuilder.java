@@ -127,8 +127,7 @@ final class AcpChatLayoutBuilder {
         window.saveSettings.setName("turboism-acp.save-settings");
         window.settingsStatus.setName("turboism-acp.settings-status");
         window.sessionList.setName("turboism-acp.sessions");
-        AcpSessionActions.configureSearchComponents(
-                window.sessionSearch, window.sessionEmptyState, window.sessionEmptyClear, window.localization);
+        AcpSessionActions.configureSearchField(window.sessionSearch, window.localization);
         window.newSession.setName("turboism-acp.new-session");
         window.openGuide.setName(NAME_OPEN_GUIDE);
         window.openSettings.setName("turboism-acp.open-settings");
@@ -310,7 +309,6 @@ final class AcpChatLayoutBuilder {
         AcpThemeControls.styleMutedLabel(window.agentHint);
         AcpThemeControls.styleMutedLabel(window.proxyHint);
         AcpThemeControls.styleMutedLabel(window.settingsStatus);
-        AcpThemeControls.styleMutedLabel(window.sessionEmptyState);
         AcpThemeControls.styleTextField(window.sessionSearch);
         AcpThemeControls.styleTextField(window.customCommand);
         AcpThemeControls.styleTextField(window.proxyAddress);
@@ -542,14 +540,12 @@ final class AcpChatLayoutBuilder {
                 sessionHeader,
                 window.sessionSearch,
                 window.sessionList,
-                window.sessionEmptyPanel,
-                window.sessionEmptyState,
-                window.sessionEmptyClear,
                 window.sessionListCards,
                 window.sessionListContainer,
                 SESSION_CARD_LIST,
                 SESSION_CARD_EMPTY,
-                SESSION_PADDING);
+                SESSION_PADDING,
+                window.localization);
 
         window.conversation.setBorder(BorderFactory.createEmptyBorder(
                 CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET));
@@ -890,19 +886,11 @@ final class AcpChatLayoutBuilder {
         window.composerTrack.stopAnimations();
         window.scrollTrack.stop();
         if (window.composerCard != null) window.composerCard.stopAnimations();
-        if (window.guideWindow != null) {
-            window.guideWindow.dispose();
-            window.guideWindow = null;
-            window.guideOwner = null;
-        }
+        window.dialogs.disposeGuideWindow();
         window.agentFrame.dispose();
         window.settingsFrame.dispose();
         window.sessionPresenter.closeSessionCreateProgress();
-        if (window.activePermissionDialog != null) window.activePermissionDialog.dispose();
-        if (window.activeCustomCommandDialog != null) window.activeCustomCommandDialog.dispose();
-        if (window.activeRenameDialog != null) window.activeRenameDialog.dispose();
-        if (window.activeDeleteDialog != null) window.activeDeleteDialog.dispose();
-        if (window.activeExportOverwriteDialog != null) window.activeExportOverwriteDialog.dispose();
+        window.dialogs.disposeActiveDialogs();
     }
 
     void bindProjectAccess(final dev.turboism.plugin.acp.support.AcpProjectAccess access, final Runnable reload) {

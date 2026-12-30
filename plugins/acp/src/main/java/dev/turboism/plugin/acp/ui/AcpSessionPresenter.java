@@ -35,6 +35,8 @@ final class AcpSessionPresenter {
 
     final AcpChatWindow window;
     private Predicate<SessionItem> deleteSessionConfirmer;
+    private TurboismProgressDialog sessionCreateProgress;
+    private boolean creatingSession;
 
     AcpSessionPresenter(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
@@ -330,14 +332,14 @@ final class AcpSessionPresenter {
 
     void showSessionCreating(final boolean creating) {
         if (!window.acceptingEvents.get()) return;
-        window.creatingSession = creating;
+        creatingSession = creating;
         if (creating) {
             window.newSession.setEnabled(false);
-            if (window.sessionCreateProgress == null && window.agentFrame.isShowing()) {
-                window.sessionCreateProgress = new TurboismProgressDialog(
+            if (sessionCreateProgress == null && window.agentFrame.isShowing()) {
+                sessionCreateProgress = new TurboismProgressDialog(
                         window.localization.text(NEW_SESSION_TITLE_KEY),
                         window.localization.text(SESSION_CREATING_STATUS_KEY));
-                window.sessionCreateProgress.show(window.agentFrame);
+                sessionCreateProgress.show(window.agentFrame);
             }
             return;
         }
@@ -346,8 +348,8 @@ final class AcpSessionPresenter {
     }
 
     void closeSessionCreateProgress() {
-        final TurboismProgressDialog active = window.sessionCreateProgress;
-        window.sessionCreateProgress = null;
+        final TurboismProgressDialog active = sessionCreateProgress;
+        sessionCreateProgress = null;
         if (active != null) active.close();
     }
 
@@ -557,12 +559,12 @@ final class AcpSessionPresenter {
         if (!window.acceptingEvents.get() || item == null || window.prompting) return false;
         final AtomicBoolean confirmed = new AtomicBoolean(false);
         final JDialog dialog = createDeleteSessionDialog(window.agentFrame, item, () -> confirmed.set(true));
-        window.activeDeleteDialog = dialog;
+        window.dialogs.trackActiveDialog(dialog);
         try {
             dialog.setVisible(true);
             return confirmed.get();
         } finally {
-            if (window.activeDeleteDialog == dialog) window.activeDeleteDialog = null;
+            window.dialogs.untrackActiveDialog(dialog);
             dialog.dispose();
         }
     }
@@ -579,12 +581,12 @@ final class AcpSessionPresenter {
                 : target.getFileName().toString();
         final AtomicBoolean confirmed = new AtomicBoolean(false);
         final JDialog dialog = createExportOverwriteDialog(window.agentFrame, fileName, () -> confirmed.set(true));
-        window.activeExportOverwriteDialog = dialog;
+        window.dialogs.trackActiveDialog(dialog);
         try {
             dialog.setVisible(true);
             return confirmed.get();
         } finally {
-            if (window.activeExportOverwriteDialog == dialog) window.activeExportOverwriteDialog = null;
+            window.dialogs.untrackActiveDialog(dialog);
             dialog.dispose();
         }
     }
@@ -635,11 +637,11 @@ final class AcpSessionPresenter {
                 window.onRenameSession.accept(item.sessionId(), title);
             }
         });
-        window.activeRenameDialog = dialog;
+        window.dialogs.trackActiveDialog(dialog);
         try {
             dialog.setVisible(true);
         } finally {
-            if (window.activeRenameDialog == dialog) window.activeRenameDialog = null;
+            window.dialogs.untrackActiveDialog(dialog);
             dialog.dispose();
         }
     }
@@ -845,7 +847,7 @@ final class AcpSessionPresenter {
         window.attach.setEnabled(!busy && window.attachmentLoads == 0);
         window.composerAgent.setEnabled(!window.connecting && !busy);
         window.composerPermissionMode.setEnabled(true);
-        window.newSession.setEnabled(connectionReady && !busy && !window.creatingSession);
+        window.newSession.setEnabled(connectionReady && !busy && !creatingSession);
         window.reloadSession.setEnabled(connectionReady && !busy && window.durableSessionsAvailable);
         updateExportButtonEnabled();
         window.sessionList.setEnabled(!window.connecting

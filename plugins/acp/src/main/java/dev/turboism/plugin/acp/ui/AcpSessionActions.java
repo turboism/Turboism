@@ -109,50 +109,23 @@ final class AcpSessionActions {
         return !item.model().isBlank() && item.model().toLowerCase(Locale.ROOT).contains(normalizedQuery);
     }
 
-    static void configureSearchComponents(
-            final JTextField sessionSearch,
-            final JLabel sessionEmptyState,
-            final JButton sessionEmptyClear,
-            final PluginLocalization localization) {
+    static void configureSearchField(final JTextField sessionSearch, final PluginLocalization localization) {
         sessionSearch.setName("turboism-acp.session-search");
         final String placeholder = localization.text("session.search.placeholder");
         sessionSearch.setToolTipText(placeholder);
         sessionSearch.getAccessibleContext().setAccessibleName(placeholder);
-        sessionEmptyState.setName("turboism-acp.session-search-empty");
-        sessionEmptyState.putClientProperty("html.disable", true);
-        final String emptyText = localization.text("session.search.empty");
-        sessionEmptyState.setText(emptyText);
-        sessionEmptyState.getAccessibleContext().setAccessibleName(emptyText);
-        sessionEmptyState.setHorizontalAlignment(SwingConstants.CENTER);
-        sessionEmptyState.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        sessionEmptyClear.setName("turboism-acp.session-search-clear");
-        final String clearText = localization.text("session.search.clear");
-        sessionEmptyClear.setText(clearText);
-        sessionEmptyClear.setToolTipText(clearText);
-        sessionEmptyClear.getAccessibleContext().setAccessibleName(clearText);
-        sessionEmptyClear.setAlignmentX(Component.CENTER_ALIGNMENT);
-        AcpThemeControls.styleButton(sessionEmptyClear, AcpThemeControls.ButtonVariant.SECONDARY);
-        sessionEmptyClear.addActionListener(ignored -> {
-            if (!sessionSearch.getText().isEmpty()) {
-                sessionSearch.setText("");
-            }
-            sessionSearch.requestFocusInWindow();
-        });
     }
 
     static JPanel buildSidebarPanel(
             final JPanel sessionHeader,
             final JTextField sessionSearch,
             final AcpAnimatedSessionList sessionList,
-            final JPanel sessionEmptyPanel,
-            final JLabel sessionEmptyState,
-            final JButton sessionEmptyClear,
             final java.awt.CardLayout sessionListCards,
             final JPanel sessionListContainer,
             final String listCard,
             final String emptyCard,
-            final int sessionPadding) {
+            final int sessionPadding,
+            final PluginLocalization localization) {
         final JPanel sessionPanel = new JPanel(new BorderLayout());
         sessionPanel.setMinimumSize(new java.awt.Dimension(180, 0));
         final JPanel sessionSearchWrapper = new JPanel(new BorderLayout());
@@ -167,8 +140,33 @@ final class AcpSessionActions {
         sessionScroll.setHorizontalScrollBarPolicy(javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         AcpThemeControls.configureScrollPane(sessionScroll, true);
 
+        final JLabel sessionEmptyState = new JLabel();
+        sessionEmptyState.setName("turboism-acp.session-search-empty");
+        sessionEmptyState.putClientProperty("html.disable", true);
+        final String emptyText = localization.text("session.search.empty");
+        sessionEmptyState.setText(emptyText);
+        sessionEmptyState.getAccessibleContext().setAccessibleName(emptyText);
+        sessionEmptyState.setHorizontalAlignment(SwingConstants.CENTER);
+        sessionEmptyState.setAlignmentX(Component.CENTER_ALIGNMENT);
+        AcpThemeControls.styleMutedLabel(sessionEmptyState);
+
+        final JButton sessionEmptyClear = new JButton();
+        sessionEmptyClear.setName("turboism-acp.session-search-clear");
+        final String clearText = localization.text("session.search.clear");
+        sessionEmptyClear.setText(clearText);
+        sessionEmptyClear.setToolTipText(clearText);
+        sessionEmptyClear.getAccessibleContext().setAccessibleName(clearText);
+        sessionEmptyClear.setAlignmentX(Component.CENTER_ALIGNMENT);
+        AcpThemeControls.styleButton(sessionEmptyClear, AcpThemeControls.ButtonVariant.SECONDARY);
+        sessionEmptyClear.addActionListener(ignored -> {
+            if (!sessionSearch.getText().isEmpty()) {
+                sessionSearch.setText("");
+            }
+            sessionSearch.requestFocusInWindow();
+        });
+
+        final JPanel sessionEmptyPanel = new JPanel(new BorderLayout());
         sessionEmptyPanel.setName("turboism-acp.session-search-empty-panel");
-        sessionEmptyPanel.removeAll();
         final JPanel emptyStack = new JPanel();
         emptyStack.setLayout(new BoxLayout(emptyStack, BoxLayout.Y_AXIS));
         emptyStack.setBorder(BorderFactory.createEmptyBorder(24, 12, 12, 12));
