@@ -541,7 +541,10 @@ private fun checkAsmDependencies(project: Project, state: BoundaryState) {
                 project.path == ":runtime" &&
                     dependency.name == "asm" &&
                     dependency.version == "9.7.1" &&
-                    project.configurations.getByName("implementation").dependencies.contains(dependency)
+                    project.configurations
+                        .getByName("implementation")
+                        .dependencies
+                        .contains(dependency)
             if (!admitted) {
                 state.reject(
                     "Only :runtime implementation(${admittedAsmGroup}:asm:9.7.1) is admitted; " +

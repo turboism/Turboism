@@ -41,11 +41,6 @@
       "max_matches": 1,
       "rationale": "Dedicated storage deleter enforcing DeleteBudget quotas, cancellation, and ExistingPathVerifier symlink-escape reporting."
     },
-    "runtime/src/tooling/java/dev/turboism/mapping/draft/AtomicMover.java": {
-      "category": "build-tooling-atomic-move",
-      "max_matches": 1,
-      "rationale": "Build-time mapping review tooling helper compiled outside the runtime JAR."
-    },
     "runtime/src/tooling/java/dev/turboism/mapping/draft/FileSafety.java": {
       "category": "build-tooling-sha256",
       "max_matches": 1,
