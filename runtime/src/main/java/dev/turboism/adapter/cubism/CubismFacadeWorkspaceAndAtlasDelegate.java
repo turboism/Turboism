@@ -254,7 +254,14 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
                     final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind,
                     final dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate update) {
                 requireWrite("deformBrush.update");
-                return delegate.update(kind, update);
+                final String subject = kind == null ? null : kind.name();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_DEFORM_BRUSH_SETTINGS,
+                        subject,
+                        () -> delegate.update(kind, update),
+                        java.util.Objects::nonNull);
             }
 
             @Override
@@ -262,14 +269,28 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
                     final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind,
                     final dev.turboism.sdk.cubism.deformbrush.DeformBrushShape shape) {
                 requireWrite("deformBrush.setShape");
-                return delegate.setShape(kind, shape);
+                final String subject = kind == null ? null : kind.name();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_DEFORM_BRUSH_SETTINGS,
+                        subject,
+                        () -> delegate.setShape(kind, shape),
+                        java.util.Objects::nonNull);
             }
 
             @Override
             public dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot setRotationDegrees(
                     final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind, final float rotationDegrees) {
                 requireWrite("deformBrush.setRotationDegrees");
-                return delegate.setRotationDegrees(kind, rotationDegrees);
+                final String subject = kind == null ? null : kind.name();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_DEFORM_BRUSH_SETTINGS,
+                        subject,
+                        () -> delegate.setRotationDegrees(kind, rotationDegrees),
+                        java.util.Objects::nonNull);
             }
         };
     }

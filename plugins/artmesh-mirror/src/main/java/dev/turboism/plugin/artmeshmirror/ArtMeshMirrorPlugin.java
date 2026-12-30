@@ -113,8 +113,15 @@ public final class ArtMeshMirrorPlugin implements TurboismPlugin {
 
     @Override
     public void disable() {
-        if (mirror != null) mirror.setEnabled(false);
-        clearHint();
+        try {
+            if (mirror != null) {
+                mirror.setEnabled(false);
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort teardown; a subscriber veto or unavailable bridge must not abort disable cleanup.
+        } finally {
+            clearHint();
+        }
     }
 
     static UiRasterImage icon(boolean enabled) {

@@ -246,7 +246,7 @@ final class HostConnectionBinding {
             return;
         }
         final var service = new dev.turboism.adapter.cubism.deformbrush.RuntimeDeformBrushService(
-                deformBrushResolverOpt.orElseThrow());
+                deformBrushResolverOpt.orElseThrow(), coordinators.deformBrushLifecycleEvents());
         coordinators.dynamicDeformBrush().connect(service);
     }
 

@@ -12,9 +12,11 @@ import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
 import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
@@ -34,6 +36,7 @@ import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -262,6 +265,15 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == MirrorRelationLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT);
         }
+        if (subscriptionType == DeformBrushLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT);
+        }
+        if (subscriptionType == ModelingGuideLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT);
+        }
+        if (subscriptionType == ArtMeshMirrorLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT);
+        }
         if (subscriptionType == DocumentArchiveLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT);
         }
@@ -329,6 +341,9 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, ModelTemplateLifecycleEvent.class)
                 || covers(subscriptionType, MeshEditLifecycleEvent.class)
                 || covers(subscriptionType, MirrorRelationLifecycleEvent.class)
+                || covers(subscriptionType, DeformBrushLifecycleEvent.class)
+                || covers(subscriptionType, ModelingGuideLifecycleEvent.class)
+                || covers(subscriptionType, ArtMeshMirrorLifecycleEvent.class)
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)

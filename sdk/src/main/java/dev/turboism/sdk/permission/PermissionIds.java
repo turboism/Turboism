@@ -187,6 +187,12 @@ public final class PermissionIds {
             "turboism.cubism.animation-parameter-bookmark.intercept";
     /** Constant for turboism cubism mirror-relation intercept. */
     public static final String TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT = "turboism.cubism.mirror-relation.intercept";
+    /** Constant for turboism cubism deform-brush intercept. */
+    public static final String TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT = "turboism.cubism.deform-brush.intercept";
+    /** Constant for turboism cubism modeling-guide intercept. */
+    public static final String TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT = "turboism.cubism.modeling-guide.intercept";
+    /** Constant for turboism cubism art-mesh-mirror intercept. */
+    public static final String TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT = "turboism.cubism.art-mesh-mirror.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */

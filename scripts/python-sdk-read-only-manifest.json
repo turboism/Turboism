@@ -946,6 +946,46 @@
     "method": "event",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent",
+    "method": "targetEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto",
+    "method": "targetEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ArtMeshMirrorLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/AuthoringTransactionLifecycleEvent",
     "method": "kind",
     "readOnly": true
@@ -988,6 +1028,46 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/CubismOperationLifecycleEvent",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformBrushLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/DeformerLockEvent",
@@ -1544,6 +1624,62 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ModelUpdateEvent",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent",
+    "method": "angleDegrees",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent",
+    "method": "directionConstraintEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent",
+    "method": "guideId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "angleDegrees",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "directionConstraintEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "guideId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ModelingGuideLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/OwViewerLifecycleEvent",
@@ -4346,22 +4482,6 @@
     "method": "visibleInHierarchy",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateAll",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateChildPoints",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateDeformers",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateWarp",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "autoRefreshAvailable",
     "readOnly": true
@@ -4380,6 +4500,22 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "positions",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateAll",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateChildPoints",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateDeformers",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateWarp",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformers",
@@ -4844,26 +4980,6 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectOperationException",
     "method": "committedReference",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
-    "method": "findNode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
-    "method": "fromModel",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
-    "method": "previewDelete",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
-    "method": "queryRelations",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
-    "method": "unavailableExtractors",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelObjectService",
@@ -6374,6 +6490,26 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/service/query/ModelHierarchyQueryService",
     "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "findNode",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "previewDelete",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "queryRelations",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "unavailableExtractors",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/service/query/SelectionQueryService",

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.host.connect;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
@@ -10,12 +11,18 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Stable fail-closed deform-brush service rebound with the active verified host session. */
-public final class DynamicDeformBrushService implements DeformBrushService {
+public final class DynamicDeformBrushService
+        implements DeformBrushService, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private DeformBrushService current = DeformBrushService.unavailable();
 
     /** Creates an initially unavailable dynamic deform-brush service. */
     public DynamicDeformBrushService() {}
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(active());
+    }
 
     /**
      * Rebinds this proxy to the verified host-backed deform-brush service.

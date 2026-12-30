@@ -8,21 +8,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
+import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
+import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.id.RawImageId;
@@ -52,7 +57,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(14, probes.size(), "Expected all 14 lifecycle event publishers to be covered");
+            assertEquals(17, probes.size(), "Expected all 17 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -448,6 +453,110 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         MirrorRelationLifecycleEvent.Operation.DUPLICATE_MIRRORED,
                                         "model-guid",
                                         Optional.of("rel-1"),
+                                        Optional.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "deformBrush",
+                        coordinators.deformBrushLifecycleEvents()::attachEventBroker,
+                        DeformBrushLifecycleEvent.BeforeVeto.class,
+                        DeformBrushLifecycleEvent.Before.class,
+                        DeformBrushLifecycleEvent.On.class,
+                        DeformBrushLifecycleEvent.After.class,
+                        () -> coordinators
+                                .deformBrushLifecycleEvents()
+                                .veto(
+                                        DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                                        DeformBrushKind.DEFORM,
+                                        Optional.empty()),
+                        () -> coordinators
+                                .deformBrushLifecycleEvents()
+                                .before(
+                                        DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                                        DeformBrushKind.DEFORM,
+                                        Optional.empty()),
+                        () -> coordinators
+                                .deformBrushLifecycleEvents()
+                                .on(
+                                        DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                                        DeformBrushKind.DEFORM,
+                                        Optional.empty()),
+                        () -> coordinators
+                                .deformBrushLifecycleEvents()
+                                .after(
+                                        DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                                        DeformBrushKind.DEFORM,
+                                        Optional.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "modelingGuide",
+                        coordinators.modelingGuideLifecycleEvents()::attachEventBroker,
+                        ModelingGuideLifecycleEvent.BeforeVeto.class,
+                        ModelingGuideLifecycleEvent.Before.class,
+                        ModelingGuideLifecycleEvent.On.class,
+                        ModelingGuideLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelingGuideLifecycleEvents()
+                                .veto(
+                                        ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                                        Optional.of(GuideId.of("guide-1")),
+                                        Optional.of(15.0f),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .modelingGuideLifecycleEvents()
+                                .before(
+                                        ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                                        Optional.of(GuideId.of("guide-1")),
+                                        Optional.of(15.0f),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .modelingGuideLifecycleEvents()
+                                .on(
+                                        ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                                        Optional.of(GuideId.of("guide-1")),
+                                        Optional.of(15.0f),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .modelingGuideLifecycleEvents()
+                                .after(
+                                        ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                                        Optional.of(GuideId.of("guide-1")),
+                                        Optional.of(15.0f),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "artMeshMirror",
+                        coordinators.artMeshMirrorLifecycleEvents()::attachEventBroker,
+                        ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
+                        ArtMeshMirrorLifecycleEvent.Before.class,
+                        ArtMeshMirrorLifecycleEvent.On.class,
+                        ArtMeshMirrorLifecycleEvent.After.class,
+                        () -> coordinators
+                                .artMeshMirrorLifecycleEvents()
+                                .veto(
+                                        ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                                        Optional.of(true),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .artMeshMirrorLifecycleEvents()
+                                .before(
+                                        ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                                        Optional.of(true),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .artMeshMirrorLifecycleEvents()
+                                .on(
+                                        ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                                        Optional.of(true),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .artMeshMirrorLifecycleEvents()
+                                .after(
+                                        ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                                        Optional.of(true),
                                         Optional.empty(),
                                         true)),
                 new PublisherProbe(

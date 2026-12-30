@@ -12,9 +12,11 @@ import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
 import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
@@ -34,6 +36,7 @@ import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -115,6 +118,9 @@ public final class RuntimeEventContractCatalog {
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
             MirrorRelationLifecycleEvent.class,
+            DeformBrushLifecycleEvent.class,
+            ModelingGuideLifecycleEvent.class,
+            ArtMeshMirrorLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
@@ -227,6 +233,9 @@ public final class RuntimeEventContractCatalog {
             HostTableEvent.class,
             DocumentArchiveLifecycleEvent.class,
             DocumentArchiveSettingsChangedEvent.class,
+            DeformBrushLifecycleEvent.class,
+            ModelingGuideLifecycleEvent.class,
+            ArtMeshMirrorLifecycleEvent.class,
             WorkspaceLifecycleEvent.class,
             WorkspaceLifecycleEvent.Family.class);
 

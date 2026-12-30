@@ -346,7 +346,13 @@ public enum CubismOperation {
     /** Imports model object IDs and names from CSV. */
     IMPORT_MODEL_IDS("cubism.editor.model-ids.import"),
     /** Updates ArtPath control-point surface bindings to ArtMeshes. */
-    UPDATE_ART_PATH_POINT_BINDINGS("cubism.model.art-path.update-point-bindings");
+    UPDATE_ART_PATH_POINT_BINDINGS("cubism.model.art-path.update-point-bindings"),
+    /** Updates Deform Brush settings, shape, or rotation. */
+    UPDATE_DEFORM_BRUSH_SETTINGS("cubism.editor.deform-brush.update-settings"),
+    /** Updates modeling guide angles or direction-constraint state. */
+    UPDATE_MODELING_GUIDE("cubism.editor.modeling-guide.update"),
+    /** Enables, disables, or resets the axis for ArtMesh symmetry mirroring. */
+    UPDATE_ART_MESH_MIRROR("cubism.editor.art-mesh-mirror.update");
 
     private final String id;
 

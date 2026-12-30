@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.deformbrush;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
@@ -9,12 +11,16 @@ import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushShape;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -25,7 +31,30 @@ import java.util.function.Supplier;
  * {@link GeneratedDeformBrushCallSites} derived from {@link VerifiedMemberResolver}. Operations
  * are strictly on-demand and EDT-safe without background timers or polling loops.</p>
  */
-public final class RuntimeDeformBrushService implements DeformBrushService, AutoCloseable {
+public final class RuntimeDeformBrushService
+        implements DeformBrushService, AutoCloseable, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
+
+    /**
+     * Optional semantic operation lifecycle runner used when invoked directly outside the Cubism
+     * facade's deferred semantic scope.
+     */
+    @FunctionalInterface
+    public interface SemanticLifecycleRunner {
+        /**
+         * Runs one admitted semantic operation and reports whether it succeeded.
+         *
+         * @param operation semantic operation identity
+         * @param origin operation origin
+         * @param subjectId optional subject identifier
+         * @param admittedOutcome admitted write returning {@code true} on success
+         * @return {@code true} when the operation succeeded
+         */
+        boolean run(
+                CubismOperation operation,
+                CubismOperationOrigin origin,
+                Optional<String> subjectId,
+                BooleanSupplier admittedOutcome);
+    }
 
     /**
      * Execution strategy for running host brush reads and writes on the Swing EDT.
@@ -41,6 +70,8 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
     private final BrushHandles expansionHandles;
     private final BrushHandles meshEditorHandles;
     private final EdtExecutor edtExecutor;
+    private final DeformBrushLifecycleEvents lifecycleEvents;
+    private final SemanticLifecycleRunner semanticLifecycle;
     private final DeformBrushCapabilities capabilities;
 
     /**
@@ -50,11 +81,50 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
      *     fail-closed unavailable behavior
      */
     public RuntimeDeformBrushService(final VerifiedMemberResolver resolver) {
-        this(resolver, RuntimeDeformBrushService::runOnEdt);
+        this(resolver, DeformBrushLifecycleEvents.disabled(), null, RuntimeDeformBrushService::runOnEdt);
+    }
+
+    /**
+     * Creates a runtime deform-brush service bound to the given verified resolver and lifecycle
+     * event publisher.
+     *
+     * @param resolver verified resolver for the {@code deform-brush} slice, or {@code null} for
+     *     fail-closed unavailable behavior
+     * @param lifecycleEvents session-scoped lifecycle event publisher
+     */
+    public RuntimeDeformBrushService(
+            final VerifiedMemberResolver resolver, final DeformBrushLifecycleEvents lifecycleEvents) {
+        this(resolver, lifecycleEvents, null, RuntimeDeformBrushService::runOnEdt);
+    }
+
+    /**
+     * Creates a runtime deform-brush service bound to the given verified resolver, lifecycle event
+     * publisher, and optional semantic operation runner.
+     *
+     * @param resolver verified resolver for the {@code deform-brush} slice, or {@code null} for
+     *     fail-closed unavailable behavior
+     * @param lifecycleEvents session-scoped lifecycle event publisher
+     * @param semanticLifecycle optional semantic operation runner for standalone calls
+     */
+    public RuntimeDeformBrushService(
+            final VerifiedMemberResolver resolver,
+            final DeformBrushLifecycleEvents lifecycleEvents,
+            final SemanticLifecycleRunner semanticLifecycle) {
+        this(resolver, lifecycleEvents, semanticLifecycle, RuntimeDeformBrushService::runOnEdt);
     }
 
     RuntimeDeformBrushService(final VerifiedMemberResolver resolver, final EdtExecutor edtExecutor) {
+        this(resolver, DeformBrushLifecycleEvents.disabled(), null, edtExecutor);
+    }
+
+    RuntimeDeformBrushService(
+            final VerifiedMemberResolver resolver,
+            final DeformBrushLifecycleEvents lifecycleEvents,
+            final SemanticLifecycleRunner semanticLifecycle,
+            final EdtExecutor edtExecutor) {
         this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+        this.semanticLifecycle = semanticLifecycle;
         this.callSites = resolver == null ? null : GeneratedDeformBrushCallSites.bind(resolver);
         if (this.callSites == null) {
             this.deformHandles = null;
@@ -129,6 +199,11 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
     }
 
     @Override
+    public boolean isVetoGuarded() {
+        return isAvailable();
+    }
+
+    @Override
     public DeformBrushCapabilities capabilities() {
         return capabilities;
     }
@@ -161,11 +236,54 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(update, "update");
         requireKindSupported(kind);
+        requireShapeAndRotationSupported(update);
+        return executeVetoGuardedWrite(
+                DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                kind,
+                describeUpdate(update),
+                () -> applyUpdate(kind, update));
+    }
+
+    @Override
+    public DeformBrushSettingsSnapshot setShape(final DeformBrushKind kind, final DeformBrushShape shape) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(shape, "shape");
+        requireKindSupported(kind);
+        final DeformBrushSettingsUpdate update =
+                DeformBrushSettingsUpdate.builder().shape(shape).build();
+        requireShapeAndRotationSupported(update);
+        return executeVetoGuardedWrite(
+                DeformBrushLifecycleEvent.Operation.SET_SHAPE,
+                kind,
+                Optional.of("shape=" + shape.name()),
+                () -> applyUpdate(kind, update));
+    }
+
+    @Override
+    public DeformBrushSettingsSnapshot setRotationDegrees(final DeformBrushKind kind, final float rotationDegrees) {
+        Objects.requireNonNull(kind, "kind");
+        requireKindSupported(kind);
+        final DeformBrushSettingsUpdate update = DeformBrushSettingsUpdate.builder()
+                .rotationDegrees(rotationDegrees)
+                .build();
+        requireShapeAndRotationSupported(update);
+        return executeVetoGuardedWrite(
+                DeformBrushLifecycleEvent.Operation.SET_ROTATION,
+                kind,
+                Optional.of("rotationDegrees=" + rotationDegrees),
+                () -> applyUpdate(kind, update));
+    }
+
+    private void requireShapeAndRotationSupported(final DeformBrushSettingsUpdate update) {
         if ((update.shape().isPresent() || update.rotationDegrees().isPresent())
                 && !capabilities.shapeAndRotationSupported()) {
             throw new UnsupportedOperationException(
                     "Deform brush shape and rotation are not supported on this Cubism Editor version.");
         }
+    }
+
+    private DeformBrushSettingsSnapshot applyUpdate(
+            final DeformBrushKind kind, final DeformBrushSettingsUpdate update) {
         return edtExecutor.run(() -> {
             final BrushHandles handles = handlesFor(kind);
             final Object setting = resolveBrushSetting(kind, handles);
@@ -193,21 +311,64 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
         });
     }
 
-    @Override
-    public DeformBrushSettingsSnapshot setShape(final DeformBrushKind kind, final DeformBrushShape shape) {
-        Objects.requireNonNull(kind, "kind");
-        Objects.requireNonNull(shape, "shape");
-        return update(kind, DeformBrushSettingsUpdate.builder().shape(shape).build());
+    private DeformBrushSettingsSnapshot executeVetoGuardedWrite(
+            final DeformBrushLifecycleEvent.Operation operation,
+            final DeformBrushKind kind,
+            final Optional<String> detail,
+            final Supplier<DeformBrushSettingsSnapshot> hostWrite) {
+        if (lifecycleEvents.isActiveOnCurrentThread()) {
+            return hostWrite.get();
+        }
+        final Supplier<DeformBrushSettingsSnapshot> guardedAction = () -> {
+            final Optional<String> vetoReason = lifecycleEvents.veto(operation, kind, detail);
+            if (vetoReason.isPresent()) {
+                throw new LifecycleOperationVetoedException("deformBrush." + operation.name(), vetoReason.get());
+            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        lifecycleEvents.before(operation, kind, detail);
+                        boolean succeeded = false;
+                        try {
+                            final DeformBrushSettingsSnapshot result = lifecycleEvents.runWithinActiveScope(hostWrite);
+                            succeeded = result != null;
+                            if (succeeded) {
+                                lifecycleEvents.on(operation, kind, detail);
+                            }
+                            return result;
+                        } finally {
+                            lifecycleEvents.after(operation, kind, detail, succeeded);
+                        }
+                    },
+                    Objects::nonNull);
+        };
+        if (semanticLifecycle != null) {
+            return DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    admittedOutcome -> semanticLifecycle.run(
+                            CubismOperation.UPDATE_DEFORM_BRUSH_SETTINGS,
+                            CubismOperationOrigin.TURBOISM_API,
+                            Optional.of(kind.name()),
+                            admittedOutcome),
+                    guardedAction);
+        }
+        return guardedAction.get();
     }
 
-    @Override
-    public DeformBrushSettingsSnapshot setRotationDegrees(final DeformBrushKind kind, final float rotationDegrees) {
-        Objects.requireNonNull(kind, "kind");
-        return update(
-                kind,
-                DeformBrushSettingsUpdate.builder()
-                        .rotationDegrees(rotationDegrees)
-                        .build());
+    private static Optional<String> describeUpdate(final DeformBrushSettingsUpdate update) {
+        final StringBuilder sb = new StringBuilder();
+        update.size().ifPresent(v -> appendField(sb, "size", v));
+        update.hardness().ifPresent(v -> appendField(sb, "hardness", v));
+        update.level().ifPresent(v -> appendField(sb, "level", v));
+        update.pressureAdjustsSize().ifPresent(v -> appendField(sb, "pressureAdjustsSize", v));
+        update.shape().ifPresent(v -> appendField(sb, "shape", v.name()));
+        update.rotationDegrees().ifPresent(v -> appendField(sb, "rotationDegrees", v));
+        return sb.isEmpty() ? Optional.empty() : Optional.of(sb.toString());
+    }
+
+    private static void appendField(final StringBuilder sb, final String key, final Object value) {
+        if (!sb.isEmpty()) {
+            sb.append(',');
+        }
+        sb.append(key).append('=').append(value);
     }
 
     @Override

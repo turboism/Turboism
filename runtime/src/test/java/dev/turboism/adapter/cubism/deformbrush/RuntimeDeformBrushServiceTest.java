@@ -153,7 +153,7 @@ final class RuntimeDeformBrushServiceTest {
         return "L" + internal(type) + ";";
     }
 
-    private static List<StaticSelector> buildSelectors(
+    static List<StaticSelector> buildSelectors(
             final boolean includeShapeAndExpansion, final boolean includeMeshEditor) {
         final String appOwner = internal(FakeAppSetting.class);
         final String toolOwner = internal(FakeToolSetting.class);
