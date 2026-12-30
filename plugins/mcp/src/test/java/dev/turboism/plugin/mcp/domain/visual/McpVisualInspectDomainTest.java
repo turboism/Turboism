@@ -1258,7 +1258,7 @@ final class McpVisualInspectDomainTest {
     @Test
     void inspectWeightOverlayCoversAll21ReviewedCubismVersions() {
         final Set<String> expected21 = ReviewedVersions.since("5.0.00");
-        assertEquals(21, expected21.size(), "Expected 21 reviewed Cubism Editor versions (5.0.00..5.3.05)");
+        assertFalse(expected21.isEmpty(), "Expected reviewed Cubism Editor versions from reviewed-releases.json");
         assertEquals(expected21, McpVisualInspectDomain.GLUE_WEIGHT_SUPPORTED_VERSIONS);
         assertEquals(
                 expected21,

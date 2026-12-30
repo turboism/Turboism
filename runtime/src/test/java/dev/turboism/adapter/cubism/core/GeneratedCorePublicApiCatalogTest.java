@@ -18,6 +18,8 @@ class GeneratedCorePublicApiCatalogTest {
     void catalogBindsTheCompleteClassifiedRoster() {
         final List<GeneratedCorePublicApiCatalog.Member> members = GeneratedCorePublicApiCatalog.members();
 
+        // Closed compatibility contract: read-only Core public API catalog generated for frozen host
+        // Cubism Core releases (5.2.03 / 5.3.02); exact counts and SHA-256 guard against silent API drift.
         assertEquals(240, members.size());
         assertEquals(
                 177L,

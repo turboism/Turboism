@@ -113,6 +113,7 @@ public final class McpHttpServer implements AutoCloseable {
     private final McpWindowRateLimiter rateLimiter;
     private volatile boolean requireAuthForRead;
     private volatile Duration sessionIdleTimeout;
+    private volatile McpSessionToolPolicy defaultToolPolicy = McpSessionToolPolicy.DEFAULT;
     private volatile McpSessionRegistry sessions;
     private volatile McpConnectionHistory history;
     private volatile McpEventBroker eventBroker;
@@ -602,6 +603,19 @@ public final class McpHttpServer implements AutoCloseable {
 
     int sessionIdleTimeoutMinutes() {
         return Math.toIntExact(sessionIdleTimeout.toMinutes());
+    }
+
+    /**
+     * Updates the fallback session tool policy used when clients omit policy headers.
+     *
+     * @param policy the fallback session tool policy
+     */
+    public void setDefaultToolPolicy(final McpSessionToolPolicy policy) {
+        this.defaultToolPolicy = Objects.requireNonNull(policy, "policy");
+    }
+
+    McpSessionToolPolicy defaultToolPolicy() {
+        return defaultToolPolicy;
     }
 
     Path connectionFile() {

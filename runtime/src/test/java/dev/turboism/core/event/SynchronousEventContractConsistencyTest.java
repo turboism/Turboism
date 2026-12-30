@@ -188,12 +188,11 @@ final class SynchronousEventContractConsistencyTest {
         final Set<Class<?>> expectedPythonSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
         expectedPythonSyncEvents.addAll(expectedLifecycleBarriers);
 
+        // Closed lifecycle-barrier contract: only the 6 EditorExit/ProjectFile lifecycle events are barriers.
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(78, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(47, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));

@@ -52,6 +52,7 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         final McpHttpServer started;
         try {
             started = McpServerLauncher.start(context(), loadedSettings);
+            applyToolPolicy(started, loadedSettings);
         } catch (IOException e) {
             loadedSettings.disable();
             throw new IllegalStateException("MCP server startup failed", e);
@@ -125,6 +126,14 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         currentServer.setRequestsPerMinute(currentSettings.requestsPerMinute());
         currentServer.setSessionIdleTimeoutMinutes(currentSettings.sessionIdleTimeoutMinutes());
         currentServer.setRequireAuthForRead(currentSettings.requireAuthForRead());
+        applyToolPolicy(currentServer, currentSettings);
+    }
+
+    private static void applyToolPolicy(final McpHttpServer targetServer, final McpPluginSettings currentSettings) {
+        targetServer.setDefaultToolPolicy(McpSessionToolPolicy.parse(
+                currentSettings.defaultToolShape(),
+                currentSettings.defaultToolScope(),
+                String.valueOf(currentSettings.defaultStrictScope())));
     }
 
     private ActionRegistry.Action connectionAction() {

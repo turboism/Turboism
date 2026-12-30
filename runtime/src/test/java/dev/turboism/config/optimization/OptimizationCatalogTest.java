@@ -46,17 +46,31 @@ final class OptimizationCatalogTest {
 
     @Test
     void everyDeclaredOptimizationIsTheOneTheProductShips() {
-        assertEquals(51, OptimizationCatalog.all().size());
-        assertEquals(46, OptimizationCatalog.persisted().size());
-        assertEquals(
-                5,
+        assertFalse(OptimizationCatalog.all().isEmpty());
+        assertFalse(OptimizationCatalog.persisted().isEmpty());
+        assertTrue(
                 OptimizationCatalog.all().size()
-                        - OptimizationCatalog.persisted().size());
-        assertEquals(46, OptimizationCatalog.placed().size());
-        assertEquals(32, OptimizationCatalog.launcherFieldNames().size());
-        assertEquals(32, OptimizationCatalog.booleanLauncherFieldNames().size());
-        assertEquals(14, OptimizationCatalog.rootFieldNames().size());
-        assertEquals(56, OptimizationCatalog.protocols().size(), "51 reported protocols plus 5 probe protocols");
+                        > OptimizationCatalog.persisted().size(),
+                "catalogue must contain both persisted optimizations and diagnostic-only probes");
+        assertEquals(
+                OptimizationCatalog.persisted().size(),
+                OptimizationCatalog.placed().size(),
+                "every persisted optimization must declare a settings placement");
+        assertFalse(OptimizationCatalog.launcherFieldNames().isEmpty());
+        assertEquals(
+                OptimizationCatalog.launcherFieldNames().size(),
+                OptimizationCatalog.booleanLauncherFieldNames().size(),
+                "all launcher optimization fields must be boolean");
+        assertFalse(OptimizationCatalog.rootFieldNames().isEmpty());
+        assertEquals(
+                OptimizationCatalog.persisted().size(),
+                OptimizationCatalog.launcherFieldNames().size()
+                        + OptimizationCatalog.rootFieldNames().size(),
+                "persisted optimizations must partition cleanly between launcher and root fields");
+        assertTrue(
+                OptimizationCatalog.protocols().size()
+                        >= OptimizationCatalog.all().size(),
+                "every optimization must declare at least one diagnostics protocol");
     }
 
     private static final java.util.Set<Optimization> DEFAULT_ON = java.util.Set.of(

@@ -56,9 +56,15 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(38, contracts.size());
+        assertFalse(contracts.isEmpty(), "typedContracts must not be empty");
+        assertEquals(
+                McpParameterizedCommandRegistry.defaultRegistry()
+                        .typedContracts()
+                        .size(),
+                contracts.size());
         final List<?> nonHeadlessUiCommands = (List<?>) commandResult.content().get("nonHeadlessUiCommands");
-        assertEquals(18, nonHeadlessUiCommands.size());
+        assertFalse(nonHeadlessUiCommands.isEmpty(), "nonHeadlessUiCommands must not be empty");
+        assertEquals(McpParameterizedCommandRegistry.NON_HEADLESS_UI_COMMANDS.size(), nonHeadlessUiCommands.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
         assertFalse(Json.stringify(commandResult.content()).contains("\"path\""));
     }

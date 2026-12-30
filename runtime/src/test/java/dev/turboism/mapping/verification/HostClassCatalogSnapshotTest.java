@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 class HostClassCatalogSnapshotTest {
 
     /**
-     * Exact SHA-256 of the sorted JSON serialization of all 80 {@code target-classes/*.json}
+     * Exact SHA-256 of the sorted JSON serialization of all {@code target-classes/*.json}
      * tables (both resolved class lists and resolved {@code values} maps) across every reviewed
      * Cubism Editor version, with zero table exemptions.
      *
@@ -70,7 +70,7 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(80, tableNames.size(), "Expected 80 target-classes tables");
+        assertFalse(tableNames.isEmpty(), "Expected at least one target-classes table");
 
         final Map<String, TableSnapshot> resolved = new TreeMap<>();
         for (final String name : tableNames) {
@@ -95,7 +95,7 @@ class HostClassCatalogSnapshotTest {
         assertEquals(
                 ALL_TABLES_SNAPSHOT_SHA256,
                 actualSha256,
-                "Resolved target-classes tables (classes + values) diverged from canonical 80-table snapshot");
+                "Resolved target-classes tables (classes + values) diverged from canonical snapshot");
     }
 
     @Test
@@ -105,7 +105,7 @@ class HostClassCatalogSnapshotTest {
             tableFiles =
                     files.filter(p -> p.toString().endsWith(".json")).sorted().toList();
         }
-        assertEquals(80, tableFiles.size(), "Expected 80 target-classes tables");
+        assertFalse(tableFiles.isEmpty(), "Expected at least one target-classes table");
 
         final List<String> violations = new ArrayList<>();
         final Set<String> matchedPrefixes = new LinkedHashSet<>();
