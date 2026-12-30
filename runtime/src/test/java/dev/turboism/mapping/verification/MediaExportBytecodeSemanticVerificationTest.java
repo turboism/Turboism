@@ -128,7 +128,32 @@ final class MediaExportBytecodeSemanticVerificationTest {
         for (final String version : reviewedVersions) {
             final JsonNode profile = findContractProfile(contractsRoot, version);
             assertNotNull(profile, "Missing media-export-contracts.json profile for Cubism " + version);
+            final JsonNode renderCtx = profile.path("renderContext");
             final JsonNode gif = profile.path("gifExport");
+            final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
+            assertEquals(extraBool, renderCtx.path("hasExtraBooleanArg").asBoolean());
+            assertEquals(extraBool ? 6 : 5, renderCtx.path("parameterCount").asInt(-1));
+            assertEquals(0, renderCtx.path("sceneDocArgIndex").asInt(-1));
+            assertEquals(1, renderCtx.path("widthArgIndex").asInt(-1));
+            assertEquals(2, renderCtx.path("heightArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 3 : -1,
+                    renderCtx.path("physicsMotionSyncArgIndex").asInt(-999));
+            assertEquals(
+                    extraBool ? 4 : -1,
+                    renderCtx.path("physicsMotionSyncLocalSlot").asInt(-999));
+            assertEquals(
+                    extraBool ? 4 : 3,
+                    renderCtx.path("showCanvasBackgroundArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 5 : 4,
+                    renderCtx.path("showCanvasBackgroundLocalSlot").asInt(-1));
+            assertTrue(renderCtx.path("invertTransparentBackground").asBoolean());
+            assertEquals(
+                    extraBool ? 5 : 4, renderCtx.path("showWatermarkArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 6 : 5, renderCtx.path("showWatermarkLocalSlot").asInt(-1));
+
             assertEquals(0, gif.path("appCtrlArgIndex").asInt(-1));
             assertEquals(1, gif.path("sceneDocArgIndex").asInt(-1));
             assertEquals(2, gif.path("startFrameArgIndex").asInt(-1));
@@ -143,7 +168,6 @@ final class MediaExportBytecodeSemanticVerificationTest {
             assertEquals(11, gif.path("loopCountArgIndex").asInt(-1));
             assertEquals(12, gif.path("supersamplingArgIndex").asInt(-1));
             assertEquals(13, gif.path("frameOptimizationArgIndex").asInt(-1));
-            final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
             assertEquals(extraBool ? 20 : 19, gif.path("parameterCount").asInt(-1));
             assertEquals(
                     extraBool ? 14 : -1, gif.path("physicsMotionSyncArgIndex").asInt(-999));
@@ -232,6 +256,21 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 if (gifSel != null && progressSel != null) {
                     verifyGifExportBytecodeSemantics(
                             version, jar, classCache, gifSel, progressSel, profile.path("gifExport"), failures);
+                }
+
+                // 4b. Verify renderContext constructor boolean slots and host GIF caller inversion polarity.
+                final JsonNode renderCtxSel =
+                        selectorsByAlias.get("cubism.editor-command.file.media.render-ctx-create");
+                if (renderCtxSel != null && gifSel != null) {
+                    verifyRenderContextBytecodeSemantics(
+                            version,
+                            jar,
+                            classCache,
+                            renderCtxSel,
+                            gifSel,
+                            profile.path("renderContext"),
+                            profile.path("gifExport"),
+                            failures);
                 }
 
                 // 5. Verify nested sound track entry & volume key-frame bytecode body semantics.
@@ -852,6 +891,186 @@ final class MediaExportBytecodeSemanticVerificationTest {
             if (!found19ArgRenderCtxInit) {
                 failures.add(version + ": GIF impl missing 19-arg " + renderCtxOwner + ".<init>(...IIZZI...)");
             }
+        }
+    }
+
+    private static void verifyRenderContextBytecodeSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode renderCtxSel,
+            final JsonNode gifSel,
+            final JsonNode renderCtxContract,
+            final JsonNode gifContract,
+            final List<String> failures)
+            throws IOException {
+        final String renderCtxOwner = renderCtxSel.path("ownerInternalName").asText("");
+        final String memberName = renderCtxSel.path("memberName").asText("");
+        final String descriptor = renderCtxSel.path("descriptor").asText("");
+        final boolean hasExtraBooleanArg =
+                renderCtxContract.path("hasExtraBooleanArg").asBoolean();
+        final String expectedDescriptor = hasExtraBooleanArg
+                ? "(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZZ)V"
+                : "(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZ)V";
+        if (!expectedDescriptor.equals(descriptor)) {
+            failures.add(version + ": renderContext descriptor mismatch (expected=" + expectedDescriptor + ", actual="
+                    + descriptor + ")");
+        }
+
+        final ParsedClass renderCtxClass = readParsedClass(jar, classCache, renderCtxOwner);
+        if (renderCtxClass == null) {
+            return;
+        }
+        final List<InsnEvent> ops = renderCtxClass.methodInsnsByKey().get(memberName + ":" + descriptor);
+        if (ops == null) {
+            failures.add(
+                    version + ": missing renderContext bytecode " + renderCtxOwner + "." + memberName + descriptor);
+            return;
+        }
+
+        // Check 1: showCanvasBackgroundLocalSlot flows directly to GEntity.setEnabled(Z)V.
+        final int bgLocalSlot =
+                renderCtxContract.path("showCanvasBackgroundLocalSlot").asInt(-1);
+        boolean foundBgSetEnabled = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 1);
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, bgLocalSlot)
+                    && call.opcode() == Opcodes.INVOKEVIRTUAL
+                    && "com/live2d/graphics3d/entity/GEntity".equals(call.owner())
+                    && "setEnabled".equals(call.name())
+                    && "(Z)V".equals(call.desc())) {
+                foundBgSetEnabled = true;
+                break;
+            }
+        }
+        if (!foundBgSetEnabled) {
+            failures.add(version + ": renderContext showCanvasBackgroundLocalSlot (iload " + bgLocalSlot
+                    + ") did not feed GEntity.setEnabled(Z)V");
+        }
+
+        // Check 2: showWatermarkLocalSlot guards Live2D_logo.png watermark loading.
+        final int watermarkLocalSlot =
+                renderCtxContract.path("showWatermarkLocalSlot").asInt(-1);
+        boolean foundWatermarkGuard = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            if (!isVarOp(ops.get(i), Opcodes.ILOAD, watermarkLocalSlot)
+                    || ops.get(i + 1).opcode() != Opcodes.IFEQ) {
+                continue;
+            }
+            for (int j = i + 2; j < ops.size() && j <= i + 12; j++) {
+                final InsnEvent insn = ops.get(j);
+                if (insn.opcode() == Opcodes.LDC
+                        && insn.cst() instanceof String text
+                        && text.contains("Live2D_logo.png")) {
+                    foundWatermarkGuard = true;
+                    break;
+                }
+            }
+            if (foundWatermarkGuard) {
+                break;
+            }
+        }
+        if (!foundWatermarkGuard) {
+            failures.add(version + ": renderContext showWatermarkLocalSlot (iload " + watermarkLocalSlot
+                    + ") did not guard Live2D_logo.png");
+        }
+
+        // Check 3: 5.2+ physicsMotionSyncLocalSlot is ANDed with ParamCtrlBakeUtils.d/f(CSceneSource)Z and stored.
+        final int physicsLocalSlot =
+                renderCtxContract.path("physicsMotionSyncLocalSlot").asInt(-1);
+        if (hasExtraBooleanArg) {
+            boolean foundPhysicsAndStore = false;
+            for (int i = 0; i < ops.size(); i++) {
+                if (!isVarOp(ops.get(i), Opcodes.ILOAD, physicsLocalSlot)) {
+                    continue;
+                }
+                for (int j = i + 1; j + 2 < ops.size() && j <= i + 10; j++) {
+                    final InsnEvent call = ops.get(j);
+                    if (call.opcode() == Opcodes.INVOKEVIRTUAL
+                            && "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils".equals(call.owner())
+                            && ("d".equals(call.name()) || "f".equals(call.name()))
+                            && "(Lcom/live2d/cubism/doc/animation/CSceneSource;)Z".equals(call.desc())
+                            && ops.get(j + 1).opcode() == Opcodes.IAND
+                            && ops.get(j + 2).opcode() == Opcodes.PUTFIELD
+                            && renderCtxOwner.equals(ops.get(j + 2).owner())
+                            && "Z".equals(ops.get(j + 2).desc())) {
+                        foundPhysicsAndStore = true;
+                        break;
+                    }
+                }
+                if (foundPhysicsAndStore) {
+                    break;
+                }
+            }
+            if (!foundPhysicsAndStore) {
+                failures.add(version + ": renderContext physicsMotionSyncLocalSlot (iload " + physicsLocalSlot
+                        + ") did not iand with ParamCtrlBakeUtils.d/f(CSceneSource)Z and write boolean field");
+            }
+        } else {
+            final boolean callsBakeUtils = ops.stream()
+                    .anyMatch(e -> "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils".equals(e.owner()));
+            if (callsBakeUtils) {
+                failures.add(version + ": unexpected ParamCtrlBakeUtils call in 5-arg renderContext constructor");
+            }
+        }
+
+        // Check 4: host GIF caller negates transparentBackground before passing it to renderContext.<init>.
+        final String gifOwner = gifSel.path("ownerInternalName").asText("");
+        final String bridgeName = gifSel.path("memberName").asText("");
+        final String bridgeDesc = gifSel.path("descriptor").asText("");
+        final ParsedClass gifClass = readParsedClass(jar, classCache, gifOwner);
+        if (gifClass == null) {
+            return;
+        }
+        final List<InsnEvent> bridgeInsns = gifClass.methodInsnsByKey().get(bridgeName + ":" + bridgeDesc);
+        if (bridgeInsns == null) {
+            return;
+        }
+        InsnEvent gifImplCall = null;
+        for (final InsnEvent insn : bridgeInsns) {
+            if (gifOwner.equals(insn.owner())
+                    && insn.desc() != null
+                    && insn.desc().endsWith(")Z")) {
+                gifImplCall = insn;
+                break;
+            }
+        }
+        if (gifImplCall == null) {
+            return;
+        }
+        final List<InsnEvent> gifOps = gifClass.methodInsnsByKey().get(gifImplCall.name() + ":" + gifImplCall.desc());
+        if (gifOps == null) {
+            return;
+        }
+        final int gifTransparentLocal =
+                gifContract.path("transparentBackgroundLocalSlot").asInt(-1);
+        final boolean expectInverted =
+                renderCtxContract.path("invertTransparentBackground").asBoolean();
+        boolean foundInvertedCallerArg = false;
+        for (int i = 0; i + 5 < gifOps.size(); i++) {
+            if (isVarOp(gifOps.get(i), Opcodes.ILOAD, gifTransparentLocal)
+                    && gifOps.get(i + 1).opcode() == Opcodes.IFNE
+                    && gifOps.get(i + 2).opcode() == Opcodes.ICONST_1
+                    && gifOps.get(i + 3).opcode() == Opcodes.GOTO
+                    && gifOps.get(i + 4).opcode() == Opcodes.ICONST_0) {
+                for (int j = i + 5; j < gifOps.size() && j <= i + 12; j++) {
+                    final InsnEvent initCall = gifOps.get(j);
+                    if (initCall.opcode() == Opcodes.INVOKESPECIAL
+                            && renderCtxOwner.equals(initCall.owner())
+                            && "<init>".equals(initCall.name())) {
+                        foundInvertedCallerArg = true;
+                        break;
+                    }
+                }
+            }
+            if (foundInvertedCallerArg) {
+                break;
+            }
+        }
+        if (expectInverted != foundInvertedCallerArg) {
+            failures.add(version + ": host GIF caller transparentBackground inversion polarity mismatch "
+                    + "(contract invertTransparentBackground=" + expectInverted + ", bytecodeInverted="
+                    + foundInvertedCallerArg + ")");
         }
     }
 
