@@ -152,7 +152,7 @@ class McpAnimationExportDomainTest {
                         "mediaKind",
                         "VIDEO",
                         "options",
-                        Map.of("exactLoop", true, "fps", 30.0)));
+                        Map.of("exactLoop", true, "fps", 30.0, "applyPhysicsAndMotionSync", true)));
         assertEquals(true, videoPlan.get("ok"), videoPlan.toString());
         final Map<String, Object> videoExact = (Map<String, Object>) videoPlan.get("exactLoop");
         assertNotNull(videoExact);
@@ -160,7 +160,8 @@ class McpAnimationExportDomainTest {
         assertEquals(59, ((Number) videoExact.get("exportEndFrame")).intValue());
         assertEquals(60, ((Number) videoExact.get("exportFrameCount")).intValue());
 
-        // Execute VIDEO plan and verify native EditorVideoExportOptions has endFrame == 59
+        // Execute VIDEO plan and verify native EditorVideoExportOptions has endFrame == 59 and
+        // applyPhysicsAndMotionSync == true
         f.call(McpAnimationExportDomain.MEDIA_EXECUTE, (Map<String, Object>) videoPlan.get("executeRequest"));
         f.worker.runNext();
         assertNotNull(f.lastCommandRequest);
@@ -168,6 +169,7 @@ class McpAnimationExportDomainTest {
                 f.lastCommandRequest.options().orElseThrow();
         assertEquals(0, videoOpts.startFrame());
         assertEquals(59, videoOpts.endFrame());
+        assertTrue(videoOpts.applyPhysicsAndMotionSync());
 
         // 2. ANIMATED_GIF exactLoop with custom [10, 40) at 15fps -> native [10, 39], 15 frames
         // Also verify extended GIF options (colorCount, dither, supersampling, frameOptimization,
@@ -234,8 +236,8 @@ class McpAnimationExportDomainTest {
         assertTrue(gifOpts.frameOptimization());
         assertTrue(gifOpts.applyPhysicsAndMotionSync());
 
-        // 3. PNG_SEQUENCE exactLoop: [0, 60) -> native [0, 59]
-        final String pngGrant = f.grantFor(List.of("png"));
+        // 3. PNG_SEQUENCE exactLoop: [0, 60) -> native [0, 59], with applyPhysicsAndMotionSync
+        final String pngGrant = f.grantBundleFor(List.of("png"));
         final Map<String, Object> pngPlan = f.call(
                 McpAnimationExportDomain.MEDIA_PLAN,
                 Map.of(
@@ -248,10 +250,30 @@ class McpAnimationExportDomainTest {
                         "mediaKind",
                         "PNG_SEQUENCE",
                         "options",
-                        Map.of("exactLoop", true)));
+                        Map.of("exactLoop", true, "applyPhysicsAndMotionSync", true)));
         assertEquals(true, pngPlan.get("ok"), pngPlan.toString());
         final Map<String, Object> pngExact = (Map<String, Object>) pngPlan.get("exactLoop");
         assertEquals(59, ((Number) pngExact.get("exportEndFrame")).intValue());
+
+        final Map<String, Object> pngExec = f.call(
+                McpAnimationExportDomain.MEDIA_EXECUTE,
+                Map.of(
+                        "operationId",
+                        "media-png-loop",
+                        "snapshotId",
+                        pngPlan.get("snapshotId"),
+                        "grantId",
+                        pngGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING"));
+        assertEquals(true, pngExec.get("ok"), pngExec.toString());
+        f.worker.runNext();
+        assertNotNull(f.lastCommandRequest);
+        final var pngOpts = (dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions)
+                f.lastCommandRequest.options().orElseThrow();
+        assertEquals(0, pngOpts.startFrame());
+        assertEquals(59, pngOpts.endFrame());
+        assertTrue(pngOpts.applyPhysicsAndMotionSync());
 
         // 4. INEXACT_LOOP when export FPS does not divide loop period into integer frames
         // [0, 10) at 30fps exported at 25fps => 10 * 25 / 30 = 8.333...
@@ -717,13 +739,25 @@ class McpAnimationExportDomainTest {
         }
 
         public String grantFor(final List<String> extensions) {
+            return grantFor(extensions, false);
+        }
+
+        public String grantBundleFor(final List<String> extensions) {
+            return grantFor(extensions, true);
+        }
+
+        private String grantFor(final List<String> extensions, final boolean bundleScoped) {
             final String id = "grant" + grantCount++;
             final var args = new LinkedHashMap<>(grants.args(id));
             args.put("mode", "WRITE");
             args.put("allowedExtensions", extensions);
+            if (bundleScoped) {
+                args.put("bundleScoped", true);
+            }
             grants.call(McpFileGrantDomain.REQUEST, args);
             handle = new McpFileGrantDomainTest.Handle();
             handle.mode = UserFileMode.WRITE;
+            handle.bundleGrant = bundleScoped;
             grants.grant(handle);
             return (String) grants.status(id).get("grantId");
         }

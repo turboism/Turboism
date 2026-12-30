@@ -926,7 +926,7 @@ public final class McpMotionSyncDomain {
     }
 
     private Map<String, Object> analyzeHeadless(final Map<String, Object> args) {
-        return McpMotionSyncHeadlessSupport.analyzeHeadless(
+        return McpMotionSyncCodec.analyzeHeadless(
                 args, motionSyncSupplier, grantId -> readAuthorizedBytes(grantId, "wav", MAX_AUDIO_BYTES));
     }
 

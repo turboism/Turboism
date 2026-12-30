@@ -1791,7 +1791,9 @@ class VerifiedEditorFileCommandOperationsTest {
         assertNotNull(ctx);
         assertEquals(128, ctx.width);
         assertEquals(96, ctx.height);
-        assertTrue(ctx.transparent);
+        assertFalse(ctx.applyPhysicsAndMotionSync);
+        assertFalse(ctx.showCanvasBackground, "transparentBackground=true must pass showCanvasBackground=false");
+        assertFalse(ctx.showWatermark);
         assertTrue(ctx.usedSixArgConstructor);
         assertTrue(ctx.disposed);
         assertEquals(List.of(5, 6, 7), ctx.renderedFrames);
@@ -1799,6 +1801,148 @@ class VerifiedEditorFileCommandOperationsTest {
         assertTrue(Files.isRegularFile(outDir.resolve("frame_0005.png")));
         assertTrue(Files.isRegularFile(outDir.resolve("frame_0006.png")));
         assertTrue(Files.isRegularFile(outDir.resolve("frame_0007.png")));
+    }
+
+    @Test
+    void pngSequenceAndVideoExportEnforceRenderContextPolarityPhysicsAndFailClosedOnCubism51() throws Exception {
+        // 1. Cubism 5.1.03 (5-arg renderContext): opaque -> showCanvasBackground=true, transparent -> false,
+        // applyPhysicsAndMotionSync=true -> UNAVAILABLE
+        final VideoExportFakeHost host51 = new VideoExportFakeHost(30.0, 4, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final VerifiedTypedEditorCommandOperations ops51 = host51.ops("5.1.03", false);
+        final Path out51 = Files.createDirectories(tempDir.resolve("png-51-opaque"));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops51.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                out51.resolve("frame.png"),
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                true,
+                                Optional.of(new EditorPngSequenceExportOptions(32, 32, 30.0, 0, 1, false, 90, 4))))
+                        .status());
+        final VideoExportFakeHost.FakeRenderCtx ctx51Opaque = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx51Opaque);
+        assertFalse(ctx51Opaque.usedSixArgConstructor);
+        assertTrue(ctx51Opaque.showCanvasBackground, "5.1 opaque PNG export must pass showCanvasBackground=true");
+        assertFalse(ctx51Opaque.showWatermark);
+
+        final Path out51Trans = Files.createDirectories(tempDir.resolve("png-51-trans"));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops51.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                out51Trans.resolve("frame.png"),
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                true,
+                                Optional.of(new EditorPngSequenceExportOptions(32, 32, 30.0, 0, 1, true, 90, 4))))
+                        .status());
+        final VideoExportFakeHost.FakeRenderCtx ctx51Trans = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx51Trans);
+        assertFalse(ctx51Trans.usedSixArgConstructor);
+        assertFalse(ctx51Trans.showCanvasBackground, "5.1 transparent PNG export must pass showCanvasBackground=false");
+        assertFalse(ctx51Trans.showWatermark);
+
+        VideoExportFakeHost.resetMediaRecorders();
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                ops51.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                out51.resolve("physics.png"),
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                true,
+                                Optional.of(new EditorPngSequenceExportOptions(32, 32, 30.0, 0, 1, true, 90, 4, true))))
+                        .status());
+        assertNull(VideoExportFakeHost.FakeRenderCtx.lastCreated, "5.1 physics PNG export must fail closed");
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging video51Unavailable =
+                ops51.renderVideoFramesOnEdt(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_VIDEO,
+                        tempDir.resolve("video-51-physics.mp4"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        false,
+                        Optional.of(new EditorVideoExportOptions(
+                                32,
+                                32,
+                                30.0,
+                                0,
+                                1,
+                                false,
+                                90,
+                                false,
+                                EditorVideoExportOptions.VideoFormat.MP4,
+                                true))));
+        assertNotNull(video51Unavailable.immediateResult());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                video51Unavailable.immediateResult().status());
+        assertNull(VideoExportFakeHost.FakeRenderCtx.lastCreated, "5.1 physics video export must fail closed");
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging video51Opaque =
+                ops51.renderVideoFramesOnEdt(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_VIDEO,
+                        tempDir.resolve("video-51-opaque.mp4"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        false,
+                        Optional.of(new EditorVideoExportOptions(
+                                32, 32, 30.0, 0, 1, false, 90, false, EditorVideoExportOptions.VideoFormat.MP4))));
+        try {
+            assertNull(video51Opaque.immediateResult());
+            final VideoExportFakeHost.FakeRenderCtx ctx51Video = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+            assertNotNull(ctx51Video);
+            assertFalse(ctx51Video.usedSixArgConstructor);
+            assertTrue(ctx51Video.showCanvasBackground, "5.1 opaque video export must pass showCanvasBackground=true");
+            assertFalse(ctx51Video.showWatermark);
+        } finally {
+            if (video51Opaque.tempDir() != null) {
+                deleteRecursively(video51Opaque.tempDir());
+            }
+        }
+
+        // 2. Cubism 5.3.05 (6-arg renderContext): physics slot + inverted background slot + watermark=false
+        final VideoExportFakeHost host53 = new VideoExportFakeHost(30.0, 4, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+        final VerifiedTypedEditorCommandOperations ops53 = host53.ops("5.3.05", true);
+        final Path out53 = Files.createDirectories(tempDir.resolve("png-53-physics"));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops53.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                out53.resolve("frame.png"),
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                true,
+                                Optional.of(
+                                        new EditorPngSequenceExportOptions(32, 32, 30.0, 0, 1, false, 90, 4, true))))
+                        .status());
+        final VideoExportFakeHost.FakeRenderCtx ctx53Png = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+        assertNotNull(ctx53Png);
+        assertTrue(ctx53Png.usedSixArgConstructor);
+        assertTrue(ctx53Png.applyPhysicsAndMotionSync);
+        assertTrue(ctx53Png.showCanvasBackground, "5.3 opaque PNG export must pass showCanvasBackground=true");
+        assertFalse(ctx53Png.showWatermark);
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging video53Physics =
+                ops53.renderVideoFramesOnEdt(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_VIDEO,
+                        tempDir.resolve("video-53-physics.mp4"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        false,
+                        Optional.of(new EditorVideoExportOptions(
+                                32, 32, 30.0, 0, 1, true, 90, false, EditorVideoExportOptions.VideoFormat.MOV, true))));
+        try {
+            assertNull(video53Physics.immediateResult());
+            final VideoExportFakeHost.FakeRenderCtx ctx53Video = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+            assertNotNull(ctx53Video);
+            assertTrue(ctx53Video.usedSixArgConstructor);
+            assertTrue(ctx53Video.applyPhysicsAndMotionSync);
+            assertFalse(
+                    ctx53Video.showCanvasBackground,
+                    "5.3 transparent video export must pass showCanvasBackground=false");
+            assertFalse(ctx53Video.showWatermark);
+        } finally {
+            if (video53Physics.tempDir() != null) {
+                deleteRecursively(video53Physics.tempDir());
+            }
+        }
     }
 
     @Test
@@ -2229,7 +2373,9 @@ class VerifiedEditorFileCommandOperationsTest {
                     "Temporary staging directory must be cleaned up on off-EDT write failure");
             final VideoExportFakeHost.FakeRenderCtx ctx = VideoExportFakeHost.FakeRenderCtx.lastCreated;
             assertNotNull(ctx);
-            assertTrue(ctx.transparent);
+            assertFalse(ctx.applyPhysicsAndMotionSync);
+            assertFalse(ctx.showCanvasBackground);
+            assertFalse(ctx.showWatermark);
             assertTrue(ctx.disposed, "Render context must be disposed in finally on video write failure");
         } finally {
             executor.shutdownNow();
@@ -3037,7 +3183,9 @@ class VerifiedEditorFileCommandOperationsTest {
             static FakeRenderCtx lastCreated;
             final int width;
             final int height;
-            final boolean transparent;
+            final boolean applyPhysicsAndMotionSync;
+            final boolean showCanvasBackground;
+            final boolean showWatermark;
             final boolean usedSixArgConstructor;
             final List<Integer> renderedFrames = new ArrayList<>();
             boolean disposed;
@@ -3046,11 +3194,13 @@ class VerifiedEditorFileCommandOperationsTest {
                     final FakeVideoSceneDoc doc,
                     final int width,
                     final int height,
-                    final boolean transparent,
-                    final boolean flag) {
+                    final boolean showCanvasBackground,
+                    final boolean showWatermark) {
                 this.width = width;
                 this.height = height;
-                this.transparent = transparent;
+                this.applyPhysicsAndMotionSync = false;
+                this.showCanvasBackground = showCanvasBackground;
+                this.showWatermark = showWatermark;
                 this.usedSixArgConstructor = false;
                 lastCreated = this;
             }
@@ -3059,12 +3209,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     final FakeVideoSceneDoc doc,
                     final int width,
                     final int height,
-                    final boolean transparent,
-                    final boolean flag,
-                    final boolean extraFlag) {
+                    final boolean applyPhysicsAndMotionSync,
+                    final boolean showCanvasBackground,
+                    final boolean showWatermark) {
                 this.width = width;
                 this.height = height;
-                this.transparent = transparent;
+                this.applyPhysicsAndMotionSync = applyPhysicsAndMotionSync;
+                this.showCanvasBackground = showCanvasBackground;
+                this.showWatermark = showWatermark;
                 this.usedSixArgConstructor = true;
                 lastCreated = this;
             }

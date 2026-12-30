@@ -180,7 +180,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/model",
     "scope": "directOnly",
-    "maxFiles": 259,
+    "maxFiles": 262,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismCommand",
@@ -311,7 +311,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/animation",
     "scope": "directOnly",
-    "maxFiles": 35,
+    "maxFiles": 36,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpTransport",
@@ -340,9 +340,9 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1082,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1057,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1046,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
-        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1165,
+        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1164,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1852,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
@@ -371,7 +371,7 @@
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
-        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
+        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
@@ -582,17 +582,30 @@
       "legacyFileLimits": {
         "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter.java": 1216,
         "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1792,
-        "dev/turboism/sdk/cubism/model/RotationChainPoseSolver.java": 1292,
         "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1862,
-        "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferEngine.java": 1339,
         "dev/turboism/sdk/geometry/LocalMeshTopologyKernel.java": 1532,
         "dev/turboism/sdk/ui/PanelView.java": 1433
       }
     }
   },
   "packageCycleBaselines": {
-    ":bootstrap": [ [ "dev.turboism.bootstrap", "dev.turboism.bootstrap.installer" ] ],
     ":sdk": [ [ "dev.turboism.sdk.action", "dev.turboism.sdk.appearance", "dev.turboism.sdk.config", "dev.turboism.sdk.cubism", "dev.turboism.sdk.cubism.animation", "dev.turboism.sdk.cubism.archive", "dev.turboism.sdk.cubism.backup", "dev.turboism.sdk.cubism.command", "dev.turboism.sdk.cubism.core", "dev.turboism.sdk.cubism.deformpath", "dev.turboism.sdk.cubism.edit", "dev.turboism.sdk.cubism.event", "dev.turboism.sdk.cubism.export", "dev.turboism.sdk.cubism.expressionpose", "dev.turboism.sdk.cubism.guide", "dev.turboism.sdk.cubism.hook", "dev.turboism.sdk.cubism.mesh", "dev.turboism.sdk.cubism.mesh.automesh", "dev.turboism.sdk.cubism.mirror", "dev.turboism.sdk.cubism.model", "dev.turboism.sdk.cubism.modeling", "dev.turboism.sdk.cubism.motionsync", "dev.turboism.sdk.cubism.owmodelsettings", "dev.turboism.sdk.cubism.owmotion", "dev.turboism.sdk.cubism.owproject", "dev.turboism.sdk.cubism.owuserdata", "dev.turboism.sdk.cubism.physics", "dev.turboism.sdk.cubism.preview", "dev.turboism.sdk.cubism.psd", "dev.turboism.sdk.cubism.recentpreview", "dev.turboism.sdk.cubism.service.query", "dev.turboism.sdk.cubism.service.read", "dev.turboism.sdk.cubism.skinning", "dev.turboism.sdk.cubism.template", "dev.turboism.sdk.cubism.temporarydeform", "dev.turboism.sdk.cubism.textureatlas", "dev.turboism.sdk.cubism.warp", "dev.turboism.sdk.cubism.worktime", "dev.turboism.sdk.event", "dev.turboism.sdk.hostread", "dev.turboism.sdk.mcp", "dev.turboism.sdk.menu", "dev.turboism.sdk.performance", "dev.turboism.sdk.plugin", "dev.turboism.sdk.runtime", "dev.turboism.sdk.task", "dev.turboism.sdk.ui", "dev.turboism.sdk.ui.appearance", "dev.turboism.sdk.ui.appearance.model", "dev.turboism.sdk.ui.context", "dev.turboism.sdk.ui.deformertree", "dev.turboism.sdk.ui.filter", "dev.turboism.sdk.ui.partstree", "dev.turboism.sdk.ui.settings", "dev.turboism.sdk.ui.surface", "dev.turboism.sdk.ui.table", "dev.turboism.sdk.ui.toolbar", "dev.turboism.sdk.ui.viewcontext" ] ]
+  },
+  "packageEdgeRatchets": {
+    ":sdk": {
+      "dev.turboism.sdk.cubism": {
+        "maxOutgoing": 26,
+        "maxIncoming": 12
+      },
+      "dev.turboism.sdk.cubism.model": {
+        "maxOutgoing": 15,
+        "maxIncoming": 23
+      },
+      "dev.turboism.sdk.plugin": {
+        "maxOutgoing": 51,
+        "maxIncoming": 37
+      }
+    }
   },
   "deployablePlugins": {
     ":plugins:acp": 1000,

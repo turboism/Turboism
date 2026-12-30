@@ -605,7 +605,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
 
     private static boolean isVetoGuardedParameterizedCommand(final EditorParameterizedCommand command) {
         return switch (command) {
-            case RESIZE_ARTMESH_WITH_SCALE,
+            case OPEN_PARAMETER_GROUP_SETTING,
+                    RESIZE_ARTMESH_WITH_SCALE,
                     GENERATE_MESH_IN_MODELING_MODE,
                     GENERATE_MESH_IN_MESH_EDITOR_MODE,
                     AUTO_CREATE_DEFORMERS -> true;
