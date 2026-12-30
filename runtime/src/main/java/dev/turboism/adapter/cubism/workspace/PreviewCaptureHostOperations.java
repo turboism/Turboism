@@ -1,10 +1,7 @@
 package dev.turboism.adapter.cubism.workspace;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.RecentPreviewAliases;
 import dev.turboism.mapping.verification.RecentPreviewVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -26,8 +23,10 @@ import java.awt.Robot;
 import java.awt.Window;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Proxy;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
@@ -38,6 +37,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
@@ -57,12 +57,35 @@ import javax.swing.SwingUtilities;
  * failure fails closed to the next tier or to an exceptional completion.</p>
  */
 public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdapter.HostOperations {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_SHARED_DRAWABLE_GETTER = hostSymbol("sharedDrawable.getSharedDrawable");
+    /** Declarative host-binding table backing workspace chain and JOGL readback handles. */
+    private static final String PREVIEW_CAPTURE_TABLE = "preview-capture";
 
-    private static final String HOST_SHARED_DRAWABLE_PANEL_CLASS = hostSymbol("sharedDrawable.panelClass");
+    private static final AtomicLong DRAWABLE_BINDING_INITS = new AtomicLong();
+    private static final AtomicLong GL_BINDING_INITS = new AtomicLong();
 
-    private static final String HOST_SHARED_DRAWABLE_WRAPPER = hostSymbol("sharedDrawable.wrapper");
+    private static final ClassValue<DrawableBindings> DRAWABLE_BINDINGS = new ClassValue<>() {
+        @Override
+        protected DrawableBindings computeValue(final Class<?> type) {
+            DRAWABLE_BINDING_INITS.incrementAndGet();
+            return DrawableBindings.bind(type);
+        }
+    };
+
+    private static final ClassValue<GlReadbackBindings> GL_READBACK_BINDINGS = new ClassValue<>() {
+        @Override
+        protected GlReadbackBindings computeValue(final Class<?> type) {
+            GL_BINDING_INITS.incrementAndGet();
+            return GlReadbackBindings.bind(type);
+        }
+    };
+
+    private static final ClassValue<HostTypeBindings> HOST_TYPE_BINDINGS = new ClassValue<>() {
+        @Override
+        protected HostTypeBindings computeValue(final Class<?> type) {
+            return HostTypeBindings.bind(type);
+        }
+    };
+
     /** Longest allowed debounce window; mirrors the legacy RECENT_PREVIEW_CAPTURE_DEBOUNCE_MS. */
     static final long CAPTURE_DEBOUNCE_MS = 2500L;
 
@@ -347,35 +370,39 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
      */
     static Component resolveCaptureComponent(final VerifiedMemberResolver panelResolver) {
         final Object app = panelResolver.invokeStatic(RecentPreviewAliases.UI_PANEL_APP_CONTROLLER_INSTANCE);
-        final Object mainViewPanel = chainStep(
-                chainStep(app, "getCompletePack", "getCompletePack"),
-                "getMainViewPanel",
+        final Object completePack = invokeChainStep(
+                app, app == null ? null : HOST_TYPE_BINDINGS.get(app.getClass()).appGetCompletePack, "getCompletePack");
+        final Object mainViewPanel = invokeChainStep(
+                completePack,
+                completePack == null
+                        ? null
+                        : HOST_TYPE_BINDINGS.get(completePack.getClass()).completePackGetMainViewPanel,
                 "getCompletePack→getMainViewPanel");
-        final Object canvasCtrl = chainStep(app, "getCanvasCtrl", "getCanvasCtrl");
-        final Object mainFrame = chainStep(app, "getMainFrame", "getMainFrame");
-        final Object raw = firstNonNull(new Object[] {mainViewPanel, canvasCtrl, mainFrame});
-        if (raw == null) {
+        if (mainViewPanel == null) {
             diagnose("resolveCaptureComponent:chain all-null");
             return null;
         }
-        final Component base = extractSwingComponent(raw);
+        final Component base = extractSwingComponent(mainViewPanel);
         if (base == null) {
-            diagnose("resolveCaptureComponent:not-swing class=" + className(raw));
+            diagnose("resolveCaptureComponent:not-swing class=" + className(mainViewPanel));
             return null;
         }
         final Component best = findBestCaptureComponent(base);
         return best == null ? base : best;
     }
 
-    /** One reflection step of the legacy capture chain; records null/exception class per step. */
-    private static Object chainStep(final Object target, final String name, final String step) {
+    /** One prebound step of the capture chain; records null/exception class per step. */
+    private static Object invokeChainStep(final Object target, final MethodHandle accessor, final String step) {
         if (target == null) {
             diagnose("resolveCaptureComponent:" + step + " skipped-target-null");
             return null;
         }
+        if (accessor == null) {
+            diagnose("resolveCaptureComponent:" + step + " missing-binding");
+            return null;
+        }
         try {
-            final Object result =
-                    HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), name), target);
+            final Object result = accessor.invokeExact(target);
             if (result == null) {
                 diagnose("resolveCaptureComponent:" + step + "→null");
             }
@@ -650,21 +677,15 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             final Object drawable, final int width, final int height, final Consumer<BufferedImage> onResult) {
         try {
             final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> drawableType = HostClassCache.load(loader, "com.jogamp.opengl.GLAutoDrawable", false);
-            final Class<?> runnableType = HostClassCache.load(loader, "com.jogamp.opengl.GLRunnable", false);
-            final Class<?> listenerType = HostClassCache.load(loader, "com.jogamp.opengl.GLEventListener", false);
-            if (!drawableType.isInstance(drawable)) {
+            final DrawableBindings bindings = DRAWABLE_BINDINGS.get(drawable.getClass());
+            if (!bindings.isAutoDrawable(drawable)) {
                 diagnose("captureDrawable:not-auto-drawable class=" + className(drawable));
                 onResult.accept(null);
                 return;
             }
-            final Method add = HostHandleBinder.publicMethod(drawableType, "addGLEventListener", listenerType);
-            final Method remove = HostHandleBinder.publicMethod(drawableType, "removeGLEventListener", listenerType);
-            final Method display = HostHandleBinder.publicMethod(drawableType, "display");
-            final Method invoke = HostHandleBinder.publicMethod(drawableType, "invoke", boolean.class, runnableType);
             final AtomicReference<BufferedImage> image = new AtomicReference<>();
             final Object listener =
-                    Proxy.newProxyInstance(loader, new Class<?>[] {listenerType}, (proxy, method, args) -> {
+                    Proxy.newProxyInstance(loader, new Class<?>[] {bindings.listenerType}, (proxy, method, args) -> {
                         final String name = method.getName();
                         if ("hashCode".equals(name)) return System.identityHashCode(proxy);
                         if ("equals".equals(name)) return proxy == args[0];
@@ -675,21 +696,20 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                         return null;
                     });
             final Object renderPass =
-                    Proxy.newProxyInstance(loader, new Class<?>[] {runnableType}, (proxy, method, args) -> {
+                    Proxy.newProxyInstance(loader, new Class<?>[] {bindings.runnableType}, (proxy, method, args) -> {
                         final String name = method.getName();
                         if ("hashCode".equals(name)) return System.identityHashCode(proxy);
                         if ("equals".equals(name)) return proxy == args[0];
                         if ("toString".equals(name)) return "turboism-render-" + System.identityHashCode(proxy);
                         if ("run".equals(name) && args != null && args.length == 1) {
                             drainGlErrors(drawable);
-                            HostHandleBinder.invokeMethod(display, drawable);
+                            bindings.display.invokeExact(drawable);
                             return Boolean.TRUE;
                         }
                         return null;
                     });
-            HostHandleBinder.invokeMethod(add, drawable, listener);
-            new ReadbackAttempt(drawable, width, height, image, remove, display, invoke, renderPass, listener, onResult)
-                    .attempt();
+            bindings.addGLEventListener.invokeExact(drawable, listener);
+            new ReadbackAttempt(drawable, image, bindings, renderPass, listener, onResult).attempt();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             diagnose("captureDrawable:" + failure.getClass().getName());
@@ -705,12 +725,8 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         private static final int MAX_ATTEMPTS = 3;
 
         private final Object drawable;
-        private final int width;
-        private final int height;
         private final AtomicReference<BufferedImage> image;
-        private final Method remove;
-        private final Method display;
-        private final Method invoke;
+        private final DrawableBindings bindings;
         private final Object renderPass;
         private final Object listener;
         private final Consumer<BufferedImage> onResult;
@@ -718,22 +734,14 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
         private ReadbackAttempt(
                 final Object drawable,
-                final int width,
-                final int height,
                 final AtomicReference<BufferedImage> image,
-                final Method remove,
-                final Method display,
-                final Method invoke,
+                final DrawableBindings bindings,
                 final Object renderPass,
                 final Object listener,
                 final Consumer<BufferedImage> onResult) {
             this.drawable = drawable;
-            this.width = width;
-            this.height = height;
             this.image = image;
-            this.remove = remove;
-            this.display = display;
-            this.invoke = invoke;
+            this.bindings = bindings;
             this.renderPass = renderPass;
             this.listener = listener;
             this.onResult = onResult;
@@ -742,23 +750,17 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         private void attempt() {
             try {
                 drainGlErrors(drawable);
-                HostHandleBinder.invokeMethod(display, drawable);
-            } catch (java.lang.reflect.InvocationTargetException ignored) {
-                // the render pass reported an exception; the forced pass below still runs
+                bindings.display.invokeExact(drawable);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
-                finish(failure);
-                return;
+                // the render pass reported an exception; the forced pass below still runs
             }
             if (image.get() == null) {
                 try {
-                    HostHandleBinder.invokeMethod(invoke, drawable, true, renderPass);
-                } catch (java.lang.reflect.InvocationTargetException ignored) {
-                    // try the next attempt
+                    final boolean ignored = (boolean) bindings.invoke.invokeExact(drawable, true, renderPass);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
-                    finish(failure);
-                    return;
+                    // try the next attempt
                 }
             }
             if (image.get() != null) {
@@ -776,7 +778,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
         private void finish(final Throwable failure) {
             try {
-                HostHandleBinder.invokeMethod(remove, drawable, listener);
+                final Object ignored = bindings.removeGLEventListener.invokeExact(drawable, listener);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // listener removal is best-effort
@@ -813,14 +815,14 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     private static Object sharedDrawable(final Component component) {
         try {
             for (Component current = component; current != null; current = current.getParent()) {
-                final String name = current.getClass().getName();
-                if (HOST_SHARED_DRAWABLE_PANEL_CLASS.equals(name)) {
-                    final java.lang.reflect.Field wrapper =
-                            HostHandleBinder.declaredField(current.getClass(), HOST_SHARED_DRAWABLE_WRAPPER);
-                    HostHandleBinder.open(wrapper);
-                    final Object host = wrapper.get(current);
-                    return HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(host.getClass(), HOST_SHARED_DRAWABLE_GETTER), host);
+                final HostTypeBindings panelBindings = HOST_TYPE_BINDINGS.get(current.getClass());
+                if (panelBindings.sharedDrawableWrapperField != null) {
+                    final Object host = panelBindings.sharedDrawableWrapperField.invokeExact((Object) current);
+                    if (host == null) {
+                        return null;
+                    }
+                    final MethodHandle sharedGetter = HOST_TYPE_BINDINGS.get(host.getClass()).wrapperGetSharedDrawable;
+                    return sharedGetter == null ? null : sharedGetter.invokeExact(host);
                 }
             }
         } catch (Throwable failure) {
@@ -831,11 +833,13 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         return null;
     }
 
-    private static void drainGlErrors(final Object gl, final Class<?> glType) {
+    private static void drainGlErrors(final Object gl, final GlReadbackBindings glBindings) {
+        if (gl == null || glBindings.glGetError == null) {
+            return;
+        }
         try {
-            final Method glGetError = HostHandleBinder.publicMethod(glType, "glGetError");
             for (int guard = 0; guard < 16; guard++) {
-                if ((Integer) HostHandleBinder.invokeMethod(glGetError, gl) == 0x0500) return;
+                if ((int) glBindings.glGetError.invokeExact(gl) == 0) return;
             }
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -844,12 +848,18 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     }
 
     private static void drainGlErrors(final Object drawable) {
+        if (drawable == null) {
+            return;
+        }
         try {
-            final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
-            final Object gl = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(drawable.getClass(), "getGL"), drawable);
-            if (gl != null) drainGlErrors(gl, glType);
+            final DrawableBindings drawableBindings = DRAWABLE_BINDINGS.get(drawable.getClass());
+            if (drawableBindings.getGL == null) {
+                return;
+            }
+            final Object gl = drawableBindings.getGL.invokeExact(drawable);
+            if (gl != null) {
+                drainGlErrors(gl, GL_READBACK_BINDINGS.get(gl.getClass()));
+            }
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // diagnostics only
@@ -859,165 +869,120 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
     /** FBO-aware manual GL readback: GL_BACK for the default framebuffer, GL_COLOR_ATTACHMENT0 for FBOs. */
     private static BufferedImage readJogl(final Object drawable, final int logicalWidth, final int logicalHeight) {
         try {
-            // Swing bounds use logical units; JOGL surfaces use physical pixels (e.g. 150% DPI).
-            // Reading logical bounds would capture only the lower-left portion of the canvas.
-            final int width = drawable == null
-                    ? 0
-                    : (Integer) HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(drawable.getClass(), "getSurfaceWidth"), drawable);
-            final int height = drawable == null
-                    ? 0
-                    : (Integer) HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(drawable.getClass(), "getSurfaceHeight"), drawable);
-            if (drawable == null || width <= 0 || height <= 0) {
-                diagnose("readJogl:bad-size drawable-null=" + (drawable == null) + " size=" + width + "x" + height);
+            if (drawable == null) {
+                diagnose("readJogl:bad-size drawable-null=true size=0x0");
                 return null;
             }
-            final ClassLoader loader = drawable.getClass().getClassLoader();
-            final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
-            final Object gl = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(drawable.getClass(), "getGL"), drawable);
+            final DrawableBindings drawableBindings = DRAWABLE_BINDINGS.get(drawable.getClass());
+            if (drawableBindings.getSurfaceWidth == null
+                    || drawableBindings.getSurfaceHeight == null
+                    || drawableBindings.getGL == null) {
+                diagnose("readJogl:missing-drawable-bindings class=" + className(drawable));
+                return null;
+            }
+            // Swing bounds use logical units; JOGL surfaces use physical pixels (e.g. 150% DPI).
+            // Reading logical bounds would capture only the lower-left portion of the canvas.
+            final int width = (int) drawableBindings.getSurfaceWidth.invokeExact(drawable);
+            final int height = (int) drawableBindings.getSurfaceHeight.invokeExact(drawable);
+            if (width <= 0 || height <= 0) {
+                diagnose("readJogl:bad-size drawable-null=false size=" + width + "x" + height);
+                return null;
+            }
+            final Object gl = drawableBindings.getGL.invokeExact(drawable);
             if (gl == null) {
                 diagnose("readJogl:getGL-null class=" + className(drawable));
                 return null;
             }
-            drainGlErrors(gl, glType);
-            final int framebufferBinding = constant(glType, "GL_FRAMEBUFFER_BINDING", 0x8CA6);
-            final int colorAttachment0 = constant(glType, "GL_COLOR_ATTACHMENT0", 0x8CE0);
-            final int back = constant(glType, "GL_BACK", 0x0405);
-            final int rgba = constant(glType, "GL_RGBA", 0x1908);
-            final int unsignedByte = constant(glType, "GL_UNSIGNED_BYTE", 0x1401);
+            final GlReadbackBindings glBindings = GL_READBACK_BINDINGS.get(gl.getClass());
+            if (!glBindings.supportsDefaultReadback()) {
+                diagnose("readJogl:missing-gl-bindings class=" + className(gl));
+                return null;
+            }
+            drainGlErrors(gl, glBindings);
             final int[] binding = new int[1];
-            final Method glGetIntegerv =
-                    HostHandleBinder.publicMethod(glType, "glGetIntegerv", int.class, int[].class, int.class);
-            HostHandleBinder.invokeMethod(glGetIntegerv, gl, framebufferBinding, binding, 0);
+            glBindings.glGetIntegerv.invokeExact(gl, glBindings.glFramebufferBinding, binding, 0);
             final ByteBuffer pixels =
                     ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-            final Method glReadPixels = HostHandleBinder.publicMethod(
-                    glType,
-                    "glReadPixels",
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    int.class,
-                    java.nio.Buffer.class);
             if (binding[0] == 0) {
                 final int[] previousReadBuffer = new int[1];
-                HostHandleBinder.invokeMethod(
-                        glGetIntegerv, gl, constant(glType, "GL_READ_BUFFER", 0x0C02), previousReadBuffer, 0);
-                final Method glReadBuffer = readBufferMethod(glType, loader);
+                glBindings.glGetIntegerv.invokeExact(gl, glBindings.glReadBufferConst, previousReadBuffer, 0);
                 try {
-                    HostHandleBinder.invokeMethod(glReadBuffer, gl, back);
-                    HostHandleBinder.invokeMethod(glReadPixels, gl, 0, 0, width, height, rgba, unsignedByte, pixels);
+                    glBindings.glReadBuffer.invokeExact(gl, glBindings.glBack);
+                    glBindings.glReadPixels.invokeExact(
+                            gl, 0, 0, width, height, glBindings.glRgba, glBindings.glUnsignedByte, (Buffer) pixels);
                 } finally {
-                    HostHandleBinder.invokeMethod(glReadBuffer, gl, previousReadBuffer[0]);
+                    glBindings.glReadBuffer.invokeExact(gl, previousReadBuffer[0]);
                 }
             } else {
+                if (!glBindings.supportsFboResolve()) {
+                    diagnose("readJogl:missing-fbo-bindings class=" + className(gl));
+                    return null;
+                }
                 // MSAA resolve: blit the bound (multisample) FBO into a fresh single-sample FBO, then read it
-                final int framebuffer = constant(glType, "GL_FRAMEBUFFER", 0x8D40);
-                final int readFb = constant(glType, "GL_READ_FRAMEBUFFER", 0x8CA8);
-                final int drawFb = constant(glType, "GL_DRAW_FRAMEBUFFER", 0x8CA9);
-                final int texture2d = constant(glType, "GL_TEXTURE_2D", 0x0DE1);
-                final int rgba8 = constant(glType, "GL_RGBA8", 0x8058);
-                final int colorBufferBit = constant(glType, "GL_COLOR_BUFFER_BIT", 0x4000);
-                final int nearest = constant(glType, "GL_NEAREST", 0x2600);
-                final int complete = constant(glType, "GL_FRAMEBUFFER_COMPLETE", 0x8CD5);
-                final Method glGenFramebuffers =
-                        HostHandleBinder.publicMethod(glType, "glGenFramebuffers", int.class, int[].class, int.class);
-                final Method glBindFramebuffer =
-                        HostHandleBinder.publicMethod(glType, "glBindFramebuffer", int.class, int.class);
-                final Method glGenTextures =
-                        HostHandleBinder.publicMethod(glType, "glGenTextures", int.class, int[].class, int.class);
-                final Method glBindTexture =
-                        HostHandleBinder.publicMethod(glType, "glBindTexture", int.class, int.class);
-                final Method glTexImage2D = HostHandleBinder.publicMethod(
-                        glType,
-                        "glTexImage2D",
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        java.nio.Buffer.class);
-                final Method glFramebufferTexture2D = HostHandleBinder.publicMethod(
-                        glType, "glFramebufferTexture2D", int.class, int.class, int.class, int.class, int.class);
-                final Method glBlitFramebuffer = HostHandleBinder.publicMethod(
-                        HostClassCache.load(loader, "com.jogamp.opengl.GL2ES3", false),
-                        "glBlitFramebuffer",
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class);
-                final Method glCheckFramebufferStatus =
-                        HostHandleBinder.publicMethod(glType, "glCheckFramebufferStatus", int.class);
-                final Method glDeleteFramebuffers = HostHandleBinder.publicMethod(
-                        glType, "glDeleteFramebuffers", int.class, int[].class, int.class);
-                final Method glDeleteTextures =
-                        HostHandleBinder.publicMethod(glType, "glDeleteTextures", int.class, int[].class, int.class);
                 final int[] resolveFramebuffer = new int[1];
                 final int[] resolveTexture = new int[1];
                 final int[] previousReadFramebuffer = new int[1];
                 final int[] previousTexture = new int[1];
-                HostHandleBinder.invokeMethod(
-                        glGetIntegerv,
-                        gl,
-                        constant(glType, "GL_READ_FRAMEBUFFER_BINDING", 0x8CAA),
-                        previousReadFramebuffer,
-                        0);
-                HostHandleBinder.invokeMethod(
-                        glGetIntegerv, gl, constant(glType, "GL_TEXTURE_BINDING_2D", 0x8069), previousTexture, 0);
-                HostHandleBinder.invokeMethod(glGenFramebuffers, gl, 1, resolveFramebuffer, 0);
-                HostHandleBinder.invokeMethod(glGenTextures, gl, 1, resolveTexture, 0);
+                glBindings.glGetIntegerv.invokeExact(
+                        gl, glBindings.glReadFramebufferBinding, previousReadFramebuffer, 0);
+                glBindings.glGetIntegerv.invokeExact(gl, glBindings.glTextureBinding2d, previousTexture, 0);
+                glBindings.glGenFramebuffers.invokeExact(gl, 1, resolveFramebuffer, 0);
+                glBindings.glGenTextures.invokeExact(gl, 1, resolveTexture, 0);
                 try {
-                    HostHandleBinder.invokeMethod(glBindTexture, gl, texture2d, resolveTexture[0]);
-                    HostHandleBinder.invokeMethod(
-                            glTexImage2D,
+                    glBindings.glBindTexture.invokeExact(gl, glBindings.glTexture2d, resolveTexture[0]);
+                    glBindings.glTexImage2D.invokeExact(
                             gl,
-                            texture2d,
+                            glBindings.glTexture2d,
                             0,
-                            rgba8,
+                            glBindings.glRgba8,
                             width,
                             height,
                             0,
-                            rgba,
-                            unsignedByte,
-                            (java.nio.Buffer) null);
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, framebuffer, resolveFramebuffer[0]);
-                    HostHandleBinder.invokeMethod(
-                            glFramebufferTexture2D, gl, framebuffer, colorAttachment0, texture2d, resolveTexture[0], 0);
-                    if ((Integer) HostHandleBinder.invokeMethod(glCheckFramebufferStatus, gl, framebuffer)
-                            != complete) {
+                            glBindings.glRgba,
+                            glBindings.glUnsignedByte,
+                            (Buffer) null);
+                    glBindings.glBindFramebuffer.invokeExact(gl, glBindings.glFramebuffer, resolveFramebuffer[0]);
+                    glBindings.glFramebufferTexture2D.invokeExact(
+                            gl,
+                            glBindings.glFramebuffer,
+                            glBindings.glColorAttachment0,
+                            glBindings.glTexture2d,
+                            resolveTexture[0],
+                            0);
+                    if ((int) glBindings.glCheckFramebufferStatus.invokeExact(gl, glBindings.glFramebuffer)
+                            != glBindings.glFramebufferComplete) {
                         diagnose("readJogl:fbo-incomplete");
                         return null;
                     }
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, readFb, binding[0]);
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, drawFb, resolveFramebuffer[0]);
-                    HostHandleBinder.invokeMethod(
-                            glBlitFramebuffer, gl, 0, 0, width, height, 0, 0, width, height, colorBufferBit, nearest);
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, framebuffer, resolveFramebuffer[0]);
-                    drainGlErrors(gl, glType);
-                    HostHandleBinder.invokeMethod(readBufferMethod(glType, loader), gl, colorAttachment0);
-                    HostHandleBinder.invokeMethod(glReadPixels, gl, 0, 0, width, height, rgba, unsignedByte, pixels);
+                    glBindings.glBindFramebuffer.invokeExact(gl, glBindings.glReadFramebuffer, binding[0]);
+                    glBindings.glBindFramebuffer.invokeExact(gl, glBindings.glDrawFramebuffer, resolveFramebuffer[0]);
+                    glBindings.glBlitFramebuffer.invokeExact(
+                            gl,
+                            0,
+                            0,
+                            width,
+                            height,
+                            0,
+                            0,
+                            width,
+                            height,
+                            glBindings.glColorBufferBit,
+                            glBindings.glNearest);
+                    glBindings.glBindFramebuffer.invokeExact(gl, glBindings.glFramebuffer, resolveFramebuffer[0]);
+                    drainGlErrors(gl, glBindings);
+                    glBindings.glReadBuffer.invokeExact(gl, glBindings.glColorAttachment0);
+                    glBindings.glReadPixels.invokeExact(
+                            gl, 0, 0, width, height, glBindings.glRgba, glBindings.glUnsignedByte, (Buffer) pixels);
                 } finally {
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, drawFb, binding[0]);
-                    HostHandleBinder.invokeMethod(glBindFramebuffer, gl, readFb, previousReadFramebuffer[0]);
-                    HostHandleBinder.invokeMethod(glBindTexture, gl, texture2d, previousTexture[0]);
-                    HostHandleBinder.invokeMethod(glDeleteTextures, gl, 1, resolveTexture, 0);
-                    HostHandleBinder.invokeMethod(glDeleteFramebuffers, gl, 1, resolveFramebuffer, 0);
+                    glBindings.glBindFramebuffer.invokeExact(gl, glBindings.glDrawFramebuffer, binding[0]);
+                    glBindings.glBindFramebuffer.invokeExact(
+                            gl, glBindings.glReadFramebuffer, previousReadFramebuffer[0]);
+                    glBindings.glBindTexture.invokeExact(gl, glBindings.glTexture2d, previousTexture[0]);
+                    glBindings.glDeleteTextures.invokeExact(gl, 1, resolveTexture, 0);
+                    glBindings.glDeleteFramebuffers.invokeExact(gl, 1, resolveFramebuffer, 0);
                 }
             }
-            drainGlErrors(gl, glType);
+            drainGlErrors(gl, glBindings);
             final int[] argb = new int[width * height];
             final java.nio.IntBuffer view = pixels.asIntBuffer();
             for (int i = 0; i < argb.length; i++) {
@@ -1036,25 +1001,14 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         }
     }
 
-    private static Method readBufferMethod(final Class<?> glType, final ClassLoader loader) throws Exception {
-        for (String name : new String[] {"com.jogamp.opengl.GL2ES3", "com.jogamp.opengl.GL2", "com.jogamp.opengl.GL"}) {
-            try {
-                final Class<?> type = HostClassCache.load(loader, name, false);
-                return HostHandleBinder.publicMethod(type, "glReadBuffer", int.class);
-            } catch (ClassNotFoundException | NoSuchMethodException ignored) {
-                // try next interface
-            }
-        }
-        throw new NoSuchMethodException("glReadBuffer unavailable in the host JOGL interfaces");
+    /** Cold-init count of per-class GL readback bindings (for unit tests). */
+    static long glBindingInitCount() {
+        return GL_BINDING_INITS.get();
     }
 
-    private static int constant(final Class<?> glType, final String name, final int fallback) {
-        try {
-            return HostHandleBinder.publicField(glType, name).getInt(null);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            return fallback;
-        }
+    /** Cold-init count of per-class JOGL drawable bindings (for unit tests). */
+    static long drawableBindingInitCount() {
+        return DRAWABLE_BINDING_INITS.get();
     }
 
     static BufferedImage cropMargins(final BufferedImage image) {
@@ -1243,9 +1197,10 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
     private static void suppressEntityDrawingDeep(final Object entity) {
         if (entity == null) return;
-        invokeQuietly(entity, "setEnabled", Boolean.FALSE);
-        invokeQuietly(entity, "setSkipDrawing_testImpl", Boolean.TRUE);
-        final Object children = tryInvoke(entity, "getChildren");
+        final HostTypeBindings bindings = HOST_TYPE_BINDINGS.get(entity.getClass());
+        invokeBoolQuietly(bindings.entitySetEnabled, entity, false);
+        invokeBoolQuietly(bindings.entitySetSkipDrawing, entity, true);
+        final Object children = invokeObjectQuietly(bindings.entityGetChildren, entity);
         if (children instanceof Iterable<?> iterable) {
             for (Object child : iterable) {
                 suppressEntityDrawingDeep(child);
@@ -1255,9 +1210,10 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
     private static void forceEntityVisibleDeep(final Object entity) {
         if (entity == null) return;
-        invokeQuietly(entity, "setEnabled", Boolean.TRUE);
-        invokeQuietly(entity, "setSkipDrawing_testImpl", Boolean.FALSE);
-        final Object children = tryInvoke(entity, "getChildren");
+        final HostTypeBindings bindings = HOST_TYPE_BINDINGS.get(entity.getClass());
+        invokeBoolQuietly(bindings.entitySetEnabled, entity, true);
+        invokeBoolQuietly(bindings.entitySetSkipDrawing, entity, false);
+        final Object children = invokeObjectQuietly(bindings.entityGetChildren, entity);
         if (children instanceof Iterable<?> iterable) {
             for (Object child : iterable) {
                 forceEntityVisibleDeep(child);
@@ -1265,43 +1221,438 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         }
     }
 
-    private static void invokeQuietly(final Object target, final String name, final Object value) {
+    private static void invokeBoolQuietly(final MethodHandle handle, final Object target, final boolean value) {
+        if (handle == null) return;
         try {
-            HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(target.getClass(), name, value.getClass()), target, value);
+            handle.invokeExact(target, value);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // diagnostics only
         }
     }
 
-    private static Object tryInvoke(final Object target, final String name) {
-        if (target == null) return null;
+    private static Object invokeObjectQuietly(final MethodHandle handle, final Object target) {
+        if (handle == null || target == null) return null;
         try {
-            return HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(target.getClass(), name), target);
+            return handle.invokeExact(target);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
         }
     }
 
-    private static Object firstNonNull(final Object[] values) {
-        for (Object value : values) {
-            if (value != null) return value;
-        }
-        return null;
-    }
-
     private static Component extractSwingComponent(final Object raw) {
         if (raw instanceof Component component) return component;
-        final Object jComponent = tryInvoke(raw, "getJComponent");
+        final HostTypeBindings bindings = HOST_TYPE_BINDINGS.get(raw.getClass());
+        final Object jComponent = invokeObjectQuietly(bindings.widgetGetJComponent, raw);
         if (jComponent instanceof Component component) return component;
-        final Object jMenuItem = tryInvoke(raw, "getJMenuItem");
+        final Object jMenuItem = invokeObjectQuietly(bindings.menuItemGetJMenuItem, raw);
         if (jMenuItem instanceof Component component) return component;
         return null;
     }
 
     private static boolean samePath(final Path left, final Path right) {
         return RecentMenuChain.pathKey(left).equals(RecentMenuChain.pathKey(right));
+    }
+
+    private static MethodHandle safeOptionalVirtual(
+            final HostTableHandleBinder binder, final Class<?> owner, final String bindingId, final MethodType shape) {
+        try {
+            return owner == null
+                    ? binder.optionalVirtual(bindingId, shape)
+                    : binder.optionalVirtual(owner, bindingId, shape);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static MethodHandle safeOptionalGetter(
+            final HostTableHandleBinder binder, final Class<?> owner, final String bindingId, final MethodType shape) {
+        try {
+            return owner == null
+                    ? binder.optionalGetter(bindingId, shape)
+                    : binder.optionalGetter(owner, bindingId, shape);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static final class DrawableBindings {
+        private static final DrawableBindings EMPTY =
+                new DrawableBindings(null, null, null, null, null, null, null, null, null, null);
+        private static final MethodType VOID_OBJECT_OBJECT =
+                MethodType.methodType(void.class, Object.class, Object.class);
+        private static final MethodType OBJECT_OBJECT_OBJECT =
+                MethodType.methodType(Object.class, Object.class, Object.class);
+        private static final MethodType VOID_OBJECT = MethodType.methodType(void.class, Object.class);
+        private static final MethodType BOOL_OBJECT_BOOL_OBJECT =
+                MethodType.methodType(boolean.class, Object.class, boolean.class, Object.class);
+        private static final MethodType OBJECT_OBJECT = MethodType.methodType(Object.class, Object.class);
+        private static final MethodType INT_OBJECT = MethodType.methodType(int.class, Object.class);
+
+        private final Class<?> drawableType;
+        private final Class<?> runnableType;
+        private final Class<?> listenerType;
+        private final MethodHandle addGLEventListener;
+        private final MethodHandle removeGLEventListener;
+        private final MethodHandle display;
+        private final MethodHandle invoke;
+        private final MethodHandle getGL;
+        private final MethodHandle getSurfaceWidth;
+        private final MethodHandle getSurfaceHeight;
+
+        private DrawableBindings(
+                final Class<?> drawableType,
+                final Class<?> runnableType,
+                final Class<?> listenerType,
+                final MethodHandle addGLEventListener,
+                final MethodHandle removeGLEventListener,
+                final MethodHandle display,
+                final MethodHandle invoke,
+                final MethodHandle getGL,
+                final MethodHandle getSurfaceWidth,
+                final MethodHandle getSurfaceHeight) {
+            this.drawableType = drawableType;
+            this.runnableType = runnableType;
+            this.listenerType = listenerType;
+            this.addGLEventListener = addGLEventListener;
+            this.removeGLEventListener = removeGLEventListener;
+            this.display = display;
+            this.invoke = invoke;
+            this.getGL = getGL;
+            this.getSurfaceWidth = getSurfaceWidth;
+            this.getSurfaceHeight = getSurfaceHeight;
+        }
+
+        private boolean isAutoDrawable(final Object drawable) {
+            return drawableType != null
+                    && runnableType != null
+                    && listenerType != null
+                    && addGLEventListener != null
+                    && removeGLEventListener != null
+                    && display != null
+                    && invoke != null
+                    && drawableType.isInstance(drawable);
+        }
+
+        private static DrawableBindings bind(final Class<?> drawableClass) {
+            try {
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(PREVIEW_CAPTURE_TABLE, drawableClass.getClassLoader());
+                final Class<?> drawableType = binder.optionalClass("glAutoDrawable");
+                final Class<?> runnableType = binder.optionalClass("glRunnable");
+                final Class<?> listenerType = binder.optionalClass("glEventListener");
+                return new DrawableBindings(
+                        drawableType,
+                        runnableType,
+                        listenerType,
+                        drawableType == null
+                                ? null
+                                : safeOptionalVirtual(
+                                        binder, drawableType, "drawableAddGLEventListener", VOID_OBJECT_OBJECT),
+                        drawableType == null
+                                ? null
+                                : safeOptionalVirtual(
+                                        binder, drawableType, "drawableRemoveGLEventListener", OBJECT_OBJECT_OBJECT),
+                        drawableType == null
+                                ? null
+                                : safeOptionalVirtual(binder, drawableType, "drawableDisplay", VOID_OBJECT),
+                        drawableType == null
+                                ? null
+                                : safeOptionalVirtual(binder, drawableType, "drawableInvoke", BOOL_OBJECT_BOOL_OBJECT),
+                        safeOptionalVirtual(binder, drawableClass, "drawableGetGl", OBJECT_OBJECT),
+                        safeOptionalVirtual(binder, drawableClass, "drawableGetSurfaceWidth", INT_OBJECT),
+                        safeOptionalVirtual(binder, drawableClass, "drawableGetSurfaceHeight", INT_OBJECT));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return EMPTY;
+            }
+        }
+    }
+
+    private static final class GlReadbackBindings {
+        private static final MethodType INT_NOARG = MethodType.methodType(int.class);
+        private static final MethodType INT_OBJECT = MethodType.methodType(int.class, Object.class);
+        private static final MethodType VOID_OBJECT_INT = MethodType.methodType(void.class, Object.class, int.class);
+        private static final MethodType INT_OBJECT_INT = MethodType.methodType(int.class, Object.class, int.class);
+        private static final MethodType VOID_OBJECT_INT_INT =
+                MethodType.methodType(void.class, Object.class, int.class, int.class);
+        private static final MethodType VOID_OBJECT_INT_INTARRAY_INT =
+                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class);
+        private static final MethodType VOID_OBJECT_6INT_BUFFER = MethodType.methodType(
+                void.class,
+                Object.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                Buffer.class);
+        private static final MethodType VOID_OBJECT_8INT_BUFFER = MethodType.methodType(
+                void.class,
+                Object.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                Buffer.class);
+        private static final MethodType VOID_OBJECT_5INT =
+                MethodType.methodType(void.class, Object.class, int.class, int.class, int.class, int.class, int.class);
+        private static final MethodType VOID_OBJECT_10INT = MethodType.methodType(
+                void.class,
+                Object.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class,
+                int.class);
+
+        private final MethodHandle glGetError;
+        private final MethodHandle glGetIntegerv;
+        private final MethodHandle glReadPixels;
+        private final MethodHandle glReadBuffer;
+        private final MethodHandle glGenFramebuffers;
+        private final MethodHandle glBindFramebuffer;
+        private final MethodHandle glGenTextures;
+        private final MethodHandle glBindTexture;
+        private final MethodHandle glTexImage2D;
+        private final MethodHandle glFramebufferTexture2D;
+        private final MethodHandle glBlitFramebuffer;
+        private final MethodHandle glCheckFramebufferStatus;
+        private final MethodHandle glDeleteFramebuffers;
+        private final MethodHandle glDeleteTextures;
+
+        private final int glFramebufferBinding;
+        private final int glColorAttachment0;
+        private final int glBack;
+        private final int glRgba;
+        private final int glUnsignedByte;
+        private final int glReadBufferConst;
+        private final int glFramebuffer;
+        private final int glReadFramebuffer;
+        private final int glDrawFramebuffer;
+        private final int glTexture2d;
+        private final int glRgba8;
+        private final int glColorBufferBit;
+        private final int glNearest;
+        private final int glFramebufferComplete;
+        private final int glReadFramebufferBinding;
+        private final int glTextureBinding2d;
+
+        private GlReadbackBindings(
+                final MethodHandle glGetError,
+                final MethodHandle glGetIntegerv,
+                final MethodHandle glReadPixels,
+                final MethodHandle glReadBuffer,
+                final MethodHandle glGenFramebuffers,
+                final MethodHandle glBindFramebuffer,
+                final MethodHandle glGenTextures,
+                final MethodHandle glBindTexture,
+                final MethodHandle glTexImage2D,
+                final MethodHandle glFramebufferTexture2D,
+                final MethodHandle glBlitFramebuffer,
+                final MethodHandle glCheckFramebufferStatus,
+                final MethodHandle glDeleteFramebuffers,
+                final MethodHandle glDeleteTextures,
+                final int glFramebufferBinding,
+                final int glColorAttachment0,
+                final int glBack,
+                final int glRgba,
+                final int glUnsignedByte,
+                final int glReadBufferConst,
+                final int glFramebuffer,
+                final int glReadFramebuffer,
+                final int glDrawFramebuffer,
+                final int glTexture2d,
+                final int glRgba8,
+                final int glColorBufferBit,
+                final int glNearest,
+                final int glFramebufferComplete,
+                final int glReadFramebufferBinding,
+                final int glTextureBinding2d) {
+            this.glGetError = glGetError;
+            this.glGetIntegerv = glGetIntegerv;
+            this.glReadPixels = glReadPixels;
+            this.glReadBuffer = glReadBuffer;
+            this.glGenFramebuffers = glGenFramebuffers;
+            this.glBindFramebuffer = glBindFramebuffer;
+            this.glGenTextures = glGenTextures;
+            this.glBindTexture = glBindTexture;
+            this.glTexImage2D = glTexImage2D;
+            this.glFramebufferTexture2D = glFramebufferTexture2D;
+            this.glBlitFramebuffer = glBlitFramebuffer;
+            this.glCheckFramebufferStatus = glCheckFramebufferStatus;
+            this.glDeleteFramebuffers = glDeleteFramebuffers;
+            this.glDeleteTextures = glDeleteTextures;
+            this.glFramebufferBinding = glFramebufferBinding;
+            this.glColorAttachment0 = glColorAttachment0;
+            this.glBack = glBack;
+            this.glRgba = glRgba;
+            this.glUnsignedByte = glUnsignedByte;
+            this.glReadBufferConst = glReadBufferConst;
+            this.glFramebuffer = glFramebuffer;
+            this.glReadFramebuffer = glReadFramebuffer;
+            this.glDrawFramebuffer = glDrawFramebuffer;
+            this.glTexture2d = glTexture2d;
+            this.glRgba8 = glRgba8;
+            this.glColorBufferBit = glColorBufferBit;
+            this.glNearest = glNearest;
+            this.glFramebufferComplete = glFramebufferComplete;
+            this.glReadFramebufferBinding = glReadFramebufferBinding;
+            this.glTextureBinding2d = glTextureBinding2d;
+        }
+
+        private boolean supportsDefaultReadback() {
+            return glGetIntegerv != null && glReadPixels != null && glReadBuffer != null;
+        }
+
+        private boolean supportsFboResolve() {
+            return glGenFramebuffers != null
+                    && glBindFramebuffer != null
+                    && glGenTextures != null
+                    && glBindTexture != null
+                    && glTexImage2D != null
+                    && glFramebufferTexture2D != null
+                    && glBlitFramebuffer != null
+                    && glCheckFramebufferStatus != null
+                    && glDeleteFramebuffers != null
+                    && glDeleteTextures != null;
+        }
+
+        private static GlReadbackBindings bind(final Class<?> glClass) {
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(PREVIEW_CAPTURE_TABLE, glClass.getClassLoader());
+            final MethodHandle readBuffer = firstNonNullHandle(
+                    safeOptionalVirtual(binder, null, "gl2es3ReadBuffer", VOID_OBJECT_INT),
+                    safeOptionalVirtual(binder, null, "gl2ReadBuffer", VOID_OBJECT_INT),
+                    safeOptionalVirtual(binder, null, "glReadBuffer", VOID_OBJECT_INT));
+            return new GlReadbackBindings(
+                    safeOptionalVirtual(binder, null, "glGetError", INT_OBJECT),
+                    safeOptionalVirtual(binder, null, "glGetIntegerv", VOID_OBJECT_INT_INTARRAY_INT),
+                    safeOptionalVirtual(binder, null, "glReadPixels", VOID_OBJECT_6INT_BUFFER),
+                    readBuffer,
+                    safeOptionalVirtual(binder, null, "glGenFramebuffers", VOID_OBJECT_INT_INTARRAY_INT),
+                    safeOptionalVirtual(binder, null, "glBindFramebuffer", VOID_OBJECT_INT_INT),
+                    safeOptionalVirtual(binder, null, "glGenTextures", VOID_OBJECT_INT_INTARRAY_INT),
+                    safeOptionalVirtual(binder, null, "glBindTexture", VOID_OBJECT_INT_INT),
+                    safeOptionalVirtual(binder, null, "glTexImage2D", VOID_OBJECT_8INT_BUFFER),
+                    safeOptionalVirtual(binder, null, "glFramebufferTexture2D", VOID_OBJECT_5INT),
+                    safeOptionalVirtual(binder, null, "glBlitFramebuffer", VOID_OBJECT_10INT),
+                    safeOptionalVirtual(binder, null, "glCheckFramebufferStatus", INT_OBJECT_INT),
+                    safeOptionalVirtual(binder, null, "glDeleteFramebuffers", VOID_OBJECT_INT_INTARRAY_INT),
+                    safeOptionalVirtual(binder, null, "glDeleteTextures", VOID_OBJECT_INT_INTARRAY_INT),
+                    resolveConstant(binder, "constFramebufferBinding", 0x8CA6),
+                    resolveConstant(binder, "constColorAttachment0", 0x8CE0),
+                    resolveConstant(binder, "constBack", 0x0405),
+                    resolveConstant(binder, "constRgba", 0x1908),
+                    resolveConstant(binder, "constUnsignedByte", 0x1401),
+                    resolveConstant(binder, "constReadBuffer", 0x0C02),
+                    resolveConstant(binder, "constFramebuffer", 0x8D40),
+                    resolveConstant(binder, "constReadFramebuffer", 0x8CA8),
+                    resolveConstant(binder, "constDrawFramebuffer", 0x8CA9),
+                    resolveConstant(binder, "constTexture2d", 0x0DE1),
+                    resolveConstant(binder, "constRgba8", 0x8058),
+                    resolveConstant(binder, "constColorBufferBit", 0x4000),
+                    resolveConstant(binder, "constNearest", 0x2600),
+                    resolveConstant(binder, "constFramebufferComplete", 0x8CD5),
+                    resolveConstant(binder, "constReadFramebufferBinding", 0x8CAA),
+                    resolveConstant(binder, "constTextureBinding2d", 0x8069));
+        }
+
+        private static MethodHandle firstNonNullHandle(
+                final MethodHandle first, final MethodHandle second, final MethodHandle third) {
+            if (first != null) return first;
+            if (second != null) return second;
+            return third;
+        }
+
+        private static int resolveConstant(
+                final HostTableHandleBinder binder, final String bindingId, final int fallback) {
+            final MethodHandle getter = safeOptionalGetter(binder, null, bindingId, INT_NOARG);
+            if (getter == null) {
+                return fallback;
+            }
+            try {
+                return (int) getter.invokeExact();
+            } catch (Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+                return fallback;
+            }
+        }
+    }
+
+    private static final class HostTypeBindings {
+        private static final HostTypeBindings EMPTY =
+                new HostTypeBindings(null, null, null, null, null, null, null, null, null);
+        private static final MethodType OBJECT_OBJECT = MethodType.methodType(Object.class, Object.class);
+        private static final MethodType VOID_OBJECT_BOOL =
+                MethodType.methodType(void.class, Object.class, boolean.class);
+
+        private final MethodHandle appGetCompletePack;
+        private final MethodHandle completePackGetMainViewPanel;
+        private final MethodHandle sharedDrawableWrapperField;
+        private final MethodHandle wrapperGetSharedDrawable;
+        private final MethodHandle entitySetEnabled;
+        private final MethodHandle entitySetSkipDrawing;
+        private final MethodHandle entityGetChildren;
+        private final MethodHandle widgetGetJComponent;
+        private final MethodHandle menuItemGetJMenuItem;
+
+        private HostTypeBindings(
+                final MethodHandle appGetCompletePack,
+                final MethodHandle completePackGetMainViewPanel,
+                final MethodHandle sharedDrawableWrapperField,
+                final MethodHandle wrapperGetSharedDrawable,
+                final MethodHandle entitySetEnabled,
+                final MethodHandle entitySetSkipDrawing,
+                final MethodHandle entityGetChildren,
+                final MethodHandle widgetGetJComponent,
+                final MethodHandle menuItemGetJMenuItem) {
+            this.appGetCompletePack = appGetCompletePack;
+            this.completePackGetMainViewPanel = completePackGetMainViewPanel;
+            this.sharedDrawableWrapperField = sharedDrawableWrapperField;
+            this.wrapperGetSharedDrawable = wrapperGetSharedDrawable;
+            this.entitySetEnabled = entitySetEnabled;
+            this.entitySetSkipDrawing = entitySetSkipDrawing;
+            this.entityGetChildren = entityGetChildren;
+            this.widgetGetJComponent = widgetGetJComponent;
+            this.menuItemGetJMenuItem = menuItemGetJMenuItem;
+        }
+
+        private static HostTypeBindings bind(final Class<?> type) {
+            try {
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(PREVIEW_CAPTURE_TABLE, type.getClassLoader());
+                final Class<?> sharedPanelClass = binder.optionalClass("sharedDrawablePanel");
+                final MethodHandle sharedWrapperField = sharedPanelClass != null && sharedPanelClass == type
+                        ? safeOptionalGetter(binder, type, "sharedDrawableWrapperField", OBJECT_OBJECT)
+                        : null;
+                return new HostTypeBindings(
+                        safeOptionalVirtual(binder, type, "appGetCompletePack", OBJECT_OBJECT),
+                        safeOptionalVirtual(binder, type, "completePackGetMainViewPanel", OBJECT_OBJECT),
+                        sharedWrapperField,
+                        safeOptionalVirtual(binder, type, "wrapperGetSharedDrawable", OBJECT_OBJECT),
+                        safeOptionalVirtual(binder, type, "entitySetEnabled", VOID_OBJECT_BOOL),
+                        safeOptionalVirtual(binder, type, "entitySetSkipDrawing", VOID_OBJECT_BOOL),
+                        safeOptionalVirtual(binder, type, "entityGetChildren", OBJECT_OBJECT),
+                        safeOptionalVirtual(binder, type, "widgetGetJComponent", OBJECT_OBJECT),
+                        safeOptionalVirtual(binder, type, "menuItemGetJMenuItem", OBJECT_OBJECT));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return EMPTY;
+            }
+        }
     }
 }
