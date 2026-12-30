@@ -36,7 +36,7 @@ mkdir -p "$bundle_root/plugins" "$bundle_root/client" "$bundle_root/logs" "$bund
 cp "$preview_root/turboism-agent.jar" "$bundle_root/turboism-agent.jar"
 cp "$probe_jar" "$bundle_root/plugins/edit-protocol-host-validation-probe.jar"
 cp "$client_script" "$bundle_root/client/protocol-edit-host-probe.py"
-printf '# Edit Protocol Host Validation\n\nTask-local bundle for the exact-host validation of the Cubism 5.4-compatible external edit API protocol bridge (spec 050 T3) on Cubism 5.2.03/5.3.02/5.3.03.\n' > "$bundle_root/README.md"
+printf '# Edit Protocol Host Validation\n\nTask-local bundle for the exact-host validation of the Cubism 5.4-compatible external edit API protocol bridge (spec 050 T3) on Cubism 5.2.03/5.3.02/5.3.03.\n' >"$bundle_root/README.md"
 
 (
   cd "$bundle_root"
@@ -44,7 +44,7 @@ printf '# Edit Protocol Host Validation\n\nTask-local bundle for the exact-host 
     turboism-agent.jar \
     plugins/edit-protocol-host-validation-probe.jar \
     client/protocol-edit-host-probe.py \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows edit-protocol validation bundle: %s\n' "$bundle_root"

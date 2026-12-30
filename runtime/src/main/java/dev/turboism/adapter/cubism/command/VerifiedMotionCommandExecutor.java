@@ -2,8 +2,11 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
+import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
@@ -15,28 +18,70 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
  * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
  * validates active document state, and resolves verified native selectors before mutating or writing.
- * import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
- *
- * /** Package-private executor for Cubism motion export and import commands. */
-final class VerifiedMotionCommandExecutor {
+ */
+final class VerifiedMotionCommandExecutor implements AutoCloseable {
 
     private final VerifiedEditorFileCommandOperations ops;
+    private final Map<VerifiedMemberResolver, GeneratedBatchSceneExportCallSites> batchExportCallSitesByResolver =
+            new IdentityHashMap<>();
 
     VerifiedMotionCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
         this.ops = ops;
     }
 
+    synchronized GeneratedBatchSceneExportCallSites batchExportCallSites(final VerifiedMemberResolver targetResolver) {
+        return batchExportCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedBatchSceneExportCallSites::bind);
+    }
+
+    @Override
+    public synchronized void close() {
+        RuntimeException first = null;
+        final List<AutoCloseable> toClose = new ArrayList<>(batchExportCallSitesByResolver.values());
+        batchExportCallSitesByResolver.clear();
+        for (final AutoCloseable item : toClose) {
+            try {
+                item.close();
+            } catch (Exception failure) {
+                final RuntimeException re =
+                        failure instanceof RuntimeException r ? r : new IllegalStateException(failure);
+                if (first == null) first = re;
+                else first.addSuppressed(re);
+            }
+        }
+        if (first != null) throw first;
+    }
+
     EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
         if (!ops.admit(command)) return rejected(command);
+        final EditorMotionExportOptions motionOptions;
+        if (command.options().isPresent()) {
+            if (!(command.options().get() instanceof EditorMotionExportOptions explicit)) {
+                return rejected(command);
+            }
+            motionOptions = explicit;
+        } else {
+            motionOptions = EditorMotionExportOptions.defaults();
+        }
+        if (motionOptions.sceneScope().isMultiScene()) {
+            return exportMotionBatch(command, motionOptions);
+        }
         if (!ops.sceneContext.hasSceneAnimationAliases()
                 || !ops.hasAll(
                         ANIMATION_CURRENT_SCENE,
@@ -48,15 +93,142 @@ final class VerifiedMotionCommandExecutor {
         }
         final Object sceneDoc = ops.activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
-        final EditorMotionExportOptions motionOptions =
-                command.options().orElse(null) instanceof EditorMotionExportOptions explicit
-                        ? explicit
-                        : EditorMotionExportOptions.defaults();
         final Object modelTrack = ops.resolveMotionExportableTrack(motionOptions.targetTrack());
         if (modelTrack == null) return invalidState(command);
         final String json = exportMotionJsonOnEdt(sceneDoc, modelTrack, motionOptions);
         if (json == null || json.isBlank()) return failed(command);
         return VerifiedSnapshotCommandExecutor.writeUtf8(command, json);
+    }
+
+    static boolean hasBatchSceneExportAliases(final VerifiedEditorFileCommandOperations ops) {
+        return ops.sceneContext.hasSceneContentAliases()
+                && ops.hasAll(
+                        ANIMATION_CONTENT_SCENE_DOCS,
+                        BatchSceneExportPlanner.SCENE_DOC_SCENE_SOURCE,
+                        BatchSceneExportPlanner.SCENE_SOURCE_IS_EXPORT_MOTION_FILE,
+                        SCENE_SOURCE_SCENE_NAME,
+                        SCENE_SOURCE_GUID,
+                        FILE_GUID_VALUE);
+    }
+
+    static BatchSceneExportPlanner.PlanOutcome planBatchSceneExport(
+            final VerifiedEditorFileCommandOperations ops,
+            final ResolvedEditorFileCommand command,
+            final dev.turboism.sdk.cubism.command.export.EditorSceneExportScope scope,
+            final String fileExtension) {
+        return BatchSceneExportPlanner.resolveTargets(
+                command.bundleScoped(),
+                command.file(),
+                scope,
+                fileExtension,
+                () -> {
+                    final Object activeDoc = ops.activeSceneDocument();
+                    if (activeDoc == null) return List.of();
+                    return BatchSceneExportPlanner.enumerateScenes(
+                            ops.motions.batchExportCallSites(ops.resolver),
+                            ops.sceneContext.animationContent(activeDoc));
+                },
+                (root, path) -> EditorFileUsePointGuard.admitBundleWrite(root, path, command.overwritePolicy())
+                        .allowed());
+    }
+
+    static EditorCommandResult mapPlanFailure(
+            final ResolvedEditorFileCommand command, final BatchSceneExportPlanner.OutcomeStatus status) {
+        return switch (status) {
+            case REJECTED -> rejected(command);
+            case INVALID_STATE -> invalidState(command);
+            case FAILED -> failed(command);
+            case OK -> executed(command);
+        };
+    }
+
+    static Object resolveTrackByClassInScene(
+            final VerifiedEditorFileCommandOperations ops,
+            final Object scene,
+            final String trackClassAlias,
+            final dev.turboism.sdk.cubism.command.EditorModelTrackTarget target) {
+        if (scene == null) return null;
+        final Object rawTracks =
+                ops.callSites(ops.resolver).fileSceneAllTracks().invoke(scene);
+        if (!(rawTracks instanceof List<?> tracks)) return null;
+        final List<Object> modelTracks = new ArrayList<>();
+        for (Object track : tracks) {
+            if (track != null
+                    && ops.callSites(ops.resolver).classByAlias(trackClassAlias).isInstance(track)) {
+                modelTracks.add(track);
+            }
+        }
+        if (modelTracks.isEmpty()) return null;
+        if (target == null || (target.trackIndex().isEmpty() && target.trackId().isEmpty())) {
+            return modelTracks.get(0);
+        }
+        if (target.trackIndex().isPresent()) {
+            final int idx = target.trackIndex().getAsInt();
+            return idx >= 0 && idx < modelTracks.size() ? modelTracks.get(idx) : null;
+        }
+        final String wanted = target.trackId().orElseThrow();
+        for (Object track : modelTracks) {
+            if (ops.matchesTrackId(track, wanted)) {
+                return track;
+            }
+        }
+        return null;
+    }
+
+    private EditorCommandResult exportMotionBatch(
+            final ResolvedEditorFileCommand command, final EditorMotionExportOptions motionOptions) {
+        if (!command.bundleScoped()) return rejected(command);
+        if (!hasBatchSceneExportAliases(ops)
+                || !ops.hasAll(SCENE_ALL_TRACKS, TRACK_MOTION_EXPORTABLE, MOTION_EXPORTER_CREATE, MOTION_EXPORT_JSON)) {
+            return unavailable(command);
+        }
+        final BatchSceneExportPlanner.PlanOutcome plan =
+                planBatchSceneExport(ops, command, motionOptions.sceneScope(), ".motion3.json");
+        if (!plan.ok()) {
+            return mapPlanFailure(command, plan.status());
+        }
+        final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
+        final List<Object> modelTracks = new ArrayList<>(scenes.size());
+        for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            final Object modelTrack = resolveTrackByClassInScene(
+                    ops, scene.sceneSource(), TRACK_MOTION_EXPORTABLE, motionOptions.targetTrack());
+            if (modelTrack == null) {
+                return invalidState(command);
+            }
+            modelTracks.add(modelTrack);
+        }
+        final List<String> payloads = new ArrayList<>(scenes.size());
+        for (int i = 0; i < scenes.size(); i++) {
+            final String json = exportMotionJsonOnEdt(scenes.get(i).sceneDoc(), modelTracks.get(i), motionOptions);
+            if (json == null || json.isBlank()) {
+                return failed(command);
+            }
+            payloads.add(json);
+        }
+        try {
+            for (int i = 0; i < scenes.size(); i++) {
+                final Path outputPath = scenes.get(i).outputPath();
+                if (!EditorFileUsePointGuard.admitBundleWrite(plan.bundleRoot(), outputPath, command.overwritePolicy())
+                        .allowed()) {
+                    return rejected(command);
+                }
+                if (command.overwritePolicy()
+                        == dev.turboism.sdk.cubism.command.EditorOverwritePolicy.REJECT_EXISTING) {
+                    Files.writeString(
+                            outputPath, payloads.get(i), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                } else {
+                    Files.writeString(
+                            outputPath,
+                            payloads.get(i),
+                            StandardCharsets.UTF_8,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING);
+                }
+            }
+            return executed(command);
+        } catch (IOException | RuntimeException failure) {
+            return failed(command);
+        }
     }
 
     private String exportMotionJsonOnEdt(

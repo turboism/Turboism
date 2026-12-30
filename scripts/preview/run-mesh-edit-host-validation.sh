@@ -14,19 +14,22 @@ mode="$1"
 shift
 version="$TURBOISM_HOST_VALIDATION_DEFAULT_FIXTURE_VERSION"
 case "$mode" in
-  matrix|persistence)
-    if [ "$#" -gt 0 ] && [[ "$1" =~ ^[0-9]{4}$ ]]; then
-      version="$1"
-      shift
-    fi
-    turboism_require_task_version mesh-edit "$version" || exit 2
-    ;;
-  selection-brush)
-    version="${1:-}"
-    turboism_require_task_version selection-brush "$version" || exit 2
+matrix | persistence)
+  if [ "$#" -gt 0 ] && [[ "$1" =~ ^[0-9]{4}$ ]]; then
+    version="$1"
     shift
-    ;;
-  *) echo "error: unsupported mode: $mode" >&2; exit 2 ;;
+  fi
+  turboism_require_task_version mesh-edit "$version" || exit 2
+  ;;
+selection-brush)
+  version="${1:-}"
+  turboism_require_task_version selection-brush "$version" || exit 2
+  shift
+  ;;
+*)
+  echo "error: unsupported mode: $mode" >&2
+  exit 2
+  ;;
 esac
 run_label='r1'
 if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
@@ -39,7 +42,7 @@ worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scri
 bundle="$repo_root/build/manual-test/$worktree_id/mesh-edit-validation"
 runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 fixture="$fixture_src"
 
 for required in \
@@ -47,13 +50,19 @@ for required in \
   "$bundle/home-config.json" \
   "$bundle/plugins/mesh-edit-mirror-axis-enhance.jar" \
   "$bundle/plugins/mesh-edit-validation-probe.jar"; do
-  [ -f "$required" ] || { echo "bundle artifact missing: $required" >&2; exit 1; }
+  [ -f "$required" ] || {
+    echo "bundle artifact missing: $required" >&2
+    exit 1
+  }
 done
 
 plugin_args=()
 fixture_args=()
 if [ "$mode" = selection-brush ]; then
-  [ -f "$bundle/plugins/selection-brush.jar" ] || { echo "Selection Brush plugin missing: $bundle" >&2; exit 1; }
+  [ -f "$bundle/plugins/selection-brush.jar" ] || {
+    echo "Selection Brush plugin missing: $bundle" >&2
+    exit 1
+  }
   plugin_args=(--plugin "$bundle/plugins/selection-brush.jar:selection-brush.jar")
 fi
 if [ "$mode" = matrix ]; then

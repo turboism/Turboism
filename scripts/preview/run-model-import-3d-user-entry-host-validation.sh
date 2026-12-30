@@ -2,15 +2,30 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$repo_root/scripts/preview/host-validation-env.sh"
-[[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$ ]] || { echo 'invalid UI validation version/label' >&2; exit 2; }
-version="$1"; label="$2"; shift 2
+[[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$ ]] || {
+  echo 'invalid UI validation version/label' >&2
+  exit 2
+}
+version="$1"
+label="$2"
+shift 2
 turboism_require_task_version model-import-3d-user-entry "$version" || exit 2
 options=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --dry-run) options+=(--dry-run); shift ;;
-    --prepare-dir) [[ $# -ge 2 ]] || exit 2; options+=(--prepare-dir "$2"); shift 2 ;;
-    *) echo 'only dry-run/prepare-dir options allowed' >&2; exit 2 ;;
+  --dry-run)
+    options+=(--dry-run)
+    shift
+    ;;
+  --prepare-dir)
+    [[ $# -ge 2 ]] || exit 2
+    options+=(--prepare-dir "$2")
+    shift 2
+    ;;
+  *)
+    echo 'only dry-run/prepare-dir options allowed' >&2
+    exit 2
+    ;;
   esac
 done
 turboism_select_fixture "$version" || exit 2
@@ -40,67 +55,110 @@ if [[ "$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1])).get(
   extra_ready+=(--ready-marker 'Turboism Developer Preview started')
 fi
 case "$profile" in
-  apple-derived-save) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true'); fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"; fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  apple-derived-atlas-undo|apple-derived-export|apple-derived-reopen|apple-derived-edit|apple-source-triangulation|apple-bound-partition-reopen|apple-xyz-export|apple-xyz-export-bytes|apple-all-mesh-edit) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile"); fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"; fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  cat-vertex-save|cat-optimized-save|cat-adaptive-save|cat-cost-save) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true');
-    if [[ "$(python3 -B -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("editableTopologyInput",False)).lower())' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" == true ]]; then
-      jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.editableTopology=true')
-    fi
-    if [[ "$(python3 -B -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("externalResourceInput",False)).lower())' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" == true ]]; then
-      jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.externalResources=true')
-    fi ;;
-  cat-native-serialization)
-    result_timeout=3600
-    fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
-    fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
-    serialization_agent_sha="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["files"]["turboism-agent.jar"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option "-Dturboism.validation.mi3d.serializationSeedSha=$fixture_sha256" --jvm-option "-Dturboism.validation.mi3d.serializationAgentSha=$serialization_agent_sha"
-      --jvm-option '-Dturboism.meshInterpolation.enabled=true' --jvm-option '-Dturboism.meshInterpolation.coefficients=true'
-      --jvm-option '-Dturboism.meshInterpolation.serializationProjection=true' --jvm-option '-Dturboism.meshInterpolation.serializationStreaming=true'
-      --jvm-option '-Dturboism.meshInterpolation.serializationGridProjection=true' --jvm-option '-Dturboism.meshInterpolation.projectionDiagnostic=true')
-    extra_aux+=(--aux-agent "$bundle/agents/cat-native-serialization-agent.jar:cat-native-serialization-agent.jar") ;;
-  cat-default-serialization)
-    result_timeout=3600
-    fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
-    fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
-    serialization_agent_sha="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["files"]["turboism-agent.jar"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option "-Dturboism.validation.mi3d.serializationSeedSha=$fixture_sha256" --jvm-option "-Dturboism.validation.mi3d.serializationAgentSha=$serialization_agent_sha"
-      --jvm-option '-Dturboism.validation.mi3d.defaultSerialization=true' --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
-    extra_aux+=(--aux-agent "$bundle/agents/cat-native-serialization-agent.jar:cat-native-serialization-agent.jar") ;;
-  cat-vertex-drag|cat-optimized-drag|cat-optimized-short-drag|cat-adaptive-short-drag|cat-cost-drag) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.meshInterpolation.enabled=true'); fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"; fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"; extra_aux+=(--aux-agent "$bundle/agents/cat-native-drag-agent.jar:cat-native-drag-agent.jar"); ;;
-  cat-vertex-drag-layout) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.meshInterpolation.enabled=true'); fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"; fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  cat-optimized-reopen|cat-vertex-reopen|cat-vertex-bank|cat-vertex-edit) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile"); fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"; fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  cat-vertex-menu|cat-vertex-frames) result_timeout=3600; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile") ;;
-  interpolation-witness-save) jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true') ;;
-  interpolation-witness-reopen)
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
-    fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
-    fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  interpolation-witness) jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile") ;;
-  apple-layered) result_timeout=3600 ;;
-  plane-menu|seam-menu) result_timeout=1200; jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile") ;;
-  plane-menu-save|seam-menu-save)
-    result_timeout=1200
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
-    jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true') ;;
-  plane-menu-reopen|seam-menu-reopen|plane-menu-atlas-save|seam-menu-atlas-save|plane-menu-atlas-reopen|seam-menu-atlas-reopen)
-    result_timeout=1200
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
-    fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
-    fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  menu-reject) jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=menu-reject') ;;
-  apple-menu-reopen-compact|apple-menu-export-compact|apple-menu-atlas-save-compact|apple-menu-atlas-reopen-compact|apple-menu-editability-compact)
-    result_timeout=3600
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
-    fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
-    fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" ;;
-  apple-menu-placement-compact)
-    result_timeout=3600
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile") ;;
-  apple-menu-save|apple-menu-save-compact)
-    result_timeout=3600
-    jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
-    jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true') ;;
+apple-derived-save)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+apple-derived-atlas-undo | apple-derived-export | apple-derived-reopen | apple-derived-edit | apple-source-triangulation | apple-bound-partition-reopen | apple-xyz-export | apple-xyz-export-bytes | apple-all-mesh-edit)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+cat-vertex-save | cat-optimized-save | cat-adaptive-save | cat-cost-save)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  if [[ "$(python3 -B -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("editableTopologyInput",False)).lower())' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" == true ]]; then
+    jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.editableTopology=true')
+  fi
+  if [[ "$(python3 -B -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("externalResourceInput",False)).lower())' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" == true ]]; then
+    jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.externalResources=true')
+  fi
+  ;;
+cat-native-serialization)
+  result_timeout=3600
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  serialization_agent_sha="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["files"]["turboism-agent.jar"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option "-Dturboism.validation.mi3d.serializationSeedSha=$fixture_sha256" --jvm-option "-Dturboism.validation.mi3d.serializationAgentSha=$serialization_agent_sha"
+    --jvm-option '-Dturboism.meshInterpolation.enabled=true' --jvm-option '-Dturboism.meshInterpolation.coefficients=true'
+    --jvm-option '-Dturboism.meshInterpolation.serializationProjection=true' --jvm-option '-Dturboism.meshInterpolation.serializationStreaming=true'
+    --jvm-option '-Dturboism.meshInterpolation.serializationGridProjection=true' --jvm-option '-Dturboism.meshInterpolation.projectionDiagnostic=true')
+  extra_aux+=(--aux-agent "$bundle/agents/cat-native-serialization-agent.jar:cat-native-serialization-agent.jar")
+  ;;
+cat-default-serialization)
+  result_timeout=3600
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  serialization_agent_sha="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["files"]["turboism-agent.jar"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option "-Dturboism.validation.mi3d.serializationSeedSha=$fixture_sha256" --jvm-option "-Dturboism.validation.mi3d.serializationAgentSha=$serialization_agent_sha"
+    --jvm-option '-Dturboism.validation.mi3d.defaultSerialization=true' --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  extra_aux+=(--aux-agent "$bundle/agents/cat-native-serialization-agent.jar:cat-native-serialization-agent.jar")
+  ;;
+cat-vertex-drag | cat-optimized-drag | cat-optimized-short-drag | cat-adaptive-short-drag | cat-cost-drag)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.meshInterpolation.enabled=true')
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  extra_aux+=(--aux-agent "$bundle/agents/cat-native-drag-agent.jar:cat-native-drag-agent.jar")
+  ;;
+cat-vertex-drag-layout)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.meshInterpolation.enabled=true')
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+cat-optimized-reopen | cat-vertex-reopen | cat-vertex-bank | cat-vertex-edit)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+cat-vertex-menu | cat-vertex-frames)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  ;;
+interpolation-witness-save) jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile" --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true') ;;
+interpolation-witness-reopen)
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+interpolation-witness) jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile") ;;
+apple-layered) result_timeout=3600 ;;
+plane-menu | seam-menu)
+  result_timeout=1200
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  ;;
+plane-menu-save | seam-menu-save)
+  result_timeout=1200
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  ;;
+plane-menu-reopen | seam-menu-reopen | plane-menu-atlas-save | seam-menu-atlas-save | plane-menu-atlas-reopen | seam-menu-atlas-reopen)
+  result_timeout=1200
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+menu-reject) jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=menu-reject') ;;
+apple-menu-reopen-compact | apple-menu-export-compact | apple-menu-atlas-save-compact | apple-menu-atlas-reopen-compact | apple-menu-editability-compact)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  fixture_src="$TURBOISM_MI3D_UI_BUILD/seed.cmo3"
+  fixture_sha256="$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["reopenSeed"]["sha256"])' "$TURBOISM_MI3D_UI_BUILD/bundle.json")"
+  ;;
+apple-menu-placement-compact)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  ;;
+apple-menu-save | apple-menu-save-compact)
+  result_timeout=3600
+  jvm_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$profile")
+  jvm_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  ;;
 esac
 if [[ "$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1])).get("nativeImportWatchdog",False))' "$TURBOISM_MI3D_UI_BUILD/bundle.json")" == True ]]; then
   extra_aux+=(--aux-agent "$bundle/agents/cat-import-watchdog-agent.jar:cat-import-watchdog-agent.jar")

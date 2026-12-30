@@ -46,12 +46,35 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, core, hierarchyEditAccess, authoringCoordinator, authoringBinding, authoringWriter, null);
+    }
+
+    /**
+     * Creates a new editor object write access instance.
+     *
+     * @param resolver resolver
+     * @param core core
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     * @param sharedObjectCallSites optional shared object call sites owned by the caller
+     */
+    public EditorObjectWriteAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorObjectReadCore core,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectCallSites sharedObjectCallSites) {
         this.resolver = resolver;
         this.core = core;
         this.hierarchyEditAccess = hierarchyEditAccess;
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = authoringWriter;
+        this.sharedObjectCallSites = sharedObjectCallSites;
     }
 
     @Override

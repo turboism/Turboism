@@ -9,10 +9,16 @@ import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 
+/**
+ * Verification task that checks a packaged plugin JAR includes valid `GeneratedSubscriberCatalog`
+ * service metadata and every referenced compiled catalog class.
+ */
 abstract class VerifyGeneratedSubscriberCatalog : DefaultTask() {
 
+    /** The packaged plugin JAR archive to inspect. */
     @get:InputFile abstract val jarFile: RegularFileProperty
 
+    /** Optional fully qualified catalog class name that must appear in the service metadata. */
     @get:Input @get:Optional abstract val expectedCatalogClass: Property<String>
 
     init {
@@ -21,6 +27,9 @@ abstract class VerifyGeneratedSubscriberCatalog : DefaultTask() {
             "Verifies the generated subscriber catalog metadata and class in the plugin JAR."
     }
 
+    /**
+     * Inspects [jarFile] and fails the build if subscriber catalog metadata or classes are missing.
+     */
     @TaskAction
     fun verify() {
         val jar = jarFile.get().asFile

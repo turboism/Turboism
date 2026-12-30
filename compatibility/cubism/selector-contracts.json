@@ -125,6 +125,16 @@
       "nonNullParamIndices": [],
       "nonModal": true
     },
+    "cubism.editor-command.file.scene-doc.scene-source": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.is-export-motion-file": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
     "cubism.editor-command.file.scene-source.scene-name": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],

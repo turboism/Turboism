@@ -44,11 +44,26 @@ if [ ! -f "$agent_jar" ]; then
   printf 'run: ./gradlew previewBundle :plugins:psd-clip-mask-import:jar :testing:integration-tests:testClasses\n' >&2
   exit 1
 fi
-[ -n "$plugin_jar" ] || { printf 'error: PSD_CLIP_MASK_PLUGIN_JAR is not set; run packagePsdClipMaskHostValidation (the Gradle task exports the exact :plugins:psd-clip-mask-import:jar archiveFile)\n' >&2; exit 1; }
-[ -f "$plugin_jar" ] || { printf 'error: PSD_CLIP_MASK_PLUGIN_JAR is not a file: %s\n' "$plugin_jar" >&2; exit 1; }
-[ -f "$test_classes/$probe_class_rel" ] || { printf 'error: validation probe class not found: %s\n' "$test_classes/$probe_class_rel" >&2; exit 1; }
-[ -f "$probe_descriptor" ] || { printf 'error: validation descriptor not found: %s\n' "$probe_descriptor" >&2; exit 1; }
-[ -f "$probe_i18n_base" ] || { printf 'error: validation probe i18n base catalog not found: %s\n' "$probe_i18n_base" >&2; exit 1; }
+[ -n "$plugin_jar" ] || {
+  printf 'error: PSD_CLIP_MASK_PLUGIN_JAR is not set; run packagePsdClipMaskHostValidation (the Gradle task exports the exact :plugins:psd-clip-mask-import:jar archiveFile)\n' >&2
+  exit 1
+}
+[ -f "$plugin_jar" ] || {
+  printf 'error: PSD_CLIP_MASK_PLUGIN_JAR is not a file: %s\n' "$plugin_jar" >&2
+  exit 1
+}
+[ -f "$test_classes/$probe_class_rel" ] || {
+  printf 'error: validation probe class not found: %s\n' "$test_classes/$probe_class_rel" >&2
+  exit 1
+}
+[ -f "$probe_descriptor" ] || {
+  printf 'error: validation descriptor not found: %s\n' "$probe_descriptor" >&2
+  exit 1
+}
+[ -f "$probe_i18n_base" ] || {
+  printf 'error: validation probe i18n base catalog not found: %s\n' "$probe_i18n_base" >&2
+  exit 1
+}
 
 preview_bundle_safe_remove_tree "$bundle_root" "$repo_root/build"
 mkdir -p "$bundle_root/plugins"
@@ -64,18 +79,18 @@ mkdir -p "$probe_tmp/$probe_class_dir_rel" "$probe_tmp/META-INF/turboism/i18n" \
   "$probe_tmp/dev/turboism/plugin/psdclipmaskimport"
 find "$test_classes/$probe_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'WindowsPsdClipMaskValidationProbe.class' \
-     -o -name 'WindowsPsdClipMaskValidationProbe$*.class' \
-     -o -name 'WindowsProbeHarness.class' \
-     -o -name 'WindowsProbeHarness$*.class' \) \
+  -o -name 'WindowsPsdClipMaskValidationProbe$*.class' \
+  -o -name 'WindowsProbeHarness.class' \
+  -o -name 'WindowsProbeHarness$*.class' \) \
   -exec cp {} "$probe_tmp/$probe_class_dir_rel/" \;
 # The probe drives the production planner, but plugin classloaders are isolated per
 # jar; ship a probe-local copy of the deterministic planner classes (SDK-only logic)
 # so the probe jar stays self-contained.
 find "$plugin_classes/dev/turboism/plugin/psdclipmaskimport" -maxdepth 1 -type f \
   \( -name 'PsdClipMaskPlanner.class' \
-     -o -name 'PsdClipMaskPlanner$*.class' \
-     -o -name 'PsdClipMaskPlan.class' \
-     -o -name 'PsdClipMaskPlan$*.class' \) \
+  -o -name 'PsdClipMaskPlanner$*.class' \
+  -o -name 'PsdClipMaskPlan.class' \
+  -o -name 'PsdClipMaskPlan$*.class' \) \
   -exec cp {} "$probe_tmp/dev/turboism/plugin/psdclipmaskimport/" \;
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 cp "$probe_i18n_base" "$probe_tmp/META-INF/turboism/i18n/messages.properties"
@@ -84,7 +99,7 @@ cp "$probe_i18n_base" "$probe_tmp/META-INF/turboism/i18n/messages.properties"
   mapfile -t probe_classes < <(
     find "$probe_class_dir_rel" -maxdepth 1 -type f \
       \( -name 'WindowsPsdClipMaskValidationProbe.class' \
-         -o -name 'WindowsPsdClipMaskValidationProbe$*.class' \) \
+      -o -name 'WindowsPsdClipMaskValidationProbe$*.class' \) \
       -printf '%p\n' | LC_ALL=C sort
   )
   mapfile -t planner_classes < <(
@@ -105,8 +120,8 @@ cp "$probe_i18n_base" "$probe_tmp/META-INF/turboism/i18n/messages.properties"
     META-INF/turboism/plugin.json \
     META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/psd-clip-mask-validation-probe.jar" \
-  | grep -Eq '\.java$|Test\.class'; then
+if jar tf "$bundle_root/plugins/psd-clip-mask-validation-probe.jar" |
+  grep -Eq '\.java$|Test\.class'; then
   printf 'error: validation probe package contains test/source artifacts\n' >&2
   exit 1
 fi
@@ -117,7 +132,7 @@ fi
     turboism-agent.jar \
     plugins/psd-clip-mask-import.jar \
     psd-clip-mask-import.tplugin \
-    plugins/psd-clip-mask-validation-probe.jar > SHA256SUMS.txt
+    plugins/psd-clip-mask-validation-probe.jar >SHA256SUMS.txt
 )
 
 printf '[package] Windows PSD clip-mask validation bundle: %s\n' "$bundle_root"

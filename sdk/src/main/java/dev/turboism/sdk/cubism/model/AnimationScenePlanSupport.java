@@ -1,5 +1,8 @@
 package dev.turboism.sdk.cubism.model;
 
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -228,6 +231,68 @@ final class AnimationScenePlanSupport {
         combined.addAll(basePlan.issues());
         return new AnimationBezierKeyPastePlan(
                 basePlan.offsetFrame(), basePlan.attributePlans(), basePlan.unmatchedParameters(), combined);
+    }
+
+    static AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(
+            final AnimationScene scene, final AnimationCyclicPhaseOffsetRequest request) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(request, "request");
+
+        final Map<String, AnimationTrack> tracksByGuid = new LinkedHashMap<>();
+        final Map<String, AnimationTrack> attrOwnerByGuid = new LinkedHashMap<>();
+        final Map<String, AnimationAttribute> attrsByGuid = new LinkedHashMap<>();
+        collectTracks(scene.tracks(), tracksByGuid, attrOwnerByGuid, attrsByGuid);
+
+        final List<AnimationTimelineEditIssue> resolutionIssues = new ArrayList<>();
+        final List<AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute> targets = new ArrayList<>();
+        for (final String attrGuid : request.attributeGuids()) {
+            final AnimationAttribute attr = attrsByGuid.get(attrGuid);
+            final AnimationTrack track = attrOwnerByGuid.get(attrGuid);
+            if (attr == null || track == null) {
+                resolutionIssues.add(new AnimationTimelineEditIssue(
+                        AnimationTimelineEditIssue.EditIssueCode.ATTRIBUTE_NOT_FOUND,
+                        Optional.empty(),
+                        Optional.of(attrGuid),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
+                        "Animation attribute not found in scene: " + attrGuid));
+                continue;
+            }
+            targets.add(new AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute(
+                    track.guid(),
+                    track.startFrame(),
+                    track.durationFrames(),
+                    track.editable(),
+                    attr.guid(),
+                    attr.kind(),
+                    attr.editable(),
+                    attr.keyframes()));
+        }
+
+        final AnimationCyclicPhaseOffsetPlan basePlan =
+                AnimationCurveTools.planCyclicPhaseOffset(new AnimationCyclicPhaseOffsetPlanRequest(
+                        scene.startFrame(),
+                        scene.durationFrames(),
+                        request.loopStartFrame(),
+                        request.loopEndFrame(),
+                        request.basePhaseOffsetFrames(),
+                        request.cascadeStepFrames(),
+                        request.unclosedLoopPolicy(),
+                        request.autoCloseAnchor(),
+                        targets));
+
+        if (resolutionIssues.isEmpty()) {
+            return basePlan;
+        }
+        final List<AnimationTimelineEditIssue> combined = new ArrayList<>(resolutionIssues);
+        combined.addAll(basePlan.issues());
+        return new AnimationCyclicPhaseOffsetPlan(
+                basePlan.loopStartFrame(),
+                basePlan.loopEndFrame(),
+                basePlan.basePhaseOffsetFrames(),
+                basePlan.cascadeStepFrames(),
+                basePlan.attributePlans(),
+                combined);
     }
 
     private static void collectTracks(

@@ -138,8 +138,8 @@ Its mutation tests and Java fixture builder remain in `scripts/test/`.
 `test_reviewed_releases.py` covers trust roots, record indexes, range consumers, and host tasks.
 The R1, R2, and R3 suites retain their separate rule fixtures.
 
-`checkShellLint` runs the missing-tool, lint-failure, and clean-run fixtures before linting tracked shell scripts.
-The task preserves the former `checkShellLintRequiresShellcheck` rule and fails when shellcheck is absent.
+`checkShellLint` runs the missing-tool, lint-failure, format-failure, and clean-run fixtures before linting and format-checking tracked shell scripts.
+The task preserves the former `checkShellLintRequiresShellcheck` rule and fails when `shellcheck` or `shfmt` is absent.
 The four Java source gates remain separate because their inputs and harm contracts differ.
 Duplicate imports covers all `src` trees; package layout covers SDK and runtime production sources.
 Containment also covers generated templates; code quality also covers assets, tests, and tooling.
@@ -318,11 +318,12 @@ Use `--all` only for an explicit audit of all reachable repository history, not 
   missing install fails the gate instead of weakening it. See
   [`docs/architecture/ARCHITECTURE_GOVERNANCE.md`](../docs/architecture/ARCHITECTURE_GOVERNANCE.md) for the rule and codemod
   policy.
-- **Shell lint**: `devCheck` runs `checkShellLint`, which requires `shellcheck`
-  (`apt-get install shellcheck` on Debian/Ubuntu, `brew install shellcheck` on
-  macOS). The gate fails closed when the binary is missing instead of skipping,
-  so install it before running `devCheck` or the final gates. Set
-  `SHELLCHECK_BIN` to use a non-default path.
+- **Shell lint and formatting**: `devCheck` runs `checkShellLint`, which requires `shellcheck`
+  and `shfmt` 3.x (`apt-get install shellcheck shfmt` on Debian/Ubuntu,
+  `brew install shellcheck shfmt` on macOS). The gate fails closed when either binary is
+  missing instead of skipping, so install both before running `devCheck` or the final gates.
+  Set `SHELLCHECK_BIN` / `SHFMT_BIN` to use non-default paths, and run `./gradlew formatShell`
+  (or `bash scripts/check_shell_lint.sh --format`) to format managed shell scripts.
 - **Git**: the cleanup and worktree gates shell out to `git`, so run them from a
   normal checkout with a configured identity.
 

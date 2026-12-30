@@ -28,14 +28,14 @@ rm -rf "$bundle_root"
 mkdir -p "$bundle_root/plugins" "$bundle_root/logs" "$bundle_root/state"
 cp "$preview_root/turboism-agent.jar" "$bundle_root/turboism-agent.jar"
 cp "$probe_jar" "$bundle_root/plugins/animation-timeline-host-validation-probe.jar"
-printf '# Animation Timeline Host Validation\n\nTask-local bundle for the exact-host validation of the animation workspace SDK/runtime path.\n' > "$bundle_root/README.md"
+printf '# Animation Timeline Host Validation\n\nTask-local bundle for the exact-host validation of the animation workspace SDK/runtime path.\n' >"$bundle_root/README.md"
 
 (
   cd "$bundle_root"
   sha256sum \
     turboism-agent.jar \
     plugins/animation-timeline-host-validation-probe.jar \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows animation-timeline validation bundle: %s\n' "$bundle_root"

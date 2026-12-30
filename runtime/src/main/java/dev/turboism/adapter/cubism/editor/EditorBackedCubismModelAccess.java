@@ -163,7 +163,11 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.morphTargetAccess = new EditorMorphTargetAccess(
                 resolver, this::requireCurrent, this.authoringWriter, this.parameterCallSites);
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
-                resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
+                resolver,
+                this::requireCurrent,
+                this.authoringCoordinator,
+                this::authoringParticipationBinding,
+                this.objectCallSites);
 
         this.physicsAuthoringRuntime = new PhysicsAuthoringRuntime(
                 this.authoringWriter, resolver, this::publishPhysicsCommitted, this::requireCurrent);
@@ -194,7 +198,8 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.hierarchyEditAccess,
                 this.authoringCoordinator,
                 this::authoringParticipationBinding,
-                this.objectCallSites);
+                this.objectCallSites,
+                this.coreCallSites);
         this.partOpacityAccess = new EditorPartOpacityAccess(
                 resolver,
                 this::requireCurrent,

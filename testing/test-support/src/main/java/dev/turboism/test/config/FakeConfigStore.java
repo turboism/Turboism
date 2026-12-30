@@ -14,10 +14,23 @@ public final class FakeConfigStore {
     private final Path baseDataDir;
     private final Map<String, Map<String, String>> data = new ConcurrentHashMap<>();
 
+    /**
+     * Creates an in-memory config store anchored at the supplied data directory.
+     *
+     * @param baseDataDir base data directory associated with this store
+     */
     public FakeConfigStore(Path baseDataDir) {
         this.baseDataDir = Objects.requireNonNull(baseDataDir, "baseDataDir");
     }
 
+    /**
+     * Reads a string value from the given relative config path.
+     *
+     * @param relativePath sandboxed relative configuration path
+     * @param key configuration key to look up
+     * @return stored value, or {@code null} if absent
+     * @throws PluginConfigException if {@code relativePath} is invalid
+     */
     public String readString(String relativePath, String key) throws PluginConfigException {
         validateRelativePath(relativePath);
         Objects.requireNonNull(key, "key");
@@ -25,6 +38,14 @@ public final class FakeConfigStore {
         return section == null ? null : section.get(key);
     }
 
+    /**
+     * Writes a string value under the given relative config path.
+     *
+     * @param relativePath sandboxed relative configuration path
+     * @param key configuration key to store
+     * @param value string value to associate with {@code key}
+     * @throws PluginConfigException if {@code relativePath} is invalid
+     */
     public void writeString(String relativePath, String key, String value) throws PluginConfigException {
         validateRelativePath(relativePath);
         Objects.requireNonNull(key, "key");

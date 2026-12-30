@@ -24,11 +24,11 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
 fi
 
 case "$mode" in
-  read|matrix) ;;
-  *)
-    echo "error: unsupported validation mode: $mode" >&2
-    exit 2
-    ;;
+read | matrix) ;;
+*)
+  echo "error: unsupported validation mode: $mode" >&2
+  exit 2
+  ;;
 esac
 
 turboism_require_task_version psd-clip-mask "$version" || exit 2

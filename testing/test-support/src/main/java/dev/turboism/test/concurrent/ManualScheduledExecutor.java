@@ -24,7 +24,11 @@ public final class ManualScheduledExecutor extends AbstractExecutorService imple
     private long sequence;
     private boolean shutdown;
 
-    /** Advances monotonically, running due callbacks in deadline order, including newly queued work. */
+    /**
+     * Advances monotonically, running due callbacks in deadline order, including newly queued work.
+     *
+     * @param duration non-negative time delta to advance the virtual clock by
+     */
     public void advanceBy(Duration duration) {
         if (duration.isNegative()) {
             throw new IllegalArgumentException("duration must not be negative");
@@ -53,7 +57,11 @@ public final class ManualScheduledExecutor extends AbstractExecutorService imple
         advanceBy(Duration.ZERO);
     }
 
-    /** Number of live callbacks, useful for synchronizing with a worker that arms a timer. */
+    /**
+     * Number of live callbacks, useful for synchronizing with a worker that arms a timer.
+     *
+     * @return number of scheduled tasks that have not completed or been cancelled
+     */
     public synchronized int pendingTaskCount() {
         return (int) timers.stream().filter(timer -> !timer.isDone()).count();
     }
