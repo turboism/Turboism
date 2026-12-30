@@ -1,0 +1,289 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.deformbrush",
+  "className": "GeneratedDeformBrushCallSites",
+  "description": "Prebound verified call-site handle table for RuntimeDeformBrushService.",
+  "entries": {
+    "appSettingInstance": {
+      "alias": "cubism.deform-brush.app-setting.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "appSettingGetTool": {
+      "alias": "cubism.deform-brush.app-setting.get-tool",
+      "kind": "method",
+      "optional": true
+    },
+    "shapeTypeClass": {
+      "alias": "cubism.deform-brush.shape-type.class",
+      "kind": "class",
+      "optional": true
+    },
+    "shapeTypeCircle": {
+      "alias": "cubism.deform-brush.shape-type.circle",
+      "kind": "staticField",
+      "optional": true
+    },
+    "shapeTypeSquare": {
+      "alias": "cubism.deform-brush.shape-type.square",
+      "kind": "staticField",
+      "optional": true
+    },
+    "shapeTypeLine": {
+      "alias": "cubism.deform-brush.shape-type.line",
+      "kind": "staticField",
+      "optional": true
+    },
+    "defaultGetHardness": {
+      "alias": "cubism.deform-brush.default.get-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultSetHardness": {
+      "alias": "cubism.deform-brush.default.set-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultIsPressure": {
+      "alias": "cubism.deform-brush.default.is-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultSetPressure": {
+      "alias": "cubism.deform-brush.default.set-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultGetShape": {
+      "alias": "cubism.deform-brush.default.get-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultSetShape": {
+      "alias": "cubism.deform-brush.default.set-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultGetRotate": {
+      "alias": "cubism.deform-brush.default.get-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "defaultSetRotate": {
+      "alias": "cubism.deform-brush.default.set-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "toolSettingDeform": {
+      "alias": "cubism.deform-brush.tool-setting.deform",
+      "kind": "method",
+      "optional": true
+    },
+    "deformGetSize": {
+      "alias": "cubism.deform-brush.deform.get-size",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetSize": {
+      "alias": "cubism.deform-brush.deform.set-size",
+      "kind": "method",
+      "optional": true
+    },
+    "deformGetHardness": {
+      "alias": "cubism.deform-brush.deform.get-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetHardness": {
+      "alias": "cubism.deform-brush.deform.set-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "deformGetLevel": {
+      "alias": "cubism.deform-brush.deform.get-level",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetLevel": {
+      "alias": "cubism.deform-brush.deform.set-level",
+      "kind": "method",
+      "optional": true
+    },
+    "deformIsPressure": {
+      "alias": "cubism.deform-brush.deform.is-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetPressure": {
+      "alias": "cubism.deform-brush.deform.set-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "deformGetShape": {
+      "alias": "cubism.deform-brush.deform.get-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetShape": {
+      "alias": "cubism.deform-brush.deform.set-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "deformGetRotate": {
+      "alias": "cubism.deform-brush.deform.get-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "deformSetRotate": {
+      "alias": "cubism.deform-brush.deform.set-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "toolSettingReshapeWarp": {
+      "alias": "cubism.deform-brush.tool-setting.reshape-warp",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpGetSize": {
+      "alias": "cubism.deform-brush.reshape-warp.get-size",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetSize": {
+      "alias": "cubism.deform-brush.reshape-warp.set-size",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpGetHardness": {
+      "alias": "cubism.deform-brush.reshape-warp.get-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetHardness": {
+      "alias": "cubism.deform-brush.reshape-warp.set-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpGetLevel": {
+      "alias": "cubism.deform-brush.reshape-warp.get-level",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetLevel": {
+      "alias": "cubism.deform-brush.reshape-warp.set-level",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpIsPressure": {
+      "alias": "cubism.deform-brush.reshape-warp.is-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetPressure": {
+      "alias": "cubism.deform-brush.reshape-warp.set-pressure",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpGetShape": {
+      "alias": "cubism.deform-brush.reshape-warp.get-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetShape": {
+      "alias": "cubism.deform-brush.reshape-warp.set-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpGetRotate": {
+      "alias": "cubism.deform-brush.reshape-warp.get-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "reshapeWarpSetRotate": {
+      "alias": "cubism.deform-brush.reshape-warp.set-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "toolSettingExpansion": {
+      "alias": "cubism.deform-brush.tool-setting.expansion",
+      "kind": "method",
+      "optional": true
+    },
+    "expansionGetSize": {
+      "alias": "cubism.deform-brush.expansion.get-size",
+      "kind": "method",
+      "optional": true
+    },
+    "expansionSetSize": {
+      "alias": "cubism.deform-brush.expansion.set-size",
+      "kind": "method",
+      "optional": true
+    },
+    "expansionGetLevel": {
+      "alias": "cubism.deform-brush.expansion.get-level",
+      "kind": "method",
+      "optional": true
+    },
+    "expansionSetLevel": {
+      "alias": "cubism.deform-brush.expansion.set-level",
+      "kind": "method",
+      "optional": true
+    },
+    "toolSettingMeshEditor": {
+      "alias": "cubism.deform-brush.tool-setting.mesh-editor",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorGetSize": {
+      "alias": "cubism.deform-brush.mesh-editor.get-size",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorSetSize": {
+      "alias": "cubism.deform-brush.mesh-editor.set-size",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorGetHardness": {
+      "alias": "cubism.deform-brush.mesh-editor.get-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorSetHardness": {
+      "alias": "cubism.deform-brush.mesh-editor.set-hardness",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorGetLevel": {
+      "alias": "cubism.deform-brush.mesh-editor.get-level",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorSetLevel": {
+      "alias": "cubism.deform-brush.mesh-editor.set-level",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorGetShape": {
+      "alias": "cubism.deform-brush.mesh-editor.get-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorSetShape": {
+      "alias": "cubism.deform-brush.mesh-editor.set-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorGetRotate": {
+      "alias": "cubism.deform-brush.mesh-editor.get-rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorSetRotate": {
+      "alias": "cubism.deform-brush.mesh-editor.set-rotate",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

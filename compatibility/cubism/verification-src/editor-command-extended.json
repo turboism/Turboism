@@ -8931,6 +8931,96 @@
           "id": "cubism.mapping.editor_command_extended.240"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-constraint-set.remove-entry",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+        "memberName": "remove",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.241"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+        "memberName": "getConstraintParameterValue",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.242"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-constraint.get-blend-weight",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+        "memberName": "getBlendWeight",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.243"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -9140,7 +9230,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -9349,7 +9442,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -9572,7 +9668,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -9801,7 +9900,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -10030,7 +10132,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -10259,7 +10364,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -10488,7 +10596,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -10717,7 +10828,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     },
     {
@@ -10946,7 +11060,10 @@
         293,
         294,
         295,
-        296
+        296,
+        297,
+        298,
+        299
       ]
     }
   ],

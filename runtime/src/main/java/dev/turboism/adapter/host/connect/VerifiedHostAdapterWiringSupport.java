@@ -18,6 +18,7 @@ import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
 import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
 import dev.turboism.mapping.verification.EditorModelAdmissionEvidence;
+import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.MainToolbarVerificationManifest;
 import dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest;
@@ -195,6 +196,111 @@ public final class VerifiedHostAdapterWiringSupport {
             appendStepMillis(timeline, step, timed.durationMillis());
         }
         return timed.value();
+    }
+
+    /**
+     * Resolves embedded-panel admission evidence for {@code slice} and {@code resolver}, returning
+     * {@code null} when a compatibility binding does not support workspace layout hosting.
+     *
+     * @param slice embedded-panel verification slice
+     * @param resolver resolved member resolver
+     * @return admission evidence, or {@code null} when unsupported
+     * @throws Exception if admission computation fails
+     */
+    public static EmbeddedPanelVerificationManifest.AdmissionEvidence embeddedPanelAdmission(
+            final HostVerificationEvidence.Slice slice, final VerifiedMemberResolver resolver) throws Exception {
+        if (resolver.isCompatibilityBinding()
+                && !dev.turboism.ui.workspace.layout.VerifiedWorkspaceLayoutHostProvider.supports(resolver)) {
+            return null;
+        }
+        return sliceAdmissionEvidence(
+                slice,
+                EmbeddedPanelVerificationManifest::admissionForArtifact,
+                (contract, artifact) -> new EmbeddedPanelVerificationManifest.AdmissionEvidence(
+                        contract.declaredVersion(), artifact.size(), artifact.sha256(), contract.adapterSliceId()));
+    }
+
+    /**
+     * Submits an optional verification slice resolution onto the wiring executor lane.
+     *
+     * @param lane wiring executor
+     * @param parentScope parent artifact jar scope
+     * @param submitted list tracking submitted tasks for cancellation
+     * @param slice optional verification slice
+     * @param resolverFactory optional slice resolver factory
+     * @return future yielding the timed resolved member resolver, or {@code null}
+     */
+    public static Future<TimedValue<VerifiedMemberResolver>> submitOptionalSliceResolver(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final Optional<HostVerificationEvidence.Slice> slice,
+            final SliceResolverSupplier resolverFactory) {
+        return submitWiringTask(lane, parentScope, submitted, () -> optionalSliceResolver(slice, resolverFactory));
+    }
+
+    /**
+     * Submits optional bounding-box overlay wiring onto the wiring executor lane.
+     *
+     * @param lane wiring executor
+     * @param parentScope parent artifact jar scope
+     * @param submitted list tracking submitted tasks for cancellation
+     * @param evidence verification evidence
+     * @param resolverFactory optional overlay resolver factory
+     * @param enabled whether overlay UI resources are enabled
+     * @return future yielding the timed overlay material
+     */
+    public static Future<TimedValue<OverlayMaterial>> submitOptionalOverlay(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final HostVerificationEvidence evidence,
+            final SliceResolverSupplier resolverFactory,
+            final boolean enabled) {
+        return submitWiringTask(
+                lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence, resolverFactory, enabled));
+    }
+
+    /**
+     * Submits optional canvas overlay wiring onto the wiring executor lane.
+     *
+     * @param lane wiring executor
+     * @param parentScope parent artifact jar scope
+     * @param submitted list tracking submitted tasks for cancellation
+     * @param evidence verification evidence
+     * @param resolverFactory optional canvas overlay resolver factory
+     * @return future yielding the timed canvas overlay material
+     */
+    public static Future<TimedValue<CanvasOverlayMaterial>> submitOptionalCanvasOverlay(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final HostVerificationEvidence evidence,
+            final SliceResolverSupplier resolverFactory) {
+        return submitWiringTask(
+                lane, parentScope, submitted, () -> optionalCanvasOverlayMaterial(evidence, resolverFactory));
+    }
+
+    /**
+     * Submits an optional editor-command slice resolution onto the wiring executor lane.
+     *
+     * @param lane wiring executor
+     * @param parentScope parent artifact jar scope
+     * @param submitted list tracking submitted tasks for cancellation
+     * @param sliceName diagnostic slice name
+     * @param slice optional verification slice
+     * @param resolverFactory optional slice resolver factory
+     * @return future yielding the timed slice resolution
+     */
+    public static Future<TimedValue<EditorCommandSliceResolution>> submitOptionalSlice(
+            final ExecutorService lane,
+            final ArtifactJarSession.Scope parentScope,
+            final List<SubmittedTask> submitted,
+            final String sliceName,
+            final Optional<HostVerificationEvidence.Slice> slice,
+            final SliceResolverSupplier resolverFactory) {
+        return submitWiringTask(
+                lane, parentScope, submitted, () -> optionalEditorCommandResolver(sliceName, slice, resolverFactory));
     }
 
     /**

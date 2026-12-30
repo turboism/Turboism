@@ -17,6 +17,8 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.awt.GraphicsEnvironment;
 import java.time.Duration;
 import java.util.Objects;
@@ -91,6 +93,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         context.disposableScope().register(menu);
         subscribeEntityInvalidation();
         subscribeShortcutChanges(enableGeneration);
+        subscribeWorkspaceChanges(enableGeneration);
         recentStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         pinnedStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         logger.info("Command Palette enabled");
@@ -168,6 +171,33 @@ public final class CommandPalettePlugin implements TurboismPlugin {
                 if (!enabled || generation != subscribeGeneration) return;
                 if (palette.get() == dialog && dialog.isShowing()) {
                     dialog.refreshFromShortcuts();
+                }
+            }
+        });
+    }
+
+    private void subscribeWorkspaceChanges(final long enableGeneration) {
+        context.disposableScope().register(context.eventBus().subscribe(WorkspaceLifecycleEvent.After.class, event -> {
+            if (event.result().outcome() == WorkspaceOperationResult.Outcome.CHANGED) {
+                onWorkspaceChanged(enableGeneration);
+            }
+        }));
+    }
+
+    private void onWorkspaceChanged(final long subscribeGeneration) {
+        final CommandPaletteDialog dialog;
+        synchronized (lifecycleLock) {
+            if (!enabled || generation != subscribeGeneration) return;
+            dialog = palette.get();
+        }
+        if (dialog == null || GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        uiScheduler.runOnUiThread(() -> {
+            synchronized (lifecycleLock) {
+                if (!enabled || generation != subscribeGeneration) return;
+                if (palette.get() == dialog && dialog.isShowing()) {
+                    dialog.refreshFromWorkspace();
                 }
             }
         });

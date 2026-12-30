@@ -20,8 +20,17 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
+import dev.turboism.sdk.cubism.deformpath.DeformPathService;
+import dev.turboism.sdk.cubism.edit.EditSessionService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.mirror.WarpMirrorService;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.PartPackageService;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.sdk.cubism.skinning.SkinningService;
+import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -216,6 +225,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     private final dev.turboism.sdk.cubism.model.PartPackageService partPackageService;
     final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
+    final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -266,6 +276,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.partPackageService = builder.partPackageService;
         this.externalAppLink = builder.externalAppLink;
         this.shapeCopyPaste = builder.shapeCopyPaste;
+        this.deformBrush = builder.deformBrush;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -304,6 +315,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 : parent.partPackageService;
         this.externalAppLink = parent.externalAppLink;
         this.shapeCopyPaste = parent.shapeCopyPaste;
+        this.deformBrush = parent.deformBrush;
         this.psdExportService = parent.psdExportService;
         this.psdReplaceService = parent.psdReplaceService;
         this.pluginScope = parent.pluginScope;
@@ -365,22 +377,15 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
                 new RuntimeTextureAtlasLayoutAlgorithmRegistry();
         private CubismHistory history = CubismHistory.unavailable();
         private AuthoringTransactionService authoringTransactions = AuthoringTransactionService.unavailable();
-        private dev.turboism.sdk.cubism.edit.EditSessionService editSessions =
-                dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
-        private dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror =
-                dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
-        private dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
-                dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
-        private dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
-                dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
-        private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
-                dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
-        private dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
-                dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
-        private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
-                dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
-        private dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste =
-                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+        private EditSessionService editSessions = EditSessionService.unavailable();
+        private WarpMirrorService warpMirror = WarpMirrorService.unavailable();
+        private SkinningService skinningService = SkinningService.unavailable();
+        private ModelTemplateService modelTemplateService = ModelTemplateService.unavailable();
+        private DeformPathService deformPathService = DeformPathService.unavailable();
+        private PartPackageService partPackageService = PartPackageService.unavailable();
+        private ExternalAppLinkService externalAppLink = ExternalAppLinkService.unavailable();
+        private ShapeCopyPasteService shapeCopyPaste = ShapeCopyPasteService.unavailable();
+        private DeformBrushService deformBrush = DeformBrushService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -624,77 +629,71 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
          * @param warpMirror warp mirror service
          * @return this builder
          */
-        public Builder warpMirror(final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror) {
+        public Builder warpMirror(final WarpMirrorService warpMirror) {
             this.warpMirror = Objects.requireNonNull(warpMirror, "warpMirror");
             return this;
         }
 
         /**
          * Sets the Glue Skinning service.
-         *
          * @param skinningService Glue Skinning service
-         * @return this builder
-         */
-        public Builder skinningService(final dev.turboism.sdk.cubism.skinning.SkinningService skinningService) {
+         * @return this builder */
+        public Builder skinningService(final SkinningService skinningService) {
             this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
             return this;
         }
 
         /**
          * Sets the Model Template service.
-         *
          * @param modelTemplateService Model Template service
-         * @return this builder
-         */
-        public Builder modelTemplateService(
-                final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService) {
+         * @return this builder */
+        public Builder modelTemplateService(final ModelTemplateService modelTemplateService) {
             this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
             return this;
         }
 
         /**
          * Sets the Deform Path service.
-         *
          * @param deformPathService Deform Path service
-         * @return this builder
-         */
-        public Builder deformPathService(final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
+         * @return this builder */
+        public Builder deformPathService(final DeformPathService deformPathService) {
             this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
             return this;
         }
 
         /**
          * Sets the Cubism {@code .cmp3} part package service.
-         *
          * @param partPackageService part package service
-         * @return this builder
-         */
-        public Builder partPackageService(final dev.turboism.sdk.cubism.model.PartPackageService partPackageService) {
+         * @return this builder */
+        public Builder partPackageService(final PartPackageService partPackageService) {
             this.partPackageService = Objects.requireNonNull(partPackageService, "partPackageService");
             return this;
         }
 
         /**
          * Sets the External-Application WebSocket link service.
-         *
          * @param externalAppLink external-app link service
-         * @return this builder
-         */
-        public Builder externalAppLink(
-                final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink) {
+         * @return this builder */
+        public Builder externalAppLink(final ExternalAppLinkService externalAppLink) {
             this.externalAppLink = Objects.requireNonNull(externalAppLink, "externalAppLink");
             return this;
         }
 
         /**
          * Sets the headless shape copy/paste service.
-         *
          * @param shapeCopyPaste shape copy/paste service
-         * @return this builder
-         */
-        public Builder shapeCopyPaste(
-                final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste) {
+         * @return this builder */
+        public Builder shapeCopyPaste(final ShapeCopyPasteService shapeCopyPaste) {
             this.shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
+            return this;
+        }
+
+        /**
+         * Sets the native deformation brush settings service.
+         * @param deformBrush deform brush service
+         * @return this builder */
+        public Builder deformBrush(final DeformBrushService deformBrush) {
+            this.deformBrush = Objects.requireNonNull(deformBrush, "deformBrush");
             return this;
         }
 
@@ -809,6 +808,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
         return workspaceAndAtlasDelegate.externalAppLink();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush() {
+        return workspaceAndAtlasDelegate.deformBrush();
     }
 
     @Override

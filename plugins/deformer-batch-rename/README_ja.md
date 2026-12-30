@@ -1,26 +1,26 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, rename, batch-edit
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
 
-# デフォーマを一括リネーム
+# 一括リネーム
 
 > **Turboism 公式プラグイン** · **ステータス：プレビュー**
 
-子孫名と関連パラメータに基づいてワープ・回転デフォーマを一括リネームします。
+組み合わせ可能なルールやデフォーマ自動推論を使って、パーツ・デフォーマ・アートメッシュ・パラメータをプレビューして一括リネームします。
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.9` |
+| バージョン | `0.69.0` |
 | プラグイン ID | `dev.turboism.plugin.deformer-batch-rename` |
 | カテゴリ | `modeling` |
 | タグ | deformer, rename, batch-edit |
@@ -34,7 +34,7 @@ interface: swing
 
 ## 要件と互換性
 
-Turboism 0.67.0 以降と開いたモデルが必要です。以下の互換性は SDK から導出され、実機検証とは異なります。
+Turboism 0.70.20 以降と開いたモデルが必要です。以下の互換性は SDK から導出され、実機検証とは異なります。
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
@@ -99,13 +99,18 @@ Turboism 0.67.0 以降と開いたモデルが必要です。以下の互換性�
 
 ## 変更履歴
 
+### 0.69.0
+
+- パーツ・デフォーマ・アートメッシュ・パラメータに対するルールベースの一括リネームとデフォーマ自動推論を統合したワークベンチへ拡張しました。
+- マルチオブジェクト一括リネーム SDK およびウィンドウファクトリ API に合わせて、必要な Turboism API の下限を `[0.70.20,)` に引き上げました。
+
 ### 0.68.9
 
 - 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 
 ### 0.68.1
 
-- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.0,) に引き上げました。
+- 実際に使用する SDK メンバーに合わせて、必要な Turboism API の下限を [0.70.20,) に引き上げました。
 
 ### 0.1.0
 

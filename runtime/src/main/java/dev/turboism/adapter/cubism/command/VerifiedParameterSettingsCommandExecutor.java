@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstraintSupport;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
@@ -29,9 +30,6 @@ import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -145,6 +143,9 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
             Aliases.EXTENDED_MORPH_CONSTRAINT_FIND,
             Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
             "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
             Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET,
             "cubism.editor-command.extended.morph-target-utils.instance",
@@ -712,8 +713,24 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
         }
-        final List<Object> targetConstraintSets =
-                selectedEligibleConstraintSets(extended, modeling, context, request.action(), morphTargetGuid);
+        final GeneratedCommandExtendedCallSites extCallSites = ext(extended);
+        final VerifiedMorphTargetConstraintSupport.Handles constraintHandles =
+                new VerifiedMorphTargetConstraintSupport.Handles(
+                        extCallSites.extendedMorphConstraintFind(),
+                        extCallSites.extendedMorphConstraintGetParameterValue(),
+                        extCallSites.extendedMorphConstraintGetBlendWeight(),
+                        extCallSites.extendedMorphTargetUtilsInstance(),
+                        extCallSites.extendedMorphTargetUtilsIsSupported(),
+                        extCallSites.extendedMorphTargetParameterUtilsInstance(),
+                        extCallSites.extendedMorphTargetParameterUtilsHasMorphTarget(),
+                        extCallSites.extendedParameterControllableSourceClass(),
+                        extCallSites.extendedParameterControllableGetMorphTargetSet(),
+                        extCallSites.extendedMorphTargetSetGetConstraintSet());
+        final List<Object> targetConstraintSets = VerifiedMorphTargetConstraintSupport.selectedEligibleConstraintSets(
+                constraintHandles,
+                support.selectedObjects(modeling, context.editMode()),
+                request.action(),
+                morphTargetGuid);
         if (targetConstraintSets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -734,7 +751,15 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 switch (request.action()) {
                     case CLEAR -> ext(extended).extendedMorphConstraintClear().invoke(constraints);
                     case ADD -> {
-                        if (!Boolean.TRUE.equals(ext(extended)
+                        for (final Object conflicting : VerifiedMorphTargetConstraintSupport.matchingEntries(
+                                constraintHandles,
+                                constraints,
+                                morphTargetGuid,
+                                constraintGuid,
+                                request.constraintParameterValue())) {
+                            extCallSites.extendedMorphConstraintRemoveEntry().invoke(constraints, conflicting);
+                        }
+                        if (!Boolean.TRUE.equals(extCallSites
                                 .extendedMorphConstraintTryAdd()
                                 .invoke(
                                         constraints,
@@ -744,18 +769,36 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                                         Float.valueOf(request.blendWeight())))) {
                             throw new VerifiedTypedEditorCommandOperations.InvalidState();
                         }
-                        if (!hasMatchingConstraint(extended, constraints, morphTargetGuid, constraintGuid)) {
+                        if (!VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
+                                constraintHandles,
+                                constraints,
+                                morphTargetGuid,
+                                constraintGuid,
+                                request.constraintParameterValue(),
+                                Float.valueOf(request.blendWeight()))) {
                             throw new IllegalStateException("Morph target constraint add readback mismatch");
                         }
                     }
                     case REMOVE -> {
-                        final Object matched = ext(extended)
-                                .extendedMorphConstraintFind()
-                                .invoke(constraints, morphTargetGuid, constraintGuid);
-                        if (matched instanceof Iterable<?> matchedConstraints
-                                && matchedConstraints.iterator().hasNext()) {
-                            ext(extended).extendedMorphConstraintRemove().invoke(constraints, matchedConstraints);
-                            if (hasMatchingConstraint(extended, constraints, morphTargetGuid, constraintGuid)) {
+                        final List<Object> matchedEntries = VerifiedMorphTargetConstraintSupport.matchingEntries(
+                                constraintHandles,
+                                constraints,
+                                morphTargetGuid,
+                                constraintGuid,
+                                request.constraintParameterValue());
+                        if (!matchedEntries.isEmpty()) {
+                            for (final Object entry : matchedEntries) {
+                                extCallSites
+                                        .extendedMorphConstraintRemoveEntry()
+                                        .invoke(constraints, entry);
+                            }
+                            if (VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
+                                    constraintHandles,
+                                    constraints,
+                                    morphTargetGuid,
+                                    constraintGuid,
+                                    request.constraintParameterValue(),
+                                    null)) {
                                 throw new IllegalStateException("Morph target constraint remove readback mismatch");
                             }
                             anyRemoved = true;
@@ -830,56 +873,5 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return null;
         });
         ext(extended).extendedUndoableAddListener().invoke(groupUndo, listener);
-    }
-
-    private boolean hasMatchingConstraint(
-            final VerifiedMemberResolver extended,
-            final Object constraints,
-            final Object morphTargetGuid,
-            final Object constraintGuid) {
-        final Object matched =
-                ext(extended).extendedMorphConstraintFind().invoke(constraints, morphTargetGuid, constraintGuid);
-        return matched instanceof Iterable<?> entries && entries.iterator().hasNext();
-    }
-
-    private List<Object> selectedEligibleConstraintSets(
-            final VerifiedMemberResolver extended,
-            final VerifiedMemberResolver modeling,
-            final VerifiedCommandSupport.ModelingContext context,
-            final EditorMorphTargetConstraintEditRequest.Action action,
-            final Object morphTargetGuid) {
-        final Object morphTargetUtils =
-                ext(extended).extendedMorphTargetUtilsInstance().readStatic();
-        final boolean requireBound = action != EditorMorphTargetConstraintEditRequest.Action.CLEAR;
-        final Object morphParamUtils = requireBound
-                ? ext(extended).extendedMorphTargetParameterUtilsInstance().readStatic()
-                : null;
-        if (morphTargetUtils == null || (requireBound && morphParamUtils == null)) {
-            return List.of();
-        }
-        final List<Object> result = new ArrayList<>();
-        final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (final Object candidate : support.selectedObjects(modeling, context.editMode())) {
-            if (candidate == null
-                    || !ext(extended).extendedParameterControllableSourceClass().isInstance(candidate)
-                    || !Boolean.TRUE.equals(
-                            ext(extended).extendedMorphTargetUtilsIsSupported().invoke(morphTargetUtils, candidate))
-                    || (requireBound
-                            && !Boolean.TRUE.equals(ext(extended)
-                                    .extendedMorphTargetParameterUtilsHasMorphTarget()
-                                    .invoke(morphParamUtils, candidate, morphTargetGuid)))) {
-                continue;
-            }
-            final Object morphTargetSet = ext(extended)
-                    .extendedParameterControllableGetMorphTargetSet()
-                    .invoke(candidate);
-            final Object constraints = morphTargetSet == null
-                    ? null
-                    : ext(extended).extendedMorphTargetSetGetConstraintSet().invoke(morphTargetSet);
-            if (constraints != null && seen.add(constraints)) {
-                result.add(constraints);
-            }
-        }
-        return result;
     }
 }

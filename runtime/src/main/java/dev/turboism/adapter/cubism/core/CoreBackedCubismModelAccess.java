@@ -275,6 +275,12 @@ public final class CoreBackedCubismModelAccess implements CubismModelAccess {
         }
 
         @Override
+        public void renameObjects(final java.util.List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
+            readGeneration(generation);
+            throw readOnlyFailure();
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.ModelNamingIndex namingIndex() {
             final CoreStructuralSnapshot snapshot = readGeneration(generation);
             final List<dev.turboism.sdk.cubism.model.ModelNamingIndex.ParameterEntry> parameters =
