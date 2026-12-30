@@ -232,7 +232,7 @@
     "op": "read",
     "familyTool": "turboism.family.model_objects",
     "title": "Read model objects",
-    "description": "Lists or looks up Parts, ArtMeshes, Warp Deformers, and Rotation Deformers in the active Cubism model together with a compare-and-swap state token for turboism.model_objects.write.",
+    "description": "Lists or looks up Parts, ArtMeshes, Warp Deformers, and Rotation Deformers, previews deletion impacts (preview_delete), or queries bidirectional object/parameter/physics reference graphs (relations) in the active Cubism model together with a compare-and-swap state token for turboism.model_objects.write.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "authoring" ],
@@ -268,6 +268,88 @@
           "operation": {
             "enum": [ "get" ],
             "type": "string"
+          }
+        },
+        "required": [ "id", "kind", "operation" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [ "removed", "clip_mask", "glue", "physics", "parameter_binding" ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "cursor": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias" ],
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [ "preview_delete" ],
+            "type": "string"
+          },
+          "policy": {
+            "enum": [ "reject_referenced", "cascade", "reflect_to_children" ],
+            "type": "string"
+          }
+        },
+        "required": [ "id", "kind", "operation" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "direction": {
+            "enum": [ "incoming", "outgoing", "both" ],
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [ "relations" ],
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [ "hierarchy_parent", "clip_mask", "glue_target", "parameter_binding", "physics_input", "physics_output", "alias_target" ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "type": "array"
           }
         },
         "required": [ "id", "kind", "operation" ],
@@ -439,6 +521,342 @@
           }
         },
         "required": [ "object", "ok", "operation", "state" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "blockReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "countsByCategory": {
+            "additionalProperties": false,
+            "properties": {
+              "clip_mask": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "glue": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parameter_binding": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "physics": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "removed": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [ "clip_mask", "glue", "parameter_binding", "physics", "removed" ],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "enum": [ "removed", "clip_mask", "glue", "physics", "parameter_binding" ],
+                  "type": "string"
+                },
+                "node": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "id", "kind", "name" ],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [ "hierarchy_parent", "clip_mask", "glue_target", "parameter_binding", "physics_input", "physics_output", "alias_target" ],
+                  "type": "string"
+                }
+              },
+              "required": [ "category", "node", "reason", "role" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "oneOf": [ {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          },
+          "operation": {
+            "const": "preview_delete",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [ "reject_referenced", "cascade", "reflect_to_children" ],
+            "type": "string"
+          },
+          "state": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [ "READY", "NEEDS_CONFIRMATION", "BLOCKED" ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias" ],
+                "type": "string"
+              }
+            },
+            "required": [ "id", "kind" ],
+            "type": "object"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "totalImpactCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unavailableExtractors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [ "blockReasons", "countsByCategory", "items", "nextCursor", "ok", "operation", "policy", "state", "status", "target", "targetName", "totalImpactCount", "unavailableExtractors" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "countsByRole": {
+            "additionalProperties": false,
+            "properties": {
+              "alias_target": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "clip_mask": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "glue_target": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "hierarchy_parent": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parameter_binding": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "physics_input": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "physics_output": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [ ],
+            "type": "object"
+          },
+          "direction": {
+            "enum": [ "incoming", "outgoing", "both" ],
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [ "hierarchy_parent", "clip_mask", "glue_target", "parameter_binding", "physics_input", "physics_output", "alias_target" ],
+                  "type": "string"
+                },
+                "source": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "id", "kind", "name" ],
+                  "type": "object"
+                },
+                "target": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "id", "kind", "name" ],
+                  "type": "object"
+                }
+              },
+              "required": [ "detail", "role", "source", "target" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "oneOf": [ {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          },
+          "operation": {
+            "const": "relations",
+            "type": "string"
+          },
+          "roleFilter": {
+            "items": {
+              "enum": [ "hierarchy_parent", "clip_mask", "glue_target", "parameter_binding", "physics_input", "physics_output", "alias_target" ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "subject": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [ "id", "kind", "name" ],
+            "type": "object"
+          },
+          "totalCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unavailableExtractors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [ "countsByRole", "direction", "edges", "nextCursor", "ok", "operation", "roleFilter", "state", "subject", "totalCount", "unavailableExtractors" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -17888,19 +18306,39 @@
     "op": "read",
     "familyTool": "turboism.family.drawables",
     "title": "Read drawables",
-    "description": "Lists all drawables or finds a single drawable by ArtMesh ID on the active model, returning the current state token for compare-and-set writes.",
+    "description": "Lists all drawables, finds a single drawable by ArtMesh ID, or previews removal impact (preview_remove) on the active model, returning the current state token for compare-and-set writes.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "categories",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "cursor",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
       "name": "id",
       "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "limit",
+      "type": "integer",
       "required": false,
       "description": ""
     }, {
       "name": "operation",
       "type": "string",
       "required": true,
+      "description": ""
+    }, {
+      "name": "policy",
+      "type": "string",
+      "required": false,
       "description": ""
     } ],
     "outputFields": [ ],
@@ -17928,15 +18366,73 @@
         },
         "required": [ "id", "operation" ],
         "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [ "removed", "clip_mask", "glue", "physics", "parameter_binding" ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "cursor": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "const": "preview_remove"
+          },
+          "policy": {
+            "enum": [ "reject_referenced", "cascade", "reflect_to_children" ],
+            "type": "string"
+          }
+        },
+        "required": [ "id", "operation" ],
+        "type": "object"
       } ],
       "properties": {
+        "categories": {
+          "items": {
+            "enum": [ "removed", "clip_mask", "glue", "physics", "parameter_binding" ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "cursor": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
         "id": {
           "maxLength": 256,
           "minLength": 1,
           "type": "string"
         },
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
         "operation": {
-          "enum": [ "list", "find" ],
+          "enum": [ "list", "find", "preview_remove" ],
+          "type": "string"
+        },
+        "policy": {
+          "enum": [ "reject_referenced", "cascade", "reflect_to_children" ],
           "type": "string"
         }
       },
@@ -18127,6 +18623,164 @@
           }
         },
         "required": [ "drawable", "ok", "operation", "state" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "blockReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "countsByCategory": {
+            "additionalProperties": false,
+            "properties": {
+              "clip_mask": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "glue": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parameter_binding": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "physics": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "removed": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [ "clip_mask", "glue", "parameter_binding", "physics", "removed" ],
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "enum": [ "removed", "clip_mask", "glue", "physics", "parameter_binding" ],
+                  "type": "string"
+                },
+                "node": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias", "parameter", "physics_group" ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [ "id", "kind", "name" ],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [ "hierarchy_parent", "clip_mask", "glue_target", "parameter_binding", "physics_input", "physics_output", "alias_target" ],
+                  "type": "string"
+                }
+              },
+              "required": [ "category", "node", "reason", "role" ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "oneOf": [ {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          },
+          "operation": {
+            "const": "preview_remove",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [ "reject_referenced", "cascade", "reflect_to_children" ],
+            "type": "string"
+          },
+          "state": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [ "READY", "NEEDS_CONFIRMATION", "BLOCKED" ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [ "part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "art_path", "alias" ],
+                "type": "string"
+              }
+            },
+            "required": [ "id", "kind" ],
+            "type": "object"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "totalImpactCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unavailableExtractors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [ "blockReasons", "countsByCategory", "items", "nextCursor", "ok", "operation", "policy", "state", "status", "target", "targetName", "totalImpactCount", "unavailableExtractors" ],
         "type": "object"
       }, {
         "additionalProperties": false,
@@ -74356,6 +75010,11 @@
       "required": false,
       "description": ""
     }, {
+      "name": "adaptType",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
       "name": "attributeGuid",
       "type": "string",
       "required": true,
@@ -74398,6 +75057,11 @@
     }, {
       "name": "frameDelta",
       "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "freezeMode",
+      "type": "boolean",
       "required": false,
       "description": ""
     }, {
@@ -74461,6 +75125,26 @@
       "required": false,
       "description": ""
     }, {
+      "name": "readOnly",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "repeat",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "repeatMax",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "repeatMin",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
       "name": "replace",
       "type": "boolean",
       "required": false,
@@ -74468,6 +75152,11 @@
     }, {
       "name": "sceneGuid",
       "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "shyMode",
+      "type": "boolean",
       "required": false,
       "description": ""
     }, {
@@ -74516,6 +75205,9 @@
         "active": {
           "type": "boolean"
         },
+        "adaptType": {
+          "enum": [ "UNDEFINED", "ABSOLUTE", "RELATIVE" ]
+        },
         "attributeGuid": {
           "maxLength": 256,
           "minLength": 1,
@@ -74560,6 +75252,9 @@
           "maximum": 2147483647,
           "minimum": -2147483648,
           "type": "integer"
+        },
+        "freezeMode": {
+          "type": "boolean"
         },
         "fromFrame": {
           "maximum": 2147483647,
@@ -74611,6 +75306,18 @@
         "pointCorner": {
           "type": "boolean"
         },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "repeat": {
+          "type": "boolean"
+        },
+        "repeatMax": {
+          "type": "number"
+        },
+        "repeatMin": {
+          "type": "number"
+        },
         "replace": {
           "type": "boolean"
         },
@@ -74618,6 +75325,9 @@
           "maxLength": 256,
           "minLength": 1,
           "type": "string"
+        },
+        "shyMode": {
+          "type": "boolean"
         },
         "sourceAttributeGuid": {
           "maxLength": 256,

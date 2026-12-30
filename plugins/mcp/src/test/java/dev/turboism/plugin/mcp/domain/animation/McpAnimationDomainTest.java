@@ -446,20 +446,60 @@ class McpAnimationDomainTest {
                 true,
                 fixture.call(
                                 McpAnimationDomain.KEYFRAME_WRITE,
-                                Map.of(
-                                        "operationId",
-                                        "op-attr-props",
-                                        "action",
-                                        "setAttributeProperties",
-                                        "attributeGuid",
-                                        "attr-1",
-                                        "active",
-                                        false,
-                                        "editable",
-                                        false))
+                                Map.ofEntries(
+                                        Map.entry("operationId", "op-attr-props"),
+                                        Map.entry("action", "setAttributeProperties"),
+                                        Map.entry("attributeGuid", "attr-1"),
+                                        Map.entry("active", false),
+                                        Map.entry("editable", false),
+                                        Map.entry("freezeMode", true),
+                                        Map.entry("shyMode", true),
+                                        Map.entry("adaptType", "RELATIVE"),
+                                        Map.entry("repeat", true),
+                                        Map.entry("repeatMin", -180.0),
+                                        Map.entry("repeatMax", 180.0),
+                                        Map.entry("readOnly", true)))
                         .get("ok"));
         assertTrue(fixture.calls.contains("attr.setActive:false"));
         assertTrue(fixture.calls.contains("attr.setEditable:false"));
+        assertTrue(fixture.calls.contains("attr.setFreezeMode:true"));
+        assertTrue(fixture.calls.contains("attr.setShyMode:true"));
+        assertTrue(fixture.calls.contains("attr.setAdaptType:RELATIVE"));
+        assertTrue(fixture.calls.contains("attr.setRepeat:true"));
+        assertTrue(fixture.calls.contains("attr.setRepeatRange:-180.0:180.0"));
+        assertTrue(fixture.calls.contains("attr.setReadOnly:true"));
+
+        // Verify turboism.animation.read projects the new attribute properties
+        final var attrRead = fixture.call(McpAnimationDomain.READ, Map.of("sceneGuid", "scene-1"));
+        assertEquals(true, attrRead.get("ok"));
+        @SuppressWarnings("unchecked")
+        final var readScenes = (List<Map<String, Object>>) attrRead.get("scenes");
+        @SuppressWarnings("unchecked")
+        final var readTracks = (List<Map<String, Object>>) readScenes.get(0).get("tracks");
+        @SuppressWarnings("unchecked")
+        final var readAttrs = (List<Map<String, Object>>) readTracks.get(0).get("attributes");
+        final var readAttr0 = readAttrs.get(0);
+        assertEquals(true, readAttr0.get("freezeMode"));
+        assertEquals(true, readAttr0.get("shyMode"));
+        assertEquals("RELATIVE", readAttr0.get("adaptType"));
+        assertEquals(true, readAttr0.get("repeat"));
+        assertEquals(-180.0, ((Number) readAttr0.get("repeatMin")).doubleValue());
+        assertEquals(180.0, ((Number) readAttr0.get("repeatMax")).doubleValue());
+        assertEquals(true, readAttr0.get("readOnly"));
+
+        // Verify mismatched repeatMin without repeatMax is rejected
+        final var partialRepeat = fixture.call(
+                McpAnimationDomain.KEYFRAME_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-attr-props-partial-repeat",
+                        "action",
+                        "setAttributeProperties",
+                        "attributeGuid",
+                        "attr-1",
+                        "repeatMin",
+                        0.0));
+        assertEquals(false, partialRepeat.get("ok"));
         assertTrue(fixture.calls.contains("track.setUserDataEvent:15:Footstep"));
         assertTrue(fixture.calls.contains("track.removeUserDataEvent:15"));
         assertEquals(
@@ -2288,6 +2328,15 @@ class McpAnimationDomainTest {
                     return ((toFrame - fromFrame) / stepFrames) + 1;
                 }
 
+                private boolean freezeMode;
+                private boolean shyMode;
+                private dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType =
+                        dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.UNDEFINED;
+                private boolean repeat;
+                private double repeatMin = -30.0;
+                private double repeatMax = 30.0;
+                private boolean readOnly;
+
                 @Override
                 public void setActive(final boolean active) {
                     calls.add("attr.setActive:" + active);
@@ -2296,6 +2345,78 @@ class McpAnimationDomainTest {
                 @Override
                 public void setEditable(final boolean editable) {
                     calls.add("attr.setEditable:" + editable);
+                }
+
+                @Override
+                public boolean freezeMode() {
+                    return freezeMode;
+                }
+
+                @Override
+                public void setFreezeMode(final boolean freezeMode) {
+                    this.freezeMode = freezeMode;
+                    calls.add("attr.setFreezeMode:" + freezeMode);
+                }
+
+                @Override
+                public boolean shyMode() {
+                    return shyMode;
+                }
+
+                @Override
+                public void setShyMode(final boolean shyMode) {
+                    this.shyMode = shyMode;
+                    calls.add("attr.setShyMode:" + shyMode);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType() {
+                    return adaptType;
+                }
+
+                @Override
+                public void setAdaptType(final dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType) {
+                    this.adaptType = adaptType;
+                    calls.add("attr.setAdaptType:" + adaptType.name());
+                }
+
+                @Override
+                public boolean repeat() {
+                    return repeat;
+                }
+
+                @Override
+                public void setRepeat(final boolean repeat) {
+                    this.repeat = repeat;
+                    calls.add("attr.setRepeat:" + repeat);
+                }
+
+                @Override
+                public java.util.OptionalDouble repeatMin() {
+                    return java.util.OptionalDouble.of(repeatMin);
+                }
+
+                @Override
+                public java.util.OptionalDouble repeatMax() {
+                    return java.util.OptionalDouble.of(repeatMax);
+                }
+
+                @Override
+                public void setRepeatRange(final float min, final float max) {
+                    this.repeatMin = min;
+                    this.repeatMax = max;
+                    calls.add("attr.setRepeatRange:" + min + ":" + max);
+                }
+
+                @Override
+                public boolean readOnly() {
+                    return readOnly;
+                }
+
+                @Override
+                public void setReadOnly(final boolean readOnly) {
+                    this.readOnly = readOnly;
+                    calls.add("attr.setReadOnly:" + readOnly);
                 }
 
                 @Override

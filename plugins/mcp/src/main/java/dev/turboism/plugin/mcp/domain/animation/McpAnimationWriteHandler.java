@@ -480,19 +480,7 @@ final class McpAnimationWriteHandler {
                     affected = 1;
                 }
                 case "setAttributeProperties" -> {
-                    boolean updated = false;
-                    if (args.get("active") != null) {
-                        attribute.setActive(requireBool(args.get("active"), "active"));
-                        updated = true;
-                    }
-                    if (args.get("editable") != null) {
-                        attribute.setEditable(requireBool(args.get("editable"), "editable"));
-                        updated = true;
-                    }
-                    if (!updated) {
-                        throw new IllegalArgumentException(
-                                "setAttributeProperties requires at least one of active or editable");
-                    }
+                    McpAnimationAttributeSupport.applyAttributeProperties(attribute, args);
                     affected = 1;
                 }
                 case "setFade" -> {

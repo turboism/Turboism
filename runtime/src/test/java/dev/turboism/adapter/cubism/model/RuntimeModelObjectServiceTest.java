@@ -43,6 +43,16 @@ import dev.turboism.sdk.cubism.model.RotationDeformers;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformers;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeleteImpactCategory;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreviewRequest;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeleteStatus;
+import dev.turboism.sdk.cubism.service.query.ModelObjectStateToken;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceDirection;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceNodeKind;
+import dev.turboism.sdk.cubism.service.query.ModelReferencePage;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceQuery;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceRole;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
@@ -243,6 +253,90 @@ final class RuntimeModelObjectServiceTest {
         active.set(false);
         final ModelObjectOperationException failure = assertThrows(ModelObjectOperationException.class, service::list);
         assertEquals(ModelObjectOperationException.Code.STALE, failure.code());
+    }
+
+    @Test
+    void previewDeleteAndQueryRelationsBindStateTokenAndStayReadOnly() {
+        final MutableModel model = new MutableModel();
+        final MutablePart root = model.addPart("PartRoot", "Root", null);
+        final MutableDrawable face = model.addDrawable("ArtMeshFace", "Face", root);
+        final ModelObjectStateToken expectedToken = new ModelObjectStateToken("doc-9", "model-9", 3L, 14L);
+        final RuntimeModelObjectService service = new RuntimeModelObjectService(
+                () -> model,
+                PermissionChecker.allowAll(),
+                () -> true,
+                new ModelObjectLifecycleEvents(),
+                () -> Optional.of(expectedToken));
+
+        final ModelObjectDeletePreview blockedRoot = service.previewDelete(ModelObjectDeletePreviewRequest.of(
+                new ModelObjectReference(ModelObjectKind.PART, root.id().value()),
+                ModelObjectDeletePolicy.REJECT_REFERENCED));
+        assertEquals(ModelObjectDeleteStatus.BLOCKED, blockedRoot.status());
+        assertEquals(Optional.of(expectedToken), blockedRoot.stateToken());
+        assertTrue(model.contains(
+                new ModelObjectReference(ModelObjectKind.PART, root.id().value())));
+
+        final ModelObjectDeletePreview cascadeRoot = service.previewDelete(ModelObjectDeletePreviewRequest.of(
+                new ModelObjectReference(ModelObjectKind.PART, root.id().value()), ModelObjectDeletePolicy.CASCADE));
+        assertEquals(ModelObjectDeleteStatus.NEEDS_CONFIRMATION, cascadeRoot.status());
+        assertEquals(2, cascadeRoot.countsByCategory().get(ModelObjectDeleteImpactCategory.REMOVED));
+        assertTrue(model.contains(
+                new ModelObjectReference(ModelObjectKind.ART_MESH, face.id().value())));
+
+        final ModelObjectDeletePreview readyFace = service.previewDelete(ModelObjectDeletePreviewRequest.of(
+                new ModelObjectReference(ModelObjectKind.ART_MESH, face.id().value()),
+                ModelObjectDeletePolicy.REJECT_REFERENCED));
+        assertEquals(ModelObjectDeleteStatus.READY, readyFace.status());
+
+        final ModelReferencePage relations = service.queryRelations(new ModelReferenceQuery(
+                ModelReferenceNodeKind.PART,
+                root.id().value(),
+                ModelReferenceDirection.INCOMING,
+                java.util.Set.of(ModelReferenceRole.HIERARCHY_PARENT),
+                Optional.empty(),
+                50));
+        assertEquals(1, relations.totalCount());
+        assertEquals(face.id().value(), relations.edges().get(0).source().id());
+    }
+
+    @Test
+    void previewDeleteAndQueryRelationsEnforcePermissionsStaleScopeAndNotFound() {
+        final MutableModel model = new MutableModel();
+        model.addPart("PartRoot", "Root", null);
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final RuntimeModelObjectService service = service(model, active::get);
+
+        final ModelObjectOperationException missingPreview = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.previewDelete(ModelObjectDeletePreviewRequest.of(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "MissingMesh"),
+                        ModelObjectDeletePolicy.REJECT_REFERENCED)));
+        assertEquals(ModelObjectOperationException.Code.NOT_FOUND, missingPreview.code());
+
+        final ModelObjectOperationException missingRelations = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.queryRelations(ModelReferenceQuery.of(
+                        ModelReferenceNodeKind.PART, "MissingPart", ModelReferenceDirection.BOTH)));
+        assertEquals(ModelObjectOperationException.Code.NOT_FOUND, missingRelations.code());
+
+        final RuntimeModelObjectService denied = new RuntimeModelObjectService(
+                () -> model,
+                (permissionId, action) -> {
+                    throw new SecurityException("denied: " + permissionId);
+                },
+                () -> true);
+        assertThrows(
+                SecurityException.class,
+                () -> denied.previewDelete(ModelObjectDeletePreviewRequest.of(
+                        new ModelObjectReference(ModelObjectKind.PART, "PartRoot"),
+                        ModelObjectDeletePolicy.REJECT_REFERENCED)));
+
+        active.set(false);
+        final ModelObjectOperationException staleRelations = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.queryRelations(
+                        ModelReferenceQuery.of(ModelReferenceNodeKind.PART, "PartRoot", ModelReferenceDirection.BOTH)));
+        assertEquals(ModelObjectOperationException.Code.STALE, staleRelations.code());
     }
 
     @Test

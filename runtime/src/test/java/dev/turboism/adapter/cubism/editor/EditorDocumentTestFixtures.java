@@ -3408,6 +3408,27 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public static final class AdaptType {
+        private static final AdaptType Undefined = new AdaptType("Undefined");
+        private static final AdaptType Absolute = new AdaptType("Absolute");
+        private static final AdaptType Relative = new AdaptType("Relative");
+        private final String text;
+
+        private AdaptType(final String text) {
+            this.text = text;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof AdaptType that && java.util.Objects.equals(this.text, that.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hashCode(text);
+        }
+    }
+
     public static class Attr {
         public static final String OPTION_KEY_FADE_IN_MSEC = "FadeInMsec";
         public static final String OPTION_KEY_FADE_OUT_MSEC = "FadeOutMsec";
@@ -3419,6 +3440,9 @@ public final class EditorDocumentTestFixtures {
         TrackSource track;
         boolean active = true;
         boolean freezeMode = false;
+        boolean externalFreeze = false;
+        boolean shyMode = false;
+        AdaptType adaptType = AdaptType.Undefined;
         boolean failWrites;
 
         Attr(
@@ -3463,11 +3487,31 @@ public final class EditorDocumentTestFixtures {
         }
 
         public boolean editable() {
-            return !freezeMode;
+            return !freezeMode && !externalFreeze;
+        }
+
+        public boolean isFreezeMode() {
+            return freezeMode;
         }
 
         public void setFreezeMode(final boolean value) {
             this.freezeMode = value;
+        }
+
+        public boolean isShyMode() {
+            return shyMode;
+        }
+
+        public void setShyMode(final boolean value) {
+            this.shyMode = value;
+        }
+
+        public AdaptType getAdaptType() {
+            return adaptType;
+        }
+
+        public void setAdaptType(final AdaptType value) {
+            this.adaptType = java.util.Objects.requireNonNull(value, "adaptType");
         }
 
         public int[] keyFrames() {
@@ -3498,7 +3542,14 @@ public final class EditorDocumentTestFixtures {
         }
 
         Object snapshot() {
-            return new Object[] {new TreeMap<>(values), active, freezeMode, new java.util.LinkedHashMap<>(optionParam)};
+            return new Object[] {
+                new TreeMap<>(values),
+                active,
+                freezeMode,
+                new java.util.LinkedHashMap<>(optionParam),
+                shyMode,
+                adaptType
+            };
         }
 
         void restore(final Object snapshot) {
@@ -3513,12 +3564,17 @@ public final class EditorDocumentTestFixtures {
             @SuppressWarnings("unchecked")
             final java.util.Map<String, Object> restoredOptions = (java.util.Map<String, Object>) state[3];
             optionParam.putAll(restoredOptions);
+            this.shyMode = (Boolean) state[4];
+            this.adaptType = (AdaptType) state[5];
         }
     }
 
     public static final class AttrF extends Attr {
         final MutableSequence valueData;
         boolean readOnly;
+        boolean repeat;
+        double repeatMin = -30.0;
+        double repeatMax = 30.0;
 
         AttrF(
                 final String id,
@@ -3537,6 +3593,34 @@ public final class EditorDocumentTestFixtures {
 
         public boolean isReadOnly() {
             return readOnly;
+        }
+
+        public void setReadOnly(final boolean value) {
+            this.readOnly = value;
+        }
+
+        public boolean isRepeat() {
+            return repeat;
+        }
+
+        public void setRepeat(final boolean value) {
+            this.repeat = value;
+        }
+
+        public double getRepeatMin() {
+            return repeatMin;
+        }
+
+        public void setRepeatMin(final double value) {
+            this.repeatMin = value;
+        }
+
+        public double getRepeatMax() {
+            return repeatMax;
+        }
+
+        public void setRepeatMax(final double value) {
+            this.repeatMax = value;
         }
 
         public void setValueAndCurveType(final int frame, final double value, final CurveType curveType) {
@@ -3570,19 +3654,18 @@ public final class EditorDocumentTestFixtures {
 
         @Override
         Object snapshot() {
-            return new Object[] {new TreeMap<>(values), valueData.snapshot(), active, freezeMode};
+            return new Object[] {super.snapshot(), valueData.snapshot(), readOnly, repeat, repeatMin, repeatMax};
         }
 
         @Override
         void restore(final Object snapshot) {
             final Object[] state = (Object[]) snapshot;
-            values.clear();
-            @SuppressWarnings("unchecked")
-            final TreeMap<Integer, Object> restored = (TreeMap<Integer, Object>) state[0];
-            values.putAll(restored);
+            super.restore(state[0]);
             valueData.restore(state[1]);
-            this.active = (Boolean) state[2];
-            this.freezeMode = (Boolean) state[3];
+            this.readOnly = (Boolean) state[2];
+            this.repeat = (Boolean) state[3];
+            this.repeatMin = (Double) state[4];
+            this.repeatMax = (Double) state[5];
         }
     }
 
