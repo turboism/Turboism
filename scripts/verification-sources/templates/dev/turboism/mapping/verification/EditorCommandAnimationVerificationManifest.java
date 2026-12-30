@@ -287,7 +287,29 @@ public final class EditorCommandAnimationVerificationManifest {
             "cubism.editor-command.animation.lipsync.attr-sound-level",
             "cubism.editor-command.animation.effect.get-attr",
             "cubism.editor-command.animation.attr.get-value",
-            "cubism.editor-command.animation.attr.set-value-auto");
+            "cubism.editor-command.animation.attr.set-value-auto",
+            "cubism.editor-command.animation.java-sound-track.class",
+            "cubism.editor-command.animation.scene-track.class",
+            "cubism.editor-command.animation.java-sound-track.get-sound-level",
+            "cubism.editor-command.animation.scene-track.get-sound-level",
+            "cubism.editor-command.animation.sound-track.get-start-frame",
+            "cubism.editor-command.animation.track.get-start",
+            "cubism.editor-command.animation.track.get-end",
+            "cubism.editor-command.animation.track.get-mute",
+            "cubism.editor-command.animation.track.get-sound-effect",
+            "cubism.editor-command.animation.sound-effect.attr-volume",
+            "cubism.editor-command.animation.movie-info.get-fps",
+            "cubism.editor-command.animation.movie-sound-level.get-level01",
+            "cubism.editor-command.animation.progress.class",
+            "cubism.editor-command.animation.attr-f.get-value-data",
+            "cubism.editor-command.animation.attr-f.get-key-frames",
+            "cubism.editor-command.animation.mutable-sequence.class",
+            "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto",
+            "cubism.editor-command.animation.mutable-sequence.set-double-value-auto",
+            "cubism.editor-command.animation.mutable-sequence.get-double-value",
+            "cubism.editor-command.animation.mutable-sequence.force-update",
+            "cubism.editor-command.animation.lipsync.volume-type-track-output",
+            "cubism.editor-command.animation.lipsync.volume-type-sound-source");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =

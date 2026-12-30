@@ -815,6 +815,17 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
     }
 
     @Override
+    public int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        return ProjectedTrackEffectsSupport.bakeLipSyncKeyframes(
+                this, soundTrackGuid, volumeType, startFrame, endFrame, frameStep);
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         return ProjectedTrackEffectsSupport.formEditEffect(this);
     }

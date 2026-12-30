@@ -920,6 +920,119 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void lipSyncVolumeTypeAndAudioKeyframeBakingWorksOnLive2dModelAndMoc3TracksWithSoundAndSceneTracks() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-lipsync-bake").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        final var live2dTrack = scene.tracks().get(0);
+        final var moc3Track = scene.addTrack(AnimationTrackKind.MOC3, "ExportedMoc3");
+        final SceneSource hostSceneSource = sceneDocument(fixture, 0).sceneSource();
+
+        // Add a standard SoundTrack and a nested SceneTrack to the scene root track
+        final String soundUuid = "33333333-4444-5555-6666-777777777777";
+        final SoundTrack hostSoundTrack = new SoundTrack(soundUuid, "VoiceClip", new int[0]);
+        hostSoundTrack.start = 0;
+        hostSoundTrack.duration = 10;
+        hostSoundTrack.soundStartFrame = 0;
+        hostSoundTrack.movieSoundLevel = new MovieSoundLevel(t -> 0.8);
+        // -6.0206 dB ~= 0.5x amplitude
+        for (int f = 0; f <= 10; f++) {
+            hostSoundTrack.soundEffect().attrVolume.values.put(f, -6.020599913279624);
+        }
+        hostSceneSource.rootTrack().childTracks().add(hostSoundTrack);
+
+        final String nestedSceneUuid = "44444444-5555-6666-7777-888888888888";
+        final SceneTrack hostSceneTrack = new SceneTrack(nestedSceneUuid, "NestedVoiceScene", "scene-nested");
+        hostSceneTrack.start = 0;
+        hostSceneTrack.duration = 6;
+        hostSceneTrack.soundStartFrame = 0;
+        hostSceneTrack.mute = true;
+        hostSceneTrack.movieSoundLevel = new MovieSoundLevel(t -> 0.6);
+        hostSceneSource.rootTrack().childTracks().add(hostSceneTrack);
+
+        // 1) VolumeType read/write on LIVE2D_MODEL track (default TRACK_OUTPUT -> SOUND_SOURCE -> TRACK_OUTPUT)
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+        live2dTrack.setLipSyncEffect(new dev.turboism.sdk.cubism.model.AnimationLipSyncEffect(
+                true,
+                "VoiceSync",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                java.util.Optional.of(soundUuid),
+                false,
+                true,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE));
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+
+        // 2) Bake onto LIVE2D_MODEL track from standard SoundTrack with TRACK_OUTPUT (-6 dB => 0.8 * 0.5 = 0.4)
+        final LipSyncEffect live2dHostLipSync = ((MotionExportableTrack)
+                        hostSceneSource.rootTrack().childTracks().get(0))
+                .lipSync();
+        // Pre-populate stale keyframe at frame 3 inside [0, 10] to verify clearing
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(3, 0.99);
+        final int undoBeforeLive2dBake = editMode.began;
+        final int bakedLive2dCount = live2dTrack.bakeLipSyncKeyframes(
+                soundUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.of(0),
+                java.util.OptionalInt.of(10),
+                2);
+        assertEquals(6, bakedLive2dCount); // frames 0, 2, 4, 6, 8, 10
+        assertEquals(undoBeforeLive2dBake + 1, editMode.began);
+        assertEquals(undoBeforeLive2dBake + 1, editMode.ended);
+        assertFalse(live2dHostLipSync.soundLevelAttr.valueData.doubleValues.containsKey(3));
+        assertEquals(0.4, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-4);
+        assertEquals(0.4, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(10), 1e-4);
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+        assertEquals(
+                java.util.Optional.of(soundUuid),
+                live2dTrack.lipSyncEffect().orElseThrow().syncTrackGuid());
+
+        // 3) Bake onto MOC3 track from muted nested SceneTrack:
+        //    - TRACK_OUTPUT produces 0.0 (muted)
+        //    - SOUND_SOURCE produces raw 0.6 (ignores mute)
+        final MotionExportableTrack moc3HostTrack =
+                (MotionExportableTrack) hostSceneSource.rootTrack().childTracks().stream()
+                        .filter(t -> moc3Track.guid().equals(t.guid().value()))
+                        .findFirst()
+                        .orElseThrow();
+        final int bakedMoc3Muted = moc3Track.bakeLipSyncKeyframes(
+                nestedSceneUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.empty(),
+                java.util.OptionalInt.empty(),
+                2);
+        assertEquals(4, bakedMoc3Muted); // frames 0, 2, 4, 6
+        assertEquals(0.0, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-6);
+
+        final int bakedMoc3Raw = moc3Track.bakeLipSyncKeyframes(
+                nestedSceneUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                java.util.OptionalInt.empty(),
+                java.util.OptionalInt.empty(),
+                2);
+        assertEquals(4, bakedMoc3Raw);
+        assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-5);
+        assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(6), 1e-5);
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                moc3Track.lipSyncEffect().orElseThrow().volumeType());
+
+        // 4) Fail-fast when getSoundLevel returns null (no undo step opened)
+        hostSoundTrack.movieSoundLevel = null;
+        final int undoBeforeFail = editMode.began;
+        assertThrows(IllegalStateException.class, () -> live2dTrack.bakeLipSyncKeyframes(soundUuid));
+        assertEquals(undoBeforeFail, editMode.began);
+    }
+
+    @Test
     void applyCurveTypeRejectsNonFloatAttributesAndBadRanges() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -3933,6 +4046,18 @@ class EditorDocumentReadAccessTest {
         values.add(method(
                 "cubism.editor-model.mutable-sequence.force-update", MutableSequence.class, "forceUpdate", "()V"));
         values.add(method(
+                "cubism.editor-model.mutable-sequence.double-value", MutableSequence.class, "getDoubleValue", "(I)D"));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.set-double-value-auto",
+                MutableSequence.class,
+                "setDoubleValueAuto",
+                "(ID)V"));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.remove-double-value-auto",
+                MutableSequence.class,
+                "removeDoubleValueAuto",
+                "(I)Z"));
+        values.add(method(
                 "cubism.editor-model.scene-source.set-scene-name",
                 SceneSource.class,
                 "setSceneName",
@@ -4144,6 +4269,66 @@ class EditorDocumentReadAccessTest {
                 "L" + internal(Id.class) + ";",
                 StaticSelector.ACCESS_PUBLIC,
                 24));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.attr-sound-level",
+                "cubism.editor-model.effect-lip-sync.attr-sound-level",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "attrSoundLevel",
+                "()Ljava/lang/String;",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+                "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "volumeTypeTrackOutput",
+                "()I",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+                "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "volumeTypeSoundSource",
+                "()I",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(method(
+                "cubism.editor-model.effect.get-attr",
+                Effect.class,
+                "getAttr",
+                "(Ljava/lang/String;)L" + internal(Attr.class) + ";"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.sound-track.class", internal(SoundTrackLike.class)));
+        values.add(method(
+                "cubism.editor-model.sound-track.get-start-frame", SoundTrackLike.class, "getSoundStartFrame", "()I"));
+        values.add(method("cubism.editor-model.sound-track.is-muted", SoundTrackLike.class, "isSoundMuted", "()Z"));
+        values.add(method(
+                "cubism.editor-model.track-sound.get-sound-level",
+                SoundTrack.class,
+                "getSoundLevel",
+                "(L" + internal(Progress.class) + ";)L" + internal(MovieSoundLevel.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-scene.get-sound-level",
+                SceneTrack.class,
+                "getSoundLevel",
+                "(L" + internal(Progress.class) + ";)L" + internal(MovieSoundLevel.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.movie-sound-level.get-level01", MovieSoundLevel.class, "getLevel01", "(D)F"));
+        values.add(method("cubism.editor-model.track-source.end", TrackSource.class, "end", "()I"));
+        values.add(StaticSelector.classSelector("cubism.editor-model.progress.class", internal(Progress.class)));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-sound-default.attr-volume",
+                "cubism.editor-model.effect-sound-default.attr-volume",
+                StaticSelector.Kind.FIELD,
+                internal(SoundDefaultEffect.class),
+                "attrVolume",
+                "L" + internal(AttrF.class) + ";",
+                StaticSelector.ACCESS_PUBLIC,
+                8));
         values.add(StaticSelector.field(
                 "cubism.editor-model.attr.option-key-fade-in-msec",
                 internal(Attr.class),

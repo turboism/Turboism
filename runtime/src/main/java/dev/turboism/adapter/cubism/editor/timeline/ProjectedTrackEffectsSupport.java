@@ -12,14 +12,21 @@ import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /** Eye-blink, lip-sync, form-edit, and scene-track effect helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackEffectsSupport {
+
+    private static final String OPTION_KEY_LIP_SYNC_VOLUME_TYPE = "lipSyncVolumeType";
+    private static final double BAKE_VALUE_TOLERANCE = 1e-6;
+    private static final double SOUND_MUTE_DB_THRESHOLD = -48.0;
 
     private final ProjectedTrack track;
     private final EditorTimelineAccessCore core;
@@ -55,6 +62,17 @@ final class ProjectedTrackEffectsSupport {
 
     static void setLipSyncEffect(final ProjectedTrack track, final AnimationLipSyncEffect effect) {
         new ProjectedTrackEffectsSupport(track).setLipSyncEffect(effect);
+    }
+
+    static int bakeLipSyncKeyframes(
+            final ProjectedTrack track,
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        return new ProjectedTrackEffectsSupport(track)
+                .bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep);
     }
 
     static Optional<AnimationFormEditEffect> formEditEffect(final ProjectedTrack track) {
@@ -191,7 +209,8 @@ final class ProjectedTrackEffectsSupport {
         final Optional<String> syncGuid = rawSyncGuid == null
                 ? Optional.empty()
                 : Optional.of(core.guidValue(rawSyncGuid, "Editor animation LipSync sync track guid"));
-        return new AnimationLipSyncEffect(active, effectName, paramIds, syncGuid, invert, relative);
+        final AnimationLipSyncEffect.VolumeType volumeType = readLipSyncVolumeTypeOnEdt(effect);
+        return new AnimationLipSyncEffect(active, effectName, paramIds, syncGuid, invert, relative, volumeType);
     }
 
     void setLipSyncEffect(final AnimationLipSyncEffect effect) {
@@ -227,6 +246,15 @@ final class ProjectedTrackEffectsSupport {
             final Object nativeSyncGuid = syncUuid == null
                     ? null
                     : core.handles().animation().newTrackGuidFromUuid().construct(syncUuid);
+            final boolean writeVolumeType = hasVolumeTypeWriteSupport();
+            if (!writeVolumeType && effect.volumeType() != AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT) {
+                throw new UnsupportedOperationException(
+                        "LipSync volumeType writes are unavailable without exact verified host evidence.");
+            }
+            final Object soundLevelAttr = writeVolumeType ? resolveLipSyncSoundLevelAttrOnEdt(nativeEffect) : null;
+            final Integer nativeVolumeType = writeVolumeType && soundLevelAttr != null
+                    ? resolveNativeVolumeTypeOnEdt(effect.volumeType())
+                    : null;
             core.write(
                     sceneDocument,
                     nativeEffect,
@@ -241,10 +269,318 @@ final class ProjectedTrackEffectsSupport {
                         core.handles().trackCurve().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
                         core.handles().trackCurve().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
                         core.handles().trackCurve().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
+                        if (soundLevelAttr != null && nativeVolumeType != null) {
+                            core.handles()
+                                    .trackCurve()
+                                    .attrSetOptionParam()
+                                    .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
+                        }
                     },
                     () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
             return null;
         });
+    }
+
+    int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        if (soundTrackGuid == null || soundTrackGuid.isBlank()) {
+            throw new IllegalArgumentException("soundTrackGuid must be non-blank");
+        }
+        Objects.requireNonNull(volumeType, "volumeType");
+        Objects.requireNonNull(startFrame, "startFrame");
+        Objects.requireNonNull(endFrame, "endFrame");
+        if (frameStep < 1) {
+            throw new IllegalArgumentException("frameStep must be >= 1");
+        }
+        if (startFrame.isPresent() && endFrame.isPresent() && startFrame.getAsInt() > endFrame.getAsInt()) {
+            throw new IllegalArgumentException("startFrame must be <= endFrame");
+        }
+        final UUID syncUuid;
+        try {
+            syncUuid = UUID.fromString(soundTrackGuid);
+        } catch (final IllegalArgumentException ex) {
+            throw new IllegalArgumentException("LipSync soundTrackGuid must be a valid UUID: " + soundTrackGuid, ex);
+        }
+        return EditorHostThread.dispatch("Cubism animation LipSync audio keyframe bake", () -> {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            requireMotionExportableTrack();
+            final Object nativeEffect =
+                    core.handles().trackCurve().trackModelLipSync().invoke(trackSource);
+            if (nativeEffect == null) {
+                throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
+            }
+            core.requireInstance(
+                    "cubism.editor-model.effect-lip-sync.class",
+                    nativeEffect,
+                    "Editor animation LipSync effect is invalid.");
+            final Object soundTrack = findSoundTrackByGuidOnEdt(soundTrackGuid);
+            if (soundTrack == null) {
+                throw new IllegalStateException("Sound track not found in scene: " + soundTrackGuid);
+            }
+            final Object soundLevelAttr = resolveLipSyncSoundLevelAttrOnEdt(nativeEffect);
+            if (soundLevelAttr == null) {
+                throw new IllegalStateException("LipSync effect has no ATTR_SOUND_LEVEL attribute: " + guid);
+            }
+            final Object valueData =
+                    core.handles().trackCurve().attrFValueData().invoke(soundLevelAttr);
+            if (valueData == null
+                    || !core.handles().trackCurve().mutableSequenceClass().isInstance(valueData)) {
+                throw new IllegalStateException("LipSync ATTR_SOUND_LEVEL does not expose a CMutableSequence: " + guid);
+            }
+
+            final Object movieInfo =
+                    core.handles().sceneMovie().sceneSourceMovieInfo().invoke(sceneSource);
+            final Object rawFps = movieInfo == null
+                    ? null
+                    : core.handles().sceneMovie().movieInfoFps().invoke(movieInfo);
+            if (!(rawFps instanceof Number fpsNum)
+                    || !Double.isFinite(fpsNum.doubleValue())
+                    || fpsNum.doubleValue() <= 0.0) {
+                throw new IllegalStateException("Animation scene has invalid FPS: " + rawFps);
+            }
+            final double fps = fpsNum.doubleValue();
+
+            final Object progressProxy = core.resolver.createNoOpInterfaceProxy("cubism.editor-model.progress.class");
+            final Object movieSoundLevel;
+            if (core.handles().trackCurve().trackSoundClass().isInstance(soundTrack)) {
+                movieSoundLevel =
+                        core.handles().trackCurve().trackSoundGetSoundLevel().invoke(soundTrack, progressProxy);
+            } else if (core.handles().trackCurve().trackSceneClass().isInstance(soundTrack)) {
+                movieSoundLevel =
+                        core.handles().trackCurve().trackSceneGetSoundLevel().invoke(soundTrack, progressProxy);
+            } else {
+                throw new IllegalStateException(
+                        "Sound track type is unsupported for LipSync baking: " + soundTrackGuid);
+            }
+            if (movieSoundLevel == null) {
+                throw new IllegalStateException("Sound track did not provide MovieSoundLevel: " + soundTrackGuid);
+            }
+
+            final int trackStart = core.intValue(
+                    core.handles().trackCurve().trackSourceStart().invoke(soundTrack),
+                    "Editor animation sound track start frame");
+            final int trackEnd = core.intValue(
+                    core.handles().trackCurve().trackSourceEnd().invoke(soundTrack),
+                    "Editor animation sound track end frame");
+            final int soundStartFrame = core.intValue(
+                    core.handles().trackCurve().soundTrackGetStartFrame().invoke(soundTrack),
+                    "Editor animation sound track audio start frame");
+            final int bakeStart = startFrame.orElse(trackStart);
+            final int bakeEnd = endFrame.orElse(trackEnd);
+            if (bakeStart > bakeEnd) {
+                throw new IllegalStateException(
+                        "Resolved LipSync bake range is empty: [" + bakeStart + ", " + bakeEnd + "]");
+            }
+
+            final boolean muted = core.flag(
+                    core.handles().trackCurve().trackSourceMute().invoke(soundTrack),
+                    "Editor animation sound track mute flag");
+            final Object soundEffect =
+                    core.handles().trackCurve().trackSourceSoundEffect().invoke(soundTrack);
+            final Object volumeAttr = soundEffect == null
+                    ? null
+                    : core.handles().trackCurve().effectSoundDefaultAttrVolume().read(soundEffect);
+
+            final Map<Integer, Double> bakedKeyframes = new LinkedHashMap<>();
+            for (int frame = bakeStart; frame <= bakeEnd; frame += frameStep) {
+                final double timeSec = (frame - soundStartFrame) / fps;
+                final Object rawLevel =
+                        core.handles().trackCurve().movieSoundLevelGetLevel01().invoke(movieSoundLevel, timeSec);
+                final double level01 =
+                        rawLevel instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : 0.0;
+                final double finalLevel =
+                        computeEffectiveLipSyncLevelOnEdt(level01, volumeType, muted, volumeAttr, frame);
+                bakedKeyframes.put(frame, finalLevel);
+            }
+
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            final Object nativeSyncGuid =
+                    core.handles().animation().newTrackGuidFromUuid().construct(syncUuid);
+            final int nativeVolumeType = resolveNativeVolumeTypeOnEdt(volumeType);
+
+            core.write(
+                    sceneDocument,
+                    nativeEffect,
+                    "Turboism: Bake LipSync Audio Keyframes",
+                    () -> {
+                        core.handles().trackCurve().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
+                        core.handles()
+                                .trackCurve()
+                                .attrSetOptionParam()
+                                .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
+                        for (int frame = bakeStart; frame <= bakeEnd; frame++) {
+                            core.handles()
+                                    .trackCurve()
+                                    .mutableSequenceRemoveDoubleValueAuto()
+                                    .invoke(valueData, frame);
+                        }
+                        for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
+                            core.handles()
+                                    .trackCurve()
+                                    .mutableSequenceSetDoubleValueAuto()
+                                    .invoke(valueData, entry.getKey(), entry.getValue());
+                        }
+                        core.handles().trackCurve().mutableSequenceForceUpdate().invoke(valueData);
+                    },
+                    () -> verifyBakedLipSyncOnEdt(nativeEffect, soundTrackGuid, volumeType, valueData, bakedKeyframes));
+            return bakedKeyframes.size();
+        });
+    }
+
+    private boolean hasVolumeTypeReadSupport() {
+        return core.resolver.hasAlias("cubism.editor-model.effect-lip-sync.attr-sound-level")
+                && core.resolver.hasAlias("cubism.editor-model.effect.get-attr")
+                && core.resolver.hasAlias("cubism.editor-model.attr.get-option-param")
+                && core.resolver.hasAlias("cubism.editor-model.effect-lip-sync.volume-type-track-output")
+                && core.resolver.hasAlias("cubism.editor-model.effect-lip-sync.volume-type-sound-source");
+    }
+
+    private boolean hasVolumeTypeWriteSupport() {
+        return hasVolumeTypeReadSupport() && core.resolver.hasAlias("cubism.editor-model.attr.set-option-param");
+    }
+
+    private Object resolveLipSyncSoundLevelAttrOnEdt(final Object nativeEffect) {
+        final Object attrId =
+                core.handles().trackCurve().effectLipSyncAttrSoundLevel().invokeStatic();
+        if (attrId == null) {
+            return null;
+        }
+        return core.handles().trackCurve().effectGetAttr().invoke(nativeEffect, attrId);
+    }
+
+    private int resolveNativeVolumeTypeOnEdt(final AnimationLipSyncEffect.VolumeType volumeType) {
+        final Object raw =
+                switch (volumeType) {
+                    case TRACK_OUTPUT ->
+                        core.handles()
+                                .trackCurve()
+                                .effectLipSyncVolumeTypeTrackOutput()
+                                .invokeStatic();
+                    case SOUND_SOURCE ->
+                        core.handles()
+                                .trackCurve()
+                                .effectLipSyncVolumeTypeSoundSource()
+                                .invokeStatic();
+                };
+        return core.intValue(raw, "Editor animation LipSync volume type constant");
+    }
+
+    private AnimationLipSyncEffect.VolumeType readLipSyncVolumeTypeOnEdt(final Object nativeEffect) {
+        if (!hasVolumeTypeReadSupport()) {
+            return AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT;
+        }
+        final Object soundLevelAttr = resolveLipSyncSoundLevelAttrOnEdt(nativeEffect);
+        if (soundLevelAttr == null) {
+            return AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT;
+        }
+        final Object rawOption = core.handles()
+                .trackCurve()
+                .attrGetOptionParam()
+                .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE);
+        if (rawOption instanceof Number number) {
+            final int soundSourceCode = resolveNativeVolumeTypeOnEdt(AnimationLipSyncEffect.VolumeType.SOUND_SOURCE);
+            if (number.intValue() == soundSourceCode) {
+                return AnimationLipSyncEffect.VolumeType.SOUND_SOURCE;
+            }
+        }
+        return AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT;
+    }
+
+    private Object findSoundTrackByGuidOnEdt(final String targetGuid) {
+        final Object rootTrack =
+                core.handles().sceneMovie().sceneSourceRootTrack().invoke(sceneSource);
+        if (rootTrack == null) {
+            return null;
+        }
+        return findSoundTrackRecursiveOnEdt(rootTrack, targetGuid);
+    }
+
+    private Object findSoundTrackRecursiveOnEdt(final Object candidate, final String targetGuid) {
+        if (candidate == null) {
+            return null;
+        }
+        if (core.handles().trackCurve().soundTrackClass().isInstance(candidate)) {
+            final Object rawGuid = core.handles().trackCurve().trackSourceGuid().invoke(candidate);
+            if (rawGuid != null && targetGuid.equals(core.guidValue(rawGuid, "Editor animation sound track guid"))) {
+                return candidate;
+            }
+        }
+        if (core.handles().trackCurve().trackGroupClass().isInstance(candidate)) {
+            final Object rawChildren =
+                    core.handles().trackCurve().trackGroupChildren().invoke(candidate);
+            if (rawChildren != null) {
+                for (final Object child : core.list(rawChildren, "Editor animation group children")) {
+                    final Object found = findSoundTrackRecursiveOnEdt(child, targetGuid);
+                    if (found != null) {
+                        return found;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private double computeEffectiveLipSyncLevelOnEdt(
+            final double rawLevel,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final boolean muted,
+            final Object volumeAttr,
+            final int frame) {
+        if (volumeType == AnimationLipSyncEffect.VolumeType.SOUND_SOURCE) {
+            return clamp01(rawLevel);
+        }
+        if (muted) {
+            return 0.0;
+        }
+        if (volumeAttr == null) {
+            return clamp01(rawLevel);
+        }
+        final Object rawDb = core.handles().trackCurve().attrValue().invoke(volumeAttr, frame);
+        if (!(rawDb instanceof Number dbNum) || !Double.isFinite(dbNum.doubleValue())) {
+            return clamp01(rawLevel);
+        }
+        final double db = dbNum.doubleValue();
+        final double gain = db <= SOUND_MUTE_DB_THRESHOLD ? 0.0 : Math.pow(10.0, db / 20.0);
+        return clamp01(rawLevel * gain);
+    }
+
+    private boolean verifyBakedLipSyncOnEdt(
+            final Object nativeEffect,
+            final String expectedSoundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType expectedVolumeType,
+            final Object valueData,
+            final Map<Integer, Double> expectedKeyframes) {
+        final Object rawGuid =
+                core.handles().trackCurve().effectLipSyncSyncTrackGuid().read(nativeEffect);
+        if (rawGuid == null
+                || !expectedSoundTrackGuid.equals(
+                        core.guidValue(rawGuid, "Editor animation LipSync sync track guid"))) {
+            return false;
+        }
+        if (readLipSyncVolumeTypeOnEdt(nativeEffect) != expectedVolumeType) {
+            return false;
+        }
+        for (final Map.Entry<Integer, Double> entry : expectedKeyframes.entrySet()) {
+            final Object actual =
+                    core.handles().trackCurve().mutableSequenceDoubleValue().invoke(valueData, entry.getKey());
+            if (!(actual instanceof Number number)
+                    || Math.abs(number.doubleValue() - entry.getValue()) > BAKE_VALUE_TOLERANCE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static double clamp01(final double value) {
+        if (!Double.isFinite(value) || value <= 0.0) {
+            return 0.0;
+        }
+        return Math.min(1.0, value);
     }
 
     Optional<AnimationFormEditEffect> formEditEffect() {

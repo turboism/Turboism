@@ -175,7 +175,8 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.mv-parameter-group.set-frame-step-attr",
             "cubism.editor-model.mv-parameter-group.delete-frame-step-attr",
             "cubism.editor-model.effect-visual-default.set-attr-frame-step",
-            "cubism.editor-model.undo-add-or-remove-step-frame.create");
+            "cubism.editor-model.undo-add-or-remove-step-frame.create",
+            "cubism.editor-model.mutable-sequence.remove-double-value-auto");
 
     /**
      * The alias subset every envelope-based animation write consumes:

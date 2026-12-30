@@ -904,4 +904,92 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
     VerifiedClassCheck extendedInterpolationClass() {
         return table.requireClassCheck("cubism.editor-model.extended-interpolation.class");
     }
+
+    VerifiedClassCheck animationJavaSoundTrackClass() {
+        return table.requireClassCheck("cubism.editor-command.animation.java-sound-track.class");
+    }
+
+    VerifiedClassCheck animationSceneTrackClass() {
+        return table.requireClassCheck("cubism.editor-command.animation.scene-track.class");
+    }
+
+    VerifiedMethodCallSite animationJavaSoundTrackGetSoundLevel() {
+        return table.requireMethod("cubism.editor-command.animation.java-sound-track.get-sound-level");
+    }
+
+    VerifiedMethodCallSite animationSceneTrackGetSoundLevel() {
+        return table.requireMethod("cubism.editor-command.animation.scene-track.get-sound-level");
+    }
+
+    VerifiedMethodCallSite animationSoundTrackGetStartFrame() {
+        return table.requireMethod("cubism.editor-command.animation.sound-track.get-start-frame");
+    }
+
+    VerifiedMethodCallSite animationTrackGetStart() {
+        return table.requireMethod("cubism.editor-command.animation.track.get-start");
+    }
+
+    VerifiedMethodCallSite animationTrackGetEnd() {
+        return table.requireMethod("cubism.editor-command.animation.track.get-end");
+    }
+
+    VerifiedMethodCallSite animationTrackGetMute() {
+        return table.requireMethod("cubism.editor-command.animation.track.get-mute");
+    }
+
+    VerifiedMethodCallSite animationTrackGetSoundEffect() {
+        return table.requireMethod("cubism.editor-command.animation.track.get-sound-effect");
+    }
+
+    VerifiedFieldHandle animationSoundEffectAttrVolumeField() {
+        return table.requireField("cubism.editor-command.animation.sound-effect.attr-volume");
+    }
+
+    VerifiedMethodCallSite animationMovieInfoGetFps() {
+        return table.requireMethod("cubism.editor-command.animation.movie-info.get-fps");
+    }
+
+    VerifiedMethodCallSite animationMovieSoundLevelGetLevel01() {
+        return table.requireMethod("cubism.editor-command.animation.movie-sound-level.get-level01");
+    }
+
+    VerifiedClassCheck animationProgressClass() {
+        return table.requireClassCheck("cubism.editor-command.animation.progress.class");
+    }
+
+    VerifiedMethodCallSite animationAttrFGetValueData() {
+        return table.requireMethod("cubism.editor-command.animation.attr-f.get-value-data");
+    }
+
+    VerifiedMethodCallSite animationAttrFGetKeyFrames() {
+        return table.requireMethod("cubism.editor-command.animation.attr-f.get-key-frames");
+    }
+
+    VerifiedClassCheck animationMutableSequenceClass() {
+        return table.requireClassCheck("cubism.editor-command.animation.mutable-sequence.class");
+    }
+
+    VerifiedMethodCallSite animationMutableSequenceRemoveDoubleValueAuto() {
+        return table.requireMethod("cubism.editor-command.animation.mutable-sequence.remove-double-value-auto");
+    }
+
+    VerifiedMethodCallSite animationMutableSequenceSetDoubleValueAuto() {
+        return table.requireMethod("cubism.editor-command.animation.mutable-sequence.set-double-value-auto");
+    }
+
+    VerifiedMethodCallSite animationMutableSequenceGetDoubleValue() {
+        return table.requireMethod("cubism.editor-command.animation.mutable-sequence.get-double-value");
+    }
+
+    VerifiedMethodCallSite animationMutableSequenceForceUpdate() {
+        return table.requireMethod("cubism.editor-command.animation.mutable-sequence.force-update");
+    }
+
+    VerifiedMethodCallSite animationLipsyncVolumeTypeTrackOutput() {
+        return table.requireStaticMethod("cubism.editor-command.animation.lipsync.volume-type-track-output");
+    }
+
+    VerifiedMethodCallSite animationLipsyncVolumeTypeSoundSource() {
+        return table.requireStaticMethod("cubism.editor-command.animation.lipsync.volume-type-sound-source");
+    }
 }

@@ -414,6 +414,39 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String ANIMATION_EFFECT_GET_ATTR = "cubism.editor-command.animation.effect.get-attr";
         static final String ANIMATION_ATTR_GET_VALUE = "cubism.editor-command.animation.attr.get-value";
         static final String ANIMATION_ATTR_SET_VALUE_AUTO = "cubism.editor-command.animation.attr.set-value-auto";
+        static final String ANIMATION_JAVA_SOUND_TRACK_CLASS = "cubism.editor-command.animation.java-sound-track.class";
+        static final String ANIMATION_SCENE_TRACK_CLASS = "cubism.editor-command.animation.scene-track.class";
+        static final String ANIMATION_JAVA_SOUND_TRACK_GET_SOUND_LEVEL =
+                "cubism.editor-command.animation.java-sound-track.get-sound-level";
+        static final String ANIMATION_SCENE_TRACK_GET_SOUND_LEVEL =
+                "cubism.editor-command.animation.scene-track.get-sound-level";
+        static final String ANIMATION_SOUND_TRACK_GET_START_FRAME =
+                "cubism.editor-command.animation.sound-track.get-start-frame";
+        static final String ANIMATION_TRACK_GET_START = "cubism.editor-command.animation.track.get-start";
+        static final String ANIMATION_TRACK_GET_END = "cubism.editor-command.animation.track.get-end";
+        static final String ANIMATION_TRACK_GET_MUTE = "cubism.editor-command.animation.track.get-mute";
+        static final String ANIMATION_TRACK_GET_SOUND_EFFECT = "cubism.editor-command.animation.track.get-sound-effect";
+        static final String ANIMATION_SOUND_EFFECT_ATTR_VOLUME =
+                "cubism.editor-command.animation.sound-effect.attr-volume";
+        static final String ANIMATION_MOVIE_INFO_GET_FPS = "cubism.editor-command.animation.movie-info.get-fps";
+        static final String ANIMATION_MOVIE_SOUND_LEVEL_GET_LEVEL01 =
+                "cubism.editor-command.animation.movie-sound-level.get-level01";
+        static final String ANIMATION_PROGRESS_CLASS = "cubism.editor-command.animation.progress.class";
+        static final String ANIMATION_ATTR_F_GET_VALUE_DATA = "cubism.editor-command.animation.attr-f.get-value-data";
+        static final String ANIMATION_ATTR_F_GET_KEY_FRAMES = "cubism.editor-command.animation.attr-f.get-key-frames";
+        static final String ANIMATION_MUTABLE_SEQUENCE_CLASS = "cubism.editor-command.animation.mutable-sequence.class";
+        static final String ANIMATION_MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO =
+                "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto";
+        static final String ANIMATION_MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO =
+                "cubism.editor-command.animation.mutable-sequence.set-double-value-auto";
+        static final String ANIMATION_MUTABLE_SEQUENCE_GET_DOUBLE_VALUE =
+                "cubism.editor-command.animation.mutable-sequence.get-double-value";
+        static final String ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE =
+                "cubism.editor-command.animation.mutable-sequence.force-update";
+        static final String ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT =
+                "cubism.editor-command.animation.lipsync.volume-type-track-output";
+        static final String ANIMATION_LIPSYNC_VOLUME_TYPE_SOUND_SOURCE =
+                "cubism.editor-command.animation.lipsync.volume-type-sound-source";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";
