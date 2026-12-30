@@ -95,9 +95,7 @@ def load_baseline_manifest(path: Path) -> dict[str, dict[str, Any]]:
     )
 
 
-def _normalize_baseline_entry(
-    path: Path, plugin_id: str, entry: dict[str, Any]
-) -> dict[str, Any]:
+def _normalize_baseline_entry(path: Path, plugin_id: str, entry: dict[str, Any]) -> dict[str, Any]:
     version = entry.get("version")
     if not isinstance(version, str) or not STRICT_VERSION.match(version):
         raise ValueError(f"{path}: baseline {plugin_id!r} version {version!r} is not strict X.Y.Z")

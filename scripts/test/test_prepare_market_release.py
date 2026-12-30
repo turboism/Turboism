@@ -2228,7 +2228,9 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.assertEqual(report["errors"], [])
 
         # If the PR itself modifies webdav-backup without bumping, it must fail while still isolating mcp.
-        backup_jar = self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        backup_jar = (
+            self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        )
         with zipfile.ZipFile(backup_jar, "a") as archive:
             archive.writestr("dev/turboism/plugin/fixture/PrChange.class", b"pr-drift")
         pr_fail = run_script(

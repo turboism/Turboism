@@ -79,11 +79,23 @@ from plugin_event_metadata import (
 from turboism_dev.hashing import sha256_bytes as sha256
 from turboism_release.market_release_io import (
     CONTAMINATED_PREFIXES as CONTAMINATED_PREFIXES,
+)
+from turboism_release.market_release_io import (
     CONTAMINATED_SUFFIXES as CONTAMINATED_SUFFIXES,
+)
+from turboism_release.market_release_io import (
     INSTALLER_NAMES as INSTALLER_NAMES,
+)
+from turboism_release.market_release_io import (
     INSTALLER_SCRIPT_SUFFIXES as INSTALLER_SCRIPT_SUFFIXES,
+)
+from turboism_release.market_release_io import (
     _convert_escapes as _convert_escapes,
+)
+from turboism_release.market_release_io import (
     _logical_lines as _logical_lines,
+)
+from turboism_release.market_release_io import (
     build_sidecar,
     canonical_json,
     commit_directory,
@@ -1224,7 +1236,12 @@ def _evaluate_release_items(
         except MarketError as failure:
             failures.append(
                 PluginFailure(
-                    entry["project"], module, descriptor["id"], descriptor["version"], str(failure), "error"
+                    entry["project"],
+                    module,
+                    descriptor["id"],
+                    descriptor["version"],
+                    str(failure),
+                    "error",
                 )
             )
             continue
@@ -1245,7 +1262,12 @@ def _evaluate_release_items(
         except MarketError as failure:
             failures.append(
                 PluginFailure(
-                    entry["project"], module, descriptor["id"], descriptor["version"], str(failure), "drift"
+                    entry["project"],
+                    module,
+                    descriptor["id"],
+                    descriptor["version"],
+                    str(failure),
+                    "drift",
                 )
             )
             continue
@@ -1292,7 +1314,10 @@ def _evaluate_release_items(
             stats["skipped"] = len(skipped)
             stats["baseline_by_id"] = baseline_by_id
         for item in skipped:
-            print(f"skipped: {item.project} ({item.plugin_id}@{item.version}): {item.reason}", file=sys.stderr)
+            print(
+                f"skipped: {item.project} ({item.plugin_id}@{item.version}): {item.reason}",
+                file=sys.stderr,
+            )
         if report_json is not None:
             write_release_report(
                 report_json, selected=staged_items, skipped=skipped, baseline_drifted=[], errors=[]
