@@ -46,27 +46,23 @@ final class EditorWarpMorphState extends EditorDeformerMorphState<WarpMorphSnaps
         this.quad = geometry.quad();
     }
 
-    private static Geometry readGeometry(VerifiedMemberResolver r, Object source) {
-        int rows = integer(call(r, "cubism.editor-model.warp-source.row", source), EditorWarpMorphState::unsupported);
-        int columns =
-                integer(call(r, "cubism.editor-model.warp-source.col", source), EditorWarpMorphState::unsupported);
-        boolean quad = bool(
-                call(r, "cubism.editor-model.warp-source.quad-transform", source), EditorWarpMorphState::unsupported);
+    private static Geometry readGeometry(GeneratedEditorWarpCallSites sites, Object source) {
+        int rows = integer(call(sites.warpSourceRow(), source), EditorWarpMorphState::unsupported);
+        int columns = integer(call(sites.warpSourceCol(), source), EditorWarpMorphState::unsupported);
+        boolean quad = bool(call(sites.warpSourceQuadTransform(), source), EditorWarpMorphState::unsupported);
         long count = ((long) rows + 1) * ((long) columns + 1);
         if (rows < 1 || columns < 1 || count > 1_000_000) throw unsupported();
         return new Geometry(rows, columns, quad, count);
     }
 
     private static WarpMorphSnapshot.Form parseForm(
-            VerifiedMemberResolver r, Object form, String id, Geometry geometry) {
-        Object raw = call(r, "cubism.editor-model.warp-form.positions", form);
+            GeneratedEditorWarpCallSites sites, Object form, String id, Geometry geometry) {
+        Object raw = call(sites.warpFormPositions(), form);
         if (!(raw instanceof float[] values) || values.length != geometry.count() * 2) throw unsupported();
         var points = new ArrayList<Point2>();
         for (int i = 0; i < values.length; i += 2) points.add(new Point2(values[i], values[i + 1]));
         return new WarpMorphSnapshot.Form(
-                id,
-                points,
-                number(call(r, "cubism.editor-model.deformer-form.opacity", form), EditorWarpMorphState::unsupported));
+                id, points, number(call(sites.deformerFormOpacity(), form), EditorWarpMorphState::unsupported));
     }
 
     WarpMorphSnapshot snapshot(DeformerId id) {

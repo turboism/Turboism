@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
 import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -13,9 +12,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Resolves and revalidates the current native mesh editor, ArtMesh, selector, view, component, and camera. */
-public final class MeshToolSessionResolver {
+public final class MeshToolSessionResolver implements AutoCloseable {
     private final SnapshotReader reader;
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEditorMeshCallSites handles;
 
     /**
      * Creates a new {@code MeshToolSessionResolver} instance.
@@ -30,12 +30,21 @@ public final class MeshToolSessionResolver {
             throw new IllegalArgumentException("Exact mesh-tool session selectors are not authorized.");
         }
         this.resolver = resolver;
-        this.reader = exactReader(resolver, modelAccess);
+        this.handles = GeneratedEditorMeshCallSites.bind(resolver);
+        this.reader = exactReader(handles, modelAccess);
     }
 
     MeshToolSessionResolver(final SnapshotReader reader) {
         this.resolver = null;
+        this.handles = null;
         this.reader = Objects.requireNonNull(reader, "reader");
+    }
+
+    @Override
+    public void close() {
+        if (handles != null) {
+            handles.close();
+        }
     }
 
     /**
@@ -60,6 +69,10 @@ public final class MeshToolSessionResolver {
 
     VerifiedMemberResolver resolver() {
         return resolver;
+    }
+
+    GeneratedEditorMeshCallSites handles() {
+        return handles;
     }
 
     /**
@@ -105,73 +118,57 @@ public final class MeshToolSessionResolver {
     }
 
     private static SnapshotReader exactReader(
-            final VerifiedMemberResolver resolver, final CubismModelAccess modelAccess) {
+            final GeneratedEditorMeshCallSites handles, final CubismModelAccess modelAccess) {
         return (mode, startEntries) -> {
-            if (!resolver.isInstance(MeshToolSessionSelectorContract.MESH_EDITOR_CLASS, mode))
-                return refuse("editor-mode-type");
-            final Object application = resolver.invokeStatic(MeshToolSessionSelectorContract.APPLICATION_INSTANCE);
-            final Object document =
-                    resolver.invoke(MeshToolSessionSelectorContract.APPLICATION_CURRENT_DOCUMENT, application);
-            final Object modeDocument = resolver.invoke(MeshToolSessionSelectorContract.MESH_EDITOR_DOCUMENT, mode);
+            if (!handles.meshEditorClass().isInstance(mode)) return refuse("editor-mode-type");
+            final Object application = handles.appControllerInstance().invokeStatic();
+            final Object document = handles.appControllerCurrentDocument().invoke(application);
+            final Object modeDocument = handles.meshEditorDocument().invoke(mode);
             if (document == null
                     || document != modeDocument
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.MODELING_DOCUMENT_CLASS, document)) {
+                    || !handles.modelingDocumentClass().isInstance(document)) {
                 return refuse("modeling-document");
             }
 
-            final Object modelSource =
-                    resolver.invoke(MeshToolSessionSelectorContract.MODELING_DOCUMENT_MODEL_SOURCE, document);
+            final Object modelSource = handles.modelingDocumentModelSource().invoke(document);
             if (modelSource == null) return refuse("model-source");
-            final Object allMeshes =
-                    resolver.invoke(MeshToolSessionSelectorContract.MODEL_SOURCE_ALL_MESHES, modelSource);
-            final Object artMesh = singleArtMesh(resolver, startEntries, allMeshes);
+            final Object allMeshes = handles.modelSourceAllArtMeshes().invoke(modelSource);
+            final Object artMesh = singleArtMesh(handles, startEntries, allMeshes);
             if (artMesh == null) return refuse("art-mesh");
-            final Object editData =
-                    resolver.invoke(MeshToolSessionSelectorContract.MESH_EDITOR_EDIT_DATA_FOR, mode, artMesh);
-            if (editData == null
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_CLASS, editData)) {
+            final Object editData = handles.meshEditorEditDataFor().invoke(mode, artMesh);
+            if (editData == null || !handles.meshEditDataClass().isInstance(editData)) {
                 return refuse("edit-data");
             }
-            final Object editDataArtMesh =
-                    resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_SOURCE, editData);
-            final Object editableMesh =
-                    resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_STAGING, editData);
+            final Object editDataArtMesh = handles.meshEditDataArtMeshSource().invoke(editData);
+            final Object editableMesh = handles.meshEditDataEditableMesh().invoke(editData);
             if (editDataArtMesh != artMesh
                     || editableMesh == null
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.EDITABLE_MESH_CLASS, editableMesh)) {
+                    || !handles.editableMeshClass().isInstance(editableMesh)) {
                 return refuse("editable-mesh");
             }
 
-            final Object selection =
-                    resolver.invoke(MeshToolSessionSelectorContract.EDITABLE_MESH_SELECTION, editableMesh);
-            if (selection == null
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.EDITABLE_SELECTION_CLASS, selection)) {
+            final Object selection = handles.editableMeshSelection().invoke(editableMesh);
+            if (selection == null || !handles.meshSelectionClass().isInstance(selection)) {
                 return refuse("editable-selection");
             }
-            final Object pointSelector =
-                    resolver.invoke(MeshToolSessionSelectorContract.EDITABLE_SELECTION_POINT_SELECTOR, selection);
-            if (pointSelector == null
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.POINT_SELECTOR_CLASS, pointSelector)) {
+            final Object pointSelector = handles.meshSelectionPointSelector().invoke(selection);
+            if (pointSelector == null || !handles.pointSelectorClass().isInstance(pointSelector)) {
                 return refuse("point-selector");
             }
 
-            final Object modelingView =
-                    resolver.invoke(MeshToolSessionSelectorContract.MODELING_DOCUMENT_LAST_ACTIVE_VIEW, document);
-            if (modelingView == null
-                    || !resolver.isInstance(MeshToolSessionSelectorContract.MODELING_VIEW_CLASS, modelingView)) {
+            final Object modelingView = handles.modelingDocumentLastActiveView().invoke(document);
+            if (modelingView == null || !handles.modelingViewClass().isInstance(modelingView)) {
                 return refuse("modeling-view");
             }
-            final Object completePack =
-                    resolver.invoke(MeshToolSessionSelectorContract.VIEW_COMPLETE_PACK, modelingView);
-            final Object mainView =
-                    resolver.invoke(MeshToolSessionSelectorContract.COMPLETE_PACK_MAIN_VIEW, completePack);
-            final Object component = resolver.invoke(MeshToolSessionSelectorContract.WIDGET_JCOMPONENT, mainView);
-            final Object camera = resolver.invoke(MeshToolSessionSelectorContract.MODELING_VIEW_CAMERA, modelingView);
+            final Object completePack = handles.viewCompletePack().invoke(modelingView);
+            final Object mainView = handles.completePackMainView().invoke(completePack);
+            final Object component = handles.widgetJcomponent().invoke(mainView);
+            final Object camera = handles.modelingViewCamera().invoke(modelingView);
             if (completePack == null || mainView == null || component == null || camera == null)
                 return refuse("view-component-or-camera");
 
-            final Object id = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE_ID, artMesh);
-            final Object idValue = resolver.invoke(MeshToolSessionSelectorContract.ID_VALUE, id);
+            final Object id = handles.parameterControllableSourceId().invoke(artMesh);
+            final Object idValue = handles.idValue().invoke(id);
             if (!(idValue instanceof String value) || value.isBlank()) return refuse("art-mesh-id");
             final Drawable drawable;
             try {
@@ -211,10 +208,17 @@ public final class MeshToolSessionResolver {
      * is still accepted, and an ambiguous or unrelated list fails closed.</p>
      */
     static Object singleArtMesh(final VerifiedMemberResolver resolver, final List<?> entries, final Object allMeshes) {
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return singleArtMesh(handles, entries, allMeshes);
+        }
+    }
+
+    static Object singleArtMesh(
+            final GeneratedEditorMeshCallSites handles, final List<?> entries, final Object allMeshes) {
         Object match = null;
         if (entries == null) return null;
         for (Object entry : entries) {
-            final Object source = artMeshSourceOf(resolver, entry);
+            final Object source = artMeshSourceOf(handles, entry);
             if (source == null || !containsIdentity(allMeshes, source)) continue;
             if (match != null && match != source) return null;
             match = source;
@@ -223,15 +227,13 @@ public final class MeshToolSessionResolver {
     }
 
     /** Returns the ArtMesh source an edit-data entry names, or the entry itself when it is one. */
-    private static Object artMeshSourceOf(final VerifiedMemberResolver resolver, final Object entry) {
+    private static Object artMeshSourceOf(final GeneratedEditorMeshCallSites handles, final Object entry) {
         if (entry == null) return null;
-        if (resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_CLASS, entry)) {
-            final Object source = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_SOURCE, entry);
-            return source != null && resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_SOURCE_CLASS, source)
-                    ? source
-                    : null;
+        if (handles.meshEditDataClass().isInstance(entry)) {
+            final Object source = handles.meshEditDataArtMeshSource().invoke(entry);
+            return source != null && handles.artMeshSourceClass().isInstance(source) ? source : null;
         }
-        return resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_SOURCE_CLASS, entry) ? entry : null;
+        return handles.artMeshSourceClass().isInstance(entry) ? entry : null;
     }
 
     private static boolean containsIdentity(final Object values, final Object expected) {

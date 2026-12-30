@@ -24,13 +24,13 @@ final class EditorWarpMorphAccess {
                         if (targetPoints.size() != basePoints.size())
                             throw new IllegalArgumentException("Warp control count differs");
                     },
-                    (resolver, form, input) -> {
+                    (sites, form, input) -> {
                         float[] values = new float[input.size() * 2];
                         for (int i = 0; i < input.size(); i++) {
                             values[i * 2] = input.get(i).x();
                             values[i * 2 + 1] = input.get(i).y();
                         }
-                        resolver.invoke("cubism.editor-model.warp-form.set-positions", form, values);
+                        sites.warpFormSetPositions().invoke(form, values);
                     });
 
     static void create(

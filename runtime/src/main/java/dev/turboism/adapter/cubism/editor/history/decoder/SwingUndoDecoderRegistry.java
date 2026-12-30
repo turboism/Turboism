@@ -175,7 +175,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
     private record Tier2Route(Set<String> requiredAliases, ContextualTier2Handler handler) {}
 
-    private record Tier2Binding(Map<String, Tier2Route> routes, HistoryDecoderCallSites handles) {}
+    private record Tier2Binding(Map<String, Tier2Route> routes, HistoryDecoderRuntime handles) {}
 
     private final SwingPhysicsUndoDecoder physics = new SwingPhysicsUndoDecoder();
     private final SwingTemplateUndoDecoder template = new SwingTemplateUndoDecoder();
@@ -290,13 +290,13 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         final SwingUndoDecodeContext decodeContext = Objects.requireNonNull(context, "context");
         final Tier2Binding binding = tier2Binding(resolver);
         final DecodeBudget budget = new DecodeBudget();
-        return HistoryDecoderCallSites.runWithScope(
+        return HistoryDecoderRuntime.runWithScope(
                 resolver, binding.handles(), ignored -> decodeInternal(resolver, edit, decodeContext, budget, 0));
     }
 
     @Override
     public void close() {
-        final List<HistoryDecoderCallSites> toClose;
+        final List<HistoryDecoderRuntime> toClose;
         synchronized (tier2DispatchCache) {
             toClose = new ArrayList<>(tier2DispatchCache.size());
             for (final Tier2Binding binding : tier2DispatchCache.values()) {
@@ -306,7 +306,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             }
             tier2DispatchCache.clear();
         }
-        for (final HistoryDecoderCallSites handles : toClose) {
+        for (final HistoryDecoderRuntime handles : toClose) {
             handles.close();
         }
     }
@@ -433,7 +433,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             }
         }
         final Map<String, Tier2Route> builtRoutes = buildTier2DispatchTable(resolver);
-        final HistoryDecoderCallSites builtHandles = HistoryDecoderCallSites.open(resolver);
+        final HistoryDecoderRuntime builtHandles = HistoryDecoderRuntime.open(resolver);
         final Tier2Binding built = new Tier2Binding(builtRoutes, builtHandles);
         synchronized (tier2DispatchCache) {
             final Tier2Binding existing = tier2DispatchCache.get(resolver);

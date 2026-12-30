@@ -53,7 +53,11 @@ final class SwingLegacyUiUndoDecoder {
     private static final String SLUG_POINT_SHAPE_FILL_EDIT = "jp-live2d-cubism-f-cap-b";
     private static final String SLUG_TEXTURE_IMAGE_EDIT = "jp-live2d-cubism-ui-u-c-d";
     private static final Set<String> DIRECT_TARGET_LAZY_SLUGS = Set.of(
-            "jp-live2d-cubism-f-cap-h", "jp-live2d-cubism-f-cap-i", "jp-live2d-cubism-f-cap-j", "jp-live2d-cubism-f-d");
+            "jp-live2d-cubism-f-cap-h",
+            "jp-live2d-cubism-f-cap-i",
+            "jp-live2d-cubism-f-cap-j",
+            "jp-live2d-cubism-f-d",
+            "jp-live2d-cubism-ui-cap-a-g-g");
     private static final Set<String> LAZY_REF_SLUGS = Set.of(
             SLUG_COLOR_PARAM_EDIT,
             SLUG_POINT_SHAPE_FILL_EDIT,
@@ -61,7 +65,8 @@ final class SwingLegacyUiUndoDecoder {
             "jp-live2d-cubism-f-cap-h",
             "jp-live2d-cubism-f-cap-i",
             "jp-live2d-cubism-f-cap-j",
-            "jp-live2d-cubism-f-d");
+            "jp-live2d-cubism-f-d",
+            "jp-live2d-cubism-ui-cap-a-g-g");
     private static final Set<String> COLOR_PARAM_LIVE_ALIASES = Set.of(
             EditorSwingHistorySliceLoader.LEGACY_UI_APP_REGISTRY_ALIAS,
             EditorSwingHistorySliceLoader.LEGACY_UI_REGISTRY_LOOKUP_ALIAS,

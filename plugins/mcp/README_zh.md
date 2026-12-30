@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.50` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 245 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 246 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -204,6 +204,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.history.undo` | 使用世代、修订版本及可选条目标识执行受保护的撤销。 |
 | `turboism.history.redo` | 使用世代、修订版本及可选条目标识执行受保护的重做。 |
 | `turboism.transaction.execute` | 将符合条件的读取和可撤销写入组合为一个创作事务。 |
+| `turboism.transaction.read_batch` | 在单次 UI 线程快照中原子执行最多 32 个符合条件的只读工具，支持向后 `$ref` 引用与一致状态校验。 |
 | `turboism.draft.create` | 打开一个固定到当前文档/模型/历史修订版本的会话独占暂存草稿，不修改模型。 |
 | `turboism.draft.stage` | 校验并将有序的可入事务步骤暂存到已打开的草稿中，递增单调 `draftSequence`。 |
 | `turboism.draft.preview` | 计算已暂存草稿的非破坏性候选差异（参数、模型对象、快照与目标摘要）以及过期状态。 |
@@ -389,7 +390,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.render.inspect` | 渲染活动模型的只读诊断合成 PNG（支持可选包围框、轴心与标签）。 |
 | `turboism.render.compare` | 在精确配准校验下对比同一会话中保留的两张渲染捕获，输出 RGB/Alpha/区域差异统计与可选差异高亮 PNG。 |
 | `turboism.render.release_capture` | 释放当前 MCP 会话捕获存储中的一个、多个或全部已保留捕获。 |
-| `turboism.render.pick` | 在显式画布坐标上对可见 ArtMesh 和变形器执行命中测试，不修改选区或状态。 |
+| `turboism.render.pick` | 在显式画布坐标点或矩形区域（支持可选离线姿态参数覆盖）上对可见 ArtMesh 和变形器执行命中测试，不修改选区、参数或撤销历史。 |
 | `turboism.validation.check` | 无需预先获取快照令牌，直接对最多 64 个活动模型对象执行曲面雅可比折叠检查、ArtMesh 拓扑/重叠检查与关键形斜率连续性检查。 |
 | `turboism.validation.interval_scan` | 只读无光栅化自适应区间扫描工具，沿参数路径或动画时间轴检测中间姿态的 ArtMesh 翻转、退化、边拉伸与追踪顶点轨迹偏差。 |
 | `turboism.validation.vts_audit` | 只读确定性 60Hz VTube Studio（`.vtube.json`）闭环面捕审计工具，检查点头口型泄漏、16 种极端单眼闭合姿态的眼白溢出、视线极性、快速眨眼与说话响应及俯仰/眉毛增益（G-VTS1..G-VTS5）。 |
@@ -578,7 +579,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 245 个类型化工具工作流。 |
+| `mcp.tools` | 发布 246 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

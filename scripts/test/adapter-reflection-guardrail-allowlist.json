@@ -131,22 +131,12 @@
       "maxOccurrences": 1,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java": {
-      "category": "legacy-plural-reflection-ratchet",
-      "maxOccurrences": 1,
-      "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
-    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": {
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 4,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/NativeWarpAltReflectionOps.java": {
-      "category": "legacy-plural-reflection-ratchet",
-      "maxOccurrences": 2,
-      "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/RuntimeViewContextMenuRegistry.java": {
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 2,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."

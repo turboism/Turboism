@@ -1177,6 +1177,22 @@
         "descriptor": "(Lcom/live2d/core/IBlendable;F)V"
       } ]
     },
+    "cubism.doc.model.deformer.warp.bezier.CBezierGrid.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "field",
+        "name": "f",
+        "descriptor": "Z"
+      }, {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid;"
+      }, {
+        "kind": "method",
+        "name": "getPos",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      } ]
+    },
     "cubism.doc.model.deformer.warp.bezier.CBezierPt": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -1895,6 +1911,14 @@
       "requiredMembers": [ {
         "memberKind": "method",
         "name": "getBezierCol",
+        "descriptor": "()I"
+      } ]
+    },
+    "cubism.doc.model.extension.warpBezier.WarpEditType": {
+      "expectedSuperName": "java/lang/Enum",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "getSmoothLevel",
         "descriptor": "()I"
       } ]
     },
@@ -5239,6 +5263,14 @@
         "descriptor": "()Lcom/live2d/inspector/inspectorTree/a;"
       } ]
     },
+    "cubism.setting.AppSetting.WarpDeformer": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "getCurrentWarpEditType",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/warpBezier/WarpEditType;"
+      } ]
+    },
     "cubism.setting.P": {
       "expectedSuperName": "com/live2d/inspector/inspectorTree/a",
       "requiredMembers": [ {
@@ -6864,12 +6896,28 @@
         "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
       } ]
     },
+    "cubism.view.context.guiEntity.AGSimpleIconButtonEntity": {
+      "expectedSuperName": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "setBoundsOnComponent",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GRectF;F)V"
+      } ]
+    },
     "cubism.view.context.guiEntity.GMouseHandlerComponent": {
       "expectedSuperName": "com/live2d/graphics3d/component/GComponent",
       "requiredMembers": [ {
         "memberKind": "method",
         "name": "getTreeAccess",
         "descriptor": "()Lcom/live2d/inspector/inspectorTree/a;"
+      } ]
+    },
+    "cubism.view.context.guiEntity.GToggleIconButtonEntity": {
+      "expectedSuperName": "com/live2d/cubism/view/context/guiEntity/AGSimpleIconButtonEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "setOnAction",
+        "descriptor": "(Lkotlin/jvm/functions/Function3;)V"
       } ]
     },
     "cubism.view.context.guiEntity.q": {
@@ -8843,6 +8891,14 @@
         "descriptor": "()Lcom/live2d/doc/selection/d;"
       } ]
     },
+    "doc.selection.ITransformBetweenLocalAndCanvas.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;"
+      } ]
+    },
     "doc.selection.PointSelector": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -8857,6 +8913,22 @@
         "memberKind": "method",
         "name": "transform",
         "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
+      } ]
+    },
+    "doc.selection.d.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/d;"
+      } ]
+    },
+    "doc.selection.m": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/IPointRef;"
       } ]
     },
     "doc.selection.o": {
@@ -9296,6 +9368,14 @@
         "memberKind": "method",
         "name": "addClippingMask",
         "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V"
+      } ]
+    },
+    "graphics3d.component.GComponent": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
       } ]
     },
     "graphics3d.component.GGroupRenderer": {

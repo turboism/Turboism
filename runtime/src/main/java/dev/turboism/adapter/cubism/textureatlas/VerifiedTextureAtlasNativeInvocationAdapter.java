@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
@@ -16,7 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Exact-version adapter for one temporary Cubism packing invocation. */
-final class VerifiedTextureAtlasNativeInvocationAdapter {
+final class VerifiedTextureAtlasNativeInvocationAdapter implements AutoCloseable {
 
     static final String CAPABILITY_ID = "cubism.texture-atlas.native-layout-invocation";
     static final String RECEIVER_CLASS = "cubism.texture-atlas.native.receiver.class";
@@ -63,6 +64,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     private static final double SCALE_TOLERANCE = 1e-6;
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedTextureAtlasCallSites handles;
     private final TextureAtlasScaleLocks scaleLocks;
 
     VerifiedTextureAtlasNativeInvocationAdapter(final VerifiedMemberResolver resolver) {
@@ -72,24 +74,30 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     VerifiedTextureAtlasNativeInvocationAdapter(
             final VerifiedMemberResolver resolver, final TextureAtlasScaleLocks scaleLocks) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = GeneratedTextureAtlasCallSites.bind(this.resolver);
         this.scaleLocks = scaleLocks;
     }
 
+    @Override
+    public void close() {
+        handles.close();
+    }
+
     boolean hasLockedItems(final Object receiver) {
-        final Object data = resolver.readField(RECEIVER_DATA, receiver);
-        return !lockedScales(list(resolver.invoke(DATA_ITEMS, data))).isEmpty();
+        final Object data = handles.nativeReceiverData().read(receiver);
+        return !lockedScales(list(handles.nativeDataItems().invoke(data))).isEmpty();
     }
 
     private Map<String, Double> lockedScales(final List<?> items) {
         if (scaleLocks == null || items.isEmpty()) return Map.of();
-        final Object layer = resolver.invoke(ITEM_EDIT_LAYER, items.get(0));
+        final Object layer = handles.nativeItemEditLayer().invoke(items.get(0));
         final Map<String, Double> modelLocks =
-                scaleLocks.snapshot(TextureAtlasScaleLockEditor.lockDocument(resolver, layer));
+                scaleLocks.snapshot(TextureAtlasScaleLockEditor.lockDocument(handles, layer));
         if (modelLocks.isEmpty()) return Map.of();
         final Map<String, Double> result = new LinkedHashMap<>();
         for (int index = 0; index < items.size(); index++) {
-            final Object editLayer = resolver.invoke(ITEM_EDIT_LAYER, items.get(index));
-            final Double scale = modelLocks.get(TextureAtlasScaleLockEditor.imageId(resolver, editLayer));
+            final Object editLayer = handles.nativeItemEditLayer().invoke(items.get(index));
+            final Double scale = modelLocks.get(TextureAtlasScaleLockEditor.imageId(handles, editLayer));
             if (scale != null) result.put(ITEM_ID_PREFIX + index, scale);
         }
         return Map.copyOf(result);
@@ -97,21 +105,21 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
 
     TextureAtlasNativeInvocationCoordinator.Invocation open(
             final Object ownerToken, final long generation, final Object receiver, final Thread thread) {
-        if (!resolver.isInstance(RECEIVER_CLASS, receiver)) {
+        if (!handles.nativeReceiverClass().isInstance(receiver)) {
             throw new IllegalArgumentException("Native texture atlas receiver is unavailable.");
         }
-        final Object settings = resolver.readField(RECEIVER_SETTINGS, receiver);
-        final Object data = resolver.readField(RECEIVER_DATA, receiver);
-        final Object overflowRaw = resolver.readField(RECEIVER_OVERFLOW, receiver);
-        final List<?> nativeItems = list(resolver.invoke(DATA_ITEMS, data));
-        final boolean modelImage = bool(resolver.invoke(SETTINGS_MODEL_IMAGE, settings));
+        final Object settings = handles.nativeReceiverSettings().read(receiver);
+        final Object data = handles.nativeReceiverData().read(receiver);
+        final Object overflowRaw = handles.nativeReceiverOverflow().read(receiver);
+        final List<?> nativeItems = list(handles.nativeDataItems().invoke(data));
+        final boolean modelImage = bool(handles.nativeSettingsModelImage().invoke(settings));
         final double requestedScale =
-                number(resolver.invoke(SETTINGS_SCALE, settings)).doubleValue();
+                number(handles.nativeSettingsScale().invoke(settings)).doubleValue();
         if (!Double.isFinite(requestedScale)) throw new IllegalArgumentException("Invalid native scale.");
-        final boolean allowRotation = bool(resolver.invoke(SETTINGS_ROTATE, settings));
-        final int width = integer(resolver.invoke(DATA_WIDTH, data));
-        final int height = integer(resolver.invoke(DATA_HEIGHT, data));
-        final int margin = integer(resolver.invoke(SETTINGS_MARGIN, settings));
+        final boolean allowRotation = bool(handles.nativeSettingsRotate().invoke(settings));
+        final int width = integer(handles.nativeDataWidth().invoke(data));
+        final int height = integer(handles.nativeDataHeight().invoke(data));
+        final int margin = integer(handles.nativeSettingsMargin().invoke(settings));
         final LinkedHashMap<String, Object> byId = new LinkedHashMap<>();
         final IdentityHashMap<Object, Object> originalTransforms = new IdentityHashMap<>();
         final LinkedHashMap<String, SourceRect> sourceRects = new LinkedHashMap<>();
@@ -130,35 +138,37 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             // output matrices do not simply multiply by q. For unsupported q, decline the
             // whole invocation before callbacks/writes; the coordinator returns false so
             // native layout runs with untouched state. Do not extrapolate to future versions.
-            final double itemScale = number(resolver.invoke(ITEM_SCALE, item)).doubleValue();
+            final double itemScale =
+                    number(handles.nativeItemScale().invoke(item)).doubleValue();
             if (!Double.isFinite(itemScale) || itemScale != 1D) {
                 throw new IllegalArgumentException("Unsupported native per-item packing scale (q): " + itemScale);
             }
-            final int fullWidth = roundedUp(resolver.invoke(ITEM_WIDTH, item));
-            final int fullHeight = roundedUp(resolver.invoke(ITEM_HEIGHT, item));
+            final int fullWidth = roundedUp(handles.nativeItemWidth().invoke(item));
+            final int fullHeight = roundedUp(handles.nativeItemHeight().invoke(item));
             imageSizes.put(item, new int[] {fullWidth, fullHeight});
-            final Object editLayer = resolver.invoke(ITEM_EDIT_LAYER, item);
-            final SourceRect rect =
-                    sourceRect(resolver, item, editLayer, modelImage, fullWidth, fullHeight, imageGrids);
+            final Object editLayer = handles.nativeItemEditLayer().invoke(item);
+            final SourceRect rect = sourceRect(handles, item, editLayer, modelImage, fullWidth, fullHeight, imageGrids);
             final String id = ITEM_ID_PREFIX + index++;
             byId.put(id, item);
-            originalTransforms.put(item, copyTransform(resolver.readField(ITEM_CURRENT_TRANSFORM, item)));
+            originalTransforms.put(
+                    item, copyTransform(handles.nativeItemCurrentTransform().read(item)));
             sourceRects.put(id, rect);
         }
         if (byId.isEmpty()) throw new IllegalArgumentException("Native texture atlas invocation has no items.");
         final List<Object> overflow = mutableList(overflowRaw);
         final double originalScale =
-                number(resolver.readField(DATA_CURRENT_SCALE, data)).doubleValue();
-        final Object impl = resolver.invoke(DATA_IMPL, data);
-        final Object container = resolver.invoke(IMPL_CONTAINER, impl);
-        final Object childrenRaw = resolver.invoke(CONTAINER_CHILDREN, container);
+                number(handles.nativeDataCurrentScale().read(data)).doubleValue();
+        final Object impl = handles.nativeDataImpl().invoke(data);
+        final Object container = handles.nativeImplContainer().invoke(impl);
+        final Object childrenRaw = handles.nativeContainerChildren().invoke(container);
         final Object[] children = childrenRaw instanceof Object[] array ? array : new Object[0];
         final IdentityHashMap<Object, Object> originalLayerTransforms = new IdentityHashMap<>();
         for (Object child : children) {
-            originalLayerTransforms.put(child, copyTransform(resolver.invoke(LAYER_REF_TRANSFORM, child)));
+            originalLayerTransforms.put(
+                    child, copyTransform(handles.nativeLayerRefTransform().invoke(child)));
         }
         final Session session = new Session(
-                resolver,
+                handles,
                 data,
                 modelImage,
                 width,
@@ -182,7 +192,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     }
 
     static final class Session {
-        private final VerifiedMemberResolver resolver;
+        private final GeneratedTextureAtlasCallSites handles;
         private final Object data;
         private final boolean modelImage;
         private final int width;
@@ -218,7 +228,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         private boolean mutated;
 
         Session(
-                final VerifiedMemberResolver resolver,
+                final GeneratedTextureAtlasCallSites handles,
                 final Object data,
                 final boolean modelImage,
                 final int width,
@@ -237,7 +247,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Object[] children,
                 final IdentityHashMap<Object, Object> originalLayerTransforms,
                 final Map<String, Double> lockedScales) {
-            this.resolver = resolver;
+            this.handles = handles;
             this.data = data;
             this.modelImage = modelImage;
             this.width = width;
@@ -256,12 +266,12 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             this.lockedScales = lockedScales;
             final IdentityHashMap<Object, Object> refsByLayer = new IdentityHashMap<>();
             for (Object child : children) {
-                final Object layer = resolver.invoke(LAYER_REF_LAYER, child);
+                final Object layer = handles.nativeLayerRefLayer().invoke(child);
                 if (refsByLayer.put(layer, child) != null)
                     throw new IllegalArgumentException("Ambiguous native layer reference.");
             }
             for (Object item : byId.values()) {
-                final Object editLayer = resolver.invoke(ITEM_EDIT_LAYER, item);
+                final Object editLayer = handles.nativeItemEditLayer().invoke(item);
                 final Object ref = refsByLayer.get(editLayer);
                 if (ref == null) throw new IllegalArgumentException("Native item has no visual layer reference.");
                 layerByItem.put(item, ref);
@@ -274,7 +284,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         /** Captures material-local mesh shapes so stretched meshes never escape the atlas outline. */
         private void extractDrawShapes(final Object editLayer, final Object item) {
             try {
-                final Object shapes = resolver.invoke(EDIT_LAYER_DRAW_DATA_SHAPES, editLayer);
+                final Object shapes = handles.nativeEditLayerDrawDataShapes().invoke(editLayer);
                 if (shapes instanceof java.util.List<?> list && !list.isEmpty()) {
                     final java.util.ArrayList<java.awt.Shape> copy = new java.util.ArrayList<>(list.size());
                     for (final Object element : list) {
@@ -416,7 +426,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                         final int[] size = imageSizes.get(item);
                         if (layer == null || size == null) return Optional.empty();
                         return Optional.ofNullable(
-                                TextureAtlasModelImageOutline.read(resolver, layer, size[0], size[1]));
+                                TextureAtlasModelImageOutline.read(handles, layer, size[0], size[1]));
                     })
                     .orElse(null);
             if (!hasMeshShapes && imageExtraction == null) return Optional.empty();
@@ -507,7 +517,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                             || transform.getDeterminant() <= 9.99999993922529e-9) {
                         return TextureAtlasLayoutProvider.ApplyOutcome.REJECTED;
                     }
-                    staged.put(entry.getValue(), resolver.construct(AFFINE_CREATE, transform));
+                    staged.put(entry.getValue(), handles.nativeAffineCreate().construct(transform));
                 } else {
                     stagedOverflow.add(entry.getValue());
                 }
@@ -516,12 +526,12 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 mutated = true;
                 for (Map.Entry<Object, Object> entry : staged.entrySet()) {
                     touchedItems.add(entry.getKey());
-                    resolver.invoke(ITEM_TRANSFORM, entry.getKey(), entry.getValue());
+                    handles.nativeItemTransform().invoke(entry.getKey(), entry.getValue());
                     updateLayer(entry.getKey(), entry.getValue());
                 }
                 overflow.clear();
                 overflow.addAll(stagedOverflow);
-                resolver.invoke(DATA_SCALE, data, plan.scale());
+                handles.nativeDataScale().invoke(data, plan.scale());
                 return same(staged, stagedOverflow, plan.scale())
                         ? TextureAtlasLayoutProvider.ApplyOutcome.APPLIED
                         : TextureAtlasLayoutProvider.ApplyOutcome.REJECTED;
@@ -571,7 +581,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                             || transform.getDeterminant() <= 9.99999993922529e-9
                             || !sameTransform(transform, transform))
                         return TextureAtlasLayoutProvider.ApplyOutcome.REJECTED;
-                    staged.put(item, resolver.construct(AFFINE_CREATE, transform));
+                    staged.put(item, handles.nativeAffineCreate().construct(transform));
                 } else {
                     stagedOverflow.add(entry.getValue());
                 }
@@ -580,12 +590,12 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 mutated = true;
                 for (Map.Entry<Object, Object> entry : staged.entrySet()) {
                     touchedItems.add(entry.getKey());
-                    resolver.invoke(ITEM_TRANSFORM, entry.getKey(), entry.getValue());
+                    handles.nativeItemTransform().invoke(entry.getKey(), entry.getValue());
                     updateLayer(entry.getKey(), entry.getValue());
                 }
                 overflow.clear();
                 overflow.addAll(stagedOverflow);
-                resolver.invoke(DATA_SCALE, data, plan.scale());
+                handles.nativeDataScale().invoke(data, plan.scale());
                 return same(staged, stagedOverflow, plan.scale())
                         ? TextureAtlasLayoutProvider.ApplyOutcome.APPLIED
                         : TextureAtlasLayoutProvider.ApplyOutcome.REJECTED;
@@ -602,19 +612,21 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 if (!touchedItems.contains(entry.getKey())) continue;
                 failure = restoreStep(
                         failure,
-                        () -> resolver.invoke(
-                                ITEM_TRANSFORM, entry.getKey(), restoredTransform(AFFINE_CREATE, entry.getValue())));
+                        () -> handles.nativeItemTransform()
+                                .invoke(
+                                        entry.getKey(),
+                                        restoredTransform(handles.nativeAffineCreate(), entry.getValue())));
             }
             for (Map.Entry<Object, Object> entry : originalLayerTransforms.entrySet()) {
                 if (!touchedLayers.contains(entry.getKey())) continue;
                 failure = restoreStep(
                         failure,
-                        () -> resolver.invoke(
-                                LAYER_REF_SET_TRANSFORM,
-                                entry.getKey(),
-                                restoredTransform(EDITOR_AFFINE_CREATE, entry.getValue())));
+                        () -> handles.nativeLayerRefSetTransform()
+                                .invoke(
+                                        entry.getKey(),
+                                        restoredTransform(handles.nativeEditorAffineCreate(), entry.getValue())));
             }
-            failure = restoreStep(failure, () -> resolver.invoke(DATA_SCALE, data, originalScale));
+            failure = restoreStep(failure, () -> handles.nativeDataScale().invoke(data, originalScale));
             failure = restoreStep(failure, () -> {
                 overflow.clear();
                 overflow.addAll(originalOverflow);
@@ -635,15 +647,15 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             return previous;
         }
 
-        private Object restoredTransform(final String constructor, final Object value) {
-            return value == null ? null : resolver.construct(constructor, copyTransform(value));
+        private Object restoredTransform(final VerifiedConstructorCallSite constructor, final Object value) {
+            return value == null ? null : constructor.construct(copyTransform(value));
         }
 
         private void updateLayer(final Object item, final Object affine) {
             final Object child = layerByItem.get(item);
             touchedLayers.add(child);
-            resolver.invoke(
-                    LAYER_REF_SET_TRANSFORM, child, resolver.construct(EDITOR_AFFINE_CREATE, copyTransform(affine)));
+            handles.nativeLayerRefSetTransform()
+                    .invoke(child, handles.nativeEditorAffineCreate().construct(copyTransform(affine)));
         }
 
         private boolean same(
@@ -651,13 +663,15 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final List<Object> stagedOverflow,
                 final double expectedScale) {
             if (!overflow.equals(stagedOverflow)
-                    || number(resolver.readField(DATA_CURRENT_SCALE, data)).doubleValue() != expectedScale)
-                return false;
+                    || number(handles.nativeDataCurrentScale().read(data)).doubleValue() != expectedScale) return false;
             for (Map.Entry<Object, Object> entry : staged.entrySet()) {
-                if (!sameTransform(entry.getValue(), resolver.readField(ITEM_CURRENT_TRANSFORM, entry.getKey()))
+                if (!sameTransform(
+                                entry.getValue(),
+                                handles.nativeItemCurrentTransform().read(entry.getKey()))
                         || !sameTransform(
                                 entry.getValue(),
-                                resolver.invoke(LAYER_REF_TRANSFORM, layerByItem.get(entry.getKey())))) return false;
+                                handles.nativeLayerRefTransform().invoke(layerByItem.get(entry.getKey()))))
+                    return false;
             }
             return true;
         }
@@ -677,7 +691,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     }
 
     private static SourceRect sourceRect(
-            VerifiedMemberResolver resolver,
+            GeneratedTextureAtlasCallSites handles,
             Object item,
             Object editLayer,
             boolean modelImage,
@@ -688,20 +702,20 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             // ITEM_MODEL_RECT returns CRect, not GRectF. Union readable mesh bounds so
             // meshes overhanging the image never clip or overlap neighbors.
             final SourceRect imageRect = new SourceRect(0, 0, fullWidth, fullHeight);
-            final SourceRect meshRect = readMeshRectSafely(resolver, item);
+            final SourceRect meshRect = readMeshRectSafely(handles, item);
             return meshRect == null ? imageRect : unionRect(imageRect, meshRect);
         }
-        final Object rect = resolver.invoke(ITEM_RECT, item);
+        final Object rect = handles.nativeItemRect().invoke(item);
         final SourceRect meshRect = new SourceRect(
-                number(resolver.invoke(RECT_X, rect)).doubleValue(),
-                number(resolver.invoke(RECT_Y, rect)).doubleValue(),
-                number(resolver.invoke(RECT_WIDTH, rect)).doubleValue(),
-                number(resolver.invoke(RECT_HEIGHT, rect)).doubleValue());
+                number(handles.nativeRectX().invoke(rect)).doubleValue(),
+                number(handles.nativeRectY().invoke(rect)).doubleValue(),
+                number(handles.nativeRectWidth().invoke(rect)).doubleValue(),
+                number(handles.nativeRectHeight().invoke(rect)).doubleValue());
         if (coversImage(meshRect, fullWidth, fullHeight)) {
             return meshRect;
         }
         final TextureAtlasModelImageOutline.OccupancyGrid grid =
-                TextureAtlasModelImageOutline.scan(resolver, editLayer, fullWidth, fullHeight);
+                TextureAtlasModelImageOutline.scan(handles, editLayer, fullWidth, fullHeight);
         imageGrids.put(item, Optional.ofNullable(grid));
         final java.awt.geom.Rectangle2D pixelBounds = grid == null ? null : grid.bounds();
         if (pixelBounds == null) return meshRect;
@@ -718,14 +732,14 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 && rect.y() + rect.height() >= fullHeight;
     }
 
-    private static SourceRect readMeshRectSafely(VerifiedMemberResolver resolver, Object item) {
+    private static SourceRect readMeshRectSafely(GeneratedTextureAtlasCallSites handles, Object item) {
         try {
-            final Object rect = resolver.invoke(ITEM_RECT, item);
+            final Object rect = handles.nativeItemRect().invoke(item);
             if (rect == null) return null;
-            final double x = number(resolver.invoke(RECT_X, rect)).doubleValue();
-            final double y = number(resolver.invoke(RECT_Y, rect)).doubleValue();
-            final double w = number(resolver.invoke(RECT_WIDTH, rect)).doubleValue();
-            final double h = number(resolver.invoke(RECT_HEIGHT, rect)).doubleValue();
+            final double x = number(handles.nativeRectX().invoke(rect)).doubleValue();
+            final double y = number(handles.nativeRectY().invoke(rect)).doubleValue();
+            final double w = number(handles.nativeRectWidth().invoke(rect)).doubleValue();
+            final double h = number(handles.nativeRectHeight().invoke(rect)).doubleValue();
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(w) || !Double.isFinite(h)) return null;
             if (w <= 0 || h <= 0) return null;
             return new SourceRect(x, y, w, h);

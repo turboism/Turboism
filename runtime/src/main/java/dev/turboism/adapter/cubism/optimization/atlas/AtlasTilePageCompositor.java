@@ -1,12 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.AlphaComposite;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -15,11 +12,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -46,24 +39,17 @@ public final class AtlasTilePageCompositor {
     private static final long PARALLEL_WAVE_AREA_THRESHOLD = 262_144L;
     private static final int MATRIX_SIZE = 6;
     private static final double MATRIX_EPSILON = 1e-6;
-    private static final String CLASS_WRITABLE_IMAGE = "com.live2d.graphics.CWritableImage";
-    private static final String CLASS_COLOR_TYPE = OptimizationAtlasHostNames.CLASS_COLOR_TYPE;
-    private static final String FIELD_ARGB_TYPE = OptimizationAtlasHostNames.FIELD_ARGB_TYPE;
-    private static final String CLASS_PROGRESS = OptimizationAtlasHostNames.CLASS_PROGRESS2;
-    private static final String CLASS_GRAPHICS_HINTS = OptimizationAtlasHostNames.CLASS_GRAPHICS_HINTS;
+    private static final String HOST_BINDING_TABLE = "atlas-tile-page-compositor";
 
     private static final ThreadLocal<IdentityHashMap<Object, Object>> PREBAKED_IMAGES = new ThreadLocal<>();
     private static final ThreadLocal<Integer> MULTI_PAGE_WORKER_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private static final ReflectCaches.PerClassCache<Optional<AtlasHostHandles>> ATLAS_HANDLES =
-            ReflectCaches.perClass(atlasClass -> {
-                return Optional.ofNullable(AtlasHostHandles.resolve(atlasClass));
-            });
+            ReflectCaches.perClass(atlasClass -> Optional.ofNullable(resolveHostHandles(atlasClass)));
 
     private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> HINT_BICUBIC_HANDLE =
-            ReflectCaches.perClass(hostClass -> {
-                return Optional.ofNullable(resolveBicubicHintHandle(hostClass.getClassLoader()));
-            });
+            ReflectCaches.perClass(
+                    hostClass -> Optional.ofNullable(resolveBicubicHintHandle(hostClass.getClassLoader())));
 
     private AtlasTilePageCompositor() {}
 
@@ -870,11 +856,105 @@ public final class AtlasTilePageCompositor {
 
     private static MethodHandle resolveBicubicHintHandle(final ClassLoader loader) {
         try {
-            final Class<?> hintsClass = HostClassCache.load(loader, CLASS_GRAPHICS_HINTS, false);
-            final Method m = HostHandleBinder.publicMethod(
-                    hintsClass, OptimizationAtlasHostNames.HINTS_METHOD_A, Graphics.class);
-            return MethodHandles.lookup().unreflect(m).asType(MethodType.methodType(void.class, Graphics.class));
-        } catch (final ReflectiveOperationException | LinkageError ignored) {
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+            return binder.optionalStaticCall("graphicsHintsBicubic", MethodType.methodType(void.class, Graphics.class));
+        } catch (final HostHandles.HostMemberRefused | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static AtlasHostHandles resolveHostHandles(final Class<?> atlasClass) {
+        try {
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, atlasClass.getClassLoader());
+            final MethodType objToInt = MethodType.methodType(int.class, Object.class);
+            final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
+            final MethodType objToStr = MethodType.methodType(String.class, Object.class);
+            final MethodType objToVoid = MethodType.methodType(void.class, Object.class);
+            final MethodType objObjToObj = MethodType.methodType(Object.class, Object.class, Object.class);
+            final MethodType objObjToVoid = MethodType.methodType(void.class, Object.class, Object.class);
+            final MethodType objIntToVoid = MethodType.methodType(void.class, Object.class, int.class);
+            final MethodType staticObj = MethodType.methodType(Object.class);
+
+            final Object argbType = binder.getter("colorTypeArgb", staticObj).invokeExact();
+            final Object progressCompanion =
+                    binder.getter("progressCompanionInstance", staticObj).invokeExact();
+            final Object helperInstance =
+                    binder.getter("edgeHelperInstance", staticObj).invokeExact();
+
+            final MethodHandle gInstanceGetter = binder.optionalGetter("tileHelperInstance", staticObj);
+            final Object gInstance = gInstanceGetter != null ? gInstanceGetter.invokeExact() : null;
+            final MethodHandle gDrawBuffered = gInstance != null
+                    ? binder.optionalVirtual(
+                            "tileHelperDraw",
+                            MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    BufferedImage.class,
+                                    Graphics.class,
+                                    BufferedImage.class,
+                                    int.class,
+                                    int.class,
+                                    double.class,
+                                    boolean.class))
+                    : null;
+
+            return new AtlasHostHandles(
+                    binder.virtual("textureAtlasGetWidth", objToInt),
+                    binder.virtual("textureAtlasGetHeight", objToInt),
+                    binder.virtual("textureAtlasGetModelImages", objToObj),
+                    binder.virtual("textureAtlasGetName", objToStr),
+                    binder.virtual("textureAtlasGetModelSource", objToObj),
+                    binder.virtual("modelSourceGetTextureManager", objToObj),
+                    binder.virtual("textureManagerGetModelImage", objObjToObj),
+                    binder.virtual("entryGetModelImageGuid", objToObj),
+                    binder.virtual("entryCalcTransform", objToObj),
+                    binder.virtual("modelImageGetFilteredImage", objToObj),
+                    binder.virtual("modelImageGetName", objToStr),
+                    binder.virtual("imageResourceGetImage", objToObj),
+                    binder.virtual(
+                            "writableImageGetJBufferedImage", MethodType.methodType(BufferedImage.class, Object.class)),
+                    binder.construct(
+                            "newWritableImage",
+                            MethodType.methodType(Object.class, int.class, int.class, Object.class)),
+                    argbType,
+                    binder.virtual("writableImageFill", objIntToVoid),
+                    binder.virtual("writableImageGetGraphics", objToObj),
+                    binder.virtual("uiGUnwrapGraphics2D", MethodType.methodType(Graphics2D.class, Object.class)),
+                    binder.virtual("uiGEnableBicubic", objToVoid),
+                    binder.virtual("uiGSetTransform", objObjToVoid),
+                    binder.virtual(
+                            "uiGDrawImage",
+                            MethodType.methodType(void.class, Object.class, Object.class, int.class, int.class)),
+                    binder.virtual("uiGDispose", objToVoid),
+                    binder.virtual("writableImageFlush", objToVoid),
+                    binder.virtual("progressUnwrap", objObjToObj)
+                            .bindTo(progressCompanion)
+                            .asType(objToObj),
+                    binder.virtual(
+                            "progressStart",
+                            MethodType.methodType(void.class, Object.class, int.class, String.class, boolean.class)),
+                    binder.virtual("progressText", MethodType.methodType(void.class, Object.class, String.class)),
+                    binder.virtual("progressStep", objIntToVoid),
+                    helperInstance,
+                    binder.virtual(
+                            "edgeHelperDrawTile",
+                            MethodType.methodType(
+                                    void.class,
+                                    Object.class,
+                                    Object.class,
+                                    Object.class,
+                                    Object.class,
+                                    int.class,
+                                    int.class,
+                                    boolean.class)),
+                    binder.virtual(
+                            "edgeHelperEdgeFill",
+                            MethodType.methodType(void.class, Object.class, BufferedImage.class, int.class)),
+                    gInstance,
+                    gDrawBuffered);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return null;
         }
     }
@@ -1002,242 +1082,6 @@ public final class AtlasTilePageCompositor {
             this.helperEdgeFill = helperEdgeFill;
             this.gInstance = gInstance;
             this.gDrawBuffered = gDrawBuffered;
-        }
-
-        static AtlasHostHandles resolve(final Class<?> atlasClass) {
-            try {
-                final ClassLoader loader = atlasClass.getClassLoader();
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> writableClass = HostClassCache.load(loader, CLASS_WRITABLE_IMAGE, false);
-                final Class<?> colorTypeClass = HostClassCache.load(loader, CLASS_COLOR_TYPE, false);
-                final Field argbField = HostHandleBinder.publicField(colorTypeClass, FIELD_ARGB_TYPE);
-                final Object argbType = argbField.get(null);
-                final Constructor<?> wiCtor =
-                        HostHandleBinder.publicConstructor(writableClass, int.class, int.class, colorTypeClass);
-
-                final Method getModelImagesM =
-                        HostHandleBinder.publicMethod(atlasClass, hostSymbol("textureAtlas.getModelImages"));
-                final Method getModelSourceM =
-                        HostHandleBinder.publicMethod(atlasClass, hostSymbol("textureAtlas.getModelSource"));
-                final Class<?> modelSourceClass = getModelSourceM.getReturnType();
-                final Method getTexMgrM =
-                        HostHandleBinder.publicMethod(modelSourceClass, hostSymbol("modelSource.getTextureManager"));
-                final Class<?> texMgrClass = getTexMgrM.getReturnType();
-
-                final Class<?> entryClass =
-                        HostClassCache.load(loader, atlasClass.getName() + "$ModelImageEntry", false);
-                final Method getEntryGuidM =
-                        HostHandleBinder.publicMethod(entryClass, hostSymbol("modelImageEntry.getModelImageGuid"));
-                final Method calcTransformM = HostHandleBinder.publicMethod(
-                        entryClass, hostSymbol("modelImageEntry.calcModelImageLocalToAtlasTransform"));
-                final Method getModelImageM = HostHandleBinder.publicMethod(
-                        texMgrClass, hostSymbol("textureManager.getModelImage"), getEntryGuidM.getReturnType());
-                final Class<?> modelImageClass = getModelImageM.getReturnType();
-                final Method getFilteredM =
-                        HostHandleBinder.publicMethod(modelImageClass, hostSymbol("modelImage.getFilteredImage"));
-                final Class<?> imgResClass = getFilteredM.getReturnType();
-                final Method getResImgM =
-                        HostHandleBinder.publicMethod(imgResClass, hostSymbol("imageResource.getImage"));
-                final Method getJBufM =
-                        HostHandleBinder.publicMethod(writableClass, hostSymbol("writableImage.getJBufferedImage"));
-                final Method getGraphicsM =
-                        HostHandleBinder.publicMethod(writableClass, hostSymbol("writableImage.getGraphics"));
-                final Class<?> uiGClass = getGraphicsM.getReturnType();
-                final Class<?> cImageClass = writableClass.getSuperclass();
-
-                final Class<?> progressClass = HostClassCache.load(loader, CLASS_PROGRESS, false);
-                final Object progressCompanion = HostHandleBinder.publicField(
-                                progressClass, OptimizationAtlasHostNames.PROGRESS_COMPANION)
-                        .get(null);
-                final Method unwrapM = HostHandleBinder.publicMethod(
-                        progressCompanion.getClass(), OptimizationAtlasHostNames.UNWRAP_M, progressClass);
-
-                Class<?> edgeHelperClass = null;
-                ReflectiveOperationException lastEdgeHelperError = null;
-                for (final String candidate : OptimizationAtlasHostNames.classEdgeHelperValues()) {
-                    try {
-                        final Class<?> resolved = HostClassCache.load(loader, candidate, false);
-                        HostHandleBinder.publicMethod(
-                                resolved,
-                                OptimizationAtlasHostNames.EDGE_HELPER_METHOD_A,
-                                writableClass,
-                                uiGClass,
-                                writableClass,
-                                int.class,
-                                int.class,
-                                boolean.class);
-                        edgeHelperClass = resolved;
-                        break;
-                    } catch (final ClassNotFoundException | NoSuchMethodException missing) {
-                        lastEdgeHelperError = missing;
-                    }
-                }
-                if (edgeHelperClass == null) {
-                    throw lastEdgeHelperError != null
-                            ? lastEdgeHelperError
-                            : new ClassNotFoundException("No reviewed edge helper class found");
-                }
-                final Object helperInstance = HostHandleBinder.publicField(
-                                edgeHelperClass, OptimizationAtlasHostNames.HELPER_INSTANCE)
-                        .get(null);
-                final Method helperDrawM = HostHandleBinder.publicMethod(
-                        edgeHelperClass,
-                        OptimizationAtlasHostNames.EDGE_HELPER_METHOD_A,
-                        writableClass,
-                        uiGClass,
-                        writableClass,
-                        int.class,
-                        int.class,
-                        boolean.class);
-                final Method helperEdgeM = HostHandleBinder.publicMethod(
-                        edgeHelperClass, OptimizationAtlasHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
-
-                Class<?> gClass = null;
-                for (final String candidate : List.of(
-                        OptimizationAtlasHostNames.recursiveActionHostClassDefault(),
-                        OptimizationAtlasHostNames.recursiveActionHostClass2Default(),
-                        OptimizationAtlasHostNames.recursiveActionHostClass3Default())) {
-                    try {
-                        final Class<?> c = HostClassCache.load(loader, candidate, false);
-                        HostHandleBinder.publicMethod(
-                                c,
-                                OptimizationAtlasHostNames.C_METHOD_A,
-                                BufferedImage.class,
-                                Graphics.class,
-                                BufferedImage.class,
-                                int.class,
-                                int.class,
-                                double.class,
-                                boolean.class);
-                        gClass = c;
-                        break;
-                    } catch (final ClassNotFoundException | NoSuchMethodException ignored) {
-                        // Try next version candidate.
-                    }
-                }
-                final Object gInstance = gClass != null
-                        ? HostHandleBinder.publicField(gClass, OptimizationAtlasHostNames.G_INSTANCE)
-                                .get(null)
-                        : null;
-                final Method gDrawM = gClass != null
-                        ? HostHandleBinder.publicMethod(
-                                gClass,
-                                OptimizationAtlasHostNames.G_DRAW_M,
-                                BufferedImage.class,
-                                Graphics.class,
-                                BufferedImage.class,
-                                int.class,
-                                int.class,
-                                double.class,
-                                boolean.class)
-                        : null;
-
-                final MethodType objToInt = MethodType.methodType(int.class, Object.class);
-                final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
-                final MethodType objToStr = MethodType.methodType(String.class, Object.class);
-                final MethodType objToVoid = MethodType.methodType(void.class, Object.class);
-                final MethodType objObjToObj = MethodType.methodType(Object.class, Object.class, Object.class);
-                final MethodType objObjToVoid = MethodType.methodType(void.class, Object.class, Object.class);
-                final MethodType objIntToVoid = MethodType.methodType(void.class, Object.class, int.class);
-
-                return new AtlasHostHandles(
-                        lookup.unreflect(HostHandleBinder.publicMethod(atlasClass, hostSymbol("textureAtlas.getWidth")))
-                                .asType(objToInt),
-                        lookup.unreflect(
-                                        HostHandleBinder.publicMethod(atlasClass, hostSymbol("textureAtlas.getHeight")))
-                                .asType(objToInt),
-                        lookup.unreflect(getModelImagesM).asType(objToObj),
-                        lookup.unreflect(HostHandleBinder.publicMethod(atlasClass, hostSymbol("textureAtlas.getName")))
-                                .asType(objToStr),
-                        lookup.unreflect(getModelSourceM).asType(objToObj),
-                        lookup.unreflect(getTexMgrM).asType(objToObj),
-                        lookup.unreflect(getModelImageM).asType(objObjToObj),
-                        lookup.unreflect(getEntryGuidM).asType(objToObj),
-                        lookup.unreflect(calcTransformM).asType(objToObj),
-                        lookup.unreflect(getFilteredM).asType(objToObj),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        modelImageClass, hostSymbol("modelImage.getName")))
-                                .asType(objToStr),
-                        lookup.unreflect(getResImgM).asType(objToObj),
-                        lookup.unreflect(getJBufM).asType(MethodType.methodType(BufferedImage.class, Object.class)),
-                        lookup.unreflectConstructor(wiCtor)
-                                .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
-                        argbType,
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        writableClass, hostSymbol("writableImage.fill"), int.class))
-                                .asType(objIntToVoid),
-                        lookup.unreflect(getGraphicsM).asType(objToObj),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        uiGClass, OptimizationAtlasHostNames.UI_G_METHOD_A))
-                                .asType(MethodType.methodType(Graphics2D.class, Object.class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        uiGClass, OptimizationAtlasHostNames.UI_G_METHOD_E))
-                                .asType(objToVoid),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        uiGClass,
-                                        OptimizationAtlasHostNames.UI_G_METHOD_A2,
-                                        calcTransformM.getReturnType()))
-                                .asType(objObjToVoid),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        uiGClass,
-                                        OptimizationAtlasHostNames.UI_G_METHOD_A3,
-                                        cImageClass,
-                                        int.class,
-                                        int.class))
-                                .asType(MethodType.methodType(
-                                        void.class, Object.class, Object.class, int.class, int.class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        uiGClass, OptimizationAtlasHostNames.UI_G_METHOD_D))
-                                .asType(objToVoid),
-                        lookup.unreflect(
-                                        HostHandleBinder.publicMethod(writableClass, hostSymbol("writableImage.flush")))
-                                .asType(objToVoid),
-                        lookup.unreflect(unwrapM).bindTo(progressCompanion).asType(objToObj),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        progressClass,
-                                        OptimizationAtlasHostNames.PROGRESS_METHOD_A,
-                                        int.class,
-                                        String.class,
-                                        boolean.class))
-                                .asType(MethodType.methodType(
-                                        void.class, Object.class, int.class, String.class, boolean.class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        progressClass, OptimizationAtlasHostNames.PROGRESS_METHOD_A2, String.class))
-                                .asType(MethodType.methodType(void.class, Object.class, String.class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        progressClass, OptimizationAtlasHostNames.PROGRESS_METHOD_B2, int.class))
-                                .asType(objIntToVoid),
-                        helperInstance,
-                        lookup.unreflect(helperDrawM)
-                                .asType(MethodType.methodType(
-                                        void.class,
-                                        Object.class,
-                                        Object.class,
-                                        Object.class,
-                                        Object.class,
-                                        int.class,
-                                        int.class,
-                                        boolean.class)),
-                        lookup.unreflect(helperEdgeM)
-                                .asType(MethodType.methodType(
-                                        void.class, Object.class, BufferedImage.class, int.class)),
-                        gInstance,
-                        gDrawM != null
-                                ? lookup.unreflect(gDrawM)
-                                        .asType(MethodType.methodType(
-                                                void.class,
-                                                Object.class,
-                                                BufferedImage.class,
-                                                Graphics.class,
-                                                BufferedImage.class,
-                                                int.class,
-                                                int.class,
-                                                double.class,
-                                                boolean.class))
-                                : null);
-            } catch (final ReflectiveOperationException | LinkageError failure) {
-                return null;
-            }
         }
 
         int getWidth(final Object atlas) throws Throwable {

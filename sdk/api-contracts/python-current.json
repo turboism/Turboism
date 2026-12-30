@@ -10813,10 +10813,22 @@
               "order": 0,
               "value": null
             },
+            "blend_multiply_color": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 14,
+              "value": null
+            },
             "blend_opacity": {
               "annotation": "bool",
               "has_default": true,
               "order": 2,
+              "value": null
+            },
+            "blend_screen_color": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 15,
               "value": null
             },
             "ignore_invisible": {
