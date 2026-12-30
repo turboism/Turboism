@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -112,8 +113,16 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private EditorCommandResult autoBlend4Corner(final EditorAutoBlend4CornerRequest request) {
         final boolean blendGeometry = request.blendMesh() || request.blendDeformer();
-        final boolean blendDrawableProps = request.blendOpacity() || request.blendDrawOrder();
-        if (blendDrawableProps) {
+        final boolean blendAttributes = request.blendOpacity()
+                || request.blendDrawOrder()
+                || request.blendMultiplyColor()
+                || request.blendScreenColor();
+        final boolean preserveDisabledAttributes = blendGeometry
+                && (!request.blendOpacity()
+                        || !request.blendDrawOrder()
+                        || !request.blendMultiplyColor()
+                        || !request.blendScreenColor());
+        if (blendAttributes) {
             support.requireSimpleUndoSelectors();
         }
         if (blendGeometry) {
@@ -156,25 +165,46 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
                     Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT));
         }
-        if (blendDrawableProps) {
+        if (blendAttributes || preserveDisabledAttributes) {
+            requiredAliases.addAll(List.of(
+                    Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
+                    Aliases.MODELING_DEFORMER_SOURCE_CLASS,
+                    AutoBlend4CornerPropertySupport.MODELING_PART_SOURCE_CLASS,
+                    Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
+                    Aliases.MODELING_CONTROLLABLE_KEYFORM,
+                    Aliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID,
+                    Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID,
+                    Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY,
+                    Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY,
+                    Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER,
+                    Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
+                    AutoBlend4CornerPropertySupport.MODELING_DRAWABLE_FORM_GET_MULTIPLY_COLOR,
+                    AutoBlend4CornerPropertySupport.MODELING_DRAWABLE_FORM_GET_SCREEN_COLOR,
+                    AutoBlend4CornerPropertySupport.MODELING_DEFORMER_FORM_GET_OPACITY,
+                    AutoBlend4CornerPropertySupport.MODELING_DEFORMER_FORM_SET_OPACITY,
+                    AutoBlend4CornerPropertySupport.MODELING_DEFORMER_FORM_GET_MULTIPLY_COLOR,
+                    AutoBlend4CornerPropertySupport.MODELING_DEFORMER_FORM_GET_SCREEN_COLOR,
+                    AutoBlend4CornerPropertySupport.MODELING_PART_FORM_GET_DRAW_ORDER,
+                    AutoBlend4CornerPropertySupport.MODELING_PART_FORM_SET_DRAW_ORDER,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_GET_R,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_GET_G,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_GET_B,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_GET_A,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_SET_R,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_SET_G,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_SET_B,
+                    AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_SET_A));
+        }
+        if (blendAttributes) {
             requiredAliases.addAll(List.of(
                     Aliases.MODELING_PARAMETER_GUID,
                     Aliases.MODELING_PARAMETER_MIN_VALUE,
                     Aliases.MODELING_PARAMETER_MAX_VALUE,
                     Aliases.MODELING_PARAMETER_DEFAULT_VALUE,
-                    Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
-                    Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
-                    Aliases.MODELING_CONTROLLABLE_KEYFORM,
-                    Aliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID,
                     Aliases.MODELING_KEYFORM_ON_GRID_ACCESS_KEY,
-                    Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID,
                     Aliases.MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS,
                     Aliases.MODELING_KEY_ON_PARAMETER_GUID,
-                    Aliases.MODELING_KEY_ON_PARAMETER_VALUE,
-                    Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY,
-                    Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY,
-                    Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER,
-                    Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER));
+                    Aliases.MODELING_KEY_ON_PARAMETER_VALUE));
         }
         final VerifiedCommandSupport.ModelingEditAction action = (context, selected, groupUndo) -> {
             final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modelingCommandResolver);
@@ -254,11 +284,11 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     final VerifiedClassCheck deformerClass = bundle.modelingDeformerSourceClass();
                     for (Iterator<?> it = targetObjects.iterator(); it.hasNext(); ) {
                         final Object target = it.next();
-                        if (target == null) {
-                            it.remove();
-                        } else if (!request.blendMesh() && drawableClass.isInstance(target)) {
-                            it.remove();
-                        } else if (!request.blendDeformer() && deformerClass.isInstance(target)) {
+                        final boolean keepDrawable =
+                                request.blendMesh() && target != null && drawableClass.isInstance(target);
+                        final boolean keepDeformer =
+                                request.blendDeformer() && target != null && deformerClass.isInstance(target);
+                        if (!keepDrawable && !keepDeformer) {
                             it.remove();
                         }
                     }
@@ -286,16 +316,33 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                                 canvasGroupAdd.invoke(groupUndo, keyformUndo);
                             }
                         }
+                        final AutoBlend4CornerPropertySupport.CallSites propertyCallSites =
+                                (preserveDisabledAttributes || blendAttributes) ? toPropertyCallSites(bundle) : null;
+                        final List<AutoBlend4CornerPropertySupport.DisabledAttributeSnapshot> disabledSnapshots =
+                                preserveDisabledAttributes
+                                        ? AutoBlend4CornerPropertySupport.snapshotDisabledAttributes(
+                                                propertyCallSites, targetObjects, request)
+                                        : List.of();
                         bundle.modelingAutoBlendApply4Corner()
                                 .invoke(instance, setting, context.editMode(), editData, groupUndo);
+                        if (!disabledSnapshots.isEmpty()) {
+                            AutoBlend4CornerPropertySupport.restoreDisabledAttributes(
+                                    propertyCallSites, disabledSnapshots);
+                        }
                         geometryApplied = true;
                     }
                 }
 
                 int updatedCorners = 0;
-                if (blendDrawableProps) {
-                    updatedCorners = applyDrawableProperty4CornerBlend(
-                            bundle, resolvedTargets, resolvedParam1, resolvedParam2, request, groupUndo);
+                if (blendAttributes) {
+                    updatedCorners = AutoBlend4CornerPropertySupport.applyProperty4CornerBlend(
+                            toPropertyCallSites(bundle),
+                            support::admitSimpleUndo,
+                            resolvedTargets,
+                            resolvedParam1,
+                            resolvedParam2,
+                            request,
+                            groupUndo);
                 }
                 return geometryApplied || updatedCorners > 0;
             }
@@ -379,178 +426,6 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         }
         return null;
     }
-
-    private int applyDrawableProperty4CornerBlend(
-            final GeneratedCommandKeyformCallSites bundle,
-            final List<?> targetObjects,
-            final Object param1,
-            final Object param2,
-            final EditorAutoBlend4CornerRequest request,
-            final Object groupUndo) {
-        final VerifiedMethodCallSite getParamGuid = bundle.modelingParameterGuid();
-        final Object guid1 = getParamGuid.invoke(param1);
-        final Object guid2 = getParamGuid.invoke(param2);
-        if (guid1 == null || guid2 == null) {
-            return 0;
-        }
-        final VerifiedMethodCallSite getMinValue = bundle.modelingParameterMinValue();
-        final VerifiedMethodCallSite getMaxValue = bundle.modelingParameterMaxValue();
-        final VerifiedMethodCallSite getDefaultValue = bundle.modelingParameterDefaultValue();
-        final float min1 = (Float) getMinValue.invoke(param1);
-        final float max1 = (Float) getMaxValue.invoke(param1);
-        final float def1 = (Float) getDefaultValue.invoke(param1);
-        final float min2 = (Float) getMinValue.invoke(param2);
-        final float max2 = (Float) getMaxValue.invoke(param2);
-        final float def2 = (Float) getDefaultValue.invoke(param2);
-        final float base1 = request.baseType() == EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM
-                ? (min1 + max1) / 2f
-                : def1;
-        final float base2 = request.baseType() == EditorAutoBlend4CornerRequest.BaseType.USE_CENTER_OF_PARAM
-                ? (min2 + max2) / 2f
-                : def2;
-
-        final float[][] corners = {
-            {request.applyTopLeft() ? 1f : 0f, min1, max2},
-            {request.applyTopRight() ? 1f : 0f, max1, max2},
-            {request.applyBottomLeft() ? 1f : 0f, min1, min2},
-            {request.applyBottomRight() ? 1f : 0f, max1, min2}
-        };
-
-        final VerifiedClassCheck drawableClass = bundle.modelingDrawableSourceClass();
-        final VerifiedMethodCallSite getKeyformGrid = bundle.modelingControllableKeyformGrid();
-        final VerifiedMethodCallSite getKeyform = bundle.modelingControllableKeyform();
-        final VerifiedMethodCallSite getKeyformsOnGrid = bundle.modelingKeyformGridKeyformsOnGrid();
-        final VerifiedMethodCallSite getAccessKey = bundle.modelingKeyformOnGridAccessKey();
-        final VerifiedMethodCallSite getFormGuid = bundle.modelingKeyformOnGridFormGuid();
-        final VerifiedMethodCallSite getAccessKeyKeys = bundle.modelingKeyformGridAccessKeyKeys();
-        final VerifiedMethodCallSite getKeyParamGuid = bundle.modelingKeyOnParameterGuid();
-        final VerifiedMethodCallSite getKeyParamValue = bundle.modelingKeyOnParameterValue();
-        final VerifiedMethodCallSite getOpacity = bundle.modelingDrawableFormGetOpacity();
-        final VerifiedMethodCallSite setOpacity = bundle.modelingDrawableFormSetOpacity();
-        final VerifiedMethodCallSite getDrawOrder = bundle.modelingDrawableFormGetDrawOrder();
-        final VerifiedMethodCallSite setDrawOrder = bundle.modelingDrawableFormSetDrawOrder();
-
-        int updated = 0;
-        for (Object obj : targetObjects) {
-            if (obj == null || !drawableClass.isInstance(obj)) {
-                continue;
-            }
-            final Object grid = getKeyformGrid.invoke(obj);
-            if (grid == null) {
-                continue;
-            }
-            final Object rawEntries = getKeyformsOnGrid.invoke(grid);
-            if (!(rawEntries instanceof List<?> entries) || entries.isEmpty()) {
-                continue;
-            }
-            final Map<Map<Object, Integer>, List<GridCoordinateEntry>> slices = new LinkedHashMap<>();
-            for (Object entry : entries) {
-                if (entry == null) {
-                    continue;
-                }
-                final Object accessKey = getAccessKey.invoke(entry);
-                final Object formGuid = getFormGuid.invoke(entry);
-                if (accessKey == null || formGuid == null) {
-                    continue;
-                }
-                final Object rawKeys = getAccessKeyKeys.invoke(accessKey);
-                if (!(rawKeys instanceof List<?> keys)) {
-                    continue;
-                }
-                Float v1 = null;
-                Float v2 = null;
-                final Map<Object, Integer> otherSlice = new LinkedHashMap<>();
-                for (Object key : keys) {
-                    if (key == null) {
-                        continue;
-                    }
-                    final Object kGuid = getKeyParamGuid.invoke(key);
-                    final float kVal = (Float) getKeyParamValue.invoke(key);
-                    if (Objects.equals(guid1, kGuid)) {
-                        v1 = kVal;
-                    } else if (Objects.equals(guid2, kGuid)) {
-                        v2 = kVal;
-                    } else if (kGuid != null) {
-                        otherSlice.put(kGuid, Math.round(kVal * 10_000f));
-                    }
-                }
-                if (v1 != null && v2 != null) {
-                    slices.computeIfAbsent(otherSlice, ignored -> new ArrayList<>())
-                            .add(new GridCoordinateEntry(v1, v2, formGuid));
-                }
-            }
-            for (List<GridCoordinateEntry> slice : slices.values()) {
-                final Object centerGuid = findFormGuidAt(slice, base1, base2);
-                if (centerGuid == null) {
-                    continue;
-                }
-                final Object centerForm = getKeyform.invoke(obj, centerGuid);
-                if (centerForm == null) {
-                    continue;
-                }
-                for (float[] corner : corners) {
-                    if (corner[0] == 0f) {
-                        continue;
-                    }
-                    final float c1 = corner[1];
-                    final float c2 = corner[2];
-                    final Object edge1Guid = findFormGuidAt(slice, c1, base2);
-                    final Object edge2Guid = findFormGuidAt(slice, base1, c2);
-                    final Object cornerGuid = findFormGuidAt(slice, c1, c2);
-                    if (edge1Guid == null || edge2Guid == null || cornerGuid == null) {
-                        continue;
-                    }
-                    final Object edge1Form = getKeyform.invoke(obj, edge1Guid);
-                    final Object edge2Form = getKeyform.invoke(obj, edge2Guid);
-                    final Object cornerForm = getKeyform.invoke(obj, cornerGuid);
-                    if (edge1Form == null || edge2Form == null || cornerForm == null) {
-                        continue;
-                    }
-                    support.admitSimpleUndo(groupUndo, "Auto Blend 4 Corner", cornerForm);
-                    if (request.blendOpacity()) {
-                        final float centerOp = (Float) getOpacity.invoke(centerForm);
-                        final float edge1Op = (Float) getOpacity.invoke(edge1Form);
-                        final float edge2Op = (Float) getOpacity.invoke(edge2Form);
-                        final float targetOp = Math.max(0.0f, Math.min(1.0f, edge1Op + edge2Op - centerOp));
-                        setOpacity.invoke(cornerForm, targetOp);
-                        final float actualOp = (Float) getOpacity.invoke(cornerForm);
-                        if (Math.abs(actualOp - targetOp) > KEY_VALUE_EPSILON) {
-                            throw new IllegalStateException(
-                                    "4-corner opacity readback mismatch: expected=" + targetOp + " actual=" + actualOp);
-                        }
-                    }
-                    if (request.blendDrawOrder()) {
-                        final int centerOrder = (Integer) getDrawOrder.invoke(centerForm);
-                        final int edge1Order = (Integer) getDrawOrder.invoke(edge1Form);
-                        final int edge2Order = (Integer) getDrawOrder.invoke(edge2Form);
-                        final int targetOrder = Math.max(
-                                DRAW_ORDER_MIN, Math.min(DRAW_ORDER_MAX, edge1Order + edge2Order - centerOrder));
-                        setDrawOrder.invoke(cornerForm, targetOrder);
-                        final int actualOrder = (Integer) getDrawOrder.invoke(cornerForm);
-                        if (actualOrder != targetOrder) {
-                            throw new IllegalStateException("4-corner drawOrder readback mismatch: expected="
-                                    + targetOrder + " actual=" + actualOrder);
-                        }
-                    }
-                    updated++;
-                }
-            }
-        }
-        return updated;
-    }
-
-    private static Object findFormGuidAt(
-            final List<GridCoordinateEntry> slice, final float target1, final float target2) {
-        for (GridCoordinateEntry entry : slice) {
-            if (Math.abs(entry.v1() - target1) <= KEY_VALUE_EPSILON
-                    && Math.abs(entry.v2() - target2) <= KEY_VALUE_EPSILON) {
-                return entry.formGuid();
-            }
-        }
-        return null;
-    }
-
-    private record GridCoordinateEntry(float v1, float v2, Object formGuid) {}
 
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
         if (!modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR)
@@ -893,6 +768,58 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     }
                     return true;
                 });
+    }
+
+    private static AutoBlend4CornerPropertySupport.CallSites toPropertyCallSites(
+            final GeneratedCommandKeyformCallSites bundle) {
+        return new AutoBlend4CornerPropertySupport.CallSites(
+                bundle.hasModelingDrawableSourceClass() ? bundle.modelingDrawableSourceClass() : null,
+                bundle.hasModelingDeformerSourceClass() ? bundle.modelingDeformerSourceClass() : null,
+                bundle.hasModelingPartSourceClass() ? bundle.modelingPartSourceClass() : null,
+                bundle.hasModelingAliasSourceClass() ? bundle.modelingAliasSourceClass() : null,
+                bundle.hasModelingDrawableFormGetOpacity() ? bundle.modelingDrawableFormGetOpacity() : null,
+                bundle.hasModelingDrawableFormSetOpacity() ? bundle.modelingDrawableFormSetOpacity() : null,
+                bundle.hasModelingDrawableFormGetDrawOrder() ? bundle.modelingDrawableFormGetDrawOrder() : null,
+                bundle.hasModelingDrawableFormSetDrawOrder() ? bundle.modelingDrawableFormSetDrawOrder() : null,
+                bundle.hasModelingDrawableFormGetMultiplyColor() ? bundle.modelingDrawableFormGetMultiplyColor() : null,
+                bundle.hasModelingDrawableFormGetScreenColor() ? bundle.modelingDrawableFormGetScreenColor() : null,
+                bundle.hasModelingDeformerFormGetOpacity() ? bundle.modelingDeformerFormGetOpacity() : null,
+                bundle.hasModelingDeformerFormSetOpacity() ? bundle.modelingDeformerFormSetOpacity() : null,
+                bundle.hasModelingDeformerFormGetMultiplyColor() ? bundle.modelingDeformerFormGetMultiplyColor() : null,
+                bundle.hasModelingDeformerFormGetScreenColor() ? bundle.modelingDeformerFormGetScreenColor() : null,
+                bundle.hasModelingPartFormGetOpacity() ? bundle.modelingPartFormGetOpacity() : null,
+                bundle.hasModelingPartFormSetOpacity() ? bundle.modelingPartFormSetOpacity() : null,
+                bundle.hasModelingPartFormGetDrawOrder() ? bundle.modelingPartFormGetDrawOrder() : null,
+                bundle.hasModelingPartFormSetDrawOrder() ? bundle.modelingPartFormSetDrawOrder() : null,
+                bundle.hasModelingPartFormGetMultiplyColor() ? bundle.modelingPartFormGetMultiplyColor() : null,
+                bundle.hasModelingPartFormGetScreenColor() ? bundle.modelingPartFormGetScreenColor() : null,
+                bundle.hasModelingAliasFormGetOpacity() ? bundle.modelingAliasFormGetOpacity() : null,
+                bundle.hasModelingAliasFormSetOpacity() ? bundle.modelingAliasFormSetOpacity() : null,
+                bundle.hasModelingAliasFormGetDrawOrder() ? bundle.modelingAliasFormGetDrawOrder() : null,
+                bundle.hasModelingAliasFormSetDrawOrder() ? bundle.modelingAliasFormSetDrawOrder() : null,
+                bundle.hasModelingAliasFormGetMultiplyColor() ? bundle.modelingAliasFormGetMultiplyColor() : null,
+                bundle.hasModelingAliasFormGetScreenColor() ? bundle.modelingAliasFormGetScreenColor() : null,
+                bundle.hasModelingFloatColorGetR() ? bundle.modelingFloatColorGetR() : null,
+                bundle.hasModelingFloatColorGetG() ? bundle.modelingFloatColorGetG() : null,
+                bundle.hasModelingFloatColorGetB() ? bundle.modelingFloatColorGetB() : null,
+                bundle.hasModelingFloatColorGetA() ? bundle.modelingFloatColorGetA() : null,
+                bundle.hasModelingFloatColorSetR() ? bundle.modelingFloatColorSetR() : null,
+                bundle.hasModelingFloatColorSetG() ? bundle.modelingFloatColorSetG() : null,
+                bundle.hasModelingFloatColorSetB() ? bundle.modelingFloatColorSetB() : null,
+                bundle.hasModelingFloatColorSetA() ? bundle.modelingFloatColorSetA() : null,
+                bundle.hasModelingFloatColorClamp() ? bundle.modelingFloatColorClamp() : null,
+                bundle.hasModelingControllableKeyformGrid() ? bundle.modelingControllableKeyformGrid() : null,
+                bundle.hasModelingControllableKeyform() ? bundle.modelingControllableKeyform() : null,
+                bundle.hasModelingKeyformGridKeyformsOnGrid() ? bundle.modelingKeyformGridKeyformsOnGrid() : null,
+                bundle.hasModelingKeyformOnGridFormGuid() ? bundle.modelingKeyformOnGridFormGuid() : null,
+                bundle.hasModelingKeyformOnGridAccessKey() ? bundle.modelingKeyformOnGridAccessKey() : null,
+                bundle.hasModelingKeyformGridAccessKeyKeys() ? bundle.modelingKeyformGridAccessKeyKeys() : null,
+                bundle.hasModelingKeyOnParameterGuid() ? bundle.modelingKeyOnParameterGuid() : null,
+                bundle.hasModelingKeyOnParameterValue() ? bundle.modelingKeyOnParameterValue() : null,
+                bundle.hasModelingParameterGuid() ? bundle.modelingParameterGuid() : null,
+                bundle.hasModelingParameterMinValue() ? bundle.modelingParameterMinValue() : null,
+                bundle.hasModelingParameterMaxValue() ? bundle.modelingParameterMaxValue() : null,
+                bundle.hasModelingParameterDefaultValue() ? bundle.modelingParameterDefaultValue() : null);
     }
 
     private static Method resolveCollectionAddMethod() {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 239,
+  "operationCount": 241,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -8207,7 +8207,13 @@
           "blendMesh": {
             "type": "boolean"
           },
+          "blendMultiplyColor": {
+            "type": "boolean"
+          },
           "blendOpacity": {
+            "type": "boolean"
+          },
+          "blendScreenColor": {
             "type": "boolean"
           },
           "ignoreInvisible": {

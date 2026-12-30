@@ -6,9 +6,10 @@ import java.util.Objects;
 /**
  * Synthesizes 4-corner keyform blends for modeling objects without opening a dialog.
  *
- * <p>Backward-compatible 4-argument, 6-argument, and 10-argument constructors default to
- * {@link TargetType#SELECTED_OBJECT}, {@link BaseType#USE_DEFAULT_VALUE_OF_PARAM},
- * {@code ignoreLocked = false}, and {@code ignoreInvisible = false}.</p>
+ * <p>Backward-compatible 4-argument, 6-argument, 10-argument, and 14-argument constructors default
+ * omitted options to {@link TargetType#SELECTED_OBJECT}, {@link BaseType#USE_DEFAULT_VALUE_OF_PARAM},
+ * {@code ignoreLocked = false}, {@code ignoreInvisible = false}, {@code blendMultiplyColor = false},
+ * and {@code blendScreenColor = false}.</p>
  *
  * @param blendMesh whether to blend ArtMesh vertex shapes
  * @param blendDeformer whether to blend deformer shapes
@@ -24,6 +25,8 @@ import java.util.Objects;
  * @param baseType base keyform coordinate source matching native {@code ModelingUtil_AutoShapeBlend.BaseType}
  * @param ignoreLocked whether to skip locked objects when resolving blend targets
  * @param ignoreInvisible whether to skip invisible objects when resolving blend targets
+ * @param blendMultiplyColor whether to blend multiply color values
+ * @param blendScreenColor whether to blend screen color values
  */
 @CubismEditor
 public record EditorAutoBlend4CornerRequest(
@@ -40,7 +43,9 @@ public record EditorAutoBlend4CornerRequest(
         TargetType targetScope,
         BaseType baseType,
         boolean ignoreLocked,
-        boolean ignoreInvisible)
+        boolean ignoreInvisible,
+        boolean blendMultiplyColor,
+        boolean blendScreenColor)
         implements EditorParameterizedRequest {
 
     /** Target object scope mirroring native {@code ModelingUtil_AutoShapeBlend.TargetType}. */
@@ -82,9 +87,16 @@ public record EditorAutoBlend4CornerRequest(
      * @param baseType base keyform coordinate source (must not be {@code null})
      * @param ignoreLocked whether to skip locked objects
      * @param ignoreInvisible whether to skip invisible objects
+     * @param blendMultiplyColor whether to blend multiply color values
+     * @param blendScreenColor whether to blend screen color values
      */
     public EditorAutoBlend4CornerRequest {
-        if (!blendMesh && !blendDeformer && !blendOpacity && !blendDrawOrder) {
+        if (!blendMesh
+                && !blendDeformer
+                && !blendOpacity
+                && !blendDrawOrder
+                && !blendMultiplyColor
+                && !blendScreenColor) {
             throw new IllegalArgumentException("at least one blend option must be true");
         }
         if (!applyTopLeft && !applyTopRight && !applyBottomLeft && !applyBottomRight) {
@@ -137,6 +149,8 @@ public record EditorAutoBlend4CornerRequest(
                 TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
                 false,
+                false,
+                false,
                 false);
     }
 
@@ -171,6 +185,8 @@ public record EditorAutoBlend4CornerRequest(
                 true,
                 TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                false,
+                false,
                 false,
                 false);
     }
@@ -214,6 +230,61 @@ public record EditorAutoBlend4CornerRequest(
                 applyBottomRight,
                 TargetType.SELECTED_OBJECT,
                 BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                false,
+                false,
+                false,
+                false);
+    }
+
+    /**
+     * Creates a backward-compatible request with explicit target scope, base type, and lock/visibility
+     * filters, leaving multiply color and screen color blending disabled.
+     *
+     * @param blendMesh whether to blend ArtMesh vertex shapes
+     * @param blendDeformer whether to blend deformer shapes
+     * @param blendOpacity whether to blend opacity values
+     * @param blendDrawOrder whether to blend draw-order values
+     * @param parameter1Id optional explicit first parameter identifier
+     * @param parameter2Id optional explicit second parameter identifier
+     * @param applyTopLeft whether to synthesize the top-left corner
+     * @param applyTopRight whether to synthesize the top-right corner
+     * @param applyBottomLeft whether to synthesize the bottom-left corner
+     * @param applyBottomRight whether to synthesize the bottom-right corner
+     * @param targetScope target object scope (must not be {@code null})
+     * @param baseType base keyform coordinate source (must not be {@code null})
+     * @param ignoreLocked whether to skip locked objects
+     * @param ignoreInvisible whether to skip invisible objects
+     */
+    public EditorAutoBlend4CornerRequest(
+            final boolean blendMesh,
+            final boolean blendDeformer,
+            final boolean blendOpacity,
+            final boolean blendDrawOrder,
+            final String parameter1Id,
+            final String parameter2Id,
+            final boolean applyTopLeft,
+            final boolean applyTopRight,
+            final boolean applyBottomLeft,
+            final boolean applyBottomRight,
+            final TargetType targetScope,
+            final BaseType baseType,
+            final boolean ignoreLocked,
+            final boolean ignoreInvisible) {
+        this(
+                blendMesh,
+                blendDeformer,
+                blendOpacity,
+                blendDrawOrder,
+                parameter1Id,
+                parameter2Id,
+                applyTopLeft,
+                applyTopRight,
+                applyBottomLeft,
+                applyBottomRight,
+                targetScope,
+                baseType,
+                ignoreLocked,
+                ignoreInvisible,
                 false,
                 false);
     }
