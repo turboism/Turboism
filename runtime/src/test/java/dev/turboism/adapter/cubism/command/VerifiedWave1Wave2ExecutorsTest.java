@@ -1229,7 +1229,6 @@ class VerifiedWave1Wave2ExecutorsTest {
         // beginEdit.
         host.app.vc = host.viewContext;
         for (String requiredAlias : List.of(
-                ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
                 ReverseAllKeysSupport.MODELING_MODEL_SOURCE_ALL_OBJECTS,
                 ReverseAllKeysSupport.MODELING_MORPH_TARGET_SET_CONTAINS_PARAMETER,
                 ReverseAllKeysSupport.MODELING_MORPH_TARGET_UTILS_CHANGE_PARAMETER,
@@ -2638,6 +2637,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + vcC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, vcC),
+                    StaticSelector.classSelector(
+                            Aliases.CANVAS_FORM_ANIMATION_VIEW, internalName(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, vcC, "modelingDoc", "()L" + docC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_EDIT_MODE, docC, "editMode", "()L" + editBaseC + ";", PUB),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, editC),
@@ -3190,9 +3191,6 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "getAllObjects",
                             "()Ljava/util/List;",
                             PUB),
-                    StaticSelector.classSelector(
-                            ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS,
-                            internalName(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, pC, "getGuid", "()L" + pGuidC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_PARAMETER_ID, pC, "getId", "()L" + idC + ";", PUB),
                     StaticSelector.method(Aliases.MODELING_ID_STRING, idC, "getIdString", "()Ljava/lang/String;", PUB),

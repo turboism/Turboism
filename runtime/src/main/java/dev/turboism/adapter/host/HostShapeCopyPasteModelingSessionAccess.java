@@ -21,6 +21,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
     private static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
     private static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
+    private static final String CANVAS_FORM_ANIMATION_VIEW = "cubism.editor-command.canvas.form-animation-view";
     private static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
     private static final String CANVAS_EDIT_MODE = "cubism.editor-command.canvas.edit-mode";
     private static final String CANVAS_EDIT_MODE_MAIN = "cubism.editor-command.canvas.edit-mode-main";
@@ -370,6 +371,9 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
         final Object viewContext = topMenuResolver.invoke(CANVAS_CURRENT_VIEW_CONTEXT, app);
         if (viewContext == null || !topMenuResolver.isInstance(CANVAS_MODELING_VIEW, viewContext)) {
             throw new IllegalStateException("No active modeling view context is open");
+        }
+        if (topMenuResolver.isInstance(CANVAS_FORM_ANIMATION_VIEW, viewContext)) {
+            throw new IllegalStateException("Modeling session access is unavailable in Form Animation view");
         }
         final Object document = topMenuResolver.invoke(CANVAS_MODELING_DOC, viewContext);
         final Object editMode = topMenuResolver.invoke(CANVAS_EDIT_MODE, viewContext);

@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -279,6 +278,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
         requireResolvable(
                 Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                 Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_FORM_ANIMATION_VIEW,
                 Aliases.CANVAS_MODELING_DOC,
                 Aliases.CANVAS_EDIT_MODE,
                 Aliases.CANVAS_EDIT_MODE_MAIN,
@@ -378,51 +378,15 @@ final class VerifiedCommandSupport implements AutoCloseable {
             final String undoLabel,
             final ModelingEditAction action,
             final String... extraModelingAliases) {
-        return executeModelWideModelingEdit(
-                modelingCommandResolver, commandId, undoLabel, false, action, extraModelingAliases);
-    }
-
-    EditorCommandResult executeModelWideModelingEditRejectingFormAnimationView(
-            final VerifiedMemberResolver modelingCommandResolver,
-            final String commandId,
-            final String undoLabel,
-            final ModelingEditAction action,
-            final String... extraModelingAliases) {
-        return executeModelWideModelingEdit(
-                modelingCommandResolver, commandId, undoLabel, true, action, extraModelingAliases);
-    }
-
-    private EditorCommandResult executeModelWideModelingEdit(
-            final VerifiedMemberResolver modelingCommandResolver,
-            final String commandId,
-            final String undoLabel,
-            final boolean rejectFormAnimationView,
-            final ModelingEditAction action,
-            final String... extraModelingAliases) {
         requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
         requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
-        if (rejectFormAnimationView) {
-            requireResolvable(modelingCommandResolver, ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS);
-        }
         final ModelingContext context = openModelingContext();
-        if (rejectFormAnimationView) {
-            rejectFormAnimationView(modelingCommandResolver, context.viewContext());
-        }
         if (isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         return executeModelingEditTransaction(
                 modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
-    }
-
-    void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
-        if (keyformCallSites(modelingCommandResolver)
-                .reverseAllKeys()
-                .modelingFormAnimationViewClass()
-                .isInstance(viewContext)) {
-            throw new VerifiedTypedEditorCommandOperations.InvalidState();
-        }
     }
 
     EditorCommandResult executeMeshEditorEdit(
@@ -624,9 +588,21 @@ final class VerifiedCommandSupport implements AutoCloseable {
     }
 
     ModelingContext openModelingContext() {
+        return openModelingContext(false);
+    }
+
+    ModelingContext openModelingContextAllowingFormAnimationView() {
+        return openModelingContext(true);
+    }
+
+    private ModelingContext openModelingContext(final boolean allowFormAnimationView) {
         final Object viewContext =
                 callSites(resolver).canvasCurrentViewContext().invoke(appInstance());
         if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+        }
+        if (!allowFormAnimationView
+                && callSites(resolver).canvasFormAnimationViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
         final Object document = callSites(resolver).canvasModelingDoc().invoke(viewContext);
