@@ -1,0 +1,75 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history.decoder",
+  "className": "GeneratedHistoryDecoderGroupCallSites",
+  "description": "Lazily bound verified handles for GroupUndoDecoder.",
+  "strictAccessors": true,
+  "entries": {
+    "customEmptyUndoClass": {
+      "alias": "cubism.editor-history.semantic.custom-empty-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationAllClass": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationAllFormAnimationSet": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationClass": {
+      "alias": "cubism.editor-history.semantic.form-animation.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationFormAnimationSet": {
+      "alias": "cubism.editor-history.semantic.form-animation.form-animation-set",
+      "kind": "method",
+      "optional": true
+    },
+    "groupClass": {
+      "alias": "cubism.editor-history.semantic.group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "groupCount": {
+      "alias": "cubism.editor-history.semantic.group.count",
+      "kind": "method",
+      "optional": true
+    },
+    "groupEdits": {
+      "alias": "cubism.editor-history.semantic.group.edits",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridUndoClass": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "listClass": {
+      "alias": "cubism.editor-history.semantic.list.class",
+      "kind": "class",
+      "optional": true
+    },
+    "propertyClass": {
+      "alias": "cubism.editor-history.semantic.property.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectionClass": {
+      "alias": "cubism.editor-history.semantic.selection.class",
+      "kind": "class",
+      "optional": true
+    },
+    "simpleClass": {
+      "alias": "cubism.editor-history.semantic.simple.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

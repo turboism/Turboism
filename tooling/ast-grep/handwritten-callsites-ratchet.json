@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "description": "Strictly non-increasing ratchet locking legacy handwritten *CallSites.java and *CallSiteTable.java files and line counts in runtime/src/main/java. New handwritten *CallSites.java or *CallSiteTable.java files are forbidden; declare JSON manifests under runtime/src/main/resources/dev/turboism/mapping/call-site-bundles/ instead.",
-  "maxFileCount": 26,
-  "maxTotalLines": 16917,
+  "maxFileCount": 25,
+  "maxTotalLines": 15835,
   "files": {
     "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandBaseCallSites.java": 900,
     "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandCallSites.java": 907,
@@ -14,7 +14,6 @@
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorCoreDocumentCallSites.java": 415,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorCoreModelCallSites.java": 387,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerCallSites.java": 981,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/host/EditorDynamicCallSiteTable.java": 567,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectCallSites.java": 992,
     "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyEditCallSites.java": 703,

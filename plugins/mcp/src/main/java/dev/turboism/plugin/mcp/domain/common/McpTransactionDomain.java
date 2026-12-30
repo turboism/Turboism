@@ -42,9 +42,13 @@ public final class McpTransactionDomain {
 
     /** Cross-package constant or field for transaction execute. */
     public static final String TRANSACTION_EXECUTE = "turboism.transaction.execute";
+    /** Cross-package constant or field for read-only batch execution. */
+    public static final String TRANSACTION_READ_BATCH = "turboism.transaction.read_batch";
 
     /** Constant or field for max steps. */
     public static final int MAX_STEPS = 64;
+    /** Constant or field for max read-only batch steps. */
+    public static final int MAX_READ_BATCH_STEPS = 32;
     /** Constant or field for max value depth. */
     public static final int MAX_VALUE_DEPTH = 32;
 
@@ -137,7 +141,7 @@ public final class McpTransactionDomain {
      * @param transactions transactions
      */
     public McpTransactionDomain(final McpToolCatalog tools, final AuthoringTransactionService transactions) {
-        this(new CatalogToolSource(tools), transactions, null);
+        this(new McpTransactionCatalogToolSource(tools), transactions, null);
     }
 
     /**
@@ -149,7 +153,7 @@ public final class McpTransactionDomain {
      */
     public McpTransactionDomain(
             final McpToolCatalog tools, final AuthoringTransactionService transactions, final CubismFacade cubism) {
-        this(new CatalogToolSource(tools), transactions, cubism);
+        this(new McpTransactionCatalogToolSource(tools), transactions, cubism);
     }
 
     /**
@@ -184,14 +188,17 @@ public final class McpTransactionDomain {
      * @return result of tools
      */
     public McpToolCatalog tools(final McpExecutionBridge execution) {
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
-                toolDefinition(),
-                McpOperationEffect.TRANSACTION_CONTROL,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                McpVersionSupport.unscoped(),
-                Objects.requireNonNull(execution, "execution"),
-                arguments -> call(TRANSACTION_EXECUTE, arguments))));
+        final McpExecutionBridge checkedExecution = Objects.requireNonNull(execution, "execution");
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        toolDefinition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.unscoped(),
+                        checkedExecution,
+                        arguments -> call(TRANSACTION_EXECUTE, arguments)),
+                McpTransactionReadBatchSupport.registeredTool(tools, cubism, checkedExecution)));
     }
 
     /**
@@ -254,7 +261,7 @@ public final class McpTransactionDomain {
         final ToolSource deferred = new ToolSource() {
             @Override
             public Optional<ToolDescriptor> descriptor(final String name) {
-                return new CatalogToolSource(requireObserved(observed)).descriptor(name);
+                return new McpTransactionCatalogToolSource(requireObserved(observed)).descriptor(name);
             }
 
             @Override
@@ -292,6 +299,9 @@ public final class McpTransactionDomain {
      * @return result of call
      */
     public Map<String, Object> call(final String name, final Map<String, Object> arguments) {
+        if (TRANSACTION_READ_BATCH.equals(name)) {
+            return McpTransactionReadBatchSupport.call(tools, cubism, arguments);
+        }
         if (!TRANSACTION_EXECUTE.equals(name)) {
             return envelope(rejected("mcp.transaction.unknown_tool"));
         }
@@ -549,7 +559,7 @@ public final class McpTransactionDomain {
                 .permits(McpRegisteredTool.domainOf(toolName), descriptor.effect());
     }
 
-    private static List<Map<String, Object>> runStepsInternal(
+    static List<Map<String, Object>> runStepsInternal(
             final ToolSource tools,
             final List<StepPlan> plans,
             final List<Map<String, Object>> executed,
@@ -894,14 +904,14 @@ public final class McpTransactionDomain {
         return text;
     }
 
-    private static void only(final Map<String, Object> values, final String... allowed) {
+    static void only(final Map<String, Object> values, final String... allowed) {
         final Set<String> admitted = Set.of(allowed);
         if (!admitted.containsAll(values.keySet())) {
             throw rejectedRequest("mcp.transaction.invalid_request");
         }
     }
 
-    private static void requireDepth(final Object value) {
+    static void requireDepth(final Object value) {
         if (McpTransactionSchemas.valueDepthExceeds(value, MAX_VALUE_DEPTH, 0)) {
             throw rejectedRequest("mcp.transaction.payload_too_deep");
         }
@@ -917,7 +927,7 @@ public final class McpTransactionDomain {
         return McpTransactionSchemas.deepCopy(value);
     }
 
-    private static RequestRejected rejectedRequest(final String diagnosticId) {
+    static RequestRejected rejectedRequest(final String diagnosticId) {
         return new RequestRejected(diagnosticId);
     }
 
@@ -1027,37 +1037,6 @@ public final class McpTransactionDomain {
         }
     }
 
-    private static final class CatalogToolSource implements ToolSource {
-        private final McpToolCatalog catalog;
-
-        private CatalogToolSource(final McpToolCatalog catalog) {
-            this.catalog = Objects.requireNonNull(catalog, "catalog");
-        }
-
-        @Override
-        // Registered MCP tool descriptor schema maps always have String keys.
-        @SuppressWarnings("unchecked")
-        public Optional<ToolDescriptor> descriptor(final String name) {
-            final McpRegisteredTool registration;
-            try {
-                registration = catalog.registration(name);
-            } catch (IllegalArgumentException unknownTool) {
-                return Optional.empty();
-            }
-            return Optional.of(new ToolDescriptor(
-                    registration.effect(),
-                    registration.transactionEligible(),
-                    registration.versionSupport(),
-                    (Map<String, Object>) registration.publicDefinition().get("inputSchema"),
-                    (Map<String, Object>) registration.publicDefinition().get("outputSchema")));
-        }
-
-        @Override
-        public Map<String, Object> callRaw(final String name, final Map<String, Object> arguments) {
-            return catalog.callRaw(name, arguments);
-        }
-    }
-
     /** RequestRejected definition for request rejected. */
     public static final class RequestRejected extends IllegalArgumentException {
         /** Constant or field for diagnostic id. */
@@ -1069,7 +1048,7 @@ public final class McpTransactionDomain {
         }
     }
 
-    private static final class StepFailed extends Exception {
+    static final class StepFailed extends Exception {
         private StepFailed(final String stepId, final Throwable cause) {
             super("transaction step failed: " + stepId, cause);
         }

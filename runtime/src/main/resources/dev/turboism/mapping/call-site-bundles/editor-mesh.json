@@ -1,0 +1,575 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.mesh",
+  "className": "GeneratedEditorMeshCallSites",
+  "description": "Verified host call sites for mesh editing, projection, auto-mesh, and ArtMesh extension adapters.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerCurrentDocument": {
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "artMeshClass": {
+      "alias": "cubism.editor-model.art-mesh.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshFormPositions": {
+      "alias": "cubism.editor-model.art-mesh-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSource": {
+      "alias": "cubism.editor-model.art-mesh.source",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSourceIndices": {
+      "alias": "cubism.editor-model.art-mesh-source.indices",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourcePositions": {
+      "alias": "cubism.editor-model.art-mesh-source.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceSetUvs": {
+      "alias": "cubism.editor-model.art-mesh-source.set-uvs",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceUvs": {
+      "alias": "cubism.editor-model.art-mesh-source.uvs",
+      "kind": "method",
+      "optional": true
+    },
+    "cameraDocumentToComponent": {
+      "alias": "cubism.editor-model.camera.document-to-component",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackMainView": {
+      "alias": "cubism.editor-model.complete-pack.main-view",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeCurrentUndo": {
+      "alias": "cubism.editor-model.edit-mode.current-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshClass": {
+      "alias": "cubism.editor-model.editable-mesh.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editableMeshExtensionClass": {
+      "alias": "cubism.editor-model.editable-mesh-extension.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editableMeshExtensionLocked": {
+      "alias": "cubism.editor-model.editable-mesh-extension.locked",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshExtensionMesh": {
+      "alias": "cubism.editor-model.editable-mesh-extension.mesh",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshExtensionOwner": {
+      "alias": "cubism.editor-model.editable-mesh-extension.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshExtensionSetLocked": {
+      "alias": "cubism.editor-model.editable-mesh-extension.set-locked",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshGlPositions": {
+      "alias": "cubism.editor-model.editable-mesh.gl-positions",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshPointCount": {
+      "alias": "cubism.editor-model.editable-mesh.point-count",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshPointRef": {
+      "alias": "cubism.editor-model.editable-mesh.point-ref",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshSelection": {
+      "alias": "cubism.editor-model.editable-mesh.selection",
+      "kind": "method",
+      "optional": true
+    },
+    "entityEnabledInHierarchy": {
+      "alias": "cubism.editor-model.entity.enabled-in-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "entityTraverseAll": {
+      "alias": "cubism.editor-model.entity.traverse-all",
+      "kind": "method",
+      "optional": true
+    },
+    "guiBoundsContains": {
+      "alias": "cubism.editor-model.gui-bounds.contains",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "guiButtonClass": {
+      "alias": "cubism.editor-model.gui-button.class",
+      "kind": "class",
+      "optional": true
+    },
+    "guiButtonComponentBounds": {
+      "alias": "cubism.editor-model.gui-button.component-bounds",
+      "kind": "method",
+      "optional": true
+    },
+    "guiButtonOnComponent": {
+      "alias": "cubism.editor-model.gui-button.on-component",
+      "kind": "method",
+      "optional": true
+    },
+    "guiIconButtonClass": {
+      "alias": "cubism.editor-model.gui-icon-button.class",
+      "kind": "class",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "meshCoordinateConverterCreate": {
+      "alias": "cubism.editor-model.mesh-coordinate-converter.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "meshCoordinateConverterTransform": {
+      "alias": "cubism.editor-model.mesh-coordinate-converter.transform",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditDataArtMeshSource": {
+      "alias": "cubism.editor-model.mesh-edit-data.art-mesh-source",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditDataClass": {
+      "alias": "cubism.editor-model.mesh-edit-data.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshEditDataEditableMesh": {
+      "alias": "cubism.editor-model.mesh-edit-data.editable-mesh",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorClass": {
+      "alias": "cubism.editor-model.mesh-editor.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshEditorDocument": {
+      "alias": "cubism.editor-model.mesh-editor.document",
+      "kind": "method",
+      "optional": true
+    },
+    "meshEditorEditDataFor": {
+      "alias": "cubism.editor-model.mesh-editor.edit-data-for",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratePresetBigObject": {
+      "alias": "cubism.editor-model.mesh-generate-preset.big-object",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "meshGeneratePresetClass": {
+      "alias": "cubism.editor-model.mesh-generate-preset.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshGeneratePresetList": {
+      "alias": "cubism.editor-model.mesh-generate-preset.list",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratePresetMiddleObject": {
+      "alias": "cubism.editor-model.mesh-generate-preset.middle-object",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "meshGeneratePresetSettingClass": {
+      "alias": "cubism.editor-model.mesh-generate-preset-setting.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshGeneratePresetSettingName": {
+      "alias": "cubism.editor-model.mesh-generate-preset-setting.name",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratePresetSettingSetting": {
+      "alias": "cubism.editor-model.mesh-generate-preset-setting.setting",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratePresetSmallObject": {
+      "alias": "cubism.editor-model.mesh-generate-preset.small-object",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "meshGeneratePresetStoreFile": {
+      "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratePresetStoreInstance": {
+      "alias": "cubism.editor-model.mesh-generate-preset-store.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "meshGeneratePresetVersion": {
+      "alias": "cubism.editor-model.mesh-generate-preset.version",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingClass": {
+      "alias": "cubism.editor-model.mesh-generate-setting.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshGenerateSettingDensityScale": {
+      "alias": "cubism.editor-model.mesh-generate-setting.density-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingInnerDensity": {
+      "alias": "cubism.editor-model.mesh-generate-setting.inner-density",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingInnerMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.inner-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingMinBoundsPt": {
+      "alias": "cubism.editor-model.mesh-generate-setting.min-bounds-pt",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingMinMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.min-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingOuterDensity": {
+      "alias": "cubism.editor-model.mesh-generate-setting.outer-density",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetDensityScale": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-density-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetInnerDensity": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-inner-density",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetInnerMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-inner-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetMinBoundsPt": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-min-bounds-pt",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetMinMargin": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-min-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetOuterDensity": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-outer-density",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingSetThresholdAlpha": {
+      "alias": "cubism.editor-model.mesh-generate-setting.set-threshold-alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGenerateSettingThresholdAlpha": {
+      "alias": "cubism.editor-model.mesh-generate-setting.threshold-alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "meshGeneratorExtensionClass": {
+      "alias": "cubism.editor-model.mesh-generator-extension.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshGeneratorExtensionSetting": {
+      "alias": "cubism.editor-model.mesh-generator-extension.setting",
+      "kind": "method",
+      "optional": true
+    },
+    "meshSelectionClass": {
+      "alias": "cubism.editor-model.mesh-selection.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshSelectionPointSelector": {
+      "alias": "cubism.editor-model.mesh-selection.point-selector",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetObject": {
+      "alias": "cubism.editor-model.model.get-object",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllArtMeshes": {
+      "alias": "cubism.editor-model.model-source.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "alias": "cubism.editor-model.modeling-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDocumentCurrentEditMode": {
+      "alias": "cubism.editor-model.modeling-document.current-edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentEditMode": {
+      "alias": "cubism.editor-model.modeling-document.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentLastActiveView": {
+      "alias": "cubism.editor-model.modeling-document.last-active-view",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentModelSource": {
+      "alias": "cubism.editor-model.modeling-document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingViewCamera": {
+      "alias": "cubism.editor-model.modeling-view.camera",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingViewClass": {
+      "alias": "cubism.editor-model.modeling-view.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingViewCurrentViewMode": {
+      "alias": "cubism.editor-model.modeling-view.current-view-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingViewModeCurrentForm": {
+      "alias": "cubism.editor-model.modeling-view.mode-current-form",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingViewModeImage": {
+      "alias": "cubism.editor-model.modeling-view.mode-image",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingViewModeSource": {
+      "alias": "cubism.editor-model.modeling-view.mode-source",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingViewModel": {
+      "alias": "cubism.editor-model.modeling-view.model",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableCalculatedForm": {
+      "alias": "cubism.editor-model.parameter-controllable.calculated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceAddExtension": {
+      "alias": "cubism.editor-model.parameter-controllable-source.add-extension",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "pointRefClass": {
+      "alias": "cubism.editor-model.point-ref.class",
+      "kind": "class",
+      "optional": true
+    },
+    "pointRefIndex": {
+      "alias": "cubism.editor-model.point-ref.index",
+      "kind": "method",
+      "optional": true
+    },
+    "pointRefMesh": {
+      "alias": "cubism.editor-model.point-ref.mesh",
+      "kind": "method",
+      "optional": true
+    },
+    "pointSelectorAdd": {
+      "alias": "cubism.editor-model.point-selector.add",
+      "kind": "method",
+      "optional": true
+    },
+    "pointSelectorClass": {
+      "alias": "cubism.editor-model.point-selector.class",
+      "kind": "class",
+      "optional": true
+    },
+    "pointSelectorClear": {
+      "alias": "cubism.editor-model.point-selector.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "pointSelectorSelectedPoints": {
+      "alias": "cubism.editor-model.point-selector.selected-points",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneGraphComponentObjects": {
+      "alias": "cubism.editor-model.scene-graph.component-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "serializeInstance": {
+      "alias": "cubism.editor-model.serialize.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "serializeReadXmlFile": {
+      "alias": "cubism.editor-model.serialize.read-xml-file",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionClass": {
+      "alias": "cubism.editor-model.subdivision-extension.class",
+      "kind": "class",
+      "optional": true
+    },
+    "subdivisionExtensionCreate": {
+      "alias": "cubism.editor-model.subdivision-extension.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "subdivisionExtensionEnabled": {
+      "alias": "cubism.editor-model.subdivision-extension.enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionSetEnabled": {
+      "alias": "cubism.editor-model.subdivision-extension.set-enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionSetSubdivideDiv": {
+      "alias": "cubism.editor-model.subdivision-extension.set-subdivide-div",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionSetUseEdgeRefine": {
+      "alias": "cubism.editor-model.subdivision-extension.set-use-edge-refine",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionSubdivideDiv": {
+      "alias": "cubism.editor-model.subdivision-extension.subdivide-div",
+      "kind": "method",
+      "optional": true
+    },
+    "subdivisionExtensionUseEdgeRefine": {
+      "alias": "cubism.editor-model.subdivision-extension.use-edge-refine",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorCreate": {
+      "alias": "cubism.editor-model.vector.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "vectorX": {
+      "alias": "cubism.editor-model.vector.x",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorY": {
+      "alias": "cubism.editor-model.vector.y",
+      "kind": "method",
+      "optional": true
+    },
+    "viewCompletePack": {
+      "alias": "cubism.editor-model.view.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "viewSceneGraph": {
+      "alias": "cubism.editor-model.view.scene-graph",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetJcomponent": {
+      "alias": "cubism.editor-model.widget.jcomponent",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}
