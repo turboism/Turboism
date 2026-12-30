@@ -88,7 +88,14 @@
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | type | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#extendedBlendModes()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#offscreenRendering()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#partialUpdate()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedModel#offscreenRenderings()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedModel#partialUpdate()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedOffscreenRendering` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.After` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Before` | type | 5.1.00–5.3.05 |
