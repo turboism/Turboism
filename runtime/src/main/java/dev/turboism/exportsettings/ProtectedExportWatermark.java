@@ -118,10 +118,19 @@ public final class ProtectedExportWatermark {
          * @return {@code true} if matches
          */
         public boolean matches(final String payload, final String secret, final int expectedFlags) {
-            if (!detected || flags != expectedFlags) {
-                return false;
-            }
-            return tagHex.equalsIgnoreCase(computeTagHex(payload, secret));
+            return matchesTag(expectedFlags, computeTagHex(payload, secret));
+        }
+
+        /**
+         * Returns true when this extraction detected a valid frame with {@code expectedFlags} and
+         * {@code expectedTagHex}.
+         *
+         * @param expectedFlags the expected flags
+         * @param expectedTagHex the expected 12-hex-char tag
+         * @return {@code true} if detected flags and tag match
+         */
+        public boolean matchesTag(final int expectedFlags, final String expectedTagHex) {
+            return detected && flags == expectedFlags && tagHex.equalsIgnoreCase(expectedTagHex);
         }
     }
 
@@ -287,10 +296,19 @@ public final class ProtectedExportWatermark {
         }
         final Moc3Binary moc;
         try {
-            moc = Moc3Binary.parse(mocBytes);
+            moc = Moc3Binary.parseReadOnly(mocBytes);
         } catch (IllegalArgumentException invalid) {
             return notDetected("moc3-parse-failed");
         }
+        return extractFromMoc3(moc);
+    }
+
+    /**
+     * Blindly extracts and authenticates the geometric watermark from an already-parsed
+     * {@link Moc3Binary} without copying or reparsing the underlying bytes.
+     */
+    static ExtractionResult extractFromMoc3(final Moc3Binary moc) {
+        Objects.requireNonNull(moc, "moc");
         final int meshCount = moc.artMeshCount();
         final int kfTotal = moc.artMeshKeyformCount();
         final int floatCount = moc.keyformPositionFloatCount();
@@ -440,6 +458,46 @@ public final class ProtectedExportWatermark {
     }
 
     /**
+     * Blindly extracts and authenticates the tiled Blue-LSB texture watermark from an in-memory
+     * ARGB pixel buffer without disk I/O or PNG decoding.
+     *
+     * @param pixels the packed ARGB pixel buffer
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @return the extraction result
+     */
+    public static ExtractionResult extractFromPixels(final int[] pixels, final int width, final int height) {
+        Objects.requireNonNull(pixels, "pixels");
+        if (width <= 0 || height <= 0) {
+            return notDetected("invalid-png");
+        }
+        if ((long) width * height > pixels.length) {
+            throw new IllegalArgumentException(
+                    "pixel array length " + pixels.length + " is smaller than " + width + "x" + height);
+        }
+        final int[] votesZero = new int[FRAME_BITS];
+        final int[] votesOne = new int[FRAME_BITS];
+
+        for (int y = 0; y < height; y++) {
+            final int tileY = y % TEXTURE_TILE_SIZE;
+            final int row = y * width;
+            for (int x = 0; x < width; x++) {
+                final int argb = pixels[row + x];
+                if (((argb >>> ALPHA_SHIFT) & BYTE_MASK) != OPAQUE_ALPHA) {
+                    continue;
+                }
+                final int slot = textureBitSlot(x % TEXTURE_TILE_SIZE, tileY);
+                if ((argb & 1) == 0) {
+                    votesZero[slot]++;
+                } else {
+                    votesOne[slot]++;
+                }
+            }
+        }
+        return decodeVotes(votesZero, votesOne);
+    }
+
+    /**
      * Blindly extracts and authenticates the tiled Blue-LSB texture watermark from {@code pngPath}.
      *
      * @param pngPath the png path
@@ -455,29 +513,7 @@ public final class ProtectedExportWatermark {
         if (decoded == null) {
             return notDetected("invalid-png");
         }
-        final int w = decoded.width();
-        final int h = decoded.height();
-        final int[] pixels = decoded.pixels();
-        final int[] votesZero = new int[FRAME_BITS];
-        final int[] votesOne = new int[FRAME_BITS];
-
-        for (int y = 0; y < h; y++) {
-            final int tileY = y % TEXTURE_TILE_SIZE;
-            final int row = y * w;
-            for (int x = 0; x < w; x++) {
-                final int argb = pixels[row + x];
-                if (((argb >>> ALPHA_SHIFT) & BYTE_MASK) != OPAQUE_ALPHA) {
-                    continue;
-                }
-                final int slot = textureBitSlot(x % TEXTURE_TILE_SIZE, tileY);
-                if ((argb & 1) == 0) {
-                    votesZero[slot]++;
-                } else {
-                    votesOne[slot]++;
-                }
-            }
-        }
-        return decodeVotes(votesZero, votesOne);
+        return extractFromPixels(decoded.pixels(), decoded.width(), decoded.height());
     }
 
     private record DecodedPng(int width, int height, int[] pixels) {}

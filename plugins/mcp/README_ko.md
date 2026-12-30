@@ -625,6 +625,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ### 0.68.44
 
+- Cubism 5.3.00+용으로 `fade_setting`(`-1` 상속 값 및 선택적 `scope`)과 `reflect_fade`(선택적 `sourceModelTrackName` 및 `targetSceneNames`)의 MCP 매개변수 명령 계약을 확장했습니다.
 - `EditorSceneExportScope`를 통해 MCP 모션, 동영상, 애니메이션 GIF 및 PNG 시퀀스 내보내기 옵션에서 선택적 `sceneScope`(`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`)를 지원합니다.
 
 ### 0.68.43

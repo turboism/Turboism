@@ -8584,19 +8584,24 @@
         "additionalProperties": false,
         "properties": {
           "fadeInMillis": {
-            "description": "Fade-in duration in ms.",
+            "description": "Fade-in duration in ms (-1 to inherit/clear).",
             "maximum": 600000,
-            "minimum": 0,
+            "minimum": -1,
             "type": "integer"
           },
           "fadeOutMillis": {
-            "description": "Fade-out duration in ms.",
+            "description": "Fade-out duration in ms (-1 to inherit/clear).",
             "maximum": 600000,
-            "minimum": 0,
+            "minimum": -1,
             "type": "integer"
           },
           "kind": {
             "const": "fade_setting"
+          },
+          "scope": {
+            "description": "Optional fade target scope (defaults to SCENE).",
+            "enum": [ "SCENE", "SELECTED_PARAMETERS", "ALL_TRACK_PARAMETERS" ],
+            "type": "string"
           }
         },
         "required": [ "fadeInMillis", "fadeOutMillis", "kind" ],
@@ -8612,6 +8617,22 @@
           },
           "kind": {
             "const": "reflect_fade"
+          },
+          "sourceModelTrackName": {
+            "description": "Optional source Live2D model track name (defaults to single selected model track).",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "targetSceneNames": {
+            "description": "Optional target scene names (empty/omitted reflects to all other scenes).",
+            "items": {
+              "description": "Non-blank identifier.",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [ "applyFadeIn", "applyFadeOut", "kind" ],

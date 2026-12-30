@@ -17,7 +17,13 @@ class EditorParameterizedCommandCatalogTest {
                 Set.of(EditorParameterizedCommand.values()).contains(EditorParameterizedCommand.EXPORT_SCENE_AS_VIDEO));
         assertFalse(java.util.Arrays.stream(EditorParameterizedCommand.values())
                 .anyMatch(command -> command.id().startsWith("CMD_")));
-        for (String version : ReviewedVersions.since("5.0.00")) {
+        for (String version : ReviewedVersions.between("5.0.00", "5.2.03")) {
+            assertFalse(
+                    EditorParameterizedCommand.FADE_SETTING.supports(version), "FADE_SETTING must reject " + version);
+            assertFalse(
+                    EditorParameterizedCommand.REFLECT_FADE.supports(version), "REFLECT_FADE must reject " + version);
+        }
+        for (String version : ReviewedVersions.since("5.3.00")) {
             assertTrue(
                     EditorParameterizedCommand.FADE_SETTING.supports(version), "FADE_SETTING must support " + version);
             assertTrue(

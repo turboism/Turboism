@@ -1235,7 +1235,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 core.handles().animation().attrActive().invoke(attribute), "Editor animation attribute active flag");
         final boolean editable = core.flag(
                 core.handles().animation().attrEditable().invoke(attribute), "Editor animation attribute editability");
-        final AnimationAttributeKind kind = EditorTimelineKeyframeProjections.attributeKind(core, attribute);
+        final AnimationAttributeKind kind = EditorTimelineProjections.attributeKind(core, attribute);
         final Optional<ParameterId> parameterId = parameterEffect
                         && id.startsWith(PARAMETER_ATTRIBUTE_PREFIX)
                         && id.length() > PARAMETER_ATTRIBUTE_PREFIX.length()
@@ -1247,7 +1247,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 ? Optional.of(new PartId(id.substring(PART_OPACITY_ATTRIBUTE_PREFIX.length())))
                 : Optional.empty();
         final List<AnimationKeyframe> projected =
-                List.copyOf(EditorTimelineKeyframeProjections.keyframes(core, attribute, kind));
+                List.copyOf(EditorTimelineProjections.keyframes(core, attribute, kind));
         return new ProjectedAttribute(
                 core,
                 attribute,

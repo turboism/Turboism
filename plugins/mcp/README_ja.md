@@ -662,6 +662,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ### 0.68.44
 
+- Cubism 5.3.00+ 向けに `fade_setting`（`-1` 継承値および任意の `scope`）と `reflect_fade`（任意の `sourceModelTrackName` および `targetSceneNames`）の MCP パラメータ化コマンド契約を拡張しました。
 - `EditorSceneExportScope` を通じて、MCP のモーション・動画・アニメーション GIF・PNG 連番エクスポートオプションで任意の `sceneScope`（`ACTIVE_SCENE`、`EXPORT_FLAGGED_SCENES`、`EXPLICIT_SCENES`）に対応しました。
 
 ### 0.68.43

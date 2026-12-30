@@ -1,5 +1,6 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.core.io.Sha256;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -192,6 +193,15 @@ final class Moc3Binary {
         return parseInternal(owned, false);
     }
 
+    /**
+     * Parses and validates a MOC3 byte payload without cloning for read-only inspection.
+     *
+     * <p>Callers must not mutate the returned instance or concurrently mutate {@code raw}.</p>
+     */
+    static Moc3Binary parseReadOnly(final byte[] raw) {
+        return parseInternal(raw, false);
+    }
+
     private static Moc3Binary parseInternal(final byte[] raw, final boolean copy) {
         Objects.requireNonNull(raw, "raw");
         if (raw.length < HEADER_SIZE_BYTES + INT_BYTES) {
@@ -271,6 +281,11 @@ final class Moc3Binary {
     /** Returns the binary byte length without cloning the backing array. */
     int byteLength() {
         return bytes.length;
+    }
+
+    /** Returns the lowercase SHA-256 hex digest of the binary bytes without cloning. */
+    String sha256Hex() {
+        return Sha256.hex(bytes);
     }
 
     /** Writes the leading {@code length} header bytes into {@code out} without cloning the whole file. */

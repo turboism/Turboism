@@ -1,7 +1,5 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
-
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
@@ -10,9 +8,7 @@ import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
-import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
@@ -21,7 +17,6 @@ import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
-import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,10 +38,12 @@ final class ProjectedSceneRetimeSupport {
 
     private final ProjectedScene scene;
     private final EditorTimelineAccessCore core;
+    private final ProjectedSceneTrackAccessor trackAccessor;
 
     private ProjectedSceneRetimeSupport(final ProjectedScene scene) {
         this.scene = scene;
         this.core = scene.core;
+        this.trackAccessor = new ProjectedSceneTrackAccessor(scene);
     }
 
     static AnimationSelectionRetimePlan planSelectionRetime(
@@ -98,7 +95,7 @@ final class ProjectedSceneRetimeSupport {
         final Map<String, ProjectedTrack> trackByGuid = new LinkedHashMap<>();
         final Map<String, ProjectedTrack> attrOwnerByGuid = new LinkedHashMap<>();
         final Map<String, ProjectedAttribute> attrByGuid = new LinkedHashMap<>();
-        collectLiveTracksWithOwners(scene.tracks, trackByGuid, attrOwnerByGuid, attrByGuid);
+        trackAccessor.collectLiveTracksWithOwners(scene.tracks, trackByGuid, attrOwnerByGuid, attrByGuid);
 
         final List<AnimationTimelineEditIssue> resolutionIssues = new ArrayList<>();
         final List<AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute> targets = new ArrayList<>();
@@ -116,11 +113,11 @@ final class ProjectedSceneRetimeSupport {
                         "Animation attribute not found in scene: " + attrGuid));
                 continue;
             }
-            final int trackStart = readTrackStart(pt.trackSource, pt.startFrame());
-            final int trackDuration = readTrackDuration(pt.trackSource, pt.durationFrames());
-            final boolean trackEditable = readTrackEditable(pt.trackSource, pt.editable());
-            final boolean attrEditable = readAttributeEditable(pa.nativeAttribute(), pa.editable());
-            final List<AnimationKeyframe> liveKeys = readLiveKeyframes(pa);
+            final int trackStart = trackAccessor.readTrackStart(pt.trackSource, pt.startFrame());
+            final int trackDuration = trackAccessor.readTrackDuration(pt.trackSource, pt.durationFrames());
+            final boolean trackEditable = trackAccessor.readTrackEditable(pt.trackSource, pt.editable());
+            final boolean attrEditable = trackAccessor.readAttributeEditable(pa.nativeAttribute(), pa.editable());
+            final List<AnimationKeyframe> liveKeys = trackAccessor.readLiveKeyframes(pa);
             targets.add(new AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute(
                     pt.guid(), trackStart, trackDuration, trackEditable, pa.guid(), pa.kind(), attrEditable, liveKeys));
         }
@@ -213,14 +210,13 @@ final class ProjectedSceneRetimeSupport {
                             core.handles().trackCurve().attrRemoveValueAuto().invoke(nativeAttr, removeFrame);
                         }
                         for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
-                            writeKeyframe(pa, nativeAttr, kf);
+                            trackAccessor.writeKeyframe(pa.kind(), nativeAttr, kf);
                         }
                         final Object sequence = mutableSequences.get(pa.guid());
                         if (sequence != null) {
                             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
                                 if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
-                                    writeBezierHandles(
-                                            pa,
+                                    trackAccessor.writeBezierHandles(
                                             sequence,
                                             kf.frame(),
                                             kf.inHandle().orElse(null),
@@ -300,25 +296,6 @@ final class ProjectedSceneRetimeSupport {
         return true;
     }
 
-    private void collectLiveTracksWithOwners(
-            final List<AnimationTrack> sourceTracks,
-            final Map<String, ProjectedTrack> trackByGuid,
-            final Map<String, ProjectedTrack> attrOwnerByGuid,
-            final Map<String, ProjectedAttribute> attrByGuid) {
-        for (final AnimationTrack track : sourceTracks) {
-            if (track instanceof ProjectedTrack pt) {
-                trackByGuid.put(pt.guid(), pt);
-                for (final AnimationAttribute attr : pt.attributes()) {
-                    if (attr instanceof ProjectedAttribute pa) {
-                        attrByGuid.put(pa.guid(), pa);
-                        attrOwnerByGuid.put(pa.guid(), pt);
-                    }
-                }
-            }
-            collectLiveTracksWithOwners(track.children(), trackByGuid, attrOwnerByGuid, attrByGuid);
-        }
-    }
-
     private record ComputedRetime(
             AnimationSelectionRetimePlan plan,
             Map<String, ProjectedTrack> trackByGuid,
@@ -329,7 +306,7 @@ final class ProjectedSceneRetimeSupport {
     private ComputedRetime computePlan(final AnimationSelectionRetimeRequest request) {
         final Map<String, ProjectedTrack> trackByGuid = new LinkedHashMap<>();
         final Map<String, ProjectedAttribute> attrByGuid = new LinkedHashMap<>();
-        collectLiveTracks(scene.tracks, trackByGuid, attrByGuid);
+        trackAccessor.collectLiveTracks(scene.tracks, trackByGuid, attrByGuid);
 
         final List<AnimationTimelineEditIssue> resolutionIssues = new ArrayList<>();
         for (final String attrGuid : request.selectedKeyframesByAttributeGuid().keySet()) {
@@ -358,7 +335,7 @@ final class ProjectedSceneRetimeSupport {
 
         final Map<Integer, String> liveMarkers = readLiveMarkers();
         final Map<String, Map<Integer, String>> liveUserDataByTrack = new LinkedHashMap<>();
-        final boolean bezierRestricted = readLiveBezierRestricted();
+        final boolean bezierRestricted = trackAccessor.readLiveBezierRestricted();
         final boolean lockMarker = readLiveLockMarker();
 
         final List<AnimationSelectionRetimePlanRequest.TrackInput> trackInputs = new ArrayList<>();
@@ -377,17 +354,17 @@ final class ProjectedSceneRetimeSupport {
                 }
                 final Map<Integer, AnimationEasingPreset> presets =
                         request.intervalPresetsByAttributeGuid().getOrDefault(pa.guid(), Map.of());
-                final boolean attrEditable = readAttributeEditable(pa.nativeAttribute(), pa.editable());
-                final List<AnimationKeyframe> liveKeys = readLiveKeyframes(pa);
+                final boolean attrEditable = trackAccessor.readAttributeEditable(pa.nativeAttribute(), pa.editable());
+                final List<AnimationKeyframe> liveKeys = trackAccessor.readLiveKeyframes(pa);
                 attrInputs.add(new AnimationSelectionRetimePlanRequest.AttributeInput(
                         pa.guid(), pa.kind(), attrEditable, liveKeys, selectedFrames, presets));
             }
             if (selectedEvents.isEmpty() && attrInputs.isEmpty()) {
                 continue;
             }
-            final int start = readTrackStart(pt.trackSource, pt.startFrame());
-            final int duration = readTrackDuration(pt.trackSource, pt.durationFrames());
-            final boolean editable = readTrackEditable(pt.trackSource, pt.editable());
+            final int start = trackAccessor.readTrackStart(pt.trackSource, pt.startFrame());
+            final int duration = trackAccessor.readTrackDuration(pt.trackSource, pt.durationFrames());
+            final boolean editable = trackAccessor.readTrackEditable(pt.trackSource, pt.editable());
             final Map<Integer, String> userData = readTrackUserData(pt.trackSource);
             liveUserDataByTrack.put(pt.guid(), userData);
             trackInputs.add(new AnimationSelectionRetimePlanRequest.TrackInput(
@@ -524,14 +501,13 @@ final class ProjectedSceneRetimeSupport {
                             core.handles().trackCurve().attrRemoveValueAuto().invoke(nativeAttr, removeFrame);
                         }
                         for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
-                            writeKeyframe(pa, nativeAttr, kf);
+                            trackAccessor.writeKeyframe(pa.kind(), nativeAttr, kf);
                         }
                         final Object sequence = mutableSequences.get(pa.guid());
                         if (sequence != null) {
                             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
                                 if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
-                                    writeBezierHandles(
-                                            pa,
+                                    trackAccessor.writeBezierHandles(
                                             sequence,
                                             kf.frame(),
                                             kf.inHandle().orElse(null),
@@ -571,45 +547,6 @@ final class ProjectedSceneRetimeSupport {
                 plan.totalMovedKeyframes(),
                 plan.markerMoves().size(),
                 plan.userDataEventMoves().size());
-    }
-
-    private void writeKeyframe(final ProjectedAttribute pa, final Object nativeAttr, final AnimationKeyframe kf) {
-        if (pa.kind() == AnimationAttributeKind.POINT) {
-            final Point2 pt = kf.pointValue().orElseThrow();
-            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, kf.frame(), pt.x(), pt.y());
-            return;
-        }
-        final double val = kf.value().orElseThrow();
-        if (pa.kind() == AnimationAttributeKind.INTEGER) {
-            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, kf.frame(), val);
-            return;
-        }
-        final Object curveConst = core.curveTypeConstant(kf.curveType().orElse(AnimationCurveType.LINEAR));
-        core.setFloatKeyframeWithCurveType(nativeAttr, kf.frame(), val, curveConst);
-    }
-
-    private void writeBezierHandles(
-            final ProjectedAttribute pa,
-            final Object sequence,
-            final int frame,
-            final AnimationBezierHandle inHandle,
-            final AnimationBezierHandle outHandle) {
-        final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
-        if (point == null) {
-            throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
-        }
-        core.requireInstance(
-                "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-        if (inHandle != null) {
-            pa.restoreHandle(
-                    core.handles().trackCurve().bezierPointPrev().invoke(point),
-                    new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
-        }
-        if (outHandle != null) {
-            pa.restoreHandle(
-                    core.handles().trackCurve().bezierPointNext().invoke(point),
-                    new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
-        }
     }
 
     private boolean verifyApplied(
@@ -667,68 +604,6 @@ final class ProjectedSceneRetimeSupport {
         return true;
     }
 
-    private List<AnimationKeyframe> readLiveKeyframes(final ProjectedAttribute pa) {
-        final List<KeyData> keys = pa.captureKeys();
-        final List<AnimationKeyframe> result = new ArrayList<>(keys.size());
-        for (final KeyData key : keys) {
-            if (pa.kind() == AnimationAttributeKind.POINT) {
-                result.add(AnimationKeyframe.point(key.frame(), key.pointX(), key.pointY()));
-            } else {
-                final AnimationBezierHandle inH = key.inHandle() == null
-                        ? null
-                        : new AnimationBezierHandle(
-                                key.inHandle().frame(),
-                                key.inHandle().value(),
-                                key.inHandle().corner());
-                final AnimationBezierHandle outH = key.outHandle() == null
-                        ? null
-                        : new AnimationBezierHandle(
-                                key.outHandle().frame(),
-                                key.outHandle().value(),
-                                key.outHandle().corner());
-                final AnimationCurveType curve = key.curveType() != null
-                        ? key.curveType()
-                        : (pa.kind() == AnimationAttributeKind.INTEGER
-                                ? AnimationCurveType.STEP
-                                : AnimationCurveType.LINEAR);
-                result.add(AnimationKeyframe.scalar(
-                        key.frame(), key.value(), curve, Optional.ofNullable(inH), Optional.ofNullable(outH)));
-            }
-        }
-        return result;
-    }
-
-    private void collectLiveTracks(
-            final List<AnimationTrack> sourceTracks,
-            final Map<String, ProjectedTrack> trackByGuid,
-            final Map<String, ProjectedAttribute> attrByGuid) {
-        for (final AnimationTrack track : sourceTracks) {
-            if (track instanceof ProjectedTrack pt) {
-                trackByGuid.put(pt.guid(), pt);
-                for (final AnimationAttribute attr : pt.attributes()) {
-                    if (attr instanceof ProjectedAttribute pa) {
-                        attrByGuid.put(pa.guid(), pa);
-                    }
-                }
-            }
-            collectLiveTracks(track.children(), trackByGuid, attrByGuid);
-        }
-    }
-
-    private boolean readLiveBezierRestricted() {
-        if (core.handles().sceneMovie().sceneSourceMovieInfo == null
-                || core.handles().sceneMovie().movieInfoBezierRestricted == null) {
-            return false;
-        }
-        final Object info = core.handles().sceneMovie().sceneSourceMovieInfo.invoke(scene.sceneSource);
-        if (info == null) {
-            return false;
-        }
-        final Object flag =
-                core.handles().sceneMovie().movieInfoBezierRestricted.invoke(info);
-        return flag instanceof Boolean b && b;
-    }
-
     private boolean readLiveLockMarker() {
         if (core.handles().sceneMovie().sceneSourceLockMarker == null) {
             return false;
@@ -768,37 +643,5 @@ final class ProjectedSceneRetimeSupport {
             }
         }
         return copy;
-    }
-
-    private int readTrackStart(final Object trackSource, final int fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceStart()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceStart().invoke(trackSource);
-        return raw instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private int readTrackDuration(final Object trackSource, final int fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceDuration()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceDuration().invoke(trackSource);
-        return raw instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private boolean readTrackEditable(final Object trackSource, final boolean fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceEditable()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceEditable().invoke(trackSource);
-        return raw instanceof Boolean b ? b : fallback;
-    }
-
-    private boolean readAttributeEditable(final Object nativeAttr, final boolean fallback) {
-        if (!core.handles().trackCurve().hasAttrEditable()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().attrEditable().invoke(nativeAttr);
-        return raw instanceof Boolean b ? b : fallback;
     }
 }
