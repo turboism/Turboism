@@ -207,6 +207,73 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
         };
     }
 
+    dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush() {
+        facade.requireActiveScope();
+        final dev.turboism.sdk.cubism.deformbrush.DeformBrushService delegate = facade.deformBrush;
+        return new dev.turboism.sdk.cubism.deformbrush.DeformBrushService() {
+            private void requireRead(final String op) {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, op);
+            }
+
+            private void requireWrite(final String op) {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, op);
+            }
+
+            @Override
+            public boolean isAvailable() {
+                requireRead("deformBrush.isAvailable");
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities capabilities() {
+                requireRead("deformBrush.capabilities");
+                return delegate.capabilities();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot read(
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind) {
+                requireRead("deformBrush.read");
+                return delegate.read(kind);
+            }
+
+            @Override
+            public java.util.Map<
+                            dev.turboism.sdk.cubism.deformbrush.DeformBrushKind,
+                            dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot>
+                    readAll() {
+                requireRead("deformBrush.readAll");
+                return delegate.readAll();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot update(
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind,
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate update) {
+                requireWrite("deformBrush.update");
+                return delegate.update(kind, update);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot setShape(
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind,
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushShape shape) {
+                requireWrite("deformBrush.setShape");
+                return delegate.setShape(kind, shape);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsSnapshot setRotationDegrees(
+                    final dev.turboism.sdk.cubism.deformbrush.DeformBrushKind kind, final float rotationDegrees) {
+                requireWrite("deformBrush.setRotationDegrees");
+                return delegate.setRotationDegrees(kind, rotationDegrees);
+            }
+        };
+    }
+
     dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService textureAtlasPolygonLayouts() {
         facade.requireActiveScope();
         if (!(facade.textureAtlasLayouts

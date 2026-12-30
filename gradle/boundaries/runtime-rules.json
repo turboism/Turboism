@@ -75,6 +75,7 @@
     "core": [ "core/composition" ],
     "core/composition": [ ],
     "customtree": [ "optimization" ],
+    "deformbrush": [ ],
     "deformer": [ "optimization" ],
     "deformertree": [ "customtree", "optimization" ],
     "edit": [ "editor/history", "editor/transaction" ],

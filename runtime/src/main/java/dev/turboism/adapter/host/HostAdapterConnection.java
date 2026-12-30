@@ -80,6 +80,13 @@ interface HostAdapterConnection extends AutoCloseable {
     }
 
     /**
+     * Optional verified deform-brush resolver used for native deformation brush settings services.
+     */
+    default java.util.Optional<VerifiedMemberResolver> deformBrushResolver() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Optional verified editor-command-extended resolver used for paste-blend settings access.
      */
     default java.util.Optional<VerifiedMemberResolver> editorCommandExtendedResolver() {

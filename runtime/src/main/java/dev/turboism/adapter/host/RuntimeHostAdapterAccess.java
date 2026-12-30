@@ -116,6 +116,16 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * @return the native deformation brush settings service; never null
+     */
+    default dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush() {
+        if (this instanceof HostSession session) {
+            return session.deformBrushService();
+        }
+        return dev.turboism.sdk.cubism.deformbrush.DeformBrushService.unavailable();
+    }
+
+    /**
      * @return the parameter write/lifecycle coordinator; never null
      */
     ParameterLifecycleCoordinator parameterLifecycle();
@@ -380,6 +390,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
+    private final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush;
     private final ParameterLifecycleCoordinator parameterLifecycle;
     private final PartLifecycleCoordinator partLifecycle;
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts;
@@ -447,6 +458,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands,
             final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink,
             final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste,
+            final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush,
             final ParameterLifecycleCoordinator parameterLifecycle,
             final PartLifecycleCoordinator partLifecycle,
             final TextureAtlasLayoutCoordinator textureAtlasLayouts,
@@ -514,6 +526,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.editorCommands = java.util.Objects.requireNonNull(editorCommands, "editorCommands");
         this.externalAppLink = java.util.Objects.requireNonNull(externalAppLink, "externalAppLink");
         this.shapeCopyPaste = java.util.Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
+        this.deformBrush = java.util.Objects.requireNonNull(deformBrush, "deformBrush");
         this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
         this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
         this.textureAtlasLayouts = java.util.Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
@@ -647,6 +660,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
         return shapeCopyPaste;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush() {
+        return deformBrush;
     }
 
     @Override
