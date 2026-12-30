@@ -289,6 +289,13 @@ final class PaletteFlyoutPluginTest {
                 .filter(choice -> "palette-flyout.delete-group".equals(choice.id()))
                 .findFirst()
                 .orElseThrow();
+        assertTrue(
+                deleteGroupChoice.binding().defaultValue().isEmpty(),
+                "delete-group action control must not declare a persistent default");
+        final SettingsControl.Choice parameterChoice = findChoiceByLabel(contributedSettings, "Parameter");
+        assertEquals(
+                Optional.of(Integer.toString(PaletteFlyoutSettings.DEFAULT_GROUP)),
+                parameterChoice.binding().defaultValue());
         deleteGroupChoice.binding().write("2");
         assertEquals(1, activeToolbars.size());
         assertEquals(3, activeToolbars.get(0).buttons().size());
@@ -365,6 +372,10 @@ final class PaletteFlyoutPluginTest {
         assertFalse(selectionToggle.binding().read());
         assertFalse(filterToggle.binding().read());
         assertFalse(expandToggle.binding().read());
+        assertEquals(Optional.of(Boolean.FALSE), scrollToggle.binding().defaultValue());
+        assertEquals(Optional.of(Boolean.FALSE), selectionToggle.binding().defaultValue());
+        assertEquals(Optional.of(Boolean.FALSE), filterToggle.binding().defaultValue());
+        assertEquals(Optional.of(Boolean.FALSE), expandToggle.binding().defaultValue());
 
         final String paramActionId = PaletteFlyoutPlugin.ACTION_ID_PREFIX
                 + PaletteIconCatalog.buttonIdFor(tabs.get(0).paletteId());
@@ -398,6 +409,15 @@ final class PaletteFlyoutPluginTest {
         assertEquals(4, closeCount.get());
         assertEquals(5, openedRequests.size());
         assertTrue(openedRequests.get(4).syncExpandState());
+
+        scrollToggle.binding().write(scrollToggle.binding().defaultValue().orElseThrow());
+        selectionToggle.binding().write(selectionToggle.binding().defaultValue().orElseThrow());
+        filterToggle.binding().write(filterToggle.binding().defaultValue().orElseThrow());
+        expandToggle.binding().write(expandToggle.binding().defaultValue().orElseThrow());
+        assertFalse(scrollToggle.binding().read());
+        assertFalse(selectionToggle.binding().read());
+        assertFalse(filterToggle.binding().read());
+        assertFalse(expandToggle.binding().read());
 
         plugin.disable();
     }

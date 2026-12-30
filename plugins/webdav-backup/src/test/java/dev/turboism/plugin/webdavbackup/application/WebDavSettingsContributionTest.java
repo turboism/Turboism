@@ -165,6 +165,55 @@ final class WebDavSettingsContributionTest {
                 registry.get(WebDavConfigSchema.REMOTE_TRIGGER).orElseThrow());
     }
 
+    @Test
+    void allEditableControlsDeclareDefaultsAndRestoreStoredConfig() {
+        final InMemoryConfigRegistry registry = new InMemoryConfigRegistry();
+        final List<SettingsContribution> contributions = WebDavSettingsContribution.build(I18N, registry);
+
+        int editableCount = 0;
+        for (SettingsContribution contribution : contributions) {
+            final SettingsControl control = contribution.control();
+            if (control instanceof SettingsControl.Note) {
+                continue;
+            }
+            editableCount++;
+            if (control instanceof SettingsControl.Toggle toggle) {
+                final Boolean defaultVal = toggle.binding().defaultValue().orElseThrow();
+                toggle.binding().write(!defaultVal);
+                assertEquals(!defaultVal, toggle.binding().read());
+                toggle.binding().write(defaultVal);
+                assertEquals(defaultVal, toggle.binding().read());
+            } else if (control instanceof SettingsControl.Text text) {
+                final String defaultVal = text.binding().defaultValue().orElseThrow();
+                final String nonDefault =
+                        switch (contribution.id()) {
+                            case "webdav-backup.url" -> "https://dav.example/custom";
+                            case "webdav-backup.remote.path" -> "/custom-backup";
+                            case "webdav-backup.retry.max" -> "7";
+                            case "webdav-backup.retry.base-delay-ms" -> "1500";
+                            case "webdav-backup.timeout.seconds" -> "90";
+                            default -> "custom-value";
+                        };
+                text.binding().write(nonDefault);
+                assertEquals(nonDefault, text.binding().read());
+                text.binding().write(defaultVal);
+                assertEquals(defaultVal, text.binding().read());
+            } else if (control instanceof SettingsControl.Choice choice) {
+                final String defaultVal = choice.binding().defaultValue().orElseThrow();
+                final String nonDefault = choice.options().stream()
+                        .map(SettingsControl.Option::value)
+                        .filter(v -> !v.equals(defaultVal))
+                        .findFirst()
+                        .orElseThrow();
+                choice.binding().write(nonDefault);
+                assertEquals(nonDefault, choice.binding().read());
+                choice.binding().write(defaultVal);
+                assertEquals(defaultVal, choice.binding().read());
+            }
+        }
+        assertEquals(9, editableCount);
+    }
+
     private static void assertRejected(final SettingsChangeDecision decision) {
         assertFalse(decision.accepted(), "the validator must reject this value");
         assertFalse(decision.message().isBlank(), "a rejection carries a message for the settings window");
