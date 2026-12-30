@@ -28685,6 +28685,15 @@
                 "UPDATE_ART_PATH_BRUSH"
               ]
             },
+            "UPDATE_ART_PATH_POINT_BINDINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 163,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_ART_PATH_POINT_BINDINGS"
+              ]
+            },
             "UPDATE_AUTO_YURE_BINDING": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -122235,9 +122244,21 @@
           "bases": [
             "SdkObject"
           ],
+          "deprecation": {
+            "deprecated": true,
+            "for_removal": false,
+            "message": "ConditionalCanvasHint is deprecated since 0.70.20. Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated. Subscribe to state-change events instead, show persistent hints with `UiHostCapabilityService.notifyCanvasHint(CanvasHintNotification)` or `UiHostCapabilityService.notifyDismissibleCanvasHint(CanvasHintNotification)` using `CanvasHintNotification.UNTIL_DISMISSED`, and close the returned `CanvasHintHandle` when the condition clears.",
+            "since": "0.70.20"
+          },
           "fields": {
             "DEFAULT_CADENCE": {
               "annotation": "Final[float]",
+              "deprecation": {
+                "deprecated": true,
+                "for_removal": false,
+                "message": "Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated. Subscribe to state-change events instead, show persistent hints with `UiHostCapabilityService.notifyCanvasHint(CanvasHintNotification)` or `UiHostCapabilityService.notifyDismissibleCanvasHint(CanvasHintNotification)` using `CanvasHintNotification.UNTIL_DISMISSED`, and close the returned `CanvasHintHandle` when the condition clears.",
+                "since": "0.70.20"
+              },
               "has_default": false,
               "order": 0
             }
@@ -122246,6 +122267,12 @@
           "methods": {
             "while_true": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ConditionalCanvasHint.while_true is deprecated since 0.70.20. Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated. Subscribe to state-change events and manage persistent hints with `UiHostCapabilityService.notifyCanvasHint(CanvasHintNotification)` or `UiHostCapabilityService.notifyDismissibleCanvasHint(CanvasHintNotification)` using `CanvasHintNotification.UNTIL_DISMISSED` and `CanvasHintHandle.close()`.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "staticmethod",
                 "params": [
@@ -122277,6 +122304,12 @@
                 "return_annotation": "_sdk_plugin.Registration"
               },
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ConditionalCanvasHint.while_true is deprecated since 0.70.20. Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated. Subscribe to state-change events and manage persistent hints with `UiHostCapabilityService.notifyCanvasHint(CanvasHintNotification)` or `UiHostCapabilityService.notifyDismissibleCanvasHint(CanvasHintNotification)` using `CanvasHintNotification.UNTIL_DISMISSED` and `CanvasHintHandle.close()`.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "staticmethod",
                 "params": [
@@ -126293,6 +126326,12 @@
             ],
             "show_canvas_hint_while": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "UiHostCapabilityService.show_canvas_hint_while is deprecated since 0.70.20. Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated. Subscribe to state-change events and manage persistent hints with `notifyCanvasHint(CanvasHintNotification)` or `notifyDismissibleCanvasHint(CanvasHintNotification)` using `CanvasHintNotification.UNTIL_DISMISSED` and `CanvasHintHandle.close()`.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [

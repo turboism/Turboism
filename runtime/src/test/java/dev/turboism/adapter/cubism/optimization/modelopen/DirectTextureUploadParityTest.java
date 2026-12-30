@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Transparency;
@@ -33,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 
 public final class DirectTextureUploadParityTest {
@@ -971,6 +973,257 @@ public final class DirectTextureUploadParityTest {
         }
     }
 
+    @Test
+    void activeLoadSessionCachesUnpackStateAndBatchesDeferredGlErrorCheck() throws Exception {
+        final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        ModelOpenFlowBridge.abortDocumentLoad();
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage img1 = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage img2 = buildSyntheticLargeImage(48, 24, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage img3 = buildSyntheticLargeImage(37, 29, BufferedImage.TYPE_INT_ARGB);
+
+            // Part 1: Active session closed by GlFrameLifecycleHooks.notifyRenderFrameCompleted().
+            ModelOpenFlowBridge.beginFactoryOpen();
+            ModelOpenFlowBridge.endDocumentLoad();
+            env.resetRecording(4, 0, 0, 0);
+
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img1, true, false) & 1L);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img2, true, false) & 1L);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img3, false, false) & 1L);
+
+            // Only 1 group of 4 glGetIntegerv queries across all 3 uploads; 0 sync checkGlError calls yet.
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(0, env.checkGlErrorCalls);
+
+            // Frame completion flushes exactly 1 deferred checkGlError with the latest checkpoint label.
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
+            assertEquals(1, env.checkGlErrorCalls);
+            assertEquals(List.of("create texture"), env.checkGlErrorLabels);
+
+            // Part 2: Active session closed by onTextureUploadCompleted() when all scheduled prepacks finish.
+            ModelOpenFlowBridge.beginFactoryOpen();
+            final long sessionId = ModelOpenFlowBridge.loadSessionGeneration();
+            DirectTextureUploadBridge.offerPrepackedRgba(img1, 32, 32, false, sessionId);
+            DirectTextureUploadBridge.offerPrepackedRgba(img2, 48, 24, false, sessionId);
+            ModelOpenFlowBridge.recordScheduledPrepackCount(sessionId, 2);
+            ModelOpenFlowBridge.endDocumentLoad();
+            env.resetRecording(4, 0, 0, 0);
+
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img1, false, false) & 1L);
+            assertTrue(ModelOpenFlowBridge.isLoadSessionActive());
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(0, env.checkGlErrorCalls);
+
+            // Consuming the final scheduled prepack closes the session and flushes checkGlError once.
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img2, true, false) & 1L);
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(1, env.checkGlErrorCalls);
+            assertEquals(List.of("generate mipmap (GL3)"), env.checkGlErrorLabels);
+
+            // Part 3: Outside load session, glGetIntegerv runs per texture and mipmap checks coalesce to 1.
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img1, true, false) & 1L);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img2, false, false) & 1L);
+            assertEquals(8, env.glGetIntegervCalls);
+            assertEquals(2, env.checkGlErrorCalls);
+            assertEquals(List.of("generate mipmap (GL3)", "create texture"), env.checkGlErrorLabels);
+        } finally {
+            restoreSystemProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, prevProp);
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void deferredGlErrorKillSwitchRestoresPerTextureSynchronousChecks() throws Exception {
+        final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        ModelOpenFlowBridge.abortDocumentLoad();
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            System.setProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, "false");
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+
+            // Inside active session with deferred disabled: 2 sync checks per mipmapped texture, unpack still cached.
+            ModelOpenFlowBridge.beginFactoryOpen();
+            ModelOpenFlowBridge.endDocumentLoad();
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img, true, false) & 1L);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img, true, false) & 1L);
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(4, env.checkGlErrorCalls);
+            assertEquals(
+                    List.of("create texture", "generate mipmap (GL3)", "create texture", "generate mipmap (GL3)"),
+                    env.checkGlErrorLabels);
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+            assertEquals(4, env.checkGlErrorCalls);
+
+            // Outside session with deferred disabled: still 2 sync checks for mipmapped texture.
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img, true, false) & 1L);
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(2, env.checkGlErrorCalls);
+            assertEquals(List.of("create texture", "generate mipmap (GL3)"), env.checkGlErrorLabels);
+        } finally {
+            restoreSystemProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, prevProp);
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void contextSwitchTextureIoFallbackAndExceptionInvalidateCacheAndFlushPendingErrors() throws Exception {
+        final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        ModelOpenFlowBridge.abortDocumentLoad();
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final FakeJoglEnv envA = FakeJoglEnv.create(true);
+            final FakeJoglEnv envB = FakeJoglEnv.create(true);
+            final FakeJoglEnv textureIoEnv = FakeJoglEnv.create(false);
+            final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+
+            ModelOpenFlowBridge.beginFactoryOpen();
+            ModelOpenFlowBridge.endDocumentLoad();
+
+            // 1. Upload on envA -> cached unpack (4 calls), deferred checkGlError (0 calls).
+            envA.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(envA.shader, envA.gl3, img, true, false) & 1L);
+            assertEquals(4, envA.glGetIntegervCalls);
+            assertEquals(0, envA.checkGlErrorCalls);
+
+            // 2. Switch shader instance on same gl3 -> flushes prior checkpoint immediately, unpack cache remains
+            // valid.
+            final Object shaderA2 = envA.newShader();
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(shaderA2, envA.gl3, img, false, false) & 1L);
+            assertEquals(4, envA.glGetIntegervCalls);
+            assertEquals(1, envA.checkGlErrorCalls);
+            assertEquals(List.of("generate mipmap (GL3)"), envA.checkGlErrorLabels);
+
+            // 3. Switch gl3 instance to envB -> flushes envA checkpoint and queries envB unpack state fresh.
+            envB.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(envB.shader, envB.gl3, img, true, false) & 1L);
+            assertEquals(2, envA.checkGlErrorCalls);
+            assertEquals(4, envB.glGetIntegervCalls);
+            assertEquals(0, envB.checkGlErrorCalls);
+
+            // 4. Fallback uploadViaTextureIo() -> flushes envB checkpoint, defers textureIoEnv check, invalidates
+            // unpack cache.
+            textureIoEnv.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(textureIoEnv.shader, textureIoEnv.gl3, img, false, false)
+                            & 1L);
+            assertEquals(1, envB.checkGlErrorCalls);
+            assertEquals(0, textureIoEnv.checkGlErrorCalls);
+
+            // Returning to envB must re-query glGetIntegerv because uploadViaTextureIo invalidated unpack cache,
+            // and must flush textureIoEnv's pending check.
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(envB.shader, envB.gl3, img, false, false) & 1L);
+            assertEquals(1, textureIoEnv.checkGlErrorCalls);
+            assertEquals(8, envB.glGetIntegervCalls);
+            assertEquals(1, envB.checkGlErrorCalls);
+
+            // 5. Upload exception flushes pending checkpoint immediately and invalidates unpack cache.
+            envB.throwOnTexImage2D = true;
+            assertThrows(
+                    RuntimeException.class,
+                    () -> DirectTextureUploadBridge.tryUploadFlagged(envB.shader, envB.gl3, img, false, false));
+            assertEquals(2, envB.checkGlErrorCalls);
+
+            // Next upload on envB must re-query glGetIntegerv (4 more calls -> 12 total).
+            envB.throwOnTexImage2D = false;
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(envB.shader, envB.gl3, img, false, false) & 1L);
+            assertEquals(12, envB.glGetIntegervCalls);
+
+            // 6. Non-GL-thread teardown (abortDocumentLoad / onDocumentClosed) discards pending checkpoint via epoch
+            // without invoking GL on the calling thread.
+            final Thread teardownThread = new Thread(ModelOpenFlowBridge::onDocumentClosed, "test-non-gl-teardown");
+            teardownThread.start();
+            teardownThread.join(TimeUnit.SECONDS.toMillis(5));
+            assertFalse(teardownThread.isAlive());
+            assertEquals(2, envB.checkGlErrorCalls);
+            assertFalse(ModelOpenFlowBridge.isLoadSessionActive());
+        } finally {
+            restoreSystemProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, prevProp);
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void activeSessionCachedUnpackStateStrictlyRestoresNonDefaultUnpackState() throws Exception {
+        final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        ModelOpenFlowBridge.abortDocumentLoad();
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage oddImg = buildSyntheticLargeImage(37, 29, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage evenImg = buildSyntheticLargeImage(48, 32, BufferedImage.TYPE_INT_ARGB);
+
+            ModelOpenFlowBridge.beginFactoryOpen();
+            ModelOpenFlowBridge.endDocumentLoad();
+            env.resetRecording(8, 19, 4, 3);
+
+            // First upload queries unpack state once (4 calls), applies & restores all 4 non-default parameters.
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, oddImg, false, false) & 1L);
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(1, env.uploadObservedAlignment);
+            assertEquals(0, env.uploadObservedRowLength);
+            assertEquals(0, env.uploadObservedSkipRows);
+            assertEquals(0, env.uploadObservedSkipPixels);
+            assertEquals(8, env.unpackAlignment);
+            assertEquals(19, env.unpackRowLength);
+            assertEquals(4, env.unpackSkipRows);
+            assertEquals(3, env.unpackSkipPixels);
+
+            // Second upload reuses cached unpack baseline (still 4 glGetIntegerv calls) and still applies/restores.
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, evenImg, false, false) & 1L);
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(8, env.uploadObservedAlignment);
+            assertEquals(0, env.uploadObservedRowLength);
+            assertEquals(0, env.uploadObservedSkipRows);
+            assertEquals(0, env.uploadObservedSkipPixels);
+            assertEquals(8, env.unpackAlignment);
+            assertEquals(19, env.unpackRowLength);
+            assertEquals(4, env.unpackSkipRows);
+            assertEquals(3, env.unpackSkipPixels);
+
+            // Third upload with odd width again resets alignment=1 during upload and restores alignment=8 afterward.
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, oddImg, false, false) & 1L);
+            assertEquals(4, env.glGetIntegervCalls);
+            assertEquals(1, env.uploadObservedAlignment);
+            assertEquals(8, env.unpackAlignment);
+            assertEquals(19, env.unpackRowLength);
+            assertEquals(4, env.unpackSkipRows);
+            assertEquals(3, env.unpackSkipPixels);
+
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+            assertEquals(1, env.checkGlErrorCalls);
+        } finally {
+            restoreSystemProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, prevProp);
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    private static void restoreSystemProperty(final String key, final String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, previousValue);
+        }
+    }
+
     public static long prepackedCacheBytesForTest() {
         return DirectTextureUploadBridge.prepackedCacheBytes();
     }
@@ -1087,12 +1340,15 @@ public final class DirectTextureUploadParityTest {
     private static final class FakeJoglEnv {
         final Object gl3;
         final Object shader;
+        private final Class<?> shaderClass;
+        private final BiConsumer<Object, String> errorCallback;
         final List<Long> allocSizes = new ArrayList<>();
         final List<byte[]> texImage2dUploads = new ArrayList<>();
         final List<byte[]> subImages = new ArrayList<>();
         final List<Integer> subImageYOffsets = new ArrayList<>();
         final List<Integer> subImageHeights = new ArrayList<>();
         final List<Integer> deletedTextures = new ArrayList<>();
+        final List<String> checkGlErrorLabels = new ArrayList<>();
         int unpackAlignment = 4;
         int unpackRowLength;
         int unpackSkipRows;
@@ -1101,6 +1357,8 @@ public final class DirectTextureUploadParityTest {
         int uploadObservedRowLength;
         int uploadObservedSkipRows;
         int uploadObservedSkipPixels;
+        int glGetIntegervCalls;
+        int checkGlErrorCalls;
         int pixelStoreCalls;
         int alignmentPixelStoreCalls;
         int glEnableCalls;
@@ -1115,12 +1373,23 @@ public final class DirectTextureUploadParityTest {
         int wrapT;
         int boundTexture;
         boolean mipmapGenerated;
+        boolean throwOnTexImage2D;
         boolean throwOnSubImage;
         final AtomicInteger nextTexId = new AtomicInteger(100);
 
-        private FakeJoglEnv(final Object gl3, final Object shader) {
+        private FakeJoglEnv(
+                final Object gl3,
+                final Object shader,
+                final Class<?> shaderClass,
+                final BiConsumer<Object, String> errorCallback) {
             this.gl3 = gl3;
             this.shader = shader;
+            this.shaderClass = shaderClass;
+            this.errorCallback = errorCallback;
+        }
+
+        Object newShader() throws Exception {
+            return shaderClass.getConstructor(BiConsumer.class).newInstance(errorCallback);
         }
 
         void resetRecording(final int align, final int rowLen, final int skipRows, final int skipPixels) {
@@ -1130,6 +1399,7 @@ public final class DirectTextureUploadParityTest {
             subImageYOffsets.clear();
             subImageHeights.clear();
             deletedTextures.clear();
+            checkGlErrorLabels.clear();
             unpackAlignment = align;
             unpackRowLength = rowLen;
             unpackSkipRows = skipRows;
@@ -1138,6 +1408,8 @@ public final class DirectTextureUploadParityTest {
             uploadObservedRowLength = -1;
             uploadObservedSkipRows = -1;
             uploadObservedSkipPixels = -1;
+            glGetIntegervCalls = 0;
+            checkGlErrorCalls = 0;
             pixelStoreCalls = 0;
             alignmentPixelStoreCalls = 0;
             glEnableCalls = 0;
@@ -1233,6 +1505,9 @@ public final class DirectTextureUploadParityTest {
                                 yield null;
                             }
                             case "glTexImage2D" -> {
+                                if (env.throwOnTexImage2D) {
+                                    throw new RuntimeException("injected glTexImage2D failure");
+                                }
                                 env.allocSizes.add((long) (int) args[3] * (int) args[4] * 4L);
                                 if (args[8] instanceof ByteBuffer buf) {
                                     env.uploadObservedAlignment = env.unpackAlignment;
@@ -1262,6 +1537,7 @@ public final class DirectTextureUploadParityTest {
                                 yield null;
                             }
                             case "glGetIntegerv" -> {
+                                env.glGetIntegervCalls++;
                                 final int pname = (int) args[0];
                                 final int[] out = (int[]) args[1];
                                 final int off = (int) args[2];
@@ -1310,8 +1586,16 @@ public final class DirectTextureUploadParityTest {
                         };
                     });
             textureIoClass.getField("NEXT_TEXTURE").set(null, texInstance);
-            final FakeJoglEnv env =
-                    new FakeJoglEnv(gl3Proxy, shaderClass.getConstructor().newInstance());
+            final BiConsumer<Object, String> errorCallback = (gl, label) -> {
+                final FakeJoglEnv env = holder[0];
+                if (env != null) {
+                    env.checkGlErrorCalls++;
+                    env.checkGlErrorLabels.add(label);
+                }
+            };
+            final Object shaderInstance =
+                    shaderClass.getConstructor(BiConsumer.class).newInstance(errorCallback);
+            final FakeJoglEnv env = new FakeJoglEnv(gl3Proxy, shaderInstance, shaderClass, errorCallback);
             holder[0] = env;
             return env;
         }
@@ -1530,12 +1814,27 @@ public final class DirectTextureUploadParityTest {
                     null,
                     "java/lang/Object",
                     null);
-            final var init = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            cw.visitField(
+                            org.objectweb.asm.Opcodes.ACC_PRIVATE | org.objectweb.asm.Opcodes.ACC_FINAL,
+                            "callback",
+                            "Ljava/util/function/BiConsumer;",
+                            null,
+                            null)
+                    .visitEnd();
+            final var init = cw.visitMethod(
+                    org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/function/BiConsumer;)V", null, null);
             init.visitCode();
             init.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
             init.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+            init.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 1);
+            init.visitFieldInsn(
+                    org.objectweb.asm.Opcodes.PUTFIELD,
+                    "test/FakeShader",
+                    "callback",
+                    "Ljava/util/function/BiConsumer;");
             init.visitInsn(org.objectweb.asm.Opcodes.RETURN);
-            init.visitMaxs(1, 1);
+            init.visitMaxs(2, 2);
             init.visitEnd();
             final var err = cw.visitMethod(
                     org.objectweb.asm.Opcodes.ACC_PUBLIC,
@@ -1544,9 +1843,23 @@ public final class DirectTextureUploadParityTest {
                     null,
                     null);
             err.visitCode();
+            err.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+            err.visitFieldInsn(
+                    org.objectweb.asm.Opcodes.GETFIELD,
+                    "test/FakeShader",
+                    "callback",
+                    "Ljava/util/function/BiConsumer;");
+            err.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 1);
+            err.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 2);
+            err.visitMethodInsn(
+                    org.objectweb.asm.Opcodes.INVOKEINTERFACE,
+                    "java/util/function/BiConsumer",
+                    "accept",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                    true);
             err.visitInsn(org.objectweb.asm.Opcodes.ICONST_0);
             err.visitInsn(org.objectweb.asm.Opcodes.IRETURN);
-            err.visitMaxs(1, 4);
+            err.visitMaxs(3, 4);
             err.visitEnd();
             cw.visitEnd();
             return cw.toByteArray();

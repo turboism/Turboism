@@ -594,6 +594,14 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     @Override
+    public void availableCommandDescriptors(
+            final AcpClient source,
+            final String sessionId,
+            final List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> commands) {
+        streamDispatch.publishCommands(source, sessionId);
+    }
+
+    @Override
     public void plan(final AcpClient source, final String sessionId, final List<AcpPlanTracker.Item> entries) {
         streamDispatch.sourceEvent(source, sessionId, new AcpStreamDispatch.PlanEvent(entries));
     }

@@ -628,8 +628,8 @@ class HookInstallPipelineTest {
         assertTrue(sawConcurrentOverlap.get(), "eligible weaves must run prepareReadOnly concurrently");
         assertEquals(2, prepareThreads.size());
         assertTrue(
-                prepareThreads.stream().allMatch(name -> name.startsWith("turboism-hook-prepare")),
-                "parallel read-only prepare must run on the bounded prepare lane: " + prepareThreads);
+                prepareThreads.stream().allMatch(name -> name.startsWith("turboism-hook-phase")),
+                "parallel read-only prepare must run on the shared phase pool: " + prepareThreads);
         assertEquals(
                 List.of(
                         "gateway",
@@ -850,6 +850,292 @@ class HookInstallPipelineTest {
                 events,
                 "out-of-order parallel completion and middle failure must preserve declaration order for serial registration and finish");
     }
+
+    @Test
+    void resolvePhaseThreadCountScalesWithAvailableProcessorsCapsAndHonorsOverride() {
+        assertEquals(1, HookInstallPipeline.resolvePhaseThreadCount(1, 16, null));
+        assertEquals(2, HookInstallPipeline.resolvePhaseThreadCount(4, 1, null));
+        assertEquals(2, HookInstallPipeline.resolvePhaseThreadCount(4, 2, null));
+        assertEquals(4, HookInstallPipeline.resolvePhaseThreadCount(10, 4, null));
+        assertEquals(8, HookInstallPipeline.resolvePhaseThreadCount(10, 8, null));
+        assertEquals(10, HookInstallPipeline.resolvePhaseThreadCount(10, 16, null));
+        assertEquals(16, HookInstallPipeline.resolvePhaseThreadCount(32, 64, null));
+
+        // Explicit system property override is respected up to workItems and hard cap (32).
+        assertEquals(3, HookInstallPipeline.resolvePhaseThreadCount(10, 16, "3"));
+        assertEquals(10, HookInstallPipeline.resolvePhaseThreadCount(10, 16, "24"));
+        assertEquals(32, HookInstallPipeline.resolvePhaseThreadCount(40, 64, "99"));
+
+        // Invalid or non-positive overrides fall back to adaptive CPU sizing.
+        assertEquals(8, HookInstallPipeline.resolvePhaseThreadCount(10, 8, "0"));
+        assertEquals(8, HookInstallPipeline.resolvePhaseThreadCount(10, 8, "-4"));
+        assertEquals(8, HookInstallPipeline.resolvePhaseThreadCount(10, 8, "not-a-number"));
+    }
+
+    @Test
+    void sharedPhasePoolIsReusedAcrossConcurrentPrecaptureBindAndParallelPrepare() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(instrumentation).build();
+
+        final java.util.Set<String> precaptureThreads =
+                java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        final java.util.Set<String> bindThreads = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        final java.util.Set<String> prepareThreads = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+        final java.util.concurrent.CountDownLatch precaptureOverlap = new java.util.concurrent.CountDownLatch(2);
+        final java.util.concurrent.atomic.AtomicBoolean sawPrecaptureConcurrency =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        final HookContributor first = new HookContributor() {
+            @Override
+            public String id() {
+                return "shared-first";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                precaptureThreads.add(Thread.currentThread().getName());
+                precaptureOverlap.countDown();
+                try {
+                    if (precaptureOverlap.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        sawPrecaptureConcurrency.set(true);
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+                return List.of(FirstTarget.class, SecondTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                bindThreads.add(Thread.currentThread().getName());
+                WeaveDeferral.defer(new ParallelFakeWeave(
+                        events,
+                        "first",
+                        FirstTarget.class,
+                        () -> prepareThreads.add(Thread.currentThread().getName())));
+                return () -> events.add("close:shared-first");
+            }
+        };
+
+        final HookContributor second = new HookContributor() {
+            @Override
+            public String id() {
+                return "shared-second";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                precaptureThreads.add(Thread.currentThread().getName());
+                precaptureOverlap.countDown();
+                try {
+                    if (precaptureOverlap.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        sawPrecaptureConcurrency.set(true);
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+                return List.of(SecondTarget.class, ThirdTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                bindThreads.add(Thread.currentThread().getName());
+                WeaveDeferral.defer(new ParallelFakeWeave(
+                        events,
+                        "second",
+                        SecondTarget.class,
+                        () -> prepareThreads.add(Thread.currentThread().getName())));
+                return () -> events.add("close:shared-second");
+            }
+        };
+
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final List<HookContributor> installed = pipeline(retransform).installPhase(List.of(first, second), PHASE, env);
+
+        assertEquals(List.of(first, second), installed);
+        assertTrue(
+                sawPrecaptureConcurrency.get(), "precaptureTargets must execute concurrently on the shared phase pool");
+        assertTrue(
+                precaptureThreads.stream().allMatch(n -> n.startsWith("turboism-hook-phase")),
+                "precapture threads must use shared phase pool: " + precaptureThreads);
+        assertTrue(
+                bindThreads.stream().allMatch(n -> n.startsWith("turboism-hook-phase")),
+                "bind threads must use shared phase pool: " + bindThreads);
+        assertTrue(
+                prepareThreads.stream().allMatch(n -> n.startsWith("turboism-hook-phase")),
+                "prepare threads must use shared phase pool: " + prepareThreads);
+        assertEquals(
+                List.of(List.of(FirstTarget.class, SecondTarget.class, ThirdTarget.class)),
+                retransformCalls,
+                "precapture targets must be deduplicated in strict manifest declaration order");
+    }
+
+    @Test
+    void concurrentPrecaptureIsolatesNonFatalFailuresAndPropagatesFatalErrors() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(instrumentation).build();
+
+        final HookContributor failingPrecapture = new HookContributor() {
+            @Override
+            public String id() {
+                return "precapture-fail";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                throw new IllegalStateException("injected precapture failure");
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+        final HookContributor healthyPrecapture = new HookContributor() {
+            @Override
+            public String id() {
+                return "precapture-healthy";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                return List.of(FirstTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+
+        final List<HookContributor> installed = pipeline(new FakeRetransform(events, true, false))
+                .installPhase(List.of(failingPrecapture, healthyPrecapture), PHASE, env);
+        assertEquals(List.of(failingPrecapture, healthyPrecapture), installed);
+        assertEquals(
+                List.of(List.of(FirstTarget.class)),
+                retransformCalls,
+                "non-fatal precapture failure must be isolated without blocking healthy siblings");
+
+        final HookContributor fatalPrecapture = new HookContributor() {
+            @Override
+            public String id() {
+                return "precapture-fatal";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public List<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                throw new OutOfMemoryError("fatal precapture error");
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+
+        final OutOfMemoryError thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                OutOfMemoryError.class,
+                () -> pipeline(new FakeRetransform(events, true, false))
+                        .installPhase(List.of(fatalPrecapture, healthyPrecapture), PHASE, env));
+        assertEquals("fatal precapture error", thrown.getMessage());
+    }
+
+    @Test
+    void installPhaseRecordsSubPhaseMetricsOnStartupTimeline() {
+        final dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline timeline =
+                new dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline(System.nanoTime());
+        final HookEnvironment env =
+                HookEnvironment.builder().startupTimeline(timeline).build();
+        final DeferredWeave parallelA = new ParallelFakeWeave(events, "a", FirstTarget.class, () -> {
+            HookInstallCostProbe.recordReferenceRead(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(4L));
+        });
+        final DeferredWeave parallelB = new ParallelFakeWeave(events, "b", SecondTarget.class, () -> {
+            HookInstallCostProbe.recordReferenceRead(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(6L));
+        });
+        final HookContributor first = FakeContributor.deferring("first", events, parallelA);
+        final HookContributor second = FakeContributor.deferring("second", events, parallelB);
+
+        final List<HookContributor> installed =
+                pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(first, second), PHASE, env);
+
+        assertEquals(List.of(first, second), installed);
+        final dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline.HookPhaseMetrics metrics =
+                timeline.snapshot().hookPhases().get(PHASE.name());
+        org.junit.jupiter.api.Assertions.assertNotNull(metrics);
+        assertEquals(1L, metrics.batchRetransforms());
+        assertEquals(2L, metrics.referenceReads());
+        assertEquals(10L, metrics.referenceReadMs());
+        assertTrue(metrics.precaptureMs() >= 0L);
+        assertTrue(metrics.bindMs() >= 0L);
+        assertTrue(metrics.prepareMs() >= 0L);
+        assertTrue(metrics.retransformMs() >= 0L);
+    }
+
+    private static final class ThirdTarget {}
 
     @FunctionalInterface
     private interface ThrowingAction {
