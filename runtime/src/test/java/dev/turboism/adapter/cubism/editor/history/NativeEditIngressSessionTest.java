@@ -967,6 +967,55 @@ public class NativeEditIngressSessionTest {
         fixture.session.close();
     }
 
+    @Test
+    void standaloneNativeManagerRejectsPendingGroupAndRecordsObservedNativeGroupCountForCompleteGroup() {
+        final Fixture fixture = new Fixture();
+        final VerifiedMemberResolver groupResolver = groupedResolver(fixture.manager);
+        assertTrue(fixture.session.bind(1L, groupResolver));
+
+        try {
+            final NativeUndoIngressObserverTest.Manager standalone = new NativeUndoIngressObserverTest.Manager();
+
+            // 1. Standalone GroupUndo with a pending post-state child (brush edit followed by an opaque child ->
+            //    earlier child is withheld with history.detail.post-state-unavailable).
+            final StandaloneBrushDouble liveBrush = new StandaloneBrushDouble("brush-s1", "Final", "SPLINE", 1.5f);
+            final StandaloneSimpleEntry earlier = new StandaloneSimpleEntry(
+                    "Rename 1", new StandaloneBrushUndoPayload(liveBrush, "Before1", "SPLINE", 1.5f));
+            final NativeUndoIngressObserverTest.Entry opaqueChild =
+                    new NativeUndoIngressObserverTest.Entry("Opaque Host Child");
+            final NativeEditIngressTest.GroupBasicDataEntry pendingGroup =
+                    new NativeEditIngressTest.GroupBasicDataEntry(
+                            "Pending Standalone Group", List.of(earlier, opaqueChild));
+
+            // 2. Complete standalone GroupUndo containing 1 semantic child + 1 NO_CHANGE child
+            //    (observedChildCount=1, observedNativeGroupCount=2).
+            final PartMembershipEntry semanticChild = new PartMembershipEntry("BodyMesh", true);
+            final StandaloneBrushDouble unchangedBrush = new StandaloneBrushDouble("brush-s2", "Same", "SPLINE", 1.5f);
+            final StandaloneSimpleEntry noChangeChild = new StandaloneSimpleEntry(
+                    "NoOp Brush", new StandaloneBrushUndoPayload(unchangedBrush, "Same", "SPLINE", 1.5f));
+            final NativeEditIngressTest.GroupBasicDataEntry completeGroup =
+                    new NativeEditIngressTest.GroupBasicDataEntry(
+                            "Complete Standalone Group", List.of(semanticChild, noChangeChild));
+
+            NativeUndoManagerBridge.observeIngress().accept(standalone, pendingGroup);
+            NativeUndoManagerBridge.observeIngress().accept(standalone, completeGroup);
+            fixture.runPosted();
+
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(pendingGroup).isEmpty(),
+                    "standalone GroupUndo with pending post-state child must not be persisted");
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(completeGroup).isPresent(),
+                    "complete standalone GroupUndo must be persisted");
+            assertEquals(
+                    java.util.OptionalInt.of(2),
+                    EditorHistoryMetadataRegistry.metadata(completeGroup).observedNativeGroupCount(),
+                    "standalone GroupUndo must persist unfiltered observedNativeGroupCount");
+        } finally {
+            fixture.session.close();
+        }
+    }
+
     /** One session wired to a host double, with the posted work kept for the test to run. */
     private final class Fixture {
         private final List<Runnable> posted = new ArrayList<>();
@@ -1302,4 +1351,266 @@ public class NativeEditIngressSessionTest {
     public record SourceId(String value) {}
 
     public record PartId(String value) {}
+
+    private static VerifiedMemberResolver groupedResolver(final NativeUndoIngressObserverTest.Manager manager) {
+        final ArrayList<StaticSelector> all = new ArrayList<>();
+        all.add(StaticSelector.classSelector("cubism.editor-model.app-controller.class", internal(App.class)));
+        all.add(StaticSelector.staticMethod(
+                "cubism.editor-model.app-controller.instance",
+                internal(App.class),
+                "instance",
+                "()L" + internal(App.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        all.add(method(
+                "cubism.editor-model.app-controller.current-document",
+                App.class,
+                "currentDocument",
+                "()L" + internal(Document.class) + ";"));
+        all.add(StaticSelector.classSelector("cubism.editor-model.modeling-document.class", internal(Document.class)));
+        all.add(method(
+                "cubism.editor-history.document.undo-manager",
+                Document.class,
+                "undoManager",
+                "()L" + internal(NativeUndoIngressObserverTest.Manager.class) + ";"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.manager.class", internal(NativeUndoIngressObserverTest.Manager.class)));
+        all.add(method(
+                "cubism.editor-history.manager.entries",
+                NativeUndoIngressObserverTest.Manager.class,
+                "entries",
+                "()Ljava/util/List;"));
+        all.add(method(
+                "cubism.editor-history.manager.position",
+                NativeUndoIngressObserverTest.Manager.class,
+                "position",
+                "()I"));
+        all.add(method(
+                "cubism.editor-history.entry.presentation-name",
+                NativeUndoIngressObserverTest.Entry.class,
+                "presentationName",
+                "()Ljava/lang/String;"));
+        all.add(StaticSelector.classSelector(
+                NativeUndoIngressObserver.LISTENER_CLASS_ALIAS,
+                internal(NativeUndoIngressObserverTest.Listener.class)));
+        all.add(method(
+                NativeUndoIngressObserver.LISTENER_ADD_ALIAS,
+                NativeUndoIngressObserverTest.Manager.class,
+                "addUndoStateChangeListener",
+                "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"));
+        all.add(method(
+                NativeUndoIngressObserver.LISTENER_REMOVE_ALIAS,
+                NativeUndoIngressObserverTest.Manager.class,
+                "removeUndoStateChangeListener",
+                "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.group.class",
+                internal(NativeEditIngressTest.GroupBasicDataEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.group.edits",
+                NativeEditIngressTest.GroupBasicDataEntry.class,
+                "getEdits",
+                "()Ljava/util/List;"));
+        all.add(method(
+                "cubism.editor-history.semantic.group.count",
+                NativeEditIngressTest.GroupBasicDataEntry.class,
+                "getCount",
+                "()I"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(StandaloneSimpleEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                StandaloneSimpleEntry.class,
+                "getTarget",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.undo",
+                StandaloneSimpleEntry.class,
+                "getUndoData",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.redo",
+                StandaloneSimpleEntry.class,
+                "getRedoData",
+                "()Ljava/lang/Object;"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.art-path-brush-undo.class",
+                internal(StandaloneBrushUndoPayload.class)));
+        final int pf = java.lang.reflect.Modifier.PUBLIC | java.lang.reflect.Modifier.FINAL;
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.original",
+                internal(StandaloneBrushUndoPayload.class),
+                "original",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.name",
+                internal(StandaloneBrushUndoPayload.class),
+                "name",
+                "Ljava/lang/String;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type",
+                internal(StandaloneBrushUndoPayload.class),
+                "drawingCurveType",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.width-coefficient",
+                internal(StandaloneBrushUndoPayload.class),
+                "widthCoefficient",
+                "F",
+                pf));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-brush.class", internal(StandaloneBrushDouble.class)));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.id",
+                StandaloneBrushDouble.class,
+                "getId",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.guid",
+                StandaloneBrushDouble.class,
+                "getGuid",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.name",
+                StandaloneBrushDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.drawing-curve-type",
+                StandaloneBrushDouble.class,
+                "getDrawingCurveType",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.width-coefficient",
+                StandaloneBrushDouble.class,
+                "getWidthCoefficient",
+                "()F"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.part-membership.class", internal(PartMembershipEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.part",
+                PartMembershipEntry.class,
+                "getPart",
+                "()L" + internal(PartSourceDouble.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.child",
+                PartMembershipEntry.class,
+                "getChild",
+                "()L" + internal(ArtMeshDouble.class) + ";"));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.index",
+                PartMembershipEntry.class,
+                "getInsertIndex",
+                "()I"));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.is-add", PartMembershipEntry.class, "isAdd", "()Z"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.part-source.class", internal(PartSourceDouble.class)));
+        all.add(method(
+                "cubism.editor-model.part-source.id",
+                PartSourceDouble.class,
+                "id",
+                "()L" + internal(PartId.class) + ";"));
+        all.add(method("cubism.editor-model.part-id.value", PartId.class, "value", "()Ljava/lang/String;"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.art-path-source.class", internal(PartId.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpDouble.class)));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.rotation-source.class", internal(RotationDouble.class)));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable-source.id",
+                ControllableSource.class,
+                "id",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                SourceBase.class,
+                "getLocalName",
+                "()Ljava/lang/String;"));
+        all.add(method("cubism.editor-model.id.value", SourceId.class, "value", "()Ljava/lang/String;"));
+        all.add(method("cubism.editor-model.guid.value", SourceId.class, "value", "()Ljava/lang/String;"));
+        new App(manager);
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                all,
+                NativeEditIngressSessionTest.class.getClassLoader());
+    }
+
+    public static final class StandaloneBrushDouble {
+        private final SourceId id;
+        private final String name;
+        private final Object drawingCurveType;
+        private final float widthCoefficient;
+
+        StandaloneBrushDouble(
+                final String id, final String name, final Object drawingCurveType, final float widthCoefficient) {
+            this.id = new SourceId(id);
+            this.name = name;
+            this.drawingCurveType = drawingCurveType;
+            this.widthCoefficient = widthCoefficient;
+        }
+
+        public SourceId getId() {
+            return id;
+        }
+
+        public SourceId getGuid() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public Object getDrawingCurveType() {
+            return drawingCurveType;
+        }
+
+        public float getWidthCoefficient() {
+            return widthCoefficient;
+        }
+    }
+
+    public static final class StandaloneBrushUndoPayload {
+        public final Object original;
+        public final String name;
+        public final Object drawingCurveType;
+        public final float widthCoefficient;
+
+        StandaloneBrushUndoPayload(
+                final Object original, final String name, final Object drawingCurveType, final float widthCoefficient) {
+            this.original = original;
+            this.name = name;
+            this.drawingCurveType = drawingCurveType;
+            this.widthCoefficient = widthCoefficient;
+        }
+    }
+
+    public static final class StandaloneSimpleEntry extends NativeUndoIngressObserverTest.Entry {
+        private final Object target;
+        private final Object undoData;
+
+        StandaloneSimpleEntry(final String name, final Object undoData) {
+            super(name);
+            this.target = undoData;
+            this.undoData = undoData;
+        }
+
+        public Object getTarget() {
+            return target;
+        }
+
+        public Object getUndoData() {
+            return undoData;
+        }
+
+        public Object getRedoData() {
+            return null;
+        }
+    }
 }

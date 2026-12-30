@@ -49,26 +49,13 @@ final class EditorTextureLibraryAccess {
     private static final String MODEL_IMAGE_GROUPS = "cubism.editor-model.texture-manager.model-image-groups";
     private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
     private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
-    private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
     private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
     private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";
     private static final String MODEL_IMAGE_MEMO = "cubism.editor-model.model-image.memo";
 
     private static final String OPERATION_ID = "cubism.texture.write";
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
-    private static final String UNDO_FORCE_REDO = "cubism.editor-model.texture-undo.force-redo";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String UPDATE_PART_PALETTE = "cubism.editor-model.complete-pack.update-part-palette";
-    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
 
-    private static final String GROUP_CREATE = "cubism.editor-model.model-image-group.create";
-    private static final String ATLAS_CREATE = "cubism.editor-model.texture-atlas.create";
-    private static final String ADD_MODEL_IMAGE_GROUP = "cubism.editor-model.texture-handler.add-model-image-group";
-    private static final String REMOVE_MODEL_IMAGE = "cubism.editor-model.texture-handler.remove-model-image";
     private static final String ADD_TEXTURE_ATLAS = "cubism.editor-model.texture-handler.add-texture-atlas";
     private static final String REMOVE_TEXTURE_ATLAS = "cubism.editor-model.texture-handler.remove-texture-atlas";
     private static final String REMOVE_RAW_IMAGE = "cubism.editor-model.texture-handler.remove-raw-image";
