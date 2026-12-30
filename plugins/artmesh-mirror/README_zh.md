@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.artmesh-mirror
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.artmesh-mirror` |
 | 分类 | `modeling` |
 | 标签 | mesh, artmesh, editing, symmetry |
@@ -77,6 +77,10 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 轴未显示时，确认插件和画布按钮已启用，在普通建模模式选择图形网格，并检查运行时钩子可用性。对应点不跟随时，检查镜像位置附近是否存在可匹配顶点。
 
 ## 更新日志
+
+### 0.68.10
+
+- 在禁用镜像编辑进行插件清理时，防范生命周期否决异常中断清理流程。
 
 ### 0.68.9
 

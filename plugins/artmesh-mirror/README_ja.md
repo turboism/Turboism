@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.artmesh-mirror
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.9` |
+| バージョン | `0.68.10` |
 | プラグイン ID | `dev.turboism.plugin.artmesh-mirror` |
 | カテゴリ | `modeling` |
 | タグ | mesh, artmesh, editing, symmetry |
@@ -77,6 +77,10 @@ Turboism API: `[0.70.0,)`. Cubism Editor: [0.70.0,)0–[0.70.0,)4.
 軸が表示されない場合は、プラグインとボタンを有効にし、通常のモデリング画面でアートメッシュを選択してください。対応点が動かない場合は反射位置付近に頂点があるか確認してください。
 
 ## 変更履歴
+
+### 0.68.10
+
+- ミラー編集の無効化に伴うプラグイン終了処理で、ライフサイクルの拒否例外によってクリーンアップが中断されないよう保護しました。
 
 ### 0.68.9
 
