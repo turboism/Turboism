@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
@@ -14,11 +13,9 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlanRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationPasteKeyEntry;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
-import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -39,10 +36,12 @@ final class ProjectedScenePasteSupport {
 
     private final ProjectedScene scene;
     private final EditorTimelineAccessCore core;
+    private final ProjectedSceneTrackAccessor trackAccessor;
 
     private ProjectedScenePasteSupport(final ProjectedScene scene) {
         this.scene = scene;
         this.core = scene.core;
+        this.trackAccessor = new ProjectedSceneTrackAccessor(scene);
     }
 
     static AnimationBezierKeyPastePlan planBezierKeyPaste(
@@ -75,7 +74,7 @@ final class ProjectedScenePasteSupport {
         final Map<String, ProjectedTrack> trackByGuid = new LinkedHashMap<>();
         final Map<String, ProjectedAttribute> attrByGuid = new LinkedHashMap<>();
         final Map<String, Map<String, ProjectedAttribute>> paramAttrByTrackAndParamId = new LinkedHashMap<>();
-        collectLiveTracks(scene.tracks, trackByGuid, attrByGuid, paramAttrByTrackAndParamId);
+        trackAccessor.collectLiveTracks(scene.tracks, trackByGuid, attrByGuid, paramAttrByTrackAndParamId);
 
         final Map<String, Map<String, Object>> paramSourceByTrackAndParamId = new LinkedHashMap<>();
         final Set<String> seenTargetKeys = new LinkedHashSet<>();
@@ -118,9 +117,9 @@ final class ProjectedScenePasteSupport {
                             Optional.empty(),
                             Optional.of(paramId),
                             AnimationAttributeKind.FLOAT,
-                            readTrackStart(pt.trackSource, pt.startFrame()),
-                            readTrackDuration(pt.trackSource, pt.durationFrames()),
-                            readTrackEditable(pt.trackSource, pt.editable()),
+                            trackAccessor.readTrackStart(pt.trackSource, pt.startFrame()),
+                            trackAccessor.readTrackDuration(pt.trackSource, pt.durationFrames()),
+                            trackAccessor.readTrackEditable(pt.trackSource, pt.editable()),
                             true,
                             false,
                             false,
@@ -135,7 +134,7 @@ final class ProjectedScenePasteSupport {
         final AnimationBezierKeyPastePlanRequest planRequest = new AnimationBezierKeyPastePlanRequest(
                 scene.startFrame,
                 scene.durationFrames,
-                readLiveBezierRestricted(),
+                trackAccessor.readLiveBezierRestricted(),
                 request.offsetFrame(),
                 request.replaceExistingInRange(),
                 request.missingParameterPolicy(),
@@ -163,16 +162,16 @@ final class ProjectedScenePasteSupport {
                 Optional.of(pa.guid()),
                 pa.parameterId(),
                 pa.kind(),
-                readTrackStart(pt.trackSource, pt.startFrame()),
-                readTrackDuration(pt.trackSource, pt.durationFrames()),
-                readTrackEditable(pt.trackSource, pt.editable()),
-                readAttributeEditable(pa.nativeAttribute(), pa.editable()),
+                trackAccessor.readTrackStart(pt.trackSource, pt.startFrame()),
+                trackAccessor.readTrackDuration(pt.trackSource, pt.durationFrames()),
+                trackAccessor.readTrackEditable(pt.trackSource, pt.editable()),
+                trackAccessor.readAttributeEditable(pa.nativeAttribute(), pa.editable()),
                 readAttributeActive(pa.nativeAttribute(), pa.active()),
                 true,
                 pa.parameterId().isPresent(),
                 range != null ? OptionalDouble.of(range[0]) : OptionalDouble.empty(),
                 range != null ? OptionalDouble.of(range[1]) : OptionalDouble.empty(),
-                readLiveKeyframes(pa));
+                trackAccessor.readLiveKeyframes(pa));
     }
 
     private AnimationBezierKeyPasteResult execute(final AnimationBezierKeyPasteRequest request) {
@@ -268,7 +267,7 @@ final class ProjectedScenePasteSupport {
                             core.handles().trackCurve().attrRemoveValueAuto().invoke(nativeAttr, removeFrame);
                         }
                         for (final AnimationKeyframe kf : attrPlan.keyframesToWrite()) {
-                            writeKeyframe(attrPlan.kind(), nativeAttr, kf);
+                            trackAccessor.writeKeyframe(attrPlan.kind(), nativeAttr, kf);
                         }
 
                         if (attrPlan.kind() == AnimationAttributeKind.FLOAT) {
@@ -288,7 +287,7 @@ final class ProjectedScenePasteSupport {
                                                                 adj.curveType().get()));
                                     }
                                     if (adj.outHandle().isPresent()) {
-                                        writeBezierHandles(
+                                        trackAccessor.writeBezierHandles(
                                                 sequence,
                                                 adj.frame(),
                                                 null,
@@ -298,7 +297,7 @@ final class ProjectedScenePasteSupport {
                                 for (final AnimationKeyframe kf : attrPlan.keyframesToWrite()) {
                                     if (kf.inHandle().isPresent()
                                             || kf.outHandle().isPresent()) {
-                                        writeBezierHandles(
+                                        trackAccessor.writeBezierHandles(
                                                 sequence,
                                                 kf.frame(),
                                                 kf.inHandle().orElse(null),
@@ -325,53 +324,6 @@ final class ProjectedScenePasteSupport {
                 plan.createdAttributes(),
                 plan.activatedAttributes(),
                 plan.unmatchedParameters());
-    }
-
-    private void writeKeyframe(final AnimationAttributeKind kind, final Object nativeAttr, final AnimationKeyframe kf) {
-        if (kind == AnimationAttributeKind.POINT) {
-            final Point2 pt = kf.pointValue().orElseThrow();
-            core.handles().trackCurve().attrPtSetValueAuto().invoke(nativeAttr, kf.frame(), pt.x(), pt.y());
-            return;
-        }
-        final double val = kf.value().orElseThrow();
-        if (kind == AnimationAttributeKind.INTEGER) {
-            core.handles().trackCurve().attrISetValueAuto().invoke(nativeAttr, kf.frame(), val);
-            return;
-        }
-        final Object curveConst = core.curveTypeConstant(kf.curveType().orElse(AnimationCurveType.LINEAR));
-        core.setFloatKeyframeWithCurveType(nativeAttr, kf.frame(), val, curveConst);
-    }
-
-    private void writeBezierHandles(
-            final Object sequence,
-            final int frame,
-            final AnimationBezierHandle inHandle,
-            final AnimationBezierHandle outHandle) {
-        final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
-        if (point == null) {
-            throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
-        }
-        core.requireInstance(
-                "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-        if (inHandle != null) {
-            writeControlPoint(core.handles().trackCurve().bezierPointPrev().invoke(point), inHandle);
-        }
-        if (outHandle != null) {
-            writeControlPoint(core.handles().trackCurve().bezierPointNext().invoke(point), outHandle);
-        }
-    }
-
-    private void writeControlPoint(final Object controlPoint, final AnimationBezierHandle handle) {
-        if (controlPoint == null) {
-            throw new IllegalStateException("Bezier control point is unavailable for handle write.");
-        }
-        core.requireInstance(
-                "cubism.editor-model.bezier-ctrl-point.class",
-                controlPoint,
-                "Editor animation bezier control point is invalid.");
-        core.handles().trackCurve().bezierCtrlPointSetPos().invoke(controlPoint, handle.frame());
-        core.handles().trackCurve().bezierCtrlPointSetValue().invoke(controlPoint, handle.value());
-        core.handles().trackCurve().bezierCtrlPointSetCorner().invoke(controlPoint, handle.corner());
     }
 
     private boolean verifyApplied(
@@ -578,106 +530,6 @@ final class ProjectedScenePasteSupport {
             }
         }
         return null;
-    }
-
-    private List<AnimationKeyframe> readLiveKeyframes(final ProjectedAttribute pa) {
-        final List<KeyData> keys = pa.captureKeys();
-        final List<AnimationKeyframe> result = new ArrayList<>(keys.size());
-        for (final KeyData key : keys) {
-            if (pa.kind() == AnimationAttributeKind.POINT) {
-                result.add(AnimationKeyframe.point(key.frame(), key.pointX(), key.pointY()));
-            } else {
-                final AnimationBezierHandle inH = key.inHandle() == null
-                        ? null
-                        : new AnimationBezierHandle(
-                                key.inHandle().frame(),
-                                key.inHandle().value(),
-                                key.inHandle().corner());
-                final AnimationBezierHandle outH = key.outHandle() == null
-                        ? null
-                        : new AnimationBezierHandle(
-                                key.outHandle().frame(),
-                                key.outHandle().value(),
-                                key.outHandle().corner());
-                final AnimationCurveType curve = key.curveType() != null
-                        ? key.curveType()
-                        : (pa.kind() == AnimationAttributeKind.INTEGER
-                                ? AnimationCurveType.STEP
-                                : AnimationCurveType.LINEAR);
-                result.add(AnimationKeyframe.scalar(
-                        key.frame(), key.value(), curve, Optional.ofNullable(inH), Optional.ofNullable(outH)));
-            }
-        }
-        return result;
-    }
-
-    private void collectLiveTracks(
-            final List<AnimationTrack> sourceTracks,
-            final Map<String, ProjectedTrack> trackByGuid,
-            final Map<String, ProjectedAttribute> attrByGuid,
-            final Map<String, Map<String, ProjectedAttribute>> paramAttrByTrackAndParamId) {
-        for (final AnimationTrack track : sourceTracks) {
-            if (track instanceof ProjectedTrack pt) {
-                trackByGuid.put(pt.guid(), pt);
-                final Map<String, ProjectedAttribute> byParam =
-                        paramAttrByTrackAndParamId.computeIfAbsent(pt.guid(), k -> new LinkedHashMap<>());
-                for (final AnimationAttribute attr : pt.attributes()) {
-                    if (attr instanceof ProjectedAttribute pa) {
-                        attrByGuid.put(pa.guid(), pa);
-                        if (pa.parameterId().isPresent()) {
-                            byParam.put(pa.parameterId().get().value(), pa);
-                        }
-                    }
-                }
-            }
-            collectLiveTracks(track.children(), trackByGuid, attrByGuid, paramAttrByTrackAndParamId);
-        }
-    }
-
-    private boolean readLiveBezierRestricted() {
-        if (core.handles().sceneMovie().sceneSourceMovieInfo == null
-                || core.handles().sceneMovie().movieInfoBezierRestricted == null) {
-            return false;
-        }
-        final Object info = core.handles().sceneMovie().sceneSourceMovieInfo.invoke(scene.sceneSource);
-        if (info == null) {
-            return false;
-        }
-        final Object flag =
-                core.handles().sceneMovie().movieInfoBezierRestricted.invoke(info);
-        return flag instanceof Boolean b && b;
-    }
-
-    private int readTrackStart(final Object trackSource, final int fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceStart()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceStart().invoke(trackSource);
-        return raw instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private int readTrackDuration(final Object trackSource, final int fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceDuration()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceDuration().invoke(trackSource);
-        return raw instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private boolean readTrackEditable(final Object trackSource, final boolean fallback) {
-        if (!core.handles().trackCurve().hasTrackSourceEditable()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().trackSourceEditable().invoke(trackSource);
-        return raw instanceof Boolean b ? b : fallback;
-    }
-
-    private boolean readAttributeEditable(final Object nativeAttr, final boolean fallback) {
-        if (!core.handles().trackCurve().hasAttrEditable()) {
-            return fallback;
-        }
-        final Object raw = core.handles().trackCurve().attrEditable().invoke(nativeAttr);
-        return raw instanceof Boolean b ? b : fallback;
     }
 
     private boolean readAttributeActive(final Object nativeAttr, final boolean fallback) {
