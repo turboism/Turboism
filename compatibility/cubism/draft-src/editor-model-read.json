@@ -7395,10 +7395,28 @@
         "template": 11
       }
     ],
+    "cubism.editor-model.scene-document.height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.scene-document.scene-source": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 11
+      }
+    ],
+    "cubism.editor-model.scene-document.set-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-document.set-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-document.update-modified": [
@@ -7411,6 +7429,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 30
+      }
+    ],
+    "cubism.editor-model.scene-document.width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
       }
     ],
     "cubism.editor-model.scene-graph.component-objects": [

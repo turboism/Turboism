@@ -1176,6 +1176,149 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 )
                 self.assertEqual(low, 1)
 
+    def test_official_feature_timeline_rejects_mismatched_command_introduced_in(self) -> None:
+        """Negative test: 5.1.00 (or 5.3.03) feature mis-mapped to a 5.0.00 command fails closed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            _write_json(
+                root / "compatibility/cubism/official-feature-timeline.json",
+                {
+                    "format": "turboism.official-feature-timeline/v1",
+                    "features": [
+                        {
+                            "id": "move-param-after-target-and-default-value",
+                            "introducedIn": "5.1.00",
+                            "nameZh": "将当前参数值设为默认值",
+                            "nameEn": "Set current parameter value as default",
+                            "relatedCommands": ["EditorCommand.SET_DEFAULT_PARAMETERS"],
+                        }
+                    ],
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "move-param-after-target-and-default-value" in f
+                    and "introducedIn='5.1.00'" in f
+                    and "first appears in '5.0.00'" in f
+                    for f in failures
+                ),
+                f"expected timeline version mismatch failure, got: {failures}",
+            )
+
+    def test_native_editor_command_ids_json_detects_missing_enum_mapping(self) -> None:
+        """Offline gate fails when an EditorCommand constant is absent from native-editor-command-ids.json."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            enum_path = (
+                root / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
+            )
+            enum_path.parent.mkdir(parents=True, exist_ok=True)
+            enum_path.write_text(
+                "public enum EditorCommand {\n"
+                '    SAVE(ReviewedVersions.since("5.0.00")),\n'
+                '    SET_CURRENT_PARAMETER_AS_DEFAULT(ReviewedVersions.since("5.1.00"));\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            _write_json(
+                root
+                / "runtime/src/main/resources/dev/turboism/adapter/cubism/command/native-editor-command-ids.json",
+                {
+                    "format": "turboism.native-editor-command-ids/v1",
+                    "schemaVersion": 1,
+                    "commands": {"SAVE": "CMD_SAVE"},
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "missing EditorCommand constant(s): SET_CURRENT_PARAMETER_AS_DEFAULT" in f
+                    for f in failures
+                ),
+                f"expected missing EditorCommand mapping failure, got: {failures}",
+            )
+
+    def test_jar_command_constants_gate_rejects_unclassified_cmd(self) -> None:
+        """JAR gate fails when a reviewed JAR introduces an unclassified CMD_* constant."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar_dir = root / "cubism-ref"
+            cmd_src_50 = (
+                "package com.live2d.cubism;\n"
+                "public final class o {\n"
+                '    public static final String A = "CMD_SAVE";\n'
+                "}\n"
+            )
+            cmd_src_51 = (
+                "package com.live2d.cubism;\n"
+                "public final class q {\n"
+                '    public static final String A = "CMD_SAVE";\n'
+                '    public static final String B = "CMD_NEW_UNMAPPED_COMMAND";\n'
+                "}\n"
+            )
+            _create_synthetic_repo(root, with_jars=True, jar_dir=jar_dir)
+            # Add command constant classes into the synthetic JARs and refresh hashes.
+            for ver, src, rel in (
+                ("5.0.00", cmd_src_50, "com/live2d/cubism/o.class"),
+                ("5.1.00", cmd_src_51, "com/live2d/cubism/q.class"),
+            ):
+                jar_path = jar_dir / ver / "Live2D_Cubism.jar"
+                tmp_cmd_jar = root / f"cmd-{ver}.jar"
+                _build_synthetic_jar(tmp_cmd_jar, src, rel)
+                with (
+                    zipfile.ZipFile(tmp_cmd_jar, "r") as zsrc,
+                    zipfile.ZipFile(jar_path, "a") as zdst,
+                ):
+                    zdst.writestr(rel, zsrc.read(rel))
+                raw = jar_path.read_bytes()
+                releases_path = root / "compatibility/cubism/reviewed-releases.json"
+                rel_doc = json.loads(releases_path.read_text(encoding="utf-8"))
+                for item in rel_doc["releases"]:
+                    if item["version"] == ver:
+                        item["artifact"]["sha256"] = hashlib.sha256(raw).hexdigest()
+                        item["artifact"]["size"] = len(raw)
+                _write_json(releases_path, rel_doc)
+
+            enum_path = (
+                root / "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java"
+            )
+            enum_path.parent.mkdir(parents=True, exist_ok=True)
+            enum_path.write_text(
+                'public enum EditorCommand {\n    SAVE(ReviewedVersions.since("5.0.00"));\n}\n',
+                encoding="utf-8",
+            )
+            _write_json(
+                root
+                / "runtime/src/main/resources/dev/turboism/adapter/cubism/command/native-editor-command-ids.json",
+                {
+                    "format": "turboism.native-editor-command-ids/v1",
+                    "schemaVersion": 1,
+                    "commands": {"SAVE": "CMD_SAVE"},
+                },
+            )
+            _write_json(
+                root / "scripts/verification-sources/cubism-command-constants.json",
+                {
+                    "format": "turboism.cubism-command-constants/v1",
+                    "schemaVersion": 1,
+                    "commandConstantClassesByVersion": {
+                        "5.0.00": "com/live2d/cubism/o",
+                        "5.1.00": "com/live2d/cubism/q",
+                    },
+                    "legacyAliasCommands": {},
+                    "metadataOnlyPropertyNames": {},
+                    "excludedCommands": {},
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            self.assertTrue(
+                any("CMD_NEW_UNMAPPED_COMMAND" in f for f in failures),
+                f"expected unclassified CMD_NEW_UNMAPPED_COMMAND failure, got: {failures}",
+            )
+
     def test_editor_swing_history_undo_semantics_verification(self) -> None:
         """verify_editor_swing_history_undo_semantics passes valid layouts and rejects mismatches."""
         from check_cubism_version_coverage import _load_bytecode_verifier

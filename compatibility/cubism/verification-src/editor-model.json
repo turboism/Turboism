@@ -101570,6 +101570,158 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.scene-document.width",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getWidth",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene_document_width"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene_document_width"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene_document_width"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.scene-document.height",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getHeight",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene_document_height"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene_document_height"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene_document_height"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.scene-document.set-width",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "setWidth",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene_document_set_width"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene_document_set_width"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene_document_set_width"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.scene-document.set-height",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "setHeight",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.scene_document_set_height"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.scene_document_set_height"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.scene_document_set_height"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.effect.get-attr",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/ICMvEffect",
@@ -104135,7 +104287,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -106345,7 +106501,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -108556,7 +108716,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -110768,7 +110932,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -113076,7 +113244,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -115389,7 +115561,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -117702,7 +117878,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -120157,7 +120337,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -122612,7 +122796,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -125152,7 +125340,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -127700,7 +127892,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -130248,7 +130444,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -132796,7 +132996,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     },
     {
@@ -135344,7 +135548,11 @@
         2761,
         2762,
         2763,
-        2764
+        2764,
+        2765,
+        2766,
+        2767,
+        2768
       ]
     }
   ],

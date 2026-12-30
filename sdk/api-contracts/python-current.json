@@ -11669,6 +11669,24 @@
                 "BIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION_TO_ALL"
               ]
             },
+            "BRUSH_COMMON_SHAPE_NEXT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 207,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "BRUSH_COMMON_SHAPE_NEXT"
+              ]
+            },
+            "BRUSH_COMMON_SHAPE_PREV": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 208,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "BRUSH_COMMON_SHAPE_PREV"
+              ]
+            },
             "CALIBRATE_ART_PATH_CTRL_POINT": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -11757,6 +11775,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "COPY_SHAPE"
+              ]
+            },
+            "CREATE_ALIAS": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 209,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "CREATE_ALIAS"
               ]
             },
             "CREATE_ARTMESH_FOR_HIT_TEST": {
@@ -11876,6 +11903,15 @@
                 "CUT"
               ]
             },
+            "DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 199,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "DEFORM_PATH_SKINNING": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -11937,6 +11973,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "DESELECT_INVISIBLE_AND_LOCK_OBJECTS"
+              ]
+            },
+            "DRAW_ORDER_RULER_EDITABLE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 200,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "DRAW_ORDER_RULER_EDITABLE"
               ]
             },
             "EDIT_LEVEL_1": {
@@ -12443,6 +12488,33 @@
                 "OPEN_STORE_PAGE"
               ]
             },
+            "PALETTE_MOVE_HERE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 219,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PALETTE_MOVE_HERE"
+              ]
+            },
+            "PALETTE_SET_MOVE_TARGET": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 220,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PALETTE_SET_MOVE_TARGET"
+              ]
+            },
+            "PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 201,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12488,6 +12560,15 @@
                 "PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE"
               ]
             },
+            "PART_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 202,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PART_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "PASTE": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12495,6 +12576,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "PASTE"
+              ]
+            },
+            "PASTE_AS_COPIED_SHAPE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 214,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PASTE_AS_COPIED_SHAPE"
               ]
             },
             "PASTE_PARAM_SET": {
@@ -12540,6 +12630,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "PICK_ART_MESH_LINE_INFO"
+              ]
+            },
+            "PLAY_OR_STOP_RANDOM_POSE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 215,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PLAY_OR_STOP_RANDOM_POSE"
               ]
             },
             "PLAY_STOP": {
@@ -12731,6 +12830,60 @@
                 "RESTORE_ORIGINAL_SHAPE"
               ]
             },
+            "REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 210,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE"
+              ]
+            },
+            "REVERSE_TIMELINE_DISPLAY_FRAMESTEP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 203,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_DISPLAY_FRAMESTEP"
+              ]
+            },
+            "REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 216,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL"
+              ]
+            },
+            "REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 204,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK"
+              ]
+            },
+            "REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 205,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE"
+              ]
+            },
+            "REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 206,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION"
+              ]
+            },
             "SAVE": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12837,6 +12990,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "SET_ALL_VIEWS_TO_SAME_DISPLAY_POSITION"
+              ]
+            },
+            "SET_CURRENT_PARAMETER_AS_DEFAULT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 217,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SET_CURRENT_PARAMETER_AS_DEFAULT"
               ]
             },
             "SET_DEFAULT_PARAMETERS": {
@@ -13145,6 +13307,24 @@
                 "SHOW_VERTEX_INDEX"
               ]
             },
+            "SOLO_ENABLE_APPLY_COLOR": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 211,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SOLO_ENABLE_APPLY_COLOR"
+              ]
+            },
+            "SOLO_ENABLE_APPLY_OPACITY": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 212,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SOLO_ENABLE_APPLY_OPACITY"
+              ]
+            },
             "START_OR_END_MESH_EDITOR": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -13262,6 +13442,15 @@
                 "TOGGLE_DISPLAY_BOUNDINGBOX"
               ]
             },
+            "TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 213,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH"
+              ]
+            },
             "TOOL_MODE_MESH_EDIT_ARROW": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -13332,6 +13521,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "TOOL_MODE_MESH_EDIT_SUBDIVIDE_MESH"
+              ]
+            },
+            "TOOL_MODE_PARAM_CTRL_TARGET_EDIT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 218,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "TOOL_MODE_PARAM_CTRL_TARGET_EDIT"
               ]
             },
             "TWICE_COLUMN_WARP_HANDLER": {
@@ -17652,6 +17850,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorParameterizedCommand",
                 "OPEN_PASTE_BLEND_SETTING_DIALOG"
+              ]
+            },
+            "OPEN_RANDOM_POSE_SETTING": {
+              "annotation": "EditorParameterizedCommand",
+              "has_default": false,
+              "order": 67,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorParameterizedCommand",
+                "OPEN_RANDOM_POSE_SETTING"
               ]
             },
             "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": {
