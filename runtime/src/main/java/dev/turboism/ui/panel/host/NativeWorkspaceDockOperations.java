@@ -2,8 +2,6 @@ package dev.turboism.ui.panel.host;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
-import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -100,22 +98,22 @@ public final class NativeWorkspaceDockOperations {
      */
     public record BorrowSource(String cardKey, Runnable reselectSource) {}
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedEmbeddedPanelHostCallSites callSites;
     private final DockTreeAccess traversal;
     private final BiFunction<Object, String, String> paletteTitleReader;
 
     /**
-     * Creates workspace dock operations backed by verified host member aliases.
+     * Creates workspace dock operations backed by prebound verified call-site handles.
      *
-     * @param resolver verified host member resolver
+     * @param callSites prebound verified call-site handles for embedded-panel host operations
      * @param traversal read-only workspace dock-tree traversal collaborator
      * @param paletteTitleReader function resolving a display title for a native palette
      */
     public NativeWorkspaceDockOperations(
-            final VerifiedMemberResolver resolver,
+            final GeneratedEmbeddedPanelHostCallSites callSites,
             final DockTreeAccess traversal,
             final BiFunction<Object, String, String> paletteTitleReader) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = Objects.requireNonNull(callSites, "callSites");
         this.traversal = Objects.requireNonNull(traversal, "traversal");
         this.paletteTitleReader = Objects.requireNonNull(paletteTitleReader, "paletteTitleReader");
     }
@@ -126,16 +124,16 @@ public final class NativeWorkspaceDockOperations {
      * @return verified handles to the active native dock
      */
     public NativeHostHandles.NativeDock resolveDock() {
-        final Object app = resolver.invokeStatic(UiEmbeddedPanelAliases.APP_CONTROLLER_INSTANCE);
-        final Object mainFrame = resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_MAIN_FRAME, app);
+        final Object app = callSites.appControllerInstance().invokeStatic();
+        final Object mainFrame = callSites.appControllerMainFrame().invoke(app);
         if (mainFrame == null) {
             throw new IllegalStateException("Cubism main frame is not ready");
         }
-        final Object dockManager = resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_DOCK_MANAGER, mainFrame);
+        final Object dockManager = callSites.mainFrameDockManager().invoke(mainFrame);
         if (dockManager == null) {
             throw new IllegalStateException("Cubism dock manager is not ready");
         }
-        final Object paletteManager = resolver.invoke(UiEmbeddedPanelAliases.DOCK_PALETTE_MANAGER, dockManager);
+        final Object paletteManager = callSites.dockPaletteManager().invoke(dockManager);
         if (paletteManager == null) {
             throw new IllegalStateException("Cubism palette manager is not ready");
         }
@@ -149,8 +147,7 @@ public final class NativeWorkspaceDockOperations {
      * @return current native workspace object
      */
     public Object currentWorkspace(final NativeHostHandles.NativeDock dock) {
-        final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+        final Object workspace = callSites.paletteManagerCurrentWorkspace().invoke(dock.paletteManager());
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable");
         }
@@ -163,8 +160,8 @@ public final class NativeWorkspaceDockOperations {
      * @param dock active native dock handles
      */
     public void refresh(final NativeHostHandles.NativeDock dock) {
-        resolver.invoke(UiEmbeddedPanelAliases.DOCK_UPDATE_WINDOW_MENU, dock.dockManager());
-        resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_REPAINT, dock.app());
+        callSites.dockUpdateWindowMenu().invoke(dock.dockManager());
+        callSites.appControllerRepaint().invoke(dock.app());
     }
 
     /**
@@ -190,7 +187,7 @@ public final class NativeWorkspaceDockOperations {
         if (box == null || palette == null) {
             return false;
         }
-        final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, box);
+        final Object rawPalettes = callSites.paletteBoxPalettes().invoke(box);
         if (!(rawPalettes instanceof List<?> palettes)) {
             return false;
         }
@@ -215,17 +212,17 @@ public final class NativeWorkspaceDockOperations {
             final Set<String> observedNativePaletteIds,
             final Collection<NativeHostHandles.NativePanel> registeredPanels) {
         final Object workspace = currentWorkspace(dock);
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = callSites.workspaceRootContainer().invoke(workspace);
         if (rootContainer == null) {
             return List.of();
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = callSites.rootComponent().invoke(rootContainer);
         if (rootComponent == null) {
             return List.of();
         }
         final Map<String, PaletteTabInfo> discovered = new LinkedHashMap<>();
         traversal.walkComponents(rootComponent, paletteBox -> {
-            final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+            final Object rawPalettes = callSites.paletteBoxPalettes().invoke(paletteBox);
             if (!(rawPalettes instanceof List<?> palettes)) {
                 return;
             }
@@ -233,7 +230,7 @@ public final class NativeWorkspaceDockOperations {
                 if (palette == null) {
                     continue;
                 }
-                final Object rawId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+                final Object rawId = callSites.paletteId().invoke(palette);
                 if (rawId == null) {
                     continue;
                 }
@@ -282,9 +279,8 @@ public final class NativeWorkspaceDockOperations {
             return;
         }
         try {
-            final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
-            final Object palette =
-                    resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+            final Object nativeId = callSites.paletteIdCreate().construct(paletteId);
+            final Object palette = callSites.paletteManagerGet().invoke(dock.paletteManager(), nativeId);
             if (palette != null) {
                 addDiscoveredPalette(discovered, paletteId, palette, custom);
             }
@@ -308,18 +304,17 @@ public final class NativeWorkspaceDockOperations {
      * @return matching native palette instance, or {@code null} if not found
      */
     public Object resolvePaletteById(final NativeHostHandles.NativeDock dock, final String paletteId) {
-        final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
-        final Object direct =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+        final Object nativeId = callSites.paletteIdCreate().construct(paletteId);
+        final Object direct = callSites.paletteManagerGet().invoke(dock.paletteManager(), nativeId);
         if (direct != null) {
             return direct;
         }
         final Object workspace = currentWorkspace(dock);
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = callSites.workspaceRootContainer().invoke(workspace);
         if (rootContainer == null) {
             return null;
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = callSites.rootComponent().invoke(rootContainer);
         if (rootComponent == null) {
             return null;
         }
@@ -328,7 +323,7 @@ public final class NativeWorkspaceDockOperations {
             if (found[0] != null) {
                 return;
             }
-            final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+            final Object rawPalettes = callSites.paletteBoxPalettes().invoke(paletteBox);
             if (!(rawPalettes instanceof List<?> palettes)) {
                 return;
             }
@@ -336,7 +331,7 @@ public final class NativeWorkspaceDockOperations {
                 if (candidate == null) {
                     continue;
                 }
-                final Object id = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, candidate);
+                final Object id = callSites.paletteId().invoke(candidate);
                 if (id != null && paletteId.equals(String.valueOf(id))) {
                     found[0] = candidate;
                     return;
@@ -360,13 +355,12 @@ public final class NativeWorkspaceDockOperations {
             return originalBox;
         }
         if (siblingAnchor != null) {
-            final Object siblingBox =
-                    resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, siblingAnchor);
+            final Object siblingBox = callSites.workspacePaletteBoxFor().invoke(workspace, siblingAnchor);
             if (siblingBox != null) {
                 return siblingBox;
             }
         }
-        return resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_FIRST_PALETTE_BOX, workspace);
+        return callSites.workspaceFirstPaletteBox().invoke(workspace);
     }
 
     /**
@@ -381,12 +375,11 @@ public final class NativeWorkspaceDockOperations {
             return false;
         }
         try {
-            final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+            final Object rootContainer = callSites.workspaceRootContainer().invoke(workspace);
             if (rootContainer == null) {
                 return false;
             }
-            return traversal.containsComponent(
-                    resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer), box);
+            return traversal.containsComponent(callSites.rootComponent().invoke(rootContainer), box);
         } catch (RuntimeException failure) {
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "floating-panels", "Original dock box tree validation failed safely", failure);
@@ -402,11 +395,11 @@ public final class NativeWorkspaceDockOperations {
      * @return sparsest palette box, or {@code null} if the workspace has no palette box
      */
     public Object findSparsestPaletteBox(final Object workspace) {
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = callSites.workspaceRootContainer().invoke(workspace);
         if (rootContainer == null) {
             return null;
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = callSites.rootComponent().invoke(rootContainer);
         if (rootComponent == null) {
             return null;
         }
@@ -448,8 +441,7 @@ public final class NativeWorkspaceDockOperations {
      */
     public void showPaletteInWorkspace(
             final NativeHostHandles.NativeDock dock, final Object palette, final Object paletteId) {
-        final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+        final Object workspace = callSites.paletteManagerCurrentWorkspace().invoke(dock.paletteManager());
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable");
         }
@@ -457,12 +449,12 @@ public final class NativeWorkspaceDockOperations {
         if (targetBox != null) {
             // The palette is now attached to the workspace tree; the following native
             // updateWindowMenuItem visibility derivation checks the menu item.
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, palette);
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, paletteId);
+            callSites.paletteBoxAddTab().invoke(targetBox, palette);
+            callSites.paletteBoxSetSelected().invoke(targetBox, paletteId);
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ACTIVATE, workspace, palette);
-        resolver.invoke(UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, dock.dockManager(), palette, true);
+        callSites.workspaceActivate().invoke(workspace, palette);
+        callSites.dockSetPaletteVisible().invoke(dock.dockManager(), palette, true);
     }
 
     /**
@@ -472,24 +464,18 @@ public final class NativeWorkspaceDockOperations {
      * @param palette native palette instance
      */
     public void removePaletteFromWorkspace(final NativeHostHandles.NativeDock dock, final Object palette) {
-        final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+        final Object workspace = callSites.paletteManagerCurrentWorkspace().invoke(dock.paletteManager());
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable during cleanup");
         }
-        final Object paletteBox = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, palette);
+        final Object paletteBox = callSites.workspacePaletteBoxFor().invoke(workspace, palette);
         if (paletteBox == null) {
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, paletteBox, palette);
+        callSites.paletteBoxRemoveTab().invoke(paletteBox, palette);
         final Object paletteArray = paletteArray(palette);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                dock.paletteManager(),
-                workspace,
-                paletteBox,
-                paletteArray);
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP, dock.paletteManager());
+        callSites.paletteManagerRemoveUpdate().invoke(dock.paletteManager(), workspace, paletteBox, paletteArray);
+        callSites.paletteManagerVerifyCleanup().invoke(dock.paletteManager());
     }
 
     /**
@@ -500,11 +486,11 @@ public final class NativeWorkspaceDockOperations {
      */
     public Object requireWorkspaceRootComponent(final NativeHostHandles.NativeDock dock) {
         final Object workspace = currentWorkspace(dock);
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = callSites.workspaceRootContainer().invoke(workspace);
         if (rootContainer == null) {
             throw new IllegalStateException("Cubism workspace root container is unavailable");
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = callSites.rootComponent().invoke(rootContainer);
         if (rootComponent == null) {
             throw new IllegalStateException("Cubism workspace root component is unavailable");
         }
@@ -522,10 +508,10 @@ public final class NativeWorkspaceDockOperations {
     public BorrowSource buildBorrowSource(
             final NativeHostHandles.NativeDock dock, final Object palette, final String fallbackId) {
         final Object workspace = currentWorkspace(dock);
-        final Object sourceBox = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, palette);
-        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+        final Object sourceBox = callSites.workspacePaletteBoxFor().invoke(workspace, palette);
+        final Object paletteId = callSites.paletteId().invoke(palette);
         final Runnable reselectSource = (sourceBox != null && paletteId != null)
-                ? () -> resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, sourceBox, paletteId)
+                ? () -> callSites.paletteBoxSetSelected().invoke(sourceBox, paletteId)
                 : null;
         final String cardKey = paletteId != null ? String.valueOf(paletteId) : fallbackId;
         return new BorrowSource(cardKey, reselectSource);
@@ -541,12 +527,10 @@ public final class NativeWorkspaceDockOperations {
      */
     public NativeHostHandles.NativePanel resolveOrCreatePalette(
             final NativeHostHandles.NativeDock dock, final String nativeId, final String title) {
-        final Object paletteId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, nativeId);
-        final Object existingPalette =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), paletteId);
-        final Object palette = existingPalette == null
-                ? resolver.construct(UiEmbeddedPanelAliases.PALETTE_CREATE, paletteId, title)
-                : existingPalette;
+        final Object paletteId = callSites.paletteIdCreate().construct(nativeId);
+        final Object existingPalette = callSites.paletteManagerGet().invoke(dock.paletteManager(), paletteId);
+        final Object palette =
+                existingPalette == null ? callSites.paletteCreate().construct(paletteId, title) : existingPalette;
         return new NativeHostHandles.NativePanel(dock, palette, paletteId);
     }
 
@@ -558,7 +542,7 @@ public final class NativeWorkspaceDockOperations {
      * @return {@code true} if the palette manager already holds the palette
      */
     public boolean isPaletteRegistered(final NativeHostHandles.NativeDock dock, final Object paletteId) {
-        return resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), paletteId) != null;
+        return callSites.paletteManagerGet().invoke(dock.paletteManager(), paletteId) != null;
     }
 
     /**
@@ -574,12 +558,11 @@ public final class NativeWorkspaceDockOperations {
             final JPanel stableContentRoot,
             final boolean alreadyRegistered,
             final Runnable installWindowMenuAndRegister) {
-        final Object content = resolver.construct(UiEmbeddedPanelAliases.SWING_CONTAINER_CREATE, stableContentRoot);
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_SET_PANEL, panel.palette(), content, 340, 300);
+        final Object content = callSites.swingContainerCreate().construct(stableContentRoot);
+        callSites.paletteSetPanel().invoke(panel.palette(), content, 340, 300);
         installWindowMenuAndRegister.run();
         if (!alreadyRegistered) {
-            resolver.invoke(
-                    UiEmbeddedPanelAliases.PALETTE_MANAGER_ADD, panel.dock().paletteManager(), panel.palette());
+            callSites.paletteManagerAdd().invoke(panel.dock().paletteManager(), panel.palette());
         }
         showPaletteInWorkspace(panel.dock(), panel.palette(), panel.paletteId());
     }
@@ -602,19 +585,13 @@ public final class NativeWorkspaceDockOperations {
                     dockFloating,
                     removeWindowMenu,
                     () -> removePaletteFromWorkspace(panel.dock(), panel.palette()),
-                    () -> resolver.invoke(
-                            UiEmbeddedPanelAliases.PALETTE_MANAGER_CLOSE,
-                            panel.dock().paletteManager(),
-                            panel.paletteId()),
+                    () -> callSites.paletteManagerClose().invoke(panel.dock().paletteManager(), panel.paletteId()),
                     () -> refresh(panel.dock()));
         } else {
             closePanel(
                     dockFloating,
                     () -> removePaletteFromWorkspace(panel.dock(), panel.palette()),
-                    () -> resolver.invoke(
-                            UiEmbeddedPanelAliases.PALETTE_MANAGER_CLOSE,
-                            panel.dock().paletteManager(),
-                            panel.paletteId()),
+                    () -> callSites.paletteManagerClose().invoke(panel.dock().paletteManager(), panel.paletteId()),
                     removeWindowMenu,
                     () -> refresh(panel.dock()));
         }
@@ -648,7 +625,7 @@ public final class NativeWorkspaceDockOperations {
      * @return native panel handle pairing the active dock, palette, and palette identifier
      */
     public NativeHostHandles.NativePanel resolveNativePanel(final Object palette) {
-        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+        final Object paletteId = callSites.paletteId().invoke(palette);
         if (paletteId == null) {
             throw new IllegalStateException("Cubism palette identity is unavailable");
         }

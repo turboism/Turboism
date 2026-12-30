@@ -20,6 +20,7 @@ import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.ui.action.EditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.SharedViewStateAdapter;
+import dev.turboism.ui.panel.host.GeneratedEmbeddedPanelHostCallSites;
 import dev.turboism.ui.panel.host.NativeFloatingPanelBridge;
 import dev.turboism.ui.panel.host.NativeHostHandles.FloatingEntry;
 import dev.turboism.ui.panel.host.NativeHostHandles.FloatingPanel;
@@ -147,15 +148,17 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             final Supplier<Locale> locale,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        final GeneratedEmbeddedPanelHostCallSites hostCallSites = GeneratedEmbeddedPanelHostCallSites.bind(resolver);
         this.traversal = new DockTreeTraversal(resolver);
         this.dockOps = new NativeWorkspaceDockOperations(
-                resolver, this.traversal, VerifiedEmbeddedPanelHostOperations::readPaletteTitle);
+                hostCallSites, this.traversal, VerifiedEmbeddedPanelHostOperations::readPaletteTitle);
         this.windowMenuBridge = new NativeWindowMenuBridge(
                 resolver,
+                hostCallSites,
                 VerifiedEmbeddedPanelHostOperations::putPaletteMenuEntry,
                 VerifiedEmbeddedPanelHostOperations::removePaletteMenuEntry);
         this.floatingBridge = new NativeFloatingPanelBridge(
-                resolver,
+                hostCallSites,
                 this.dockOps,
                 NativeFloatingPanelBridge.FrameLifecycleHooks.of(
                         this.floatingFrameLifecycle::remember,

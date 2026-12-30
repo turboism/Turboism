@@ -1,8 +1,6 @@
 package dev.turboism.ui.panel.host;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -97,7 +95,7 @@ public final class NativeFloatingPanelBridge {
         void forget(Object palette);
     }
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedEmbeddedPanelHostCallSites callSites;
     private final NativeWorkspaceDockOperations dockOps;
     private final FrameLifecycleHooks lifecycleHooks;
     private final Map<Object, NativeHostHandles.FloatingPanel> floatingPanels = new IdentityHashMap<>();
@@ -108,15 +106,15 @@ public final class NativeFloatingPanelBridge {
     /**
      * Creates a bridge managing native floating palette frames and dock-back transitions.
      *
-     * @param resolver verified host member resolver
+     * @param callSites prebound verified call-site handles for embedded-panel host operations
      * @param dockOps workspace dock operations collaborator
      * @param lifecycleHooks lifecycle tracker hooks for floating frames
      */
     public NativeFloatingPanelBridge(
-            final VerifiedMemberResolver resolver,
+            final GeneratedEmbeddedPanelHostCallSites callSites,
             final NativeWorkspaceDockOperations dockOps,
             final FrameLifecycleHooks lifecycleHooks) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = Objects.requireNonNull(callSites, "callSites");
         this.dockOps = Objects.requireNonNull(dockOps, "dockOps");
         this.lifecycleHooks = Objects.requireNonNull(lifecycleHooks, "lifecycleHooks");
     }
@@ -174,14 +172,12 @@ public final class NativeFloatingPanelBridge {
      * @param panel native panel handle to float
      */
     public void floatPanel(final NativeHostHandles.NativePanel panel) {
-        final Object sourceBox = resolver.invoke(
-                UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR,
-                dockOps.currentWorkspace(panel.dock()),
-                panel.palette());
+        final Object sourceBox =
+                callSites.workspacePaletteBoxFor().invoke(dockOps.currentWorkspace(panel.dock()), panel.palette());
         if (sourceBox == null) {
             throw new IllegalStateException("Cubism panel is not docked");
         }
-        final Object rawSourcePalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, sourceBox);
+        final Object rawSourcePalettes = callSites.paletteBoxPalettes().invoke(sourceBox);
         if (!(rawSourcePalettes instanceof List<?> sourcePalettes)) {
             throw new IllegalStateException("Cubism source palette list is unavailable");
         }
@@ -191,34 +187,21 @@ public final class NativeFloatingPanelBridge {
                 .orElse(null);
         final Object workspace = dockOps.currentWorkspace(panel.dock());
         final Object paletteArray = dockOps.paletteArray(panel.palette());
-        final Object ownerWindow = resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_MAIN_FRAME_WINDOW,
-                panel.dock().paletteManager());
-        final Object floatingBox = resolver.construct(
-                UiEmbeddedPanelAliases.PALETTE_BOX_CREATE, panel.dock().paletteManager(), paletteArray);
-        final Object frame = resolver.construct(
-                UiEmbeddedPanelAliases.PALETTE_FRAME_CREATE, panel.dock().paletteManager(), ownerWindow);
-        resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ADD_PALETTE_FRAME, workspace, frame);
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, sourceBox, panel.palette());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.ROOT_SET_COMPONENT,
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_FRAME_ROOT, frame),
-                floatingBox);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                sourceBox,
-                paletteArray);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP,
-                panel.dock().paletteManager());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_FIRE_STATE, panel.dock().paletteManager(), panel.palette());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.WINDOW_SET_VISIBLE,
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_FRAME_WINDOW, frame),
-                true);
+        final Object ownerWindow =
+                callSites.paletteManagerMainFrameWindow().invoke(panel.dock().paletteManager());
+        final Object floatingBox =
+                callSites.paletteBoxCreate().construct(panel.dock().paletteManager(), paletteArray);
+        final Object frame =
+                callSites.paletteFrameCreate().construct(panel.dock().paletteManager(), ownerWindow);
+        callSites.workspaceAddPaletteFrame().invoke(workspace, frame);
+        callSites.paletteBoxRemoveTab().invoke(sourceBox, panel.palette());
+        callSites.rootSetComponent().invoke(callSites.paletteFrameRoot().invoke(frame), floatingBox);
+        callSites
+                .paletteManagerRemoveUpdate()
+                .invoke(panel.dock().paletteManager(), workspace, sourceBox, paletteArray);
+        callSites.paletteManagerVerifyCleanup().invoke(panel.dock().paletteManager());
+        callSites.paletteManagerFireState().invoke(panel.dock().paletteManager(), panel.palette());
+        callSites.windowSetVisible().invoke(callSites.paletteFrameWindow().invoke(frame), true);
         floatingPanels.put(
                 panel.palette(),
                 new NativeHostHandles.FloatingPanel(panel, siblingAnchor, sourceBox, frame, floatingBox));
@@ -246,15 +229,16 @@ public final class NativeFloatingPanelBridge {
         if (targetBox == null) {
             throw new IllegalStateException("Cubism dock target is unavailable");
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, floating.floatingBox(), panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, panel.paletteId());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                floating.floatingBox(),
-                dockOps.paletteArray(panel.palette()));
+        callSites.paletteBoxRemoveTab().invoke(floating.floatingBox(), panel.palette());
+        callSites.paletteBoxAddTab().invoke(targetBox, panel.palette());
+        callSites.paletteBoxSetSelected().invoke(targetBox, panel.paletteId());
+        callSites
+                .paletteManagerRemoveUpdate()
+                .invoke(
+                        panel.dock().paletteManager(),
+                        workspace,
+                        floating.floatingBox(),
+                        dockOps.paletteArray(panel.palette()));
     }
 
     /**
@@ -408,22 +392,15 @@ public final class NativeFloatingPanelBridge {
                     "floating-panels", "Dock entry skipped because the panel is already docked");
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, sourceBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, panel.paletteId());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                sourceBox,
-                dockOps.paletteArray(panel.palette()));
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP,
-                panel.dock().paletteManager());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_FIRE_STATE, panel.dock().paletteManager(), panel.palette());
+        callSites.paletteBoxRemoveTab().invoke(sourceBox, panel.palette());
+        callSites.paletteBoxAddTab().invoke(targetBox, panel.palette());
+        callSites.paletteBoxSetSelected().invoke(targetBox, panel.paletteId());
+        callSites
+                .paletteManagerRemoveUpdate()
+                .invoke(panel.dock().paletteManager(), workspace, sourceBox, dockOps.paletteArray(panel.palette()));
+        callSites.paletteManagerVerifyCleanup().invoke(panel.dock().paletteManager());
+        callSites.paletteManagerFireState().invoke(panel.dock().paletteManager(), panel.palette());
         // Restore palette visibility in the dock wrapper, matching the legacy merge path.
-        resolver.invoke(
-                UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, panel.dock().dockManager(), panel.palette(), true);
+        callSites.dockSetPaletteVisible().invoke(panel.dock().dockManager(), panel.palette(), true);
     }
 }

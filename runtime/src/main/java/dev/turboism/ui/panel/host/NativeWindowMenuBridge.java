@@ -33,21 +33,25 @@ public final class NativeWindowMenuBridge {
     }
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEmbeddedPanelHostCallSites callSites;
     private final PaletteMenuMapPut paletteMenuMapPut;
     private final BiConsumer<Object, Object> paletteMenuMapRemove;
 
     /**
      * Creates a bridge for native Window-menu and dock-tab popup operations.
      *
-     * @param resolver verified host member resolver
+     * @param resolver verified host member resolver for functional argument proxies and host classloader
+     * @param callSites prebound verified call-site handles for embedded-panel host operations
      * @param paletteMenuMapPut callback that inserts entries into the host palette-menu map
      * @param paletteMenuMapRemove callback that removes entries from the host palette-menu map
      */
     public NativeWindowMenuBridge(
             final VerifiedMemberResolver resolver,
+            final GeneratedEmbeddedPanelHostCallSites callSites,
             final PaletteMenuMapPut paletteMenuMapPut,
             final BiConsumer<Object, Object> paletteMenuMapRemove) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.callSites = Objects.requireNonNull(callSites, "callSites");
         this.paletteMenuMapPut = Objects.requireNonNull(paletteMenuMapPut, "paletteMenuMapPut");
         this.paletteMenuMapRemove = Objects.requireNonNull(paletteMenuMapRemove, "paletteMenuMapRemove");
     }
@@ -72,28 +76,28 @@ public final class NativeWindowMenuBridge {
             final Object palette,
             final Runnable activate,
             final BiConsumer<JLayeredPane, Class<?>> dragGuardAttacher) {
-        final Object window = resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_WINDOW, dock.mainFrame());
-        final Object menuBar = resolver.invoke(UiEmbeddedPanelAliases.WINDOW_MENU_BAR, window);
+        final Object window = callSites.mainFrameWindow().invoke(dock.mainFrame());
+        final Object menuBar = callSites.windowMenuBar().invoke(window);
         if (menuBar == null) {
             throw new IllegalStateException("Cubism menu bar is unavailable");
         }
-        final Object rawMenus = resolver.invoke(UiEmbeddedPanelAliases.MENU_BAR_MENUS, menuBar);
+        final Object rawMenus = callSites.menuBarMenus().invoke(menuBar);
         if (!(rawMenus instanceof List<?> menus)) {
             throw new IllegalStateException("Cubism top-menu collection is unavailable");
         }
         final Object windowMenu = menus.stream()
                 .filter(menu -> {
-                    final Object peer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, menu);
+                    final Object peer = callSites.menuSwing().invoke(menu);
                     return peer instanceof JMenu swingMenu && WINDOW_MENU_LABELS.contains(swingMenu.getText());
                 })
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Cubism Window menu is unavailable"));
-        final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, windowMenu);
+        final Object menuPeer = callSites.menuSwing().invoke(windowMenu);
         if (menuPeer instanceof JMenu menu && menu.getRootPane() != null) {
             dragGuardAttacher.accept(
                     menu.getRootPane().getLayeredPane(), dock.paletteManager().getClass());
         }
-        final Object rawItems = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEMS, windowMenu);
+        final Object rawItems = callSites.menuItems().invoke(windowMenu);
         if (!(rawItems instanceof List<?> items)) {
             throw new IllegalStateException("Cubism Window-menu items are unavailable");
         }
@@ -102,12 +106,12 @@ public final class NativeWindowMenuBridge {
         // Detach any stale item with the same id instead of failing, so a rebuild
         // after a host-side panel close can always re-install cleanly.
         final List<?> staleItems = items.stream()
-                .filter(item -> nativeItemId.equals(resolver.invoke(UiEmbeddedPanelAliases.WIDGET_NAME, item)))
+                .filter(item -> nativeItemId.equals(callSites.widgetName().invoke(item)))
                 .toList();
         if (!staleItems.isEmpty()) {
             for (Object stale : staleItems) {
                 items.remove(stale);
-                final Object stalePeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_SWING, stale);
+                final Object stalePeer = callSites.menuItemSwing().invoke(stale);
                 if (stalePeer instanceof JMenuItem staleItem) {
                     if (menuPeer instanceof JMenu menu) {
                         menu.remove(staleItem);
@@ -130,25 +134,23 @@ public final class NativeWindowMenuBridge {
                     // full route (removeTab/removePaletteUpdate and the trailing updateWindowMenuItem)
                     // through setPaletteVisible(false); the show path keeps the verified activation.
                     final boolean visible =
-                            (Boolean) resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_IS_SELECTED, nativeItemRef[0]);
+                            (Boolean) callSites.menuItemIsSelected().invoke(nativeItemRef[0]);
                     if (visible) {
                         activate.run();
                     } else {
-                        resolver.invoke(
-                                UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, dock.dockManager(), palette, false);
+                        callSites.dockSetPaletteVisible().invoke(dock.dockManager(), palette, false);
                     }
                     return kotlinUnit();
                 });
-        final Object nativeItem = resolver.construct(UiEmbeddedPanelAliases.MENU_ITEM_CHECK_CREATE, label, callback);
+        final Object nativeItem = callSites.menuItemCheckCreate().construct(label, callback);
         nativeItemRef[0] = nativeItem;
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_SET_NAME, nativeItem, nativeItemId);
-        resolver.invoke(UiEmbeddedPanelAliases.MENU_ADD, windowMenu, nativeItem);
+        callSites.widgetSetName().invoke(nativeItem, nativeItemId);
+        callSites.menuAdd().invoke(windowMenu, nativeItem);
         // Register the palette in CEMainFrameCtrl.paletteMenuMap so the native
         // updateWindowMenuItem can maintain the check state (and does not raise
         // "Illegal state :_" in DEVELOPER_MODE builds).
-        final Object mainFrameCtrl = resolver.invoke(UiEmbeddedPanelAliases.DOCK_MAIN_FRAME_CTRL, dock.dockManager());
-        final Object paletteMenuMap =
-                resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_PALETTE_MENU_MAP, mainFrameCtrl);
+        final Object mainFrameCtrl = callSites.dockMainFrameCtrl().invoke(dock.dockManager());
+        final Object paletteMenuMap = callSites.mainFramePaletteMenuMap().invoke(mainFrameCtrl);
         paletteMenuMapPut.put(paletteMenuMap, paletteId, nativeItem);
         refreshMenu(menuBar);
         return new NativeHostHandles.WindowMenuItem(menuBar, windowMenu, nativeItem, paletteMenuMap, paletteId);
@@ -168,7 +170,7 @@ public final class NativeWindowMenuBridge {
         // Drop the paletteMenuMap entry before detaching the menu item so the host can
         // never observe a map entry without a menu item.
         paletteMenuMapRemove.accept(installed.paletteMenuMap(), installed.paletteId());
-        final Object rawItems = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEMS, installed.menu());
+        final Object rawItems = callSites.menuItems().invoke(installed.menu());
         if (!(rawItems instanceof List<?>)) {
             throw new IllegalStateException("Cubism Window-menu items are unavailable during cleanup");
         }
@@ -176,8 +178,8 @@ public final class NativeWindowMenuBridge {
         if (!items.remove(installed.item())) {
             throw new IllegalStateException("embedded-panel Window-menu item is no longer host-owned");
         }
-        final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, installed.menu());
-        final Object itemPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_SWING, installed.item());
+        final Object menuPeer = callSites.menuSwing().invoke(installed.menu());
+        final Object itemPeer = callSites.menuItemSwing().invoke(installed.item());
         if (!(menuPeer instanceof JMenu menu) || !(itemPeer instanceof JMenuItem item)) {
             throw new IllegalStateException("Cubism Window-menu Swing peers are unavailable");
         }
@@ -201,15 +203,15 @@ public final class NativeWindowMenuBridge {
                     onAction.run();
                     return kotlinUnit();
                 });
-        final Object nativeItem = resolver.construct(UiEmbeddedPanelAliases.MENU_ITEM_CREATE, label, null, callback);
+        final Object nativeItem = callSites.menuItemCreate().construct(label, null, callback);
         // The tab popup is a com.live2d.ui.menu.k container, not a CMenu;
         // items are appended through its k#c(CMenuItem) method.
-        resolver.invoke(UiEmbeddedPanelAliases.DOCK_TAB_POPUP_MENU_APPEND, menu, nativeItem);
+        callSites.dockTabPopupMenuAppend().invoke(menu, nativeItem);
     }
 
     private void refreshMenu(final Object menuBar) {
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_REVALIDATE, menuBar);
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_REPAINT, menuBar);
+        callSites.widgetRevalidate().invoke(menuBar);
+        callSites.widgetRepaint().invoke(menuBar);
     }
 
     private Object kotlinUnit() {
