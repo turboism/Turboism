@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -6964,65 +6965,105 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.ANIMATION_LIPSYNC_ATTR_SCALE, lsCompC, "c", "()L" + idC + ";", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL, lsCompC, "d", "()L" + idC + ";", PUB),
-                    StaticSelector.classSelector(Aliases.ANIMATION_JAVA_SOUND_TRACK_CLASS, javaSndC),
-                    StaticSelector.classSelector(Aliases.ANIMATION_SCENE_TRACK_CLASS, sceneTrkC),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_CLASS, javaSndC),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_CLASS, sceneTrkC),
                     StaticSelector.method(
-                            Aliases.ANIMATION_JAVA_SOUND_TRACK_GET_SOUND_LEVEL,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_GET_SOUND_LEVEL,
                             javaSndC,
                             "getSoundLevel",
                             "(L" + progC + ";)L" + mslC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SCENE_TRACK_GET_SOUND_LEVEL,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_GET_SOUND_LEVEL,
                             sceneTrkC,
                             "getSoundLevel",
                             "(L" + progC + ";)L" + mslC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_SOUND_TRACK_GET_START_FRAME, sndC, "getSoundStartFrame", "()I", PUB),
-                    StaticSelector.method(Aliases.ANIMATION_TRACK_GET_START, trkBaseC, "getStart", "()I", PUB),
-                    StaticSelector.method(Aliases.ANIMATION_TRACK_GET_END, trkBaseC, "getEnd", "()I", PUB),
-                    StaticSelector.method(Aliases.ANIMATION_TRACK_GET_MUTE, trkBaseC, "isMuted", "()Z", PUB),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_TRACK_GET_START_FRAME,
+                            sndC,
+                            "getSoundStartFrame",
+                            "()I",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_TRACK_GET_SOUND_EFFECT,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_START,
+                            trkBaseC,
+                            "getStart",
+                            "()I",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_END, trkBaseC, "getEnd", "()I", PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_MUTE, trkBaseC, "isMuted", "()Z", PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_SOUND_EFFECT,
                             trkBaseC,
                             "getSoundEffect",
                             "()L" + sndEffC + ";",
                             PUB),
                     StaticSelector.field(
-                            Aliases.ANIMATION_SOUND_EFFECT_ATTR_VOLUME, sndEffC, "attrVolume", "L" + attrC + ";", PUB),
-                    StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_GET_FPS, miC, "getFps", "()D", PUB),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_EFFECT_ATTR_VOLUME,
+                            sndEffC,
+                            "attrVolume",
+                            "L" + attrC + ";",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_MOVIE_SOUND_LEVEL_GET_LEVEL01, mslC, "getLevel01", "(D)F", PUB),
-                    StaticSelector.classSelector(Aliases.ANIMATION_PROGRESS_CLASS, progC),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_INFO_GET_FPS, miC, "getFps", "()D", PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_ATTR_F_GET_VALUE_DATA, attrC, "getValueData", "()L" + seqC + ";", PUB),
-                    StaticSelector.method(Aliases.ANIMATION_ATTR_F_GET_KEY_FRAMES, attrC, "getKeyFrames", "()[I", PUB),
-                    StaticSelector.classSelector(Aliases.ANIMATION_MUTABLE_SEQUENCE_CLASS, seqC),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_SOUND_LEVEL_GET_LEVEL01,
+                            mslC,
+                            "getLevel01",
+                            "(D)F",
+                            PUB),
+                    StaticSelector.classSelector(VerifiedAnimationLipSyncAliases.ANIMATION_PROGRESS_CLASS, progC),
                     StaticSelector.method(
-                            Aliases.ANIMATION_MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_VALUE_DATA,
+                            attrC,
+                            "getValueData",
+                            "()L" + seqC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_KEY_FRAMES,
+                            attrC,
+                            "getKeyFrames",
+                            "()[I",
+                            PUB),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CLASS, seqC),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO,
                             seqC,
                             "removeDoubleValueAuto",
                             "(I)Z",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO,
                             seqC,
                             "setDoubleValueAuto",
                             "(ID)V",
                             PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_MUTABLE_SEQUENCE_GET_DOUBLE_VALUE, seqC, "getDoubleValue", "(I)D", PUB),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_GET_DOUBLE_VALUE,
+                            seqC,
+                            "getDoubleValue",
+                            "(I)D",
+                            PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE, seqC, "forceUpdate", "()V", PUB),
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE,
+                            seqC,
+                            "forceUpdate",
+                            "()V",
+                            PUB),
                     StaticSelector.staticMethod(
-                            Aliases.ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT,
                             lsC,
                             "volumeTypeTrackOutput",
                             "()I",
                             PUB_STATIC),
                     StaticSelector.staticMethod(
-                            Aliases.ANIMATION_LIPSYNC_VOLUME_TYPE_SOUND_SOURCE,
+                            VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_SOUND_SOURCE,
                             lsC,
                             "volumeTypeSoundSource",
                             "()I",

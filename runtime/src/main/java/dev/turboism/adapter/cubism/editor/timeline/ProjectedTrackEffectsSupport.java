@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
@@ -345,7 +346,10 @@ final class ProjectedTrackEffectsSupport {
             }
             final double fps = fpsNum.doubleValue();
 
-            final Object progressProxy = core.resolver.createNoOpInterfaceProxy("cubism.editor-model.progress.class");
+            final Object progressProxy;
+            try (VerifiedClassCheck progressCheck = core.resolver.bindClass("cubism.editor-model.progress.class")) {
+                progressProxy = progressCheck.createNoOpProxy();
+            }
             final Object movieSoundLevel;
             if (core.handles().trackCurve().trackSoundClass().isInstance(soundTrack)) {
                 movieSoundLevel =
