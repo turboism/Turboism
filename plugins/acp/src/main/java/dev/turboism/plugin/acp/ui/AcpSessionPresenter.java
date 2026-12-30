@@ -19,21 +19,32 @@ import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.awt.Color;
 import java.awt.Window;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.swing.JDialog;
 import javax.swing.JPopupMenu;
 
 final class AcpSessionPresenter {
 
     final AcpChatWindow window;
+    private Predicate<SessionItem> deleteSessionConfirmer;
+    private TurboismProgressDialog sessionCreateProgress;
+    private boolean creatingSession;
 
     AcpSessionPresenter(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+        this.deleteSessionConfirmer = this::showDeleteSessionConfirmDialog;
+    }
+
+    void setDeleteSessionConfirmerForTest(final Predicate<SessionItem> confirmer) {
+        this.deleteSessionConfirmer = confirmer == null ? this::showDeleteSessionConfirmDialog : confirmer;
     }
 
     boolean claimAutoConnect() {
@@ -321,14 +332,14 @@ final class AcpSessionPresenter {
 
     void showSessionCreating(final boolean creating) {
         if (!window.acceptingEvents.get()) return;
-        window.creatingSession = creating;
+        creatingSession = creating;
         if (creating) {
             window.newSession.setEnabled(false);
-            if (window.sessionCreateProgress == null && window.agentFrame.isShowing()) {
-                window.sessionCreateProgress = new TurboismProgressDialog(
+            if (sessionCreateProgress == null && window.agentFrame.isShowing()) {
+                sessionCreateProgress = new TurboismProgressDialog(
                         window.localization.text(NEW_SESSION_TITLE_KEY),
                         window.localization.text(SESSION_CREATING_STATUS_KEY));
-                window.sessionCreateProgress.show(window.agentFrame);
+                sessionCreateProgress.show(window.agentFrame);
             }
             return;
         }
@@ -337,8 +348,8 @@ final class AcpSessionPresenter {
     }
 
     void closeSessionCreateProgress() {
-        final TurboismProgressDialog active = window.sessionCreateProgress;
-        window.sessionCreateProgress = null;
+        final TurboismProgressDialog active = sessionCreateProgress;
+        sessionCreateProgress = null;
         if (active != null) active.close();
     }
 
@@ -508,9 +519,81 @@ final class AcpSessionPresenter {
         window.composerOptionsPresenter.rebuildComposerOptions(window.currentConfigOptions);
     }
 
-    void requestDeleteSession(final String sessionId) {
+    void performDeleteSession(final String sessionId) {
         if (!window.acceptingEvents.get() || window.prompting || sessionId == null || sessionId.isBlank()) return;
         window.onDeleteSession.accept(sessionId);
+    }
+
+    void requestDeleteSessionFromSwipe(final SessionItem item) {
+        confirmDeleteSession(item, true);
+    }
+
+    void requestDeleteSession(final String sessionId) {
+        if (!window.acceptingEvents.get() || window.prompting || sessionId == null || sessionId.isBlank()) return;
+        final SessionItem item = findSessionItem(sessionId);
+        if (item == null) return;
+        confirmDeleteSession(item, false);
+    }
+
+    private void confirmDeleteSession(final SessionItem item, final boolean fromSwipe) {
+        if (!window.acceptingEvents.get() || window.prompting || item == null) return;
+        final boolean confirmed = deleteSessionConfirmer.test(item);
+        if (!window.acceptingEvents.get()) return;
+        if (confirmed && !window.prompting) {
+            window.sessionList.animateDeleteSession(item.sessionId());
+        } else if (fromSwipe) {
+            window.sessionList.animateSwipeSnapBack();
+        }
+    }
+
+    private SessionItem findSessionItem(final String sessionId) {
+        final SessionItem cached = window.sessionDisplay.get(sessionId);
+        if (cached != null) return cached;
+        for (SessionItem item : window.allSessions) {
+            if (sessionId.equals(item.sessionId())) return item;
+        }
+        return new SessionItem(sessionId, sessionId, "");
+    }
+
+    private boolean showDeleteSessionConfirmDialog(final SessionItem item) {
+        if (!window.acceptingEvents.get() || item == null || window.prompting) return false;
+        final AtomicBoolean confirmed = new AtomicBoolean(false);
+        final JDialog dialog = createDeleteSessionDialog(window.agentFrame, item, () -> confirmed.set(true));
+        window.dialogs.trackActiveDialog(dialog);
+        try {
+            dialog.setVisible(true);
+            return confirmed.get();
+        } finally {
+            window.dialogs.untrackActiveDialog(dialog);
+            dialog.dispose();
+        }
+    }
+
+    JDialog createDeleteSessionDialog(final Window owner, final SessionItem item, final Runnable onConfirm) {
+        return AcpSessionActions.createDeleteSessionDialog(
+                owner, window.localization, item, AcpWindowThemeSupport::applyThemeTree, onConfirm);
+    }
+
+    private boolean showExportOverwriteConfirmDialog(final Path target) {
+        if (!window.acceptingEvents.get() || target == null) return false;
+        final String fileName = target.getFileName() == null
+                ? target.toString()
+                : target.getFileName().toString();
+        final AtomicBoolean confirmed = new AtomicBoolean(false);
+        final JDialog dialog = createExportOverwriteDialog(window.agentFrame, fileName, () -> confirmed.set(true));
+        window.dialogs.trackActiveDialog(dialog);
+        try {
+            dialog.setVisible(true);
+            return confirmed.get();
+        } finally {
+            window.dialogs.untrackActiveDialog(dialog);
+            dialog.dispose();
+        }
+    }
+
+    JDialog createExportOverwriteDialog(final Window owner, final String fileName, final Runnable onConfirm) {
+        return AcpSessionActions.createExportOverwriteDialog(
+                owner, window.localization, fileName, AcpWindowThemeSupport::applyThemeTree, onConfirm);
     }
 
     void showSessionContextMenu(final java.awt.event.MouseEvent event, final SessionItem item) {
@@ -532,7 +615,7 @@ final class AcpSessionPresenter {
                 },
                 this::copySessionMarkdown,
                 this::exportSessionMarkdownFile,
-                window.sessionList::animateDeleteSession);
+                ignored -> confirmDeleteSession(item, false));
     }
 
     void showExportPopup() {
@@ -554,11 +637,11 @@ final class AcpSessionPresenter {
                 window.onRenameSession.accept(item.sessionId(), title);
             }
         });
-        window.activeRenameDialog = dialog;
+        window.dialogs.trackActiveDialog(dialog);
         try {
             dialog.setVisible(true);
         } finally {
-            if (window.activeRenameDialog == dialog) window.activeRenameDialog = null;
+            window.dialogs.untrackActiveDialog(dialog);
             dialog.dispose();
         }
     }
@@ -586,6 +669,7 @@ final class AcpSessionPresenter {
                 window.acceptingEvents::get,
                 window.localization,
                 window.onExportSession,
+                this::showExportOverwriteConfirmDialog,
                 this::showSessionActionStatus);
     }
 
@@ -763,7 +847,7 @@ final class AcpSessionPresenter {
         window.attach.setEnabled(!busy && window.attachmentLoads == 0);
         window.composerAgent.setEnabled(!window.connecting && !busy);
         window.composerPermissionMode.setEnabled(true);
-        window.newSession.setEnabled(connectionReady && !busy && !window.creatingSession);
+        window.newSession.setEnabled(connectionReady && !busy && !creatingSession);
         window.reloadSession.setEnabled(connectionReady && !busy && window.durableSessionsAvailable);
         updateExportButtonEnabled();
         window.sessionList.setEnabled(!window.connecting

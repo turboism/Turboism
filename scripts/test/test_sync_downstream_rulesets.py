@@ -389,5 +389,152 @@ class MockGitHubSyncAndAuditTest(unittest.TestCase):
         self.assertNotIn(pat, sdr.redact(f"Authorization: Bearer {pat}"))
 
 
+class MainRulesetGovernanceTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.state = MockGitHubState()
+        self.server, self.api_base = start_mock_server(self.state)
+        self.config = sdr.load_config(sdr.MAIN_RULESET_CONFIG_PATH)
+        self.main_entry = self.config["managed_repositories"][0]
+        desired = sdr.build_desired_ruleset_payload(self.config["baseline"], self.main_entry)
+        stored = copy.deepcopy(desired)
+        stored["id"] = 26441981
+        stored["current_user_can_bypass"] = "never"
+        self.state.rulesets["turboism/Turboism"] = {26441981: stored}
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_main_ruleset_config_matches_merge_queue_requirements(self) -> None:
+        baseline = self.config["baseline"]
+        self.assertEqual(baseline["source_repository"], "turboism/Turboism")
+        self.assertEqual(baseline["source_ruleset_id"], 26441981)
+        self.assertEqual(baseline["ruleset_name"], "protect-main")
+        self.assertEqual(baseline["enforcement"], "active")
+        self.assertEqual(baseline["bypass_actors"], [])
+        self.assertEqual(baseline["conditions"]["ref_name"]["include"], ["refs/heads/main"])
+
+        rules_by_type = {rule["type"]: rule for rule in baseline["rules"]}
+        self.assertEqual(
+            set(rules_by_type),
+            {
+                "deletion",
+                "non_fast_forward",
+                "pull_request",
+                "required_status_checks",
+                "merge_queue",
+            },
+        )
+        rsc_params = rules_by_type["required_status_checks"]["parameters"]
+        self.assertEqual(
+            rsc_params["required_status_checks"],
+            [
+                {"context": "devCheck", "integration_id": 15368},
+                {"context": "scan reachable history", "integration_id": 15368},
+            ],
+        )
+        mq_params = rules_by_type["merge_queue"]["parameters"]
+        self.assertEqual(mq_params["grouping_strategy"], "ALLGREEN")
+        self.assertEqual(mq_params["check_response_timeout_minutes"], 60)
+        self.assertEqual(mq_params["min_entries_to_merge"], 1)
+        self.assertEqual(mq_params["max_entries_to_build"], 5)
+        self.assertEqual(mq_params["max_entries_to_merge"], 5)
+        self.assertEqual(mq_params["merge_method"], "SQUASH")
+
+    def test_validate_main_config_cli_offline(self) -> None:
+        code, stdout, stderr = invoke_cli(["--main", "--validate-config", "--json"])
+        self.assertEqual(code, 0, stderr)
+        parsed = json.loads(stdout)
+        self.assertEqual(parsed["status"], "VALID")
+        self.assertEqual(parsed["managed_repositories"], ["turboism/Turboism"])
+        self.assertEqual(parsed["exceptions"], [])
+
+    def test_main_flag_rejects_explicit_config_combination(self) -> None:
+        code, _stdout, stderr = invoke_cli(
+            ["--main", "--config", str(sdr.DEFAULT_CONFIG_PATH), "--validate-config"]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("--main cannot be combined", stderr)
+
+    def test_audit_main_ruleset_in_sync_and_detects_merge_queue_drift(self) -> None:
+        # In-sync read-only audit exits 0.
+        code, stdout, stderr = invoke_cli(
+            ["--main", "--mode", "audit", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": None, "GH_TOKEN": None},
+        )
+        self.assertEqual(code, 0, stderr)
+        report = json.loads(stdout)["results"][0]
+        self.assertEqual(report["repository"], "turboism/Turboism")
+        self.assertEqual(report["status"], "IN_SYNC")
+        self.assertEqual(report["ruleset_id"], 26441981)
+        self.assertEqual(report["diffs"], [])
+
+        # Removing merge_queue rule causes audit to fail with exit code 1.
+        live = self.state.rulesets["turboism/Turboism"][26441981]
+        live["rules"] = [r for r in live["rules"] if r["type"] != "merge_queue"]
+        code_removed, out_removed, _ = invoke_cli(
+            ["--main", "--mode", "audit", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": None, "GH_TOKEN": None},
+        )
+        self.assertEqual(code_removed, 1)
+        removed_report = json.loads(out_removed)["results"][0]
+        self.assertEqual(removed_report["status"], "DRIFT")
+        self.assertIn("rules.merge_queue: missing", removed_report["diffs"])
+
+        # Applying repairs drift via PUT /repos/turboism/Turboism/rulesets/26441981.
+        fake_token = "ghp_" + "M" * 36
+        self.state.requests.clear()
+        apply_code, apply_out, apply_err = invoke_cli(
+            ["--main", "--mode", "apply", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(apply_code, 0, apply_err)
+        self.assertEqual(json.loads(apply_out)["results"][0]["status"], "UPDATED")
+        self.assertIn(("PUT", "/repos/turboism/Turboism/rulesets/26441981"), self.state.requests)
+
+        # Mutating merge_queue timeout and required checks triggers drift detection.
+        live = self.state.rulesets["turboism/Turboism"][26441981]
+        for rule in live["rules"]:
+            if rule["type"] == "merge_queue":
+                rule["parameters"]["check_response_timeout_minutes"] = 30
+            elif rule["type"] == "required_status_checks":
+                rule["parameters"]["required_status_checks"] = [
+                    {"context": "devCheck", "integration_id": 15368}
+                ]
+        code_drift, out_drift, _ = invoke_cli(
+            ["--main", "--mode", "audit", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": None, "GH_TOKEN": None},
+        )
+        self.assertEqual(code_drift, 1)
+        diffs = json.loads(out_drift)["results"][0]["diffs"]
+        self.assertTrue(any("rules.merge_queue.check_response_timeout_minutes" in d for d in diffs))
+        self.assertTrue(
+            any("rules.required_status_checks.required_status_checks" in d for d in diffs)
+        )
+
+    def test_validate_config_rejects_invalid_merge_queue_parameters(self) -> None:
+        bad_strategy = copy.deepcopy(self.config)
+        for rule in bad_strategy["baseline"]["rules"]:
+            if rule["type"] == "merge_queue":
+                rule["parameters"]["grouping_strategy"] = "INVALID"
+        with self.assertRaisesRegex(sdr.RulesetSyncError, "grouping_strategy"):
+            sdr.validate_config(bad_strategy)
+
+        bad_timeout = copy.deepcopy(self.config)
+        for rule in bad_timeout["baseline"]["rules"]:
+            if rule["type"] == "merge_queue":
+                rule["parameters"]["check_response_timeout_minutes"] = 0
+        with self.assertRaisesRegex(sdr.RulesetSyncError, "check_response_timeout_minutes"):
+            sdr.validate_config(bad_timeout)
+
+        bad_batch = copy.deepcopy(self.config)
+        for rule in bad_batch["baseline"]["rules"]:
+            if rule["type"] == "merge_queue":
+                rule["parameters"]["min_entries_to_merge"] = 5
+                rule["parameters"]["max_entries_to_merge"] = 2
+        with self.assertRaisesRegex(sdr.RulesetSyncError, "max_entries_to_merge"):
+            sdr.validate_config(bad_batch)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

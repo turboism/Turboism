@@ -288,11 +288,33 @@ public final class EditorCommandAnimationVerificationManifest {
             "cubism.editor-command.animation.effect.get-attr",
             "cubism.editor-command.animation.attr.get-value",
             "cubism.editor-command.animation.attr.set-value-auto");
+    /** Version-gated selector aliases for Cubism 5.3.00+ fade-setting and cross-scene reflect-fade commands. */
+    public static final Set<String> FADE_5_3_ALIASES = Set.of(
+            "cubism.editor-command.animation.scene-doc.animation-content",
+            "cubism.editor-command.animation.animation-content.scene-docs",
+            "cubism.editor-command.animation.scene-source.scene-name",
+            "cubism.editor-command.animation.scene-source.guid",
+            "cubism.editor-command.animation.scene-source.timeline-info",
+            "cubism.editor-command.animation.scene-source.get-track-source",
+            "cubism.editor-command.animation.scene-edit-mode.selector",
+            "cubism.editor-command.animation.track-selector.selected-guids",
+            "cubism.editor-command.animation.track-guid.class",
+            "cubism.editor-command.animation.live2d-model-track.class",
+            "cubism.editor-command.animation.live2d-model-track.model-source-file",
+            "cubism.editor-command.animation.timeline-info.active-track",
+            "cubism.editor-command.animation.timeline-info.selected-attrs",
+            "cubism.editor-command.animation.effect.companion",
+            "cubism.editor-command.animation.effect.companion.key-attr-fade-in",
+            "cubism.editor-command.animation.effect.companion.key-attr-fade-out");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "editor-command-animation");
-        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
+        if (record.cubismVersion().compareTo("5.3.00") >= 0) {
+            aliases.addAll(FADE_5_3_ALIASES);
+        }
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }
 
     private EditorCommandAnimationVerificationManifest() {}
