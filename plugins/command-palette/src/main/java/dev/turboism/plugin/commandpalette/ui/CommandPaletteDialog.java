@@ -599,7 +599,7 @@ public final class CommandPaletteDialog {
         populateRows(null);
         updateGhost();
         if (relayoutController != null) {
-            relayoutController.schedule(() -> showing && dialog != null && !disposed);
+            relayoutController.requestRelayout(() -> showing && dialog != null && !disposed);
         }
     }
 

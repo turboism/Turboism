@@ -68,7 +68,7 @@ final class PaletteRelayoutController {
         this.rowHeight = rowHeight;
     }
 
-    void schedule(final BooleanSupplier isActive) {
+    void requestRelayout(final BooleanSupplier isActive) {
         if (relayoutPending || !isActive.getAsBoolean()) {
             return;
         }
