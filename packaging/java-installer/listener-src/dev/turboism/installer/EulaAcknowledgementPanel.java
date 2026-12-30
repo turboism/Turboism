@@ -23,6 +23,8 @@ import javax.swing.JTextArea;
 public final class EulaAcknowledgementPanel extends IzPanel implements ActionListener {
 
     private static final long serialVersionUID = 1L;
+
+    /** Checkboxes tracking each required EULA acknowledgement. */
     private final JCheckBox[] acknowledgements = new JCheckBox[EulaAcknowledgements.KEYS.length];
 
     /**
