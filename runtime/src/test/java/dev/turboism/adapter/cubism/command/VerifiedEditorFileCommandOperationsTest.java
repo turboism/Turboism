@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
@@ -2194,9 +2195,8 @@ class VerifiedEditorFileCommandOperationsTest {
     void videoFrameRenderingReturnsFailedDisposesContextAndCleansTempDirWhenWriteFails() {
         final VideoExportFakeHost host = new VideoExportFakeHost(30.0, 10, List.of());
         VideoExportFakeHost.resetMediaRecorders();
-        VideoExportFakeHost.FakeWritableImage.failNextWrite = true;
 
-        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", false);
+        final VerifiedMediaExportCommandExecutor mediaExecutor = host.mediaExecutor("5.3.05", false);
         final EditorVideoExportOptions options = new EditorVideoExportOptions(
                 64, 64, 30.0, 2, 5, true, 90, false, EditorVideoExportOptions.VideoFormat.MP4);
         final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
@@ -2206,15 +2206,105 @@ class VerifiedEditorFileCommandOperationsTest {
                 false,
                 Optional.of(options));
 
-        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
-        assertNotNull(staging.immediateResult());
+        final var capturedTempDir = new java.util.concurrent.atomic.AtomicReference<Path>();
+        final var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = mediaExecutor.renderVideoFramesOnEdt(
+                    command,
+                    (width, height, expectedFrameCount) -> MediaFrameExportPipeline.create(
+                            executor,
+                            (snapshot, targetFile, quality, useFastDefault, singleFrame) -> {
+                                capturedTempDir.compareAndSet(null, targetFile.getParent());
+                                throw new IOException("Simulated off-EDT PNG write failure");
+                            },
+                            2,
+                            expectedFrameCount <= 1));
+            assertNotNull(staging.immediateResult());
+            assertEquals(
+                    EditorCommandResult.Status.FAILED, staging.immediateResult().status());
+            assertNull(staging.tempDir());
+            assertNotNull(capturedTempDir.get(), "Expected off-EDT encoder to receive a temp frame path");
+            assertFalse(
+                    Files.exists(capturedTempDir.get()),
+                    "Temporary staging directory must be cleaned up on off-EDT write failure");
+            final VideoExportFakeHost.FakeRenderCtx ctx = VideoExportFakeHost.FakeRenderCtx.lastCreated;
+            assertNotNull(ctx);
+            assertTrue(ctx.transparent);
+            assertTrue(ctx.disposed, "Render context must be disposed in finally on video write failure");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void pngSequenceAndVideoExportsRenderOnEdtAndEncodeOffEdtWithoutHostWriteImage() throws Exception {
+        final VideoExportFakeHost host = new VideoExportFakeHost(30.0, 6, List.of());
+        VideoExportFakeHost.resetMediaRecorders();
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", false);
+        final Path pngOutDir = Files.createDirectories(tempDir.resolve("edt-boundary-png"));
+        final Path pngAnchor = pngOutDir.resolve("clip.png");
+        final EditorPngSequenceExportOptions pngOptions =
+                new EditorPngSequenceExportOptions(64, 64, 60.0, 0, 5, true, 100, 4);
+        final ResolvedEditorFileCommand pngCommand = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                pngAnchor,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(pngOptions));
+
+        final EditorCommandResult pngResult = ops.execute(pngCommand);
+        assertEquals(EditorCommandResult.Status.EXECUTED, pngResult.status());
         assertEquals(
-                EditorCommandResult.Status.FAILED, staging.immediateResult().status());
-        assertNull(staging.tempDir());
-        final VideoExportFakeHost.FakeRenderCtx ctx = VideoExportFakeHost.FakeRenderCtx.lastCreated;
-        assertNotNull(ctx);
-        assertTrue(ctx.transparent);
-        assertTrue(ctx.disposed, "Render context must be disposed in finally on video write failure");
+                0,
+                VideoExportFakeHost.FakeWritableImage.writeImageCalls.get(),
+                "EXPORT_PNG_SEQUENCE must not invoke host CWritableImage.writeImage for BufferedImage frames");
+        assertTrue(
+                VideoExportFakeHost.FakeRenderCtx.lastCreated.allCallsOnEdt.get(),
+                "Host renderFrame and dispose must execute on the Swing EDT");
+        assertTrue(
+                VideoExportFakeHost.FakeImageUnpremultiply.INSTANCE.allCallsOnEdt.get(),
+                "Host unpremultiply must execute on the Swing EDT");
+        assertTrue(Files.isRegularFile(pngAnchor), "Anchor file must be copied off-EDT after sequence completion");
+        assertArrayEquals(
+                Files.readAllBytes(pngOutDir.resolve("clip_0000.png")),
+                Files.readAllBytes(pngAnchor),
+                "Anchor file must match first sequence frame byte-for-byte");
+        assertArrayEquals(
+                Files.readAllBytes(pngOutDir.resolve("clip_0000.png")),
+                Files.readAllBytes(pngOutDir.resolve("clip_0001.png")),
+                "60fps duplicate frame must match source frame byte-for-byte");
+
+        VideoExportFakeHost.resetMediaRecorders();
+        final EditorVideoExportOptions videoOptions = new EditorVideoExportOptions(
+                64, 64, 60.0, 0, 5, true, 90, false, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand videoCommand = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("edt-boundary.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(videoOptions));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(videoCommand);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(
+                    0,
+                    VideoExportFakeHost.FakeWritableImage.writeImageCalls.get(),
+                    "EXPORT_VIDEO must encode temporary frames off-EDT via FastPngEncoder instead of CWritableImage.writeImage");
+            assertTrue(
+                    VideoExportFakeHost.FakeRenderCtx.lastCreated.allCallsOnEdt.get(),
+                    "Video renderFrame and dispose must execute on the Swing EDT");
+            assertTrue(
+                    VideoExportFakeHost.FakeImageUnpremultiply.INSTANCE.allCallsOnEdt.get(),
+                    "Video unpremultiply must execute on the Swing EDT");
+            assertArrayEquals(
+                    Files.readAllBytes(staging.tempDir().resolve("frame_000000.png")),
+                    Files.readAllBytes(staging.tempDir().resolve("frame_000001.png")),
+                    "Video duplicate frame must match source frame byte-for-byte");
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
     }
 
     @Test
@@ -2544,6 +2634,23 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         VerifiedTypedEditorCommandOperations ops(final String version, final boolean includeAudioSelectors) {
+            return new VerifiedTypedEditorCommandOperations(
+                    resolver(version, includeAudioSelectors),
+                    null,
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                    null,
+                    null,
+                    null);
+        }
+
+        VerifiedMediaExportCommandExecutor mediaExecutor(final String version, final boolean includeAudioSelectors) {
+            return new VerifiedMediaExportCommandExecutor(new VerifiedEditorFileCommandOperations(
+                    resolver(version, includeAudioSelectors),
+                    null,
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE));
+        }
+
+        private VerifiedMemberResolver resolver(final String version, final boolean includeAudioSelectors) {
             final List<StaticSelector> s = new ArrayList<>();
             s.add(StaticSelector.staticMethod(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
@@ -2785,14 +2892,12 @@ class VerifiedEditorFileCommandOperationsTest {
                         "()[I"));
             }
 
-            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+            return TestVerifiedResolvers.create(
                     version,
                     "adapter.editor-ui.file-commands",
                     Set.of("cubism.editor-ui.file-commands"),
                     s,
                     VideoExportFakeHost.class.getClassLoader());
-            return new VerifiedTypedEditorCommandOperations(
-                    resolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE, null, null, null);
         }
 
         public static final class FakeVideoApp {
@@ -2922,6 +3027,8 @@ class VerifiedEditorFileCommandOperationsTest {
         static void resetMediaRecorders() {
             FakeRenderCtx.lastCreated = null;
             FakeWritableImage.failNextWrite = false;
+            FakeWritableImage.writeImageCalls.set(0);
+            FakeImageUnpremultiply.INSTANCE.allCallsOnEdt.set(true);
             FakeImageUnpremultiply.INSTANCE.unpremultipliedCount = 0;
             FakeMediaAppCtrl.INSTANCE.lastGifCall = null;
         }
@@ -2962,8 +3069,14 @@ class VerifiedEditorFileCommandOperationsTest {
                 lastCreated = this;
             }
 
+            final java.util.concurrent.atomic.AtomicBoolean allCallsOnEdt =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
+
             public FakeWritableImage renderFrame(final FakeFrameTime frameTime) {
                 Objects.requireNonNull(frameTime, "frameTime");
+                if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                    allCallsOnEdt.set(false);
+                }
                 renderedFrames.add(frameTime.frame);
                 final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
                 for (int y = 0; y < height; y++) {
@@ -2979,12 +3092,17 @@ class VerifiedEditorFileCommandOperationsTest {
             }
 
             public void dispose() {
+                if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                    allCallsOnEdt.set(false);
+                }
                 disposed = true;
             }
         }
 
         public static final class FakeWritableImage {
             static boolean failNextWrite;
+            static final java.util.concurrent.atomic.AtomicInteger writeImageCalls =
+                    new java.util.concurrent.atomic.AtomicInteger();
             final BufferedImage image;
 
             FakeWritableImage(final BufferedImage image) {
@@ -2997,6 +3115,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public void writeImage(final File output) {
                 Objects.requireNonNull(output, "output");
+                writeImageCalls.incrementAndGet();
                 if (failNextWrite) {
                     failNextWrite = false;
                     throw new RuntimeException("Simulated PNG write failure");
@@ -3011,10 +3130,15 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeImageUnpremultiply {
             public static final FakeImageUnpremultiply INSTANCE = new FakeImageUnpremultiply();
+            final java.util.concurrent.atomic.AtomicBoolean allCallsOnEdt =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
             int unpremultipliedCount;
 
             public void apply(final BufferedImage image) {
                 Objects.requireNonNull(image, "image");
+                if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                    allCallsOnEdt.set(false);
+                }
                 unpremultipliedCount++;
             }
         }

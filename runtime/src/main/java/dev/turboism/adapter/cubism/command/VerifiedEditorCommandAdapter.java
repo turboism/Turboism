@@ -785,16 +785,13 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE) {
-                // Part package export/import preflights file bounds, extension, and format build
-                // version off the EDT, brackets only host model reads/snapshot creation (export) or
-                // GroupUndo mutation and texture-input reset (import) on the EDT, and runs .cmp3
-                // serialization/deserialization, compression, and disk I/O off the EDT.
+                    || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
+                    || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE) {
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
                 final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                        onEdt(() -> operations.renderVideoFramesOnEdt(command));
+                        operations.renderVideoFramesOnEdt(command);
                 if (staging.immediateResult() != null) {
                     return staging.immediateResult();
                 }
