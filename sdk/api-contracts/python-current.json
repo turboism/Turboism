@@ -2,9 +2,56 @@
   "format": "turboism.python-sdk-api-surface",
   "modules": {
     "turboism": {
-      "classes": {},
+      "classes": {
+        "ClipMaskTargetKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ALIAS"
+              ]
+            },
+            "ART_MESH": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ART_MESH"
+              ]
+            },
+            "ART_PATH": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ART_PATH"
+              ]
+            },
+            "PART": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "PART"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
       "constants": {},
       "exports": [
+        "ClipMaskTargetKind",
         "ClosableSdkObject",
         "DeferredAuthoringTransaction",
         "SdkEnum",
@@ -5587,6 +5634,12 @@
               "annotation": "list[str]",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "target_kind": {
+              "annotation": "_sdk_root.ClipMaskTargetKind",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "target_mesh_id": {
@@ -55802,6 +55855,14 @@
                 "return_annotation": "list[ParameterBinding]"
               }
             ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -66655,6 +66716,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
               }
             ],
             "id": [
@@ -83781,6 +83850,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
               }
             ],
             "id": [
@@ -100975,6 +101052,12 @@
               "annotation": "list[str]",
               "has_default": true,
               "order": 4,
+              "value": null
+            },
+            "target_kind": {
+              "annotation": "_sdk_root.ClipMaskTargetKind",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },

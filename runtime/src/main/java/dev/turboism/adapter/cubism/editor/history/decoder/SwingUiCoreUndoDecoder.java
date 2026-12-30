@@ -245,7 +245,7 @@ final class SwingUiCoreUndoDecoder {
                     Optional.empty(),
                     Optional.empty())));
         }
-        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
+        final boolean lazyPending = before.isPresent() ^ after.isPresent();
         return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
                 new HistoryEntryDetail(
                         summary(label),

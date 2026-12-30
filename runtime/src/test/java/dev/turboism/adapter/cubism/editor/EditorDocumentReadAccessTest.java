@@ -1750,6 +1750,113 @@ public class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void formAnimationCreateKeyframeHonorsCopyPreviousFormAndAlwaysMarksFormUpdated() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var rootTrack =
+                (GroupTrack) sceneDocument(fixture, 0).sceneSource().rootTrack();
+        final var formAnimSet = ((ModelTrack) rootTrack.childTracks().get(0)).formAnimationSet();
+        final String artMeshGuid = "00000000-0000-0000-0000-000000000021";
+        formAnimSet.formFactories.put(
+                artMeshGuid,
+                () -> new DrawableFormObject(
+                        new java.util.ArrayList<>(List.of(new PointRef(0.0f, 0.0f), new PointRef(10.0f, 10.0f))),
+                        500,
+                        1.0f,
+                        new FloatColor(1.0f, 1.0f, 1.0f, 1.0f),
+                        new FloatColor(0.0f, 0.0f, 0.0f, 1.0f)));
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var formAnim = scene.tracks().get(0).formAnimation().orElseThrow();
+        final var editMode = sceneDocument(fixture, 0).editMode;
+
+        for (final var scope : List.of(
+                dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL)) {
+            final boolean isLocal = scope == dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL;
+
+            // Create initial keyframe at frame 0 and deform it away from the default base form
+            formAnim.createKeyframe(artMeshGuid, scope, 0, true);
+            formAnim.updateKeyframe(
+                    artMeshGuid,
+                    scope,
+                    0,
+                    dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                            .points(List.of(
+                                    new dev.turboism.sdk.cubism.model.AnimationFormPoint(4.0, 6.0),
+                                    new dev.turboism.sdk.cubism.model.AnimationFormPoint(24.0, 36.0)))
+                            .drawOrder(750)
+                            .opacity(0.35f)
+                            .build());
+
+            // 1. copyPreviousForm=true copies the modified previous form and marks updated without resetting
+            final int undoBeforeCopy = editMode.began;
+            final int resetsBeforeCopy = formAnimSet.resetKeyFrameCalls;
+            final var copiedKf = formAnim.createKeyframe(artMeshGuid, scope, 10, true);
+            assertEquals(undoBeforeCopy + 1, editMode.began);
+            assertEquals(undoBeforeCopy + 1, editMode.ended);
+            assertEquals(resetsBeforeCopy, formAnimSet.resetKeyFrameCalls);
+            assertEquals(
+                    Boolean.TRUE,
+                    formAnimSet.createKeyFrameIsUpdatedArgs.get(formAnimSet.createKeyFrameIsUpdatedArgs.size() - 1));
+            assertEquals(4.0, copiedKf.points().get(0).x(), 1e-4);
+            assertEquals(6.0, copiedKf.points().get(0).y(), 1e-4);
+            assertEquals(24.0, copiedKf.points().get(1).x(), 1e-4);
+            assertEquals(36.0, copiedKf.points().get(1).y(), 1e-4);
+            assertEquals(
+                    java.util.Optional.of(750),
+                    copiedKf.targetState().orElseThrow().drawOrder());
+            assertEquals(0.35f, copiedKf.targetState().orElseThrow().opacity().orElseThrow(), 1e-4f);
+
+            final var copiedTrack = formAnimSet.formMap(isLocal).values().stream()
+                    .filter(candidate -> candidate.guid.value().equals(artMeshGuid))
+                    .findFirst()
+                    .orElseThrow();
+            final var copiedHostFrame = copiedTrack.keyframes.stream()
+                    .filter(kf -> kf.pos == 10)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(copiedHostFrame.targetForm.updated);
+            assertTrue(copiedHostFrame.targetForm.setUpdatedCalls >= 1);
+
+            // 2. copyPreviousForm=false STILL passes isUpdated=true, resets to default base form, and marks updated
+            final int undoBeforeDefault = editMode.began;
+            final int resetsBeforeDefault = formAnimSet.resetKeyFrameCalls;
+            final var defaultKf = formAnim.createKeyframe(artMeshGuid, scope, 20, false);
+            assertEquals(undoBeforeDefault + 1, editMode.began);
+            assertEquals(undoBeforeDefault + 1, editMode.ended);
+            assertEquals(resetsBeforeDefault + 1, formAnimSet.resetKeyFrameCalls);
+            assertEquals(
+                    Boolean.TRUE,
+                    formAnimSet.createKeyFrameIsUpdatedArgs.get(formAnimSet.createKeyFrameIsUpdatedArgs.size() - 1));
+            assertEquals(0.0, defaultKf.points().get(0).x(), 1e-4);
+            assertEquals(0.0, defaultKf.points().get(0).y(), 1e-4);
+            assertEquals(10.0, defaultKf.points().get(1).x(), 1e-4);
+            assertEquals(10.0, defaultKf.points().get(1).y(), 1e-4);
+            assertEquals(
+                    java.util.Optional.of(500),
+                    defaultKf.targetState().orElseThrow().drawOrder());
+            assertEquals(1.0f, defaultKf.targetState().orElseThrow().opacity().orElseThrow(), 1e-4f);
+
+            final var defaultHostFrame = copiedTrack.keyframes.stream()
+                    .filter(kf -> kf.pos == 20)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(defaultHostFrame.targetForm.updated);
+            assertTrue(defaultHostFrame.targetForm.setUpdatedCalls >= 2);
+
+            // Single Undo reverts the copyPreviousForm=false creation cleanly
+            editMode.lastCommitted.undo();
+            assertFalse(formAnim.track(artMeshGuid, scope).orElseThrow().keyframes().stream()
+                    .anyMatch(kf -> kf.frame() == 20));
+        }
+
+        // Host createKeyFrame never received isUpdated=false in any invocation
+        assertTrue(formAnimSet.createKeyFrameIsUpdatedArgs.stream().allMatch(Boolean.TRUE::equals));
+    }
+
+    @Test
     void formEditEffectAndExtendedFormAnimationCapabilitiesWorkWithSingleUndoAndInvalidation() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;

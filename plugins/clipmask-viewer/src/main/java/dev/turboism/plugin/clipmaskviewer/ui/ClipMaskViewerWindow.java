@@ -6,6 +6,7 @@ import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskEditCoordinator.EditRes
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.plugin.clipmaskviewer.domain.SelectionSyncGuard;
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.model.ModelSelectionResult;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
@@ -33,8 +34,11 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.BorderFactory;
@@ -258,7 +262,30 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         actionRow.add(readOnlyLabel, BorderLayout.EAST);
         footer.add(actionRow, BorderLayout.NORTH);
 
-        // The filter bar stays in every mode, and the zoom controls appear in graph mode only.
+        // The target-kind and text filter bars stay in every mode, and the zoom controls appear in graph mode only.
+        final JPanel kindFilterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        kindFilterBar.add(new JLabel(localization.text("filter.kind.label")));
+        final Map<ClipMaskTargetKind, JCheckBox> kindCheckBoxes = new EnumMap<>(ClipMaskTargetKind.class);
+        final Runnable applyTargetKinds = () -> {
+            final EnumSet<ClipMaskTargetKind> allowed = EnumSet.noneOf(ClipMaskTargetKind.class);
+            for (var entry : kindCheckBoxes.entrySet()) {
+                if (entry.getValue().isSelected()) {
+                    allowed.add(entry.getKey());
+                }
+            }
+            selectionGuard.runSuppressed(() -> {
+                graphPanel.setAllowedTargetKinds(allowed);
+                maskModel.setAllowedTargetKinds(allowed);
+                userModel.setAllowedTargetKinds(allowed);
+            });
+            updateSelectionActionStates();
+        };
+        for (ClipMaskTargetKind kind : ClipMaskTargetKind.values()) {
+            final JCheckBox box = new JCheckBox(ClipMaskRecordAdapter.targetKindLabel(kind, localization), true);
+            box.addActionListener(ignored -> applyTargetKinds.run());
+            kindCheckBoxes.put(kind, box);
+            kindFilterBar.add(box);
+        }
         final JPanel zoomBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         final JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         final JTextField filterField = new JTextField(18);
@@ -307,7 +334,10 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         zoomPercentLabel.setFont(zoomPercentLabel.getFont().deriveFont(Font.PLAIN, 11f));
         zoomBar.add(zoomSlider);
         zoomBar.add(zoomPercentLabel);
-        footer.add(filterBar, BorderLayout.SOUTH);
+        final JPanel bottomRow = new JPanel(new BorderLayout(8, 0));
+        bottomRow.add(kindFilterBar, BorderLayout.WEST);
+        bottomRow.add(filterBar, BorderLayout.CENTER);
+        footer.add(bottomRow, BorderLayout.SOUTH);
         root.add(footer, BorderLayout.SOUTH);
 
         // The value applies live during a drag, because the adjusting phase also fires the ChangeListener.
@@ -953,9 +983,11 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         table.getColumnModel().getColumn(0).setCellRenderer(renderer);
         table.getColumnModel().getColumn(1).setCellRenderer(renderer);
         table.getColumnModel().getColumn(2).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(0).setPreferredWidth(220);
+        table.getColumnModel().getColumn(3).setCellRenderer(renderer);
+        table.getColumnModel().getColumn(0).setPreferredWidth(200);
         table.getColumnModel().getColumn(1).setPreferredWidth(120);
-        table.getColumnModel().getColumn(2).setPreferredWidth(560);
+        table.getColumnModel().getColumn(2).setPreferredWidth(90);
+        table.getColumnModel().getColumn(3).setPreferredWidth(490);
         return table;
     }
 }

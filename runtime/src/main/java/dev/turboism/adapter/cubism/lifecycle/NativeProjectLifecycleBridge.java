@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -329,8 +330,10 @@ public final class NativeProjectLifecycleBridge {
         if (invocation.isCancelled()) {
             // The veto is the whole lifecycle for this call: no before, on, or after phase follows,
             // and no file frame is pushed for a completion that never runs.
+            DeferredSemanticLifecycleScope.recordVeto();
             return false;
         }
+        DeferredSemanticLifecycleScope.activateBeforeIfPresent();
         files.get().push(new FileInvocation(invocation, subject, null, file));
         return true;
     }
@@ -372,8 +375,10 @@ public final class NativeProjectLifecycleBridge {
         final ProjectFileLifecycleCoordinator.Invocation invocation = projectFiles.begin(request);
         if (invocation.isCancelled()) {
             // Same short-circuit as the open ingress: a vetoed save or close publishes nothing else.
+            DeferredSemanticLifecycleScope.recordVeto();
             return false;
         }
+        DeferredSemanticLifecycleScope.activateBeforeIfPresent();
         if (operation == ProjectFileOperationType.SAVE) {
             enrichArchiveSaveContextSafely(candidateIds, contentFile.orElse(null));
         }
