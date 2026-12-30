@@ -105,6 +105,9 @@ final class AtlasCacheReuseDelegateTest {
     @Test
     void rebuildsWhenFilteredPixelsChangeWithoutAVersionBump() {
         buildAndRecord();
+        // Evict the shared document source digest cache while keeping RECORDS so tryReuse()
+        // exercises the stored != null uncached pixel verification path.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
         image.getFilteredImage().getImage().getJBufferedImage().setRGB(0, 0, 0xFFFFFFFF);
         assertFalse(
                 AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, atlas, true),
@@ -384,6 +387,10 @@ final class AtlasCacheReuseDelegateTest {
                 "in-budget unchanged input must keep reusing");
 
         pixels.setRGB(0, 0, 0xFFFFFFFF);
+        // Evict shared source digests and raise EDT scan budget to the 64 Mi digest boundary
+        // so stored != null re-hashes the full 8192x8192 raster and catches the edit.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        AtlasCacheReuseDelegate.setMaxEdtScanPixelsForTest(64L * 1024L * 1024L);
         assertFalse(
                 AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, bigAtlas, true),
                 "the pixel digest must still catch an in-place edit at the boundary");
@@ -1352,7 +1359,10 @@ final class AtlasCacheReuseDelegateTest {
         AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
         assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, true));
 
-        // Mutate pixel in-place without incrementing modelImageVersion.
+        // Mutate pixel in-place without incrementing modelImageVersion; after evicting the
+        // document source digest cache (while preserving RECORDS), stored != null must re-hash
+        // on the caller thread and detect the mismatch.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
         src.resetCounts();
         src.setRGB(3, 3, 0xFFFFFFFF);
         assertFalse(
@@ -1361,7 +1371,7 @@ final class AtlasCacheReuseDelegateTest {
         assertEquals(
                 1,
                 src.callerThreadScans(),
-                "when metadata matches, tryReuse must perform full pixel digest verification");
+                "when metadata matches and source digest is uncached, tryReuse must perform full pixel digest verification");
     }
 
     @Test
@@ -1738,5 +1748,105 @@ final class AtlasCacheReuseDelegateTest {
                 "installed atlas exceeding EDT pixel threshold must not be scanned synchronously on EDT");
         assertEquals(0, installedLarge.delegateScans());
         assertTrue(AtlasCacheReuseDelegate.hasPendingSinglePage());
+    }
+
+    @Test
+    void storedRecordBranchHitsSharedSourceDigestCacheWithoutEdtRescan() {
+        final CountingBufferedImage src = new CountingBufferedImage(32, 32, 0xFF2266AA, 0);
+        final CModelImage modelImg = imageOf(src);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(4, 4)));
+
+        page.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, true);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(1, AtlasCacheReuseDelegate.recordCount());
+        assertTrue(AtlasCacheReuseDelegate.sourceDigestCacheSize() >= 1);
+
+        // Even with a tight EDT scan budget smaller than 32x32 (1024 > 256), a warm
+        // DOCUMENT_SOURCE_DIGESTS entry allows the stored != null branch to reuse with 0 scans.
+        AtlasCacheReuseDelegate.setMaxEdtScanPixelsForTest(256L);
+        src.resetCounts();
+        page.setDirty_cachedAtlasImage(true);
+        assertTrue(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, true),
+                "stored != null must reuse via shared DOCUMENT_SOURCE_DIGESTS without rescanning");
+        assertFalse(page.isDirty_cachedAtlasImage(), "reuse must clear isDirty_cachedAtlasImage");
+        assertEquals(0, src.callerThreadScans(), "warm shared digest must perform 0 EDT scans");
+        assertEquals(0, src.delegateScans(), "warm shared digest must perform 0 delegate scans");
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "reuse must not leave a pending snapshot");
+    }
+
+    @Test
+    void storedRecordBranchRespectsEdtPixelBudgetAndRecoversAfterAsyncRebuild() {
+        final CountingBufferedImage src = new CountingBufferedImage(32, 32, 0xFF5588BB, 0);
+        final CModelImage modelImg = imageOf(src);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(2, 2)));
+
+        page.setupCacheImage$cubism(false, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, false);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(1, AtlasCacheReuseDelegate.recordCount());
+
+        // Clear DOCUMENT_SOURCE_DIGESTS while keeping RECORDS, and set EDT scan budget below 32x32.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        assertEquals(0, AtlasCacheReuseDelegate.sourceDigestCacheSize());
+        assertEquals(1, AtlasCacheReuseDelegate.recordCount());
+        AtlasCacheReuseDelegate.setMaxEdtScanPixelsForTest(256L);
+        src.resetCounts();
+
+        assertFalse(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, false),
+                "stored != null must fall back when uncached source pixels exceed maxEdtScanPixels");
+        assertEquals(0, src.callerThreadScans(), "budget-exceeded fallback must perform 0 EDT scans");
+        assertEquals(0, src.delegateScans(), "budget-exceeded fallback must perform 0 delegate scans");
+        assertEquals(0, AtlasCacheReuseDelegate.recordCount(), "budget-exceeded fallback must clear stale RECORDS");
+        assertTrue(
+                AtlasCacheReuseDelegate.hasPendingSinglePage(),
+                "budget-exceeded fallback must register PENDING_SINGLE_PAGE for async recording");
+
+        // Native rebuild + rebuilt() hashes off-EDT and re-populates DOCUMENT_SOURCE_DIGESTS.
+        page.setupCacheImage$cubism(false, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, false);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(0, src.callerThreadScans(), "async record must not scan on EDT");
+        assertEquals(1, src.delegateScans(), "async record must scan source once off-EDT");
+
+        // Subsequent stored != null check now hits DOCUMENT_SOURCE_DIGESTS with 0 scans despite 1024 > 256.
+        src.resetCounts();
+        page.setDirty_cachedAtlasImage(true);
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, false));
+        assertFalse(page.isDirty_cachedAtlasImage());
+        assertEquals(0, src.callerThreadScans());
+        assertEquals(0, src.delegateScans());
+    }
+
+    @Test
+    void storedRecordBranchDetectsTamperedUncachedPixelsAsSignatureChanged() {
+        final CountingBufferedImage src = new CountingBufferedImage(16, 16, 0xFF336699, 0);
+        final CModelImage modelImg = imageOf(src);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        page.addEntry(modelImg.getGuid(), new CAffine(AffineTransform.getTranslateInstance(0, 0)));
+
+        page.setupCacheImage$cubism(false, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, false);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+        assertEquals(1, AtlasCacheReuseDelegate.recordCount());
+
+        // Evict shared digest cache while retaining RECORDS, then tamper with source pixels in place.
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        assertEquals(1, AtlasCacheReuseDelegate.recordCount());
+        src.resetCounts();
+        src.setRGB(4, 4, 0xFFFFFFFF);
+
+        assertFalse(
+                AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, false),
+                "tampered uncached pixels within EDT budget must return miss:signature-changed");
+        assertEquals(1, src.callerThreadScans(), "uncached pixels within budget must be hashed to verify content");
+        assertEquals(0, AtlasCacheReuseDelegate.recordCount(), "signature mismatch must evict stale RECORDS entry");
+        assertTrue(
+                AtlasCacheReuseDelegate.hasPendingSinglePage(),
+                "signature mismatch must register PENDING_SINGLE_PAGE for post-rebuild recording");
     }
 }

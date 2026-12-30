@@ -41,7 +41,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
     private static final UiColor BLUE = new UiColor(0.0F, 0.0F, 1.0F, 1.0F);
 
     @AfterEach
-    void cleanBridgeProperties() {
+    void cleanup() {
         System.getProperties().remove(NativeCanvasOverlayBridge.UPDATE_SCENE_PROPERTY);
         System.getProperties().remove(NativeCanvasOverlayBridge.MOUSE_ACTION_PROPERTY);
         System.getProperties().remove(NativeCanvasOverlayBridge.KEY_PRESSED_PROPERTY);
@@ -65,6 +65,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
             final NativeCanvasOverlayBridge.Handler handler = ops.newBridgeHandler();
             handler.onUpdateScene(view, null);
 
+            assertEquals(1L, ops.dispatcher().mergeCount());
             assertEquals(1, host.lineSetupCalls.get());
             assertEquals(1, host.pointSetPositionsCalls.get());
             assertEquals(1, host.lineShaderCalls.get());
@@ -83,10 +84,11 @@ final class VerifiedCanvasOverlayHostOperationsTest {
             assertNotNull(initialPositions);
             assertNotNull(initialIndices);
 
-            // 10 consecutive frames with identical scene revision -> O(1) short-circuit, zero allocations/uploads
-            for (int i = 0; i < 10; i++) {
+            // 100 consecutive frames with identical scene revision -> O(1) short-circuit, zero allocations/uploads
+            for (int i = 0; i < 100; i++) {
                 handler.onUpdateScene(view, null);
             }
+            assertEquals(1L, ops.dispatcher().mergeCount());
             assertEquals(1, host.lineSetupCalls.get());
             assertEquals(1, host.pointSetPositionsCalls.get());
             assertEquals(vec2AfterFirst, host.vec2CtorCalls.get());
@@ -104,6 +106,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
                     List.of()));
             handler.onUpdateScene(view, null);
 
+            assertEquals(2L, ops.dispatcher().mergeCount());
             assertEquals(2, host.lineSetupCalls.get());
             assertEquals(2, host.pointSetPositionsCalls.get());
             assertEquals(1, host.lineShaderCalls.get());
@@ -111,6 +114,40 @@ final class VerifiedCanvasOverlayHostOperationsTest {
             assertEquals(1, host.vec4CtorCalls.get());
             assertSame(initialPositions, pointRenderer.lastPositions);
             assertSame(initialIndices, pointRenderer.lastIndices);
+        }
+    }
+
+    @Test
+    void uploadFailureDoesNotAdvanceSceneRevisionAndRetriesNextFrame() throws Throwable {
+        final FakeHost host = new FakeHost();
+        final VerifiedCanvasOverlayHostOperations ops =
+                new VerifiedCanvasOverlayHostOperations(host.buildBindings(true, true));
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("retry", "canvas", 100));
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(0, 0), new Point2(10, 5))), RED, 2.0F)),
+                List.of(new CanvasOverlayScene.PointLayer(List.of(new Point2(1, 2)), 6, GREEN, BLUE)),
+                List.of()));
+
+        final FakeModelingView view = new FakeModelingView();
+        try (Registration ignored = ops.install(List.of(entry))) {
+            final NativeCanvasOverlayBridge.Handler handler = ops.newBridgeHandler();
+
+            host.failNextLineUpload.set(true);
+            handler.onUpdateScene(view, null);
+            assertEquals(0, host.lineSetupCalls.get());
+            assertEquals(0, host.pointSetPositionsCalls.get());
+
+            // Next frame on the same scene retries safely and succeeds without double-attaching entities.
+            handler.onUpdateScene(view, null);
+            assertEquals(1, host.lineSetupCalls.get());
+            assertEquals(1, host.pointSetPositionsCalls.get());
+            assertEquals(2, view.model.children.items.size());
+
+            // Subsequent frame is cached (zero uploads).
+            handler.onUpdateScene(view, null);
+            assertEquals(1, host.lineSetupCalls.get());
+            assertEquals(1, host.pointSetPositionsCalls.get());
         }
     }
 
@@ -637,6 +674,7 @@ final class VerifiedCanvasOverlayHostOperationsTest {
         final AtomicInteger updateMeshDataCalls = new AtomicInteger();
         final AtomicInteger actionInvokeDefaultCalls = new AtomicInteger();
         final AtomicInteger actionManagerGetViewContextCalls = new AtomicInteger();
+        final AtomicBoolean failNextLineUpload = new AtomicBoolean();
 
         final List<FakeSimpleLinesEntity> createdLineEntities = new ArrayList<>();
         final List<FakeSimplePointsEntity> createdPointEntities = new ArrayList<>();
@@ -1062,6 +1100,9 @@ final class VerifiedCanvasOverlayHostOperationsTest {
                 final float width,
                 final Object shader,
                 final int drawMode) {
+            if (host.failNextLineUpload.compareAndSet(true, false)) {
+                throw new IllegalStateException("line upload fail");
+            }
             host.lineSetupCalls.incrementAndGet();
             this.lastPoints = List.copyOf(points);
         }
