@@ -2,6 +2,8 @@ package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,7 +21,12 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.RuntimePluginLocalization;
+import dev.turboism.internal.core.CoreFrameworkUpdates;
 import dev.turboism.kernel.report.KernelReportType;
+import dev.turboism.pluginmanagement.PluginMarketService;
+import dev.turboism.pluginmanagement.RuntimePluginAutoUpdater;
+import dev.turboism.pluginmanagement.RuntimePluginManagementService;
+import dev.turboism.pluginmanagement.install.PluginInstallOrchestrator;
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigSchema;
@@ -45,6 +52,7 @@ import dev.turboism.storage.RuntimePluginStorage;
 import dev.turboism.task.RuntimePluginTaskScheduler;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.testkit.RuntimeTestKit;
+import dev.turboism.update.RuntimeUpdateService;
 import dev.turboism.userfile.RuntimeUserFileAccessService;
 import dev.turboism.userfile.UserFileGrantSource;
 import java.lang.reflect.Constructor;
@@ -63,10 +71,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -698,6 +710,174 @@ class LocalPluginRuntimeCloseTest {
         }
     }
 
+    @Test
+    void closeCascadesToPluginManagementShutsDownAllSixPoolsAndIsIdempotent() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 4);
+        final HostSession hostSession = new HostSession(Optional::empty);
+        try (KernelLog log = new KernelLog(temporary.resolve("plugin-mgmt-close.log"))) {
+            final LocalPluginRuntime runtime = new LocalPluginRuntime(
+                    temporary.resolve("plugin-mgmt-home"),
+                    scheduler,
+                    hostSession,
+                    log,
+                    (dev.turboism.internal.core.ShellAdmission) null);
+            try {
+                final RuntimePluginManagementService pluginManagement = runtime.pluginManagement();
+                final RuntimePluginAutoUpdater autoUpdater =
+                        (RuntimePluginAutoUpdater) fieldValue(pluginManagement, "autoUpdater");
+                final PluginMarketService marketService =
+                        (PluginMarketService) fieldValue(pluginManagement, "marketService");
+                final PluginInstallOrchestrator installOrchestrator =
+                        (PluginInstallOrchestrator) fieldValue(pluginManagement, "installOrchestrator");
+                final AtomicBoolean active = (AtomicBoolean) fieldValue(pluginManagement, "active");
+
+                final ExecutorService updaterExecutor = (ExecutorService) fieldValue(autoUpdater, "executor");
+                final ExecutorService updaterDownloadExecutor =
+                        (ExecutorService) fieldValue(autoUpdater, "downloadExecutor");
+                final ExecutorService marketExecutor = (ExecutorService) fieldValue(marketService, "marketExecutor");
+                final ExecutorService marketReadExecutor = (ExecutorService) fieldValue(marketService, "readExecutor");
+                final ExecutorService marketMetricsExecutor =
+                        (ExecutorService) fieldValue(marketService, "metricsExecutor");
+                final ExecutorService installExecutor =
+                        (ExecutorService) fieldValue(installOrchestrator, "installExecutor");
+
+                autoUpdater.subscribePluginUpdates(ignored -> {});
+                autoUpdater.startPluginAutoUpdater();
+
+                assertTrue(active.get(), "pluginManagement should be active before runtime close");
+                assertNotNull(fieldValue(autoUpdater, "automaticTimer"), "automaticTimer should be scheduled");
+                assertNotNull(fieldValue(autoUpdater, "eventBroker"), "eventBroker should be attached");
+                assertNotNull(fieldValue(autoUpdater, "internalOwner"), "internalOwner should be attached");
+                assertFalse(((List<?>) fieldValue(autoUpdater, "listenerBindings")).isEmpty());
+                assertFalse(updaterExecutor.isShutdown());
+                assertFalse(updaterDownloadExecutor.isShutdown());
+                assertFalse(marketExecutor.isShutdown());
+                assertFalse(marketReadExecutor.isShutdown());
+                assertFalse(marketMetricsExecutor.isShutdown());
+                assertFalse(installExecutor.isShutdown());
+
+                runtime.close();
+
+                assertFalse(active.get(), "pluginManagement must be inactive after runtime close");
+                assertEquals(
+                        RuntimePluginAutoUpdater.Status.CLOSED,
+                        autoUpdater.pluginUpdateSnapshot().status());
+                assertNull(fieldValue(autoUpdater, "automaticTimer"), "automaticTimer must be cancelled on close");
+                assertNull(fieldValue(autoUpdater, "eventBroker"), "eventBroker reference must be cleared on close");
+                assertNull(
+                        fieldValue(autoUpdater, "internalOwner"), "internalOwner reference must be cleared on close");
+                assertTrue(((List<?>) fieldValue(autoUpdater, "listenerBindings")).isEmpty());
+                assertTrue(updaterExecutor.isShutdown(), "autoUpdater executor must shut down");
+                assertTrue(updaterDownloadExecutor.isShutdown(), "autoUpdater downloadExecutor must shut down");
+                assertTrue(marketExecutor.isShutdown(), "marketService marketExecutor must shut down");
+                assertTrue(marketReadExecutor.isShutdown(), "marketService readExecutor must shut down");
+                assertTrue(marketMetricsExecutor.isShutdown(), "marketService metricsExecutor must shut down");
+                assertTrue(installExecutor.isShutdown(), "installOrchestrator installExecutor must shut down");
+
+                // Repeated close must remain idempotent.
+                runtime.close();
+                assertFalse(active.get());
+                assertNull(fieldValue(autoUpdater, "eventBroker"));
+                assertNull(fieldValue(autoUpdater, "internalOwner"));
+                assertTrue(installExecutor.isShutdown());
+            } finally {
+                runtime.close();
+            }
+        } finally {
+            hostSession.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void priorStepFailureStillClosesPluginManagementAndAllowsRetry() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 4);
+        final HostSession hostSession = new HostSession(Optional::empty);
+        final AtomicInteger frameworkCloseAttempts = new AtomicInteger();
+        try (KernelLog log = new KernelLog(temporary.resolve("plugin-mgmt-retry.log"))) {
+            final LocalPluginRuntime runtime = new LocalPluginRuntime(
+                    temporary.resolve("plugin-mgmt-retry-home"),
+                    scheduler,
+                    hostSession,
+                    log,
+                    (dev.turboism.internal.core.ShellAdmission) null);
+            try {
+                final RuntimeUpdateService updateService = (RuntimeUpdateService) fieldValue(runtime, "updateService");
+                final Field frameworkUpdatesField = RuntimeUpdateService.class.getDeclaredField("frameworkUpdates");
+                frameworkUpdatesField.setAccessible(true);
+                final CoreFrameworkUpdates originalFrameworkUpdates =
+                        (CoreFrameworkUpdates) frameworkUpdatesField.get(updateService);
+                originalFrameworkUpdates.close();
+                frameworkUpdatesField.set(updateService, new CoreFrameworkUpdates() {
+                    private final Snapshot state = new Snapshot(Phase.UNAVAILABLE, "", 0, 0, "");
+
+                    @Override
+                    public Snapshot snapshot() {
+                        return state;
+                    }
+
+                    @Override
+                    public CompletionStage<Snapshot> download() {
+                        return CompletableFuture.completedFuture(state);
+                    }
+
+                    @Override
+                    public void cancel() {}
+
+                    @Override
+                    public CompletionStage<Snapshot> installOnExit() {
+                        return CompletableFuture.completedFuture(state);
+                    }
+
+                    @Override
+                    public Registration subscribe(final Consumer<Snapshot> listener) {
+                        return () -> {};
+                    }
+
+                    @Override
+                    public void close() {
+                        if (frameworkCloseAttempts.incrementAndGet() == 1) {
+                            throw new IllegalStateException("injected updateService close failure");
+                        }
+                    }
+                });
+
+                final RuntimePluginManagementService pluginManagement = runtime.pluginManagement();
+                final RuntimePluginAutoUpdater autoUpdater =
+                        (RuntimePluginAutoUpdater) fieldValue(pluginManagement, "autoUpdater");
+                final PluginMarketService marketService =
+                        (PluginMarketService) fieldValue(pluginManagement, "marketService");
+                final PluginInstallOrchestrator installOrchestrator =
+                        (PluginInstallOrchestrator) fieldValue(pluginManagement, "installOrchestrator");
+                final AtomicBoolean active = (AtomicBoolean) fieldValue(pluginManagement, "active");
+
+                assertThrows(IllegalStateException.class, runtime::close);
+
+                assertEquals(1, frameworkCloseAttempts.get());
+                assertFalse(active.get(), "preceding updateService failure must not skip pluginManagement cleanup");
+                assertNull(fieldValue(autoUpdater, "eventBroker"));
+                assertNull(fieldValue(autoUpdater, "internalOwner"));
+                assertTrue(((ExecutorService) fieldValue(autoUpdater, "executor")).isShutdown());
+                assertTrue(((ExecutorService) fieldValue(autoUpdater, "downloadExecutor")).isShutdown());
+                assertTrue(((ExecutorService) fieldValue(marketService, "marketExecutor")).isShutdown());
+                assertTrue(((ExecutorService) fieldValue(marketService, "readExecutor")).isShutdown());
+                assertTrue(((ExecutorService) fieldValue(marketService, "metricsExecutor")).isShutdown());
+                assertTrue(((ExecutorService) fieldValue(installOrchestrator, "installExecutor")).isShutdown());
+                assertTrue(hostReadLane(runtime).isClosed());
+
+                // Retrying close completes cleanly and subsequent closes are no-ops.
+                runtime.close();
+                runtime.close();
+                assertFalse(active.get());
+            } finally {
+                runtime.close();
+            }
+        } finally {
+            hostSession.close();
+            scheduler.shutdown();
+        }
+    }
+
     private static void awaitTrue(final java.util.function.BooleanSupplier condition) {
         Await.condition("condition did not become true in time", condition, java.time.Duration.ofSeconds(10));
     }
@@ -832,6 +1012,12 @@ class LocalPluginRuntimeCloseTest {
         final Field field = LocalPluginRuntime.class.getDeclaredField("hostReadLane");
         field.setAccessible(true);
         return (SharedAsyncHostReadLane) field.get(runtime);
+    }
+
+    private static Object fieldValue(final Object target, final String fieldName) throws Exception {
+        final Field field = target.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field.get(target);
     }
 
     private static final class RecordingPlugin implements TurboismPlugin {

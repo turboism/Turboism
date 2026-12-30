@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Fail-closed Python static typecheck gate for all non-test Python scripts under ``scripts/``.
+"""Fail-closed Python static typecheck gate for active Python directories.
 
-Runs pinned ``mypy==2.4.1`` against every non-test Python script under ``scripts/``
-(excluding ``scripts/test/**`` and ``test_*.py``). Core governance and SDK directories are
-strictly enforced at zero errors, while legacy debt in ``scripts/dev/`` and
+Runs pinned ``mypy==2.4.1`` against every active Python script across
+``scripts/`` (excluding ``scripts/test/**`` and ``test_*.py``), ``packaging/``,
+``plugins/``, and ``testing/`` (matching ``ACTIVE_FORMAT_DIRS`` in
+``scripts/check_python_lint.py``). All active directories except legacy
+``scripts/preview/`` are strictly enforced at zero errors, while legacy debt in
 ``scripts/preview/`` is pinned to exact per-file ceilings in
 ``scripts/test/python-typecheck-ratchet-allowlist.json``.
 
@@ -31,13 +33,15 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from check_python_lint import ACTIVE_FORMAT_DIRS
 from turboism_dev.paths import repo_root
 
 ROOT = repo_root()
 PINNED_MYPY = "2.4.1"
 TARGET_PYTHON_VERSION = "3.11"
 DEFAULT_BASELINE_REL = "scripts/test/python-typecheck-ratchet-allowlist.json"
-ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ("scripts/dev/", "scripts/preview/")
+ACTIVE_TYPECHECK_DIRS: tuple[str, ...] = ACTIVE_FORMAT_DIRS
+ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ("scripts/preview/",)
 MYPY_ERROR_LINE_RE = re.compile(r"^([^:\n]+):(?:\d+:)?(?:\d+:)?\s*error:")
 
 
@@ -48,21 +52,84 @@ def fail(message: str) -> NoReturn:
 
 
 def discover_typecheck_targets(root: Path = ROOT) -> list[str]:
-    """Discover all non-test Python scripts under ``scripts/`` as sorted POSIX relative paths."""
+    """Discover all active Python scripts across ``ACTIVE_TYPECHECK_DIRS`` as sorted POSIX paths."""
     scripts_dir = root / "scripts"
     if not scripts_dir.is_dir():
         fail(f"scripts directory not found: {scripts_dir}")
     targets: list[str] = []
-    for path in sorted(scripts_dir.rglob("*.py")):
-        if not path.is_file() or "__pycache__" in path.parts:
+    for rel_dir in ACTIVE_TYPECHECK_DIRS:
+        dir_name = rel_dir.rstrip("/")
+        base_dir = root / dir_name
+        if not base_dir.is_dir():
             continue
-        rel_scripts = path.relative_to(scripts_dir)
-        if rel_scripts.parts[0] == "test" or path.name.startswith("test_"):
-            continue
-        targets.append(path.relative_to(root).as_posix())
+        for path in sorted(base_dir.rglob("*.py")):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            if dir_name == "scripts":
+                rel_scripts = path.relative_to(base_dir)
+                if rel_scripts.parts[0] == "test" or path.name.startswith("test_"):
+                    continue
+            targets.append(path.relative_to(root).as_posix())
+    targets.sort()
     if not targets:
-        fail(f"no non-test Python scripts discovered under {scripts_dir}")
+        fail(f"no active Python scripts discovered under {root}")
     return targets
+
+
+def _mypy_module_name(rel_path: str, root: Path) -> str:
+    """Compute the effective module name mypy assigns under ``--explicit-package-bases``."""
+    path = root / rel_path
+    bases = {
+        (root / "scripts").resolve(),
+        (root / "scripts" / "sdk-api").resolve(),
+        root.resolve(),
+    }
+    rel_parts = Path(rel_path).with_suffix("").parts
+    stem = rel_parts[-1]
+
+    # Collect ancestor directories up to the nearest package base.
+    ancestors: list[Path] = []
+    cur = path.parent.resolve()
+    while cur not in bases and cur != cur.parent:
+        ancestors.append(cur)
+        cur = cur.parent
+    ancestors.reverse()
+
+    if cur in bases and all(part.name.isidentifier() for part in ancestors):
+        pkg_parts = [part.name for part in ancestors]
+    else:
+        # Outside a valid package hierarchy (e.g. hyphenated plugin dirs), mypy only
+        # walks upward across contiguous identifier directories containing __init__.py.
+        pkg_parts = []
+        for parent in reversed(ancestors):
+            if parent.name.isidentifier() and (parent / "__init__.py").is_file():
+                pkg_parts.append(parent.name)
+            else:
+                break
+        pkg_parts.reverse()
+
+    if stem != "__init__":
+        pkg_parts.append(stem)
+    return ".".join(pkg_parts) if pkg_parts else stem
+
+
+def partition_mypy_batches(targets: list[str], root: Path = ROOT) -> list[list[str]]:
+    """Partition targets so no single mypy invocation contains duplicate module names."""
+    batches: list[list[str]] = []
+    batch_modules: list[set[str]] = []
+    for target in targets:
+        module_name = _mypy_module_name(target, root)
+        placed = False
+        for batch, seen in zip(batches, batch_modules, strict=True):
+            if module_name not in seen:
+                batch.append(target)
+                seen.add(module_name)
+                placed = True
+                break
+        if not placed:
+            batches.append([target])
+            batch_modules.append({module_name})
+    return batches
 
 
 def load_ratchet_baseline(baseline_path: Path, root: Path = ROOT) -> dict[str, int]:
@@ -255,7 +322,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run pinned ``mypy`` over all non-test Python scripts under ``scripts/``."""
+    """Run pinned ``mypy`` over all active Python scripts across ``ACTIVE_TYPECHECK_DIRS``."""
     args = parse_args(argv)
     root = args.root.resolve()
     baseline_path = (
@@ -267,33 +334,38 @@ def main(argv: list[str] | None = None) -> int:
     targets = discover_typecheck_targets(root)
     ceilings = load_ratchet_baseline(baseline_path, root)
 
-    result = subprocess.run(
-        command
-        + [
-            "--python-version",
-            TARGET_PYTHON_VERSION,
-            "--ignore-missing-imports",
-            "--follow-imports=silent",
-            "--explicit-package-bases",
-            "--no-incremental",
-            "--",
-            *targets,
-        ],
-        cwd=root,
-        env=build_mypy_env(root),
-        capture_output=True,
-        text=True,
-    )
+    errors_by_file: dict[str, list[str]] = defaultdict(list)
+    mypy_env = build_mypy_env(root)
+    for batch in partition_mypy_batches(targets, root):
+        result = subprocess.run(
+            command
+            + [
+                "--python-version",
+                TARGET_PYTHON_VERSION,
+                "--ignore-missing-imports",
+                "--follow-imports=silent",
+                "--explicit-package-bases",
+                "--no-incremental",
+                "--",
+                *batch,
+            ],
+            cwd=root,
+            env=mypy_env,
+            capture_output=True,
+            text=True,
+        )
 
-    errors_by_file = parse_mypy_errors(result.stdout)
-    if result.returncode != 0 and not errors_by_file:
-        if result.stdout.strip():
-            print(result.stdout.strip(), file=sys.stderr)
-        if result.stderr.strip():
-            print(result.stderr.strip(), file=sys.stderr)
-        fail(f"mypy exited with code {result.returncode} without parseable error diagnostics")
+        batch_errors = parse_mypy_errors(result.stdout)
+        if result.returncode != 0 and not batch_errors:
+            if result.stdout.strip():
+                print(result.stdout.strip(), file=sys.stderr)
+            if result.stderr.strip():
+                print(result.stderr.strip(), file=sys.stderr)
+            fail(f"mypy exited with code {result.returncode} without parseable error diagnostics")
+        for rel_path, lines in batch_errors.items():
+            errors_by_file[rel_path].extend(lines)
 
-    regressions, stale, tightened = evaluate_ratchet(errors_by_file, ceilings)
+    regressions, stale, tightened = evaluate_ratchet(dict(errors_by_file), ceilings)
 
     if args.tighten_ratchet:
         if regressions:

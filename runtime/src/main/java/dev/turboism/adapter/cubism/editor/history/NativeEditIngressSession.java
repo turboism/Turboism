@@ -864,10 +864,9 @@ public final class NativeEditIngressSession implements AutoCloseable {
                         standaloneDecoders.decode(resolver, edit, label.orElse("History entry"), true);
                 final HistoryEntryDetail detail = decoded.detail().orElse(null);
                 if (detail != null) {
-                    if (detail.degradationCode()
-                            .filter("history.detail.post-state-unavailable"::equals)
-                            .isEmpty()) {
-                        EditorHistoryMetadataRegistry.registerObserved(edit, detail);
+                    if (!EditorHistorySnapshotSupport.containsPendingPostState(detail)) {
+                        EditorHistoryMetadataRegistry.registerObserved(
+                                edit, detail, decoded.observedNativeGroupCount());
                     }
                     final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
                     if (resolution.operation() != CubismOperation.EXECUTE_EDITOR_COMMAND) {

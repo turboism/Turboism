@@ -50,6 +50,7 @@ import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
@@ -228,7 +229,7 @@ def parse_class(data: bytes, fallback_name: str) -> ClassInfo:
     if data[:4] != b"\xca\xfe\xba\xbe":
         raise rc.BadClass()
     cp_count = rc.u2(data, 8)
-    cp = [None] * cp_count
+    cp: list[tuple[Any, ...] | None] = [None] * cp_count
     str_idx: list[int] = []
     i = 10
     idx = 1
@@ -387,7 +388,7 @@ def _shape_desc(desc: str) -> str:
 
 def _index_model(model: JarModel) -> None:
     for info in model.classes.values():
-        shapes = set()
+        shapes: set[tuple[Any, ...]] = set()
         toks = []
         for (n, d), m in info.methods.items():
             if _TYPE_TOKEN.search(d or "") and any(
@@ -410,7 +411,7 @@ def _index_model(model: JarModel) -> None:
         info.shapes = frozenset(shapes)
         info.tok_members = tuple(toks)
         info.anc = frozenset(x for x in (info.super_name, info.outer, *info.interfaces) if x)
-        nei = Counter()
+        nei: Counter[str] = Counter()
         for m in info.methods.values():
             for o, _n, _d, _op in m.invokes:
                 nei[o] += 1
@@ -635,7 +636,7 @@ def build_pair_map(modelA: JarModel, modelB: JarModel) -> PairMap:
         for s in c.strings:
             if modelB.string_df[s] == 1:
                 by_stringB[s].append(n)
-    anchor_pairs = Counter()
+    anchor_pairs: Counter[tuple[str, str]] = Counter()
     for s, a_names in by_stringA.items():
         if len(a_names) != 1 or len(s) < 6:
             continue
@@ -954,17 +955,15 @@ def resolve(selector: dict, from_version: str, to_version: str) -> dict | None:
         path = [versions[i] for i in range(i0, i1 + step, step)]
         current = selector
         for hop_a, hop_b in zip(path, path[1:], strict=False):
-            current = _resolve_direct(current, hop_a, hop_b)
-            if current is None:
+            if (resolved := _resolve_direct(current, hop_a, hop_b)) is None:
                 break
+            current = resolved
         else:
             return current
     return _resolve_direct(selector, from_version, to_version)
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
+# --- CLI ---
 
 
 def _selector_from_args(args) -> dict:
