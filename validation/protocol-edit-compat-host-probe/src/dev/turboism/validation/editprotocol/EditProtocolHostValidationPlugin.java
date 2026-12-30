@@ -8,13 +8,8 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import dev.turboism.tests.plugin.EditProtocolValidationHostClose;
-
-import javax.swing.JCheckBox;
-import javax.swing.JDialog;
-import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
@@ -24,9 +19,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.JCheckBox;
+import javax.swing.JDialog;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local probe that makes the external protocol client run unattended.
@@ -56,17 +56,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
 
-    private static final String ENABLED_PROPERTY =
-        "turboism.editProtocol.validation.enabled";
+    private static final String ENABLED_PROPERTY = "turboism.editProtocol.validation.enabled";
     private static final String EDIT_DIALOG_TITLE = "Turboism Edit Session";
     private static final String EDIT_TOGGLE_MARKER = "dev.turboism.editToggle";
-    private static final String EDIT_TOGGLE_INGRESS_KEY =
-        "dev.turboism.integration.edit-toggle.show-ingress";
+    private static final String EDIT_TOGGLE_INGRESS_KEY = "dev.turboism.integration.edit-toggle.show-ingress";
     private static final int EXTERNAL_APP_PORT = 22033;
-    private static final String RESULT_FILE =
-        "edit-protocol-host-validation-result.properties";
-    private static final String EVIDENCE_FILE =
-        "edit-protocol-host-probe.properties";
+    private static final String RESULT_FILE = "edit-protocol-host-validation-result.properties";
+    private static final String EVIDENCE_FILE = "edit-protocol-host-probe.properties";
     private static final long RESULT_TIMEOUT_MILLIS = 1_200_000L;
     private static final long SERVICE_DEADLINE_MILLIS = 150_000L;
 
@@ -74,14 +70,11 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     private PluginLogger logger;
     private volatile boolean enabled;
     private final List<String> evidence = new CopyOnWriteArrayList<>();
-    private final java.util.Set<String> grantedTokens =
-        ConcurrentHashMap.newKeySet();
-    private final java.util.Set<String> unverifiedTokens =
-        ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> grantedTokens = ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> unverifiedTokens = ConcurrentHashMap.newKeySet();
     private final AtomicInteger dialogDecisions = new AtomicInteger();
     private final AtomicInteger dialogDenials = new AtomicInteger();
-    private final java.util.Set<Window> answeredDialogs =
-        ConcurrentHashMap.newKeySet();
+    private final java.util.Set<Window> answeredDialogs = ConcurrentHashMap.newKeySet();
     private Thread serviceThread;
     private Thread authThread;
     private Thread dialogThread;
@@ -101,16 +94,13 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     @Override
     public void enable() {
         if (serviceThread != null) return;
-        if (!Boolean.parseBoolean(
-            System.getProperty(ENABLED_PROPERTY, "true"))) {
-            logger.info("EDIT_PROTOCOL_PROBE_DISABLED "
-                + ENABLED_PROPERTY + "=false");
+        if (!Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true"))) {
+            logger.info("EDIT_PROTOCOL_PROBE_DISABLED " + ENABLED_PROPERTY + "=false");
             return;
         }
         enabled = true;
         snapshotHistory("history.before");
-        serviceThread = start("turboism-edit-protocol-service",
-            this::enableExternalAppService);
+        serviceThread = start("turboism-edit-protocol-service", this::enableExternalAppService);
         authThread = start("turboism-edit-protocol-auth", this::seedAuthorization);
         dialogThread = start("turboism-edit-protocol-dialog", this::answerDialogs);
         resultThread = start("turboism-edit-protocol-result", this::awaitResult);
@@ -136,8 +126,7 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
 
     private void stopAll() {
         enabled = false;
-        for (final Thread thread
-            : new Thread[]{serviceThread, authThread, dialogThread, resultThread}) {
+        for (final Thread thread : new Thread[] {serviceThread, authThread, dialogThread, resultThread}) {
             if (thread != null) thread.interrupt();
         }
         serviceThread = authThread = dialogThread = resultThread = null;
@@ -159,13 +148,13 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             final Path file = stateDir().resolve("host-version.txt");
             file.getParent().toFile().mkdirs();
             final Path temporary = file.resolveSibling(
-                file.getFileName() + "." + ProcessHandle.current().pid() + ".tmp");
-            java.nio.file.Files.writeString(
-                temporary, version + "\n", java.nio.charset.StandardCharsets.UTF_8);
+                    file.getFileName() + "." + ProcessHandle.current().pid() + ".tmp");
+            java.nio.file.Files.writeString(temporary, version + "\n", java.nio.charset.StandardCharsets.UTF_8);
             java.nio.file.Files.move(
-                temporary, file,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    temporary,
+                    file,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception failure) {
             logger.error("edit-protocol host version publish failed", failure);
         }
@@ -188,9 +177,11 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             final Path path = stateRoot().resolve(EVIDENCE_FILE);
             final Path temp = path.resolveSibling("." + EVIDENCE_FILE + ".tmp");
             Files.write(temp, evidence, StandardCharsets.UTF_8);
-            Files.move(temp, path,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            Files.move(
+                    temp,
+                    path,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception failure) {
             logger.warn("edit-protocol probe evidence write failed: " + failure);
         }
@@ -208,19 +199,17 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             try {
                 final ExternalAppLinkService service = context.cubism().externalAppLink();
                 final ExternalAppOperationResult result =
-                    service.start(new ExternalAppLinkConfig(EXTERNAL_APP_PORT, false));
+                        service.start(new ExternalAppLinkConfig(EXTERNAL_APP_PORT, false));
                 record("service.attempt=" + attempts + " status=" + result.status());
-                if (result.succeeded()
-                    || result.status() == ExternalAppOperationResult.Status.ALREADY_CONNECTED) {
-                    logger.info("EDIT_PROTOCOL_SERVICE_STARTED port="
-                        + EXTERNAL_APP_PORT);
+                if (result.succeeded() || result.status() == ExternalAppOperationResult.Status.ALREADY_CONNECTED) {
+                    logger.info("EDIT_PROTOCOL_SERVICE_STARTED port=" + EXTERNAL_APP_PORT);
                     record("service.port=" + EXTERNAL_APP_PORT);
                     publishHostVersion();
                     return;
                 }
             } catch (Exception failure) {
                 record("service.attempt=" + attempts + " error="
-                    + failure.getClass().getSimpleName());
+                        + failure.getClass().getSimpleName());
             }
             sleep(2_000L);
         }
@@ -255,9 +244,9 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             final Path file = stateDir().resolve("auth-allow.txt");
             if (!Files.isRegularFile(file)) return List.of();
             return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                .map(String::trim)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                .toList();
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .toList();
         } catch (Exception failure) {
             return List.of();
         }
@@ -289,16 +278,13 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             }
             return false;
         } catch (Exception failure) {
-            record("auth.error=" + failure.getClass().getSimpleName()
-                + " token=" + mask(token));
+            record("auth.error=" + failure.getClass().getSimpleName() + " token=" + mask(token));
             return false;
         }
     }
 
     private static String mask(final String token) {
-        return token.length() <= 8
-            ? "***"
-            : token.substring(0, 4) + "…" + token.substring(token.length() - 4);
+        return token.length() <= 8 ? "***" : token.substring(0, 4) + "…" + token.substring(token.length() - 4);
     }
 
     // ------------------------------------------------------------------
@@ -313,10 +299,10 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
                     syncEditToggle(mode);
                     for (final Window window : Window.getWindows()) {
                         if (window instanceof JDialog dialog
-                            && dialog.isShowing()
-                            && !answeredDialogs.contains(dialog)
-                            && EDIT_DIALOG_TITLE.equals(dialog.getTitle())
-                            && answeredDialogs.add(dialog)) {
+                                && dialog.isShowing()
+                                && !answeredDialogs.contains(dialog)
+                                && EDIT_DIALOG_TITLE.equals(dialog.getTitle())
+                                && answeredDialogs.add(dialog)) {
                             answer(dialog, mode);
                         }
                     }
@@ -341,19 +327,16 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             SwingUtilities.invokeAndWait(() -> {
                 JCheckBox toggle = findEditToggleCheckBox(remote.getParent());
                 if (toggle == null) {
-                    if (remote.getParent() == null
-                        && toggleDialog != null
-                        && toggleBuildMethod != null) {
+                    if (remote.getParent() == null && toggleDialog != null && toggleBuildMethod != null) {
                         try {
-                            toggleBuildMethod.invoke(toggleDialog, new Object[]{null});
+                            toggleBuildMethod.invoke(toggleDialog, new Object[] {null});
                         } catch (Exception buildFailure) {
                             record("toggle.build.error="
-                                + buildFailure.getClass().getSimpleName());
+                                    + buildFailure.getClass().getSimpleName());
                         }
                     }
                     if (findEditToggleCheckBox(remote.getParent()) == null) {
-                        final Object ingress =
-                            System.getProperties().get(EDIT_TOGGLE_INGRESS_KEY);
+                        final Object ingress = System.getProperties().get(EDIT_TOGGLE_INGRESS_KEY);
                         if (ingress instanceof Runnable runnable) {
                             runnable.run();
                         }
@@ -367,11 +350,8 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
                         dialogDenials.incrementAndGet();
                     }
                     record("dialog.decision=" + mode + " count=" + count);
-                    record("toggle.decision=" + mode
-                        + " selected=" + toggle.isSelected()
-                        + " count=" + count);
-                    logger.info("EDIT_PROTOCOL_TOGGLE decision=" + mode
-                        + " selected=" + toggle.isSelected());
+                    record("toggle.decision=" + mode + " selected=" + toggle.isSelected() + " count=" + count);
+                    logger.info("EDIT_PROTOCOL_TOGGLE decision=" + mode + " selected=" + toggle.isSelected());
                 }
             });
         } catch (Exception failure) {
@@ -384,45 +364,63 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
             return null;
         }
         for (final Component child : row.getComponents()) {
-            if (child instanceof JCheckBox box
-                && Boolean.TRUE.equals(box.getClientProperty(EDIT_TOGGLE_MARKER))) {
+            if (child instanceof JCheckBox box && Boolean.TRUE.equals(box.getClientProperty(EDIT_TOGGLE_MARKER))) {
                 return box;
             }
         }
         return null;
     }
 
+    private static final String TOGGLE_DIALOG_SYMBOL = "editProtocol.toggleDialog";
+
     private void resolveToggleDialog() {
-        final String name = "com.live2d.cubism.doc.webSocket.y";
-        for (final ClassLoader loader : new ClassLoader[]{
+        final ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
+        final String hostVersion = ProbeHostMappingResolver.detectHostVersion();
+        final Optional<String> resolvedName = mappings.resolveClass(TOGGLE_DIALOG_SYMBOL, hostVersion);
+        if (resolvedName.isEmpty()) {
+            toggleDialogResolved = true;
+            record("toggle.dialog=SKIPPED reason=unavailable_in_host_version version="
+                    + (hostVersion.isEmpty() ? "unknown" : hostVersion));
+            logger.info(
+                    "EDIT_PROTOCOL_TOGGLE_SKIPPED hostVersion=" + (hostVersion.isEmpty() ? "unknown" : hostVersion));
+            return;
+        }
+        final String name = resolvedName.orElseThrow();
+        final String instanceFieldName = mappings.resolveField(TOGGLE_DIALOG_SYMBOL, "instance", hostVersion)
+                .orElseThrow();
+        final String remoteFieldName = mappings.resolveField(TOGGLE_DIALOG_SYMBOL, "remoteControl", hostVersion)
+                .orElseThrow();
+        final String buildMethodName = mappings.resolveMethod(TOGGLE_DIALOG_SYMBOL, "build", hostVersion)
+                .orElseThrow();
+        for (final ClassLoader loader : new ClassLoader[] {
             Thread.currentThread().getContextClassLoader(),
             getClass().getClassLoader(),
-            ClassLoader.getSystemClassLoader()}) {
+            ClassLoader.getSystemClassLoader()
+        }) {
             if (loader == null) continue;
             try {
                 final Class<?> dialogClass = Class.forName(name, true, loader);
-                final Field instanceField = dialogClass.getDeclaredField("a");
+                final Field instanceField = dialogClass.getDeclaredField(instanceFieldName);
                 instanceField.setAccessible(true);
                 final Object dialog = instanceField.get(null);
-                final Field remoteField = dialogClass.getDeclaredField("p");
+                final Field remoteField = dialogClass.getDeclaredField(remoteFieldName);
                 remoteField.setAccessible(true);
                 final Object remoteControl = remoteField.get(null);
                 if (remoteControl == null) {
                     continue;
                 }
-                final Method getJCheckBox =
-                    remoteControl.getClass().getMethod("getJCheckBox");
+                final Method getJCheckBox = remoteControl.getClass().getMethod("getJCheckBox");
                 final Object unwrapped = getJCheckBox.invoke(remoteControl);
                 if (!(unwrapped instanceof Component component)) {
                     continue;
                 }
                 Method buildMethod = null;
                 for (final Method candidate : dialogClass.getDeclaredMethods()) {
-                    if ("b".equals(candidate.getName())
-                        && candidate.getParameterCount() == 1
-                        && candidate.getReturnType() == void.class
-                        && !candidate.getParameterTypes()[0].isPrimitive()
-                        && candidate.getParameterTypes()[0] != String.class) {
+                    if (buildMethodName.equals(candidate.getName())
+                            && candidate.getParameterCount() == 1
+                            && candidate.getReturnType() == void.class
+                            && !candidate.getParameterTypes()[0].isPrimitive()
+                            && candidate.getParameterTypes()[0] != String.class) {
                         candidate.setAccessible(true);
                         buildMethod = candidate;
                         break;
@@ -432,8 +430,7 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
                 remoteCheckBox = component;
                 toggleBuildMethod = buildMethod;
                 toggleDialogResolved = true;
-                record("toggle.dialog=RESOLVED buildMethod="
-                    + (buildMethod != null));
+                record("toggle.dialog=RESOLVED buildMethod=" + (buildMethod != null));
                 return;
             } catch (Throwable ignored) {
                 // try the next loader
@@ -455,8 +452,7 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     }
 
     private void answer(final JDialog dialog, final String mode) {
-        final int option = mode.equals("deny")
-            ? JOptionPane.NO_OPTION : JOptionPane.YES_OPTION;
+        final int option = mode.equals("deny") ? JOptionPane.NO_OPTION : JOptionPane.YES_OPTION;
         for (final var component : dialog.getContentPane().getComponents()) {
             if (component instanceof JOptionPane pane) {
                 SwingUtilities.invokeLater(() -> pane.setValue(option));
@@ -499,9 +495,9 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
         try {
             final List<String> lines = Files.readAllLines(result, StandardCharsets.UTF_8);
             final String runId = System.getProperty("turboism.validation.runId");
-            return runId != null && lines.contains("runId=" + runId)
-                && lines.stream().anyMatch(
-                    line -> line.equals("status=PASS") || line.equals("status=FAIL"));
+            return runId != null
+                    && lines.contains("runId=" + runId)
+                    && lines.stream().anyMatch(line -> line.equals("status=PASS") || line.equals("status=FAIL"));
         } catch (Exception ignored) {
             return false;
         }
@@ -523,18 +519,17 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     private void requestAutomatedHostClose() {
         try {
             final String outcome = EditProtocolValidationHostClose.request(
-                Boolean.getBoolean("turboism.validation.exitOnComplete"),
-                enabled,
-                terminalResult(stateRoot().resolve(RESULT_FILE)),
-                System.getProperty("turboism.validation.runId"),
-                System.getProperty("turboism.validation.hostVersion")
-            );
+                    Boolean.getBoolean("turboism.validation.exitOnComplete"),
+                    enabled,
+                    terminalResult(stateRoot().resolve(RESULT_FILE)),
+                    System.getProperty("turboism.validation.runId"),
+                    System.getProperty("turboism.validation.hostVersion"));
             logger.info("EDIT_PROTOCOL_HOST_CLOSE " + outcome);
             record("close.outcome=" + outcome);
         } catch (Exception failure) {
             logger.error("Automated edit-protocol host close request failed", failure);
-            record("close.error=" + failure.getClass().getSimpleName()
-                + " message=" + String.valueOf(failure.getMessage()));
+            record("close.error=" + failure.getClass().getSimpleName() + " message="
+                    + String.valueOf(failure.getMessage()));
         }
     }
 

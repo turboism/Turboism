@@ -27,9 +27,13 @@ public final class SmallQuerySnapshotSelfCheck {
             if (initialSize > 1) second = source.get(1);
         }
 
-        @Override public int size() { return mutable == null ? initialSize : mutable.size(); }
+        @Override
+        public int size() {
+            return mutable == null ? initialSize : mutable.size();
+        }
 
-        @Override public E get(int index) {
+        @Override
+        public E get(int index) {
             Objects.checkIndex(index, size());
             return mutable != null ? mutable.get(index) : index == 0 ? first : second;
         }
@@ -48,25 +52,29 @@ public final class SmallQuerySnapshotSelfCheck {
             return mutable;
         }
 
-        @Override public E set(int index, E value) {
+        @Override
+        public E set(int index, E value) {
             Objects.checkIndex(index, size());
             return materialize().set(index, value);
         }
 
-        @Override public void add(int index, E value) {
+        @Override
+        public void add(int index, E value) {
             if (index < 0 || index > size()) throw new IndexOutOfBoundsException(index);
             materialize().add(index, value);
             modCount++;
         }
 
-        @Override public E remove(int index) {
+        @Override
+        public E remove(int index) {
             Objects.checkIndex(index, size());
             E removed = materialize().remove(index);
             modCount++;
             return removed;
         }
 
-        @Override public void clear() {
+        @Override
+        public void clear() {
             if (mutable != null) mutable.clear();
             first = null;
             second = null;
@@ -89,8 +97,12 @@ public final class SmallQuerySnapshotSelfCheck {
     }
 
     private static void invalid(Runnable action) {
-        try { action.run(); throw new AssertionError("invalid index accepted"); }
-        catch (IndexOutOfBoundsException expected) { checks++; }
+        try {
+            action.run();
+            throw new AssertionError("invalid index accepted");
+        } catch (IndexOutOfBoundsException expected) {
+            checks++;
+        }
     }
 
     public static void main(String[] args) {
@@ -106,13 +118,16 @@ public final class SmallQuerySnapshotSelfCheck {
             invalid(() -> actual.get(-1));
             invalid(() -> actual.get(actual.size()));
             invalid(() -> actual.set(actual.size(), 8));
-            invalid(() -> actual.add(actual.size()+1, 8));
+            invalid(() -> actual.add(actual.size() + 1, 8));
             require(actual.mutable == null, "invalid access does not materialize");
             for (int step = 0; step < 12; step++) {
                 Integer value = random.nextInt(4) == 0 ? null : random.nextInt(7);
-                int index = random.nextInt(actual.size()+1);
+                int index = random.nextInt(actual.size() + 1);
                 switch (random.nextInt(10)) {
-                    case 0 -> { actual.add(index, value); expected.add(index, value); }
+                    case 0 -> {
+                        actual.add(index, value);
+                        expected.add(index, value);
+                    }
                     case 1 -> {
                         if (!actual.isEmpty()) {
                             index %= actual.size();
@@ -126,7 +141,10 @@ public final class SmallQuerySnapshotSelfCheck {
                         }
                     }
                     case 3 -> require(actual.remove(value) == expected.remove(value), "remove object");
-                    case 4 -> { actual.clear(); expected.clear(); }
+                    case 4 -> {
+                        actual.clear();
+                        expected.clear();
+                    }
                     case 5 -> {
                         Collection<Integer> added = Arrays.asList(value, null, 9);
                         require(actual.addAll(index, added) == expected.addAll(index, added), "addAll");
@@ -135,11 +153,13 @@ public final class SmallQuerySnapshotSelfCheck {
                         if (!actual.isEmpty()) {
                             Iterator<Integer> a = actual.iterator(), b = expected.iterator();
                             require(Objects.equals(a.next(), b.next()), "iterator value");
-                            a.remove(); b.remove();
+                            a.remove();
+                            b.remove();
                         }
                     }
                     case 7 -> {
-                        actual.subList(0, index).clear(); expected.subList(0, index).clear();
+                        actual.subList(0, index).clear();
+                        expected.subList(0, index).clear();
                     }
                     case 8 -> {
                         actual.replaceAll(x -> x == null ? 0 : x + 1);
@@ -153,42 +173,57 @@ public final class SmallQuerySnapshotSelfCheck {
                 }
                 equal(actual, expected);
                 if (actual.mutable != null) {
-                    require(actual.first == null && actual.second == null && actual.initialSize == 0,
-                        "migrated inline slots released");
+                    require(
+                            actual.first == null && actual.second == null && actual.initialSize == 0,
+                            "migrated inline slots released");
                 }
             }
         }
         Snapshot<Integer> snapshot = new Snapshot<>(List.of(1, 2));
         Iterator<Integer> iterator = snapshot.iterator();
         snapshot.add(3);
-        try { iterator.next(); throw new AssertionError("iterator not fail-fast"); }
-        catch (ConcurrentModificationException expected) { checks++; }
+        try {
+            iterator.next();
+            throw new AssertionError("iterator not fail-fast");
+        } catch (ConcurrentModificationException expected) {
+            checks++;
+        }
         snapshot.clear();
         require(snapshot.first == null && snapshot.second == null && snapshot.isEmpty(), "cleared refs");
         Object identity = new Object() {
-            @Override public boolean equals(Object other) { throw new AssertionError("element equals"); }
-            @Override public int hashCode() { throw new AssertionError("element hash"); }
+            @Override
+            public boolean equals(Object other) {
+                throw new AssertionError("element equals");
+            }
+
+            @Override
+            public int hashCode() {
+                throw new AssertionError("element hash");
+            }
         };
         ArrayList<Object> source = new ArrayList<>(Arrays.asList(identity, null));
         Snapshot<Object> detached = new Snapshot<>(source);
         source.set(0, new Object());
         source.clear();
-        require(detached.get(0) == identity && detached.get(1) == null && detached.mutable == null,
-            "capture identity with no element callbacks or retained source");
+        require(
+                detached.get(0) == identity && detached.get(1) == null && detached.mutable == null,
+                "capture identity with no element callbacks or retained source");
         ListIterator<Object> edits = detached.listIterator(detached.size());
         require(edits.previous() == null, "reverse iteration");
         edits.set(identity);
         edits.add(null);
         require(edits.previous() == null, "iterator inserted null");
         edits.remove();
-        require(detached.size() == 2 && detached.get(0) == identity && detached.get(1) == identity,
-            "list iterator mutations");
+        require(
+                detached.size() == 2 && detached.get(0) == identity && detached.get(1) == identity,
+                "list iterator mutations");
         List<Object> view = detached.subList(0, 2);
         view.subList(0, 1).clear();
         require(detached.size() == 1 && detached.get(0) == identity, "nested sublist deletion");
         detached.clear();
-        require(detached.first == null && detached.second == null && detached.mutable.isEmpty(),
-            "clear migrated values");
+        require(
+                detached.first == null && detached.second == null && detached.mutable.isEmpty(),
+                "clear migrated values");
         System.out.println("SMALL_QUERY_SNAPSHOT_FEASIBILITY_PASS checks=" + checks);
     }
 }

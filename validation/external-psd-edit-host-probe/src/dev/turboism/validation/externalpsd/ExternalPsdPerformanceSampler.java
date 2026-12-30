@@ -42,21 +42,25 @@ final class ExternalPsdPerformanceSampler implements AutoCloseable {
     static ExternalPsdPerformanceSampler start() {
         final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
         final ExternalPsdPerformanceSampler sampler = new ExternalPsdPerformanceSampler(
-            System::nanoTime, () -> memory.getHeapMemoryUsage().getUsed(),
-            () -> memory.getNonHeapMemoryUsage().getUsed(), SwingUtilities::invokeLater);
+                System::nanoTime,
+                () -> memory.getHeapMemoryUsage().getUsed(),
+                () -> memory.getNonHeapMemoryUsage().getUsed(),
+                SwingUtilities::invokeLater);
         sampler.executor = Executors.newSingleThreadScheduledExecutor(operation -> {
             final Thread thread = new Thread(operation, "external-psd-validation-performance");
             thread.setDaemon(true);
             return thread;
         });
-        sampler.executor.scheduleWithFixedDelay(sampler::tick, 0L, PERIOD_MILLIS,
-            TimeUnit.MILLISECONDS);
+        sampler.executor.scheduleWithFixedDelay(sampler::tick, 0L, PERIOD_MILLIS, TimeUnit.MILLISECONDS);
         return sampler;
     }
 
     /** Deterministic seam; production uses the same tick and completion code. */
-    ExternalPsdPerformanceSampler(final LongSupplier clock, final LongSupplier heap,
-        final LongSupplier nonHeap, final Consumer<Runnable> edt) {
+    ExternalPsdPerformanceSampler(
+            final LongSupplier clock,
+            final LongSupplier heap,
+            final LongSupplier nonHeap,
+            final Consumer<Runnable> edt) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.heap = Objects.requireNonNull(heap, "heap");
         this.nonHeap = Objects.requireNonNull(nonHeap, "nonHeap");
@@ -146,12 +150,22 @@ final class ExternalPsdPerformanceSampler implements AutoCloseable {
 
     synchronized Snapshot snapshot() {
         final long end = active ? clock.getAsLong() : closedAt;
-        return new Snapshot(samples, memorySamples, pending, maxQueueNanos,
-            pending ? elapsed(end, pendingSince) : 0L, maxTickGapNanos,
-            peakHeap, peakNonHeap, elapsed(end, started), failures, diagnostic);
+        return new Snapshot(
+                samples,
+                memorySamples,
+                pending,
+                maxQueueNanos,
+                pending ? elapsed(end, pendingSince) : 0L,
+                maxTickGapNanos,
+                peakHeap,
+                peakNonHeap,
+                elapsed(end, started),
+                failures,
+                diagnostic);
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         final ScheduledExecutorService stoppedExecutor;
         synchronized (this) {
             if (!active) return;
@@ -177,13 +191,20 @@ final class ExternalPsdPerformanceSampler implements AutoCloseable {
         return result;
     }
 
-    record Snapshot(long heartbeatSamples, long memorySamples, boolean heartbeatPending,
-        long maximumQueueDelayNanos, long pendingHeartbeatAgeNanos, long maximumTickGapNanos,
-        long peakHeapBytes, long peakNonHeapBytes, long elapsedNanos, long failures,
-        String diagnostic) {
+    record Snapshot(
+            long heartbeatSamples,
+            long memorySamples,
+            boolean heartbeatPending,
+            long maximumQueueDelayNanos,
+            long pendingHeartbeatAgeNanos,
+            long maximumTickGapNanos,
+            long peakHeapBytes,
+            long peakNonHeapBytes,
+            long elapsedNanos,
+            long failures,
+            String diagnostic) {
         boolean complete() {
-            return heartbeatSamples > 0L && memorySamples > 0L && !heartbeatPending
-                && failures == 0L;
+            return heartbeatSamples > 0L && memorySamples > 0L && !heartbeatPending && failures == 0L;
         }
     }
 }

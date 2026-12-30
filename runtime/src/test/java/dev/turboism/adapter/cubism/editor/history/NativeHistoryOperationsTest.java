@@ -293,6 +293,32 @@ class NativeHistoryOperationsTest {
                         .operation());
     }
 
+    @Test
+    void artPathBindingCompositeGroupsPreservePointBindingsAndRejectMixedDrawableEdits() {
+        final HistoryEntryDetail addAndSet = group(
+                addRemoveLeaf("ART_PATH_BINDING", "ArtMesh1", HistoryChange.Operation.ADD),
+                leaf("ART_PATH_BINDING", "ArtMesh1", "artPathBinding"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(addAndSet));
+
+        final HistoryEntryDetail removeAndSet = group(
+                addRemoveLeaf("ART_PATH_BINDING", "ArtMesh1", HistoryChange.Operation.REMOVE),
+                leaf("ART_PATH_BINDING", "ArtMesh1", "artPathBinding"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS, Optional.of("ArtMesh1")),
+                NativeHistoryOperations.resolve(removeAndSet));
+
+        final HistoryEntryDetail mixedWithDrawableProperties = group(
+                addRemoveLeaf("ART_PATH_BINDING", "ArtMesh1", HistoryChange.Operation.ADD),
+                leaf("ART_MESH", "ArtMesh1", "colorComposition"));
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(mixedWithDrawableProperties).operation());
+    }
+
     private static void assertTyped(
             final String targetType,
             final String targetId,

@@ -3,7 +3,6 @@ package dev.turboism.validation.modelupdate;
 import java.awt.Component;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -31,8 +30,9 @@ final class GpuCompletionProbe implements AutoCloseable {
         final Method getGl = drawableType.getMethod("getGL");
         final Method finish = glType.getMethod("glFinish");
         remove = drawableType.getMethod("removeGLEventListener", listenerType);
-        capabilities = String.valueOf(drawable.getClass().getMethod("getChosenGLCapabilities").invoke(drawable));
-        listener = Proxy.newProxyInstance(loader, new Class<?>[]{listenerType}, (proxy, method, args) -> {
+        capabilities = String.valueOf(
+                drawable.getClass().getMethod("getChosenGLCapabilities").invoke(drawable));
+        listener = Proxy.newProxyInstance(loader, new Class<?>[] {listenerType}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {
                     case "equals" -> proxy == args[0];
@@ -42,7 +42,8 @@ final class GpuCompletionProbe implements AutoCloseable {
             }
             if (method.getName().equals("display") && collecting && failure.get() == null) {
                 try {
-                    if (args == null || args[0] != drawable) throw new IllegalStateException("drawable identity changed");
+                    if (args == null || args[0] != drawable)
+                        throw new IllegalStateException("drawable identity changed");
                     final Object gl = getGl.invoke(drawable);
                     final long started = System.nanoTime();
                     finish.invoke(gl);
@@ -58,16 +59,21 @@ final class GpuCompletionProbe implements AutoCloseable {
         drawableType.getMethod("addGLEventListener", listenerType).invoke(drawable, listener);
     }
 
-    void start() { collecting = true; }
-    void stop() { collecting = false; }
+    void start() {
+        collecting = true;
+    }
+
+    void stop() {
+        collecting = false;
+    }
 
     String report() {
         final Throwable problem = failure.get();
         return "gpuCompletion.capabilities=" + capabilities + "\n"
-            + "gpuCompletion.samples=" + samples.sum() + "\n"
-            + "gpuCompletion.totalNanos=" + nanos.sum() + "\n"
-            + "gpuCompletion.meanNanos=" + (samples.sum() == 0L ? -1L : nanos.sum() / samples.sum()) + "\n"
-            + "gpuCompletion.failure=" + (problem == null ? "none" : problem.toString()) + "\n";
+                + "gpuCompletion.samples=" + samples.sum() + "\n"
+                + "gpuCompletion.totalNanos=" + nanos.sum() + "\n"
+                + "gpuCompletion.meanNanos=" + (samples.sum() == 0L ? -1L : nanos.sum() / samples.sum()) + "\n"
+                + "gpuCompletion.failure=" + (problem == null ? "none" : problem.toString()) + "\n";
     }
 
     void requireValid() {
@@ -76,7 +82,8 @@ final class GpuCompletionProbe implements AutoCloseable {
         }
     }
 
-    @Override public void close() throws Exception {
+    @Override
+    public void close() throws Exception {
         stop();
         remove.invoke(drawable, listener);
     }

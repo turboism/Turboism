@@ -6,7 +6,6 @@ import static dev.turboism.validation.externalpsd.TargetResolution.remainingMill
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
-import javax.swing.SwingUtilities;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -22,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 
 /**
  * Observational diagnostics for a GUI readiness wait that never received its trigger.
@@ -32,8 +32,7 @@ import java.util.function.Consumer;
  */
 final class GuiReadinessDiagnostics {
     static final String GUI_READY_TRIGGER_NAME = "gui-ready.flag";
-    static final String GUI_TRIGGER_ARMED_MARKER =
-        "EXTERNAL_PSD_EDIT_GUI_TRIGGER_ARMED";
+    static final String GUI_TRIGGER_ARMED_MARKER = "EXTERNAL_PSD_EDIT_GUI_TRIGGER_ARMED";
     static final long GUI_READY_TRIGGER_TIMEOUT_MILLIS = 300_000L;
     static final long GUI_READY_TRIGGER_POLL_MILLIS = 250L;
     static final long GUI_SESSION_FILE_POLL_MILLIS = 250L;
@@ -47,14 +46,19 @@ final class GuiReadinessDiagnostics {
     static final int GUI_WAIT_DIAGNOSTIC_MAX_BYTES = 256 * 1024;
 
     static final String GUI_WAIT_DIAGNOSTIC_STAGE = "armed-waiting-for-trigger";
-    static final String GUI_WAIT_DIAGNOSTIC_FILE_PREFIX =
-        "external-psd-gui-thread-dump-";
+    static final String GUI_WAIT_DIAGNOSTIC_FILE_PREFIX = "external-psd-gui-thread-dump-";
 
-    static final GuiDiagnosticClock SYSTEM_GUI_DIAGNOSTIC_CLOCK =
-        new GuiDiagnosticClock() {
-            @Override public long nanoTime() { return System.nanoTime(); }
-            @Override public Instant utcNow() { return Instant.now(); }
-        };
+    static final GuiDiagnosticClock SYSTEM_GUI_DIAGNOSTIC_CLOCK = new GuiDiagnosticClock() {
+        @Override
+        public long nanoTime() {
+            return System.nanoTime();
+        }
+
+        @Override
+        public Instant utcNow() {
+            return Instant.now();
+        }
+    };
 
     static String expectedHostVersion(final String raw) {
         if (raw == null || raw.isBlank()) return "5.3.02";
@@ -68,6 +72,7 @@ final class GuiReadinessDiagnostics {
     /** Clock seam used only to exercise the long-running GUI wait without sleeping in tests. */
     interface GuiDiagnosticClock {
         long nanoTime();
+
         Instant utcNow();
     }
 
@@ -105,30 +110,39 @@ final class GuiReadinessDiagnostics {
         final AtomicInteger unavailableSamples = new AtomicInteger();
         final Thread thread;
 
-        GuiWaitDiagnostics(final Path stateDir, final String runId,
-            final long armedAtNanos, final BooleanSupplier stopped,
-            final BooleanSupplier triggerPresent, final AtomicReference<String> waitingStage,
-            final GuiDiagnosticClock clock, final GuiDiagnosticSleeper sleeper,
-            final GuiDiagnosticSampler sampler, final Consumer<String> reporter) {
+        GuiWaitDiagnostics(
+                final Path stateDir,
+                final String runId,
+                final long armedAtNanos,
+                final BooleanSupplier stopped,
+                final BooleanSupplier triggerPresent,
+                final AtomicReference<String> waitingStage,
+                final GuiDiagnosticClock clock,
+                final GuiDiagnosticSleeper sleeper,
+                final GuiDiagnosticSampler sampler,
+                final Consumer<String> reporter) {
             this.stateDir = Objects.requireNonNull(stateDir, "GUI diagnostic state directory");
             this.runId = runId == null ? "" : runId;
             this.armedAtNanos = armedAtNanos;
             this.stopped = Objects.requireNonNull(stopped, "GUI diagnostic stop supplier");
-            this.triggerPresent = Objects.requireNonNull(
-                triggerPresent, "GUI diagnostic trigger supplier");
-            this.waitingStage = Objects.requireNonNull(
-                waitingStage, "GUI diagnostic waiting stage");
+            this.triggerPresent = Objects.requireNonNull(triggerPresent, "GUI diagnostic trigger supplier");
+            this.waitingStage = Objects.requireNonNull(waitingStage, "GUI diagnostic waiting stage");
             this.clock = Objects.requireNonNull(clock, "GUI diagnostic clock");
             this.sleeper = Objects.requireNonNull(sleeper, "GUI diagnostic sleeper");
             this.sampler = Objects.requireNonNull(sampler, "GUI diagnostic sampler");
-            this.reporter = reporter == null ? ignored -> { } : reporter;
+            this.reporter = reporter == null ? ignored -> {} : reporter;
             this.thread = new Thread(this::run, "external-psd-gui-thread-diagnostics");
             this.thread.setDaemon(true);
         }
 
-        void start() { thread.start(); }
+        void start() {
+            thread.start();
+        }
 
-        @Override public void close() { close("closed"); }
+        @Override
+        public void close() {
+            close("closed");
+        }
 
         void close(final String reason) {
             if (!triggerMarked.get() && reason != null && !reason.isBlank()) {
@@ -145,13 +159,18 @@ final class GuiReadinessDiagnostics {
             thread.interrupt();
         }
 
-        int writtenSamples() { return writtenSamples.get(); }
-        int unavailableSamples() { return unavailableSamples.get(); }
+        int writtenSamples() {
+            return writtenSamples.get();
+        }
+
+        int unavailableSamples() {
+            return unavailableSamples.get();
+        }
 
         /** Test-only bounded join; production close never waits for this daemon. */
         boolean awaitForTest(final long timeoutMillis) throws InterruptedException {
-            if (timeoutMillis < 0) throw new IllegalArgumentException(
-                "GUI diagnostic test timeout must not be negative");
+            if (timeoutMillis < 0)
+                throw new IllegalArgumentException("GUI diagnostic test timeout must not be negative");
             thread.join(timeoutMillis);
             return !thread.isAlive();
         }
@@ -176,7 +195,7 @@ final class GuiReadinessDiagnostics {
                     writeSample(ordinal, unavailableBody("scheduler", failure));
                 }
                 report("EXTERNAL_PSD_EDIT_GUI_THREAD_DIAGNOSTIC unavailable runId="
-                    + SessionFileReadiness.safeDiagnostic(runId) + " reason=" + failure);
+                        + SessionFileReadiness.safeDiagnostic(runId) + " reason=" + failure);
             }
         }
 
@@ -195,8 +214,7 @@ final class GuiReadinessDiagnostics {
             final String body;
             try {
                 final String sampled = sampler.sample();
-                if (sampled == null) throw new IllegalStateException(
-                    "thread diagnostic sampler returned null");
+                if (sampled == null) throw new IllegalStateException("thread diagnostic sampler returned null");
                 body = sampled;
             } catch (Throwable failure) {
                 if (!maySample()) return;
@@ -242,46 +260,49 @@ final class GuiReadinessDiagnostics {
         void writeSample(final int ordinal, final String body) {
             try {
                 final Path directory = guiDiagnosticStateDirectory(stateDir);
-                final Path output = directory.resolve(
-                    GUI_WAIT_DIAGNOSTIC_FILE_PREFIX + ordinal + ".txt");
-                if (Files.isSymbolicLink(output)
-                    || Files.exists(output, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new IllegalStateException(
-                        "diagnostic output already exists or is a symlink: " + output);
+                final Path output = directory.resolve(GUI_WAIT_DIAGNOSTIC_FILE_PREFIX + ordinal + ".txt");
+                if (Files.isSymbolicLink(output) || Files.exists(output, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IllegalStateException("diagnostic output already exists or is a symlink: " + output);
                 }
                 final StringBuilder content = new StringBuilder();
                 content.append("runId=").append(GuiRowDispatch.quoted(runId)).append('\n');
                 content.append("sampleOrdinal=").append(ordinal).append('\n');
                 content.append("sampleUtc=").append(clock.utcNow()).append('\n');
-                content.append("elapsedMillis=").append(TimeUnit.NANOSECONDS.toMillis(
-                    elapsedNanos())).append('\n');
-                content.append("waitingStage=").append(SessionFileReadiness.safeDiagnostic(
-                    waitingStage.get())).append('\n');
-                content.append("samplingThreadName=").append(GuiRowDispatch.quoted(
-                    Thread.currentThread().getName())).append('\n');
-                content.append(body == null ? unavailableBody(
-                    "diagnostic", new IllegalStateException("null output")) : body);
-                Files.write(output, boundedUtf8(content.toString()),
-                    java.nio.file.StandardOpenOption.CREATE_NEW,
-                    java.nio.file.StandardOpenOption.WRITE);
+                content.append("elapsedMillis=")
+                        .append(TimeUnit.NANOSECONDS.toMillis(elapsedNanos()))
+                        .append('\n');
+                content.append("waitingStage=")
+                        .append(SessionFileReadiness.safeDiagnostic(waitingStage.get()))
+                        .append('\n');
+                content.append("samplingThreadName=")
+                        .append(GuiRowDispatch.quoted(Thread.currentThread().getName()))
+                        .append('\n');
+                content.append(
+                        body == null ? unavailableBody("diagnostic", new IllegalStateException("null output")) : body);
+                Files.write(
+                        output,
+                        boundedUtf8(content.toString()),
+                        java.nio.file.StandardOpenOption.CREATE_NEW,
+                        java.nio.file.StandardOpenOption.WRITE);
                 writtenSamples.incrementAndGet();
                 report("EXTERNAL_PSD_EDIT_GUI_THREAD_DIAGNOSTIC written runId="
-                    + SessionFileReadiness.safeDiagnostic(runId) + " sample=" + ordinal + " path=" + output);
+                        + SessionFileReadiness.safeDiagnostic(runId) + " sample=" + ordinal + " path=" + output);
             } catch (Throwable failure) {
                 report("EXTERNAL_PSD_EDIT_GUI_THREAD_DIAGNOSTIC unavailable runId="
-                    + SessionFileReadiness.safeDiagnostic(runId) + " sample=" + ordinal + " reason=" + failure);
+                        + SessionFileReadiness.safeDiagnostic(runId) + " sample=" + ordinal + " reason=" + failure);
             }
         }
 
         String unavailableBody(final String operation, final Throwable failure) {
-            return "diagnostic unavailable operation=" + operation + " error=" + failure
-                + "\n" + GuiRowDispatch.stackTrace(failure);
+            return "diagnostic unavailable operation=" + operation + " error=" + failure + "\n"
+                    + GuiRowDispatch.stackTrace(failure);
         }
 
         void reportOnce(final String operation, final Throwable failure) {
             if (triggerObservationUnavailable.compareAndSet(false, true)) {
                 report("EXTERNAL_PSD_EDIT_GUI_THREAD_DIAGNOSTIC unavailable runId="
-                    + SessionFileReadiness.safeDiagnostic(runId) + " operation=" + operation + " reason=" + failure);
+                        + SessionFileReadiness.safeDiagnostic(runId) + " operation=" + operation + " reason="
+                        + failure);
             }
         }
 
@@ -294,25 +315,53 @@ final class GuiReadinessDiagnostics {
         }
     }
 
-    static GuiWaitDiagnostics startGuiWaitDiagnostics(final Path stateDir,
-        final String runId, final long armedAtNanos, final BooleanSupplier stopped,
-        final BooleanSupplier triggerPresent, final AtomicReference<String> waitingStage,
-        final GuiDiagnosticClock clock, final GuiDiagnosticSleeper sleeper,
-        final GuiDiagnosticSampler sampler, final Consumer<String> reporter) {
-        final GuiWaitDiagnostics diagnostics = new GuiWaitDiagnostics(stateDir, runId,
-            armedAtNanos, stopped, triggerPresent, waitingStage, clock, sleeper, sampler,
-            reporter);
+    static GuiWaitDiagnostics startGuiWaitDiagnostics(
+            final Path stateDir,
+            final String runId,
+            final long armedAtNanos,
+            final BooleanSupplier stopped,
+            final BooleanSupplier triggerPresent,
+            final AtomicReference<String> waitingStage,
+            final GuiDiagnosticClock clock,
+            final GuiDiagnosticSleeper sleeper,
+            final GuiDiagnosticSampler sampler,
+            final Consumer<String> reporter) {
+        final GuiWaitDiagnostics diagnostics = new GuiWaitDiagnostics(
+                stateDir,
+                runId,
+                armedAtNanos,
+                stopped,
+                triggerPresent,
+                waitingStage,
+                clock,
+                sleeper,
+                sampler,
+                reporter);
         diagnostics.start();
         return diagnostics;
     }
 
-    static GuiWaitDiagnostics startGuiWaitDiagnosticsForTest(final Path stateDir,
-        final String runId, final long armedAtNanos, final BooleanSupplier stopped,
-        final BooleanSupplier triggerPresent, final AtomicReference<String> waitingStage,
-        final GuiDiagnosticClock clock, final GuiDiagnosticSleeper sleeper,
-        final GuiDiagnosticSampler sampler) {
-        return startGuiWaitDiagnostics(stateDir, runId, armedAtNanos, stopped, triggerPresent,
-            waitingStage, clock, sleeper, sampler, ignored -> { });
+    static GuiWaitDiagnostics startGuiWaitDiagnosticsForTest(
+            final Path stateDir,
+            final String runId,
+            final long armedAtNanos,
+            final BooleanSupplier stopped,
+            final BooleanSupplier triggerPresent,
+            final AtomicReference<String> waitingStage,
+            final GuiDiagnosticClock clock,
+            final GuiDiagnosticSleeper sleeper,
+            final GuiDiagnosticSampler sampler) {
+        return startGuiWaitDiagnostics(
+                stateDir,
+                runId,
+                armedAtNanos,
+                stopped,
+                triggerPresent,
+                waitingStage,
+                clock,
+                sleeper,
+                sampler,
+                ignored -> {});
     }
 
     static String captureGuiThreadDumpForTest() {
@@ -327,8 +376,7 @@ final class GuiReadinessDiagnostics {
         final byte[] full = value.getBytes(StandardCharsets.UTF_8);
         if (full.length <= GUI_WAIT_DIAGNOSTIC_MAX_BYTES) return full;
         final String marker = "\n...[diagnostic output truncated]...\n";
-        final int budget = GUI_WAIT_DIAGNOSTIC_MAX_BYTES
-            - marker.getBytes(StandardCharsets.UTF_8).length;
+        final int budget = GUI_WAIT_DIAGNOSTIC_MAX_BYTES - marker.getBytes(StandardCharsets.UTF_8).length;
         int low = 0;
         int high = value.length();
         while (low < high) {
@@ -350,27 +398,33 @@ final class GuiReadinessDiagnostics {
         return renderGuiThreadDump(infos, current.getName(), current.getId());
     }
 
-    static String renderGuiThreadDump(final ThreadInfo[] infos,
-        final String samplingThreadName, final long samplingThreadId) {
+    static String renderGuiThreadDump(
+            final ThreadInfo[] infos, final String samplingThreadName, final long samplingThreadId) {
         final List<ThreadInfo> ordered = new ArrayList<>();
         if (infos != null) {
             for (final ThreadInfo info : infos) if (info != null) ordered.add(info);
         }
-        ordered.sort(Comparator.comparingInt((ThreadInfo info) -> guiThreadPriority(
-            info, samplingThreadName, samplingThreadId))
-            .thenComparingLong(info -> info.getThreadId()));
+        ordered.sort(Comparator.comparingInt(
+                        (ThreadInfo info) -> guiThreadPriority(info, samplingThreadName, samplingThreadId))
+                .thenComparingLong(info -> info.getThreadId()));
         final int outputCount = Math.min(GUI_WAIT_DIAGNOSTIC_MAX_THREADS, ordered.size());
         boolean samplingPresent = false;
         boolean bootstrapPresent = false;
         boolean awtPresent = false;
         final StringBuilder text = new StringBuilder();
         text.append("threadDumpSource=java.lang.management.ThreadMXBean.dumpAllThreads")
-            .append(" lockedMonitors=true lockedSynchronizers=true\n");
-        text.append("threadCount=").append(infos == null ? 0 : infos.length)
-            .append(" outputThreadCount=").append(outputCount)
-            .append(" maxStackFrames=").append(GUI_WAIT_DIAGNOSTIC_MAX_STACK_FRAMES)
-            .append(" samplingThreadId=").append(samplingThreadId)
-            .append(" samplingThreadName=").append(GuiRowDispatch.quoted(samplingThreadName)).append('\n');
+                .append(" lockedMonitors=true lockedSynchronizers=true\n");
+        text.append("threadCount=")
+                .append(infos == null ? 0 : infos.length)
+                .append(" outputThreadCount=")
+                .append(outputCount)
+                .append(" maxStackFrames=")
+                .append(GUI_WAIT_DIAGNOSTIC_MAX_STACK_FRAMES)
+                .append(" samplingThreadId=")
+                .append(samplingThreadId)
+                .append(" samplingThreadName=")
+                .append(GuiRowDispatch.quoted(samplingThreadName))
+                .append('\n');
         for (int index = 0; index < outputCount; index++) {
             final ThreadInfo info = ordered.get(index);
             final String name = info.getThreadName();
@@ -379,44 +433,66 @@ final class GuiReadinessDiagnostics {
             awtPresent |= name != null && name.startsWith("AWT-EventQueue");
             appendThreadInfo(text, index, info);
         }
-        text.append("samplingThreadPresent=").append(samplingPresent)
-            .append(" bootstrapThreadPresent=").append(bootstrapPresent)
-            .append(" awtEventQueuePresent=").append(awtPresent)
-            .append(" threadsTruncated=").append(ordered.size() > outputCount).append('\n');
+        text.append("samplingThreadPresent=")
+                .append(samplingPresent)
+                .append(" bootstrapThreadPresent=")
+                .append(bootstrapPresent)
+                .append(" awtEventQueuePresent=")
+                .append(awtPresent)
+                .append(" threadsTruncated=")
+                .append(ordered.size() > outputCount)
+                .append('\n');
         if (!samplingPresent || !bootstrapPresent || !awtPresent) {
             text.append("importantThreadObservation=missing-or-not-running-at-sample-time\n");
         }
         return text.toString();
     }
 
-    static int guiThreadPriority(final ThreadInfo info,
-        final String samplingThreadName, final long samplingThreadId) {
-        if (info.getThreadId() == samplingThreadId
-            || Objects.equals(info.getThreadName(), samplingThreadName)) return 0;
+    static int guiThreadPriority(final ThreadInfo info, final String samplingThreadName, final long samplingThreadId) {
+        if (info.getThreadId() == samplingThreadId || Objects.equals(info.getThreadName(), samplingThreadName))
+            return 0;
         final String name = info.getThreadName();
         if (name != null && name.contains("turboism-bootstrap")) return 1;
         if (name != null && name.startsWith("AWT-EventQueue")) return 2;
         return 3;
     }
 
-    static void appendThreadInfo(final StringBuilder text, final int index,
-        final ThreadInfo info) {
-        text.append("thread[").append(index).append("] id=").append(info.getThreadId())
-            .append(" name=").append(GuiRowDispatch.quoted(info.getThreadName()))
-            .append(" state=").append(info.getThreadState())
-            .append(" suspended=").append(info.isSuspended())
-            .append(" inNative=").append(info.isInNative())
-            .append(" blockedCount=").append(info.getBlockedCount())
-            .append(" blockedTimeMillis=").append(info.getBlockedTime())
-            .append(" waitedCount=").append(info.getWaitedCount())
-            .append(" waitedTimeMillis=").append(info.getWaitedTime())
-            .append(" lockName=").append(GuiRowDispatch.quoted(info.getLockName()))
-            .append(" lockOwnerId=").append(info.getLockOwnerId())
-            .append(" lockOwnerName=").append(GuiRowDispatch.quoted(info.getLockOwnerName()))
-            .append(" lockInfo=").append(info.getLockInfo()).append('\n');
+    static void appendThreadInfo(final StringBuilder text, final int index, final ThreadInfo info) {
+        text.append("thread[")
+                .append(index)
+                .append("] id=")
+                .append(info.getThreadId())
+                .append(" name=")
+                .append(GuiRowDispatch.quoted(info.getThreadName()))
+                .append(" state=")
+                .append(info.getThreadState())
+                .append(" suspended=")
+                .append(info.isSuspended())
+                .append(" inNative=")
+                .append(info.isInNative())
+                .append(" blockedCount=")
+                .append(info.getBlockedCount())
+                .append(" blockedTimeMillis=")
+                .append(info.getBlockedTime())
+                .append(" waitedCount=")
+                .append(info.getWaitedCount())
+                .append(" waitedTimeMillis=")
+                .append(info.getWaitedTime())
+                .append(" lockName=")
+                .append(GuiRowDispatch.quoted(info.getLockName()))
+                .append(" lockOwnerId=")
+                .append(info.getLockOwnerId())
+                .append(" lockOwnerName=")
+                .append(GuiRowDispatch.quoted(info.getLockOwnerName()))
+                .append(" lockInfo=")
+                .append(info.getLockInfo())
+                .append('\n');
         for (final java.lang.management.MonitorInfo monitor : info.getLockedMonitors()) {
-            text.append("  lockedMonitor=").append(monitor)
-                .append(" stackDepth=").append(monitor.getLockedStackDepth()).append('\n');
+            text.append("  lockedMonitor=")
+                    .append(monitor)
+                    .append(" stackDepth=")
+                    .append(monitor.getLockedStackDepth())
+                    .append('\n');
         }
         for (final java.lang.management.LockInfo synchronizer : info.getLockedSynchronizers()) {
             text.append("  lockedSynchronizer=").append(synchronizer).append('\n');
@@ -428,8 +504,7 @@ final class GuiReadinessDiagnostics {
             text.append("    at ").append(stack[frame]).append('\n');
         }
         if (stack.length > frameCount) {
-            text.append("    ... stack truncated after ").append(frameCount)
-                .append(" frames\n");
+            text.append("    ... stack truncated after ").append(frameCount).append(" frames\n");
         }
     }
 
@@ -438,22 +513,26 @@ final class GuiReadinessDiagnostics {
      * production calls it from the daemon worker and tests can inject a short sleeper without
      * changing the production timeout or polling policy.
      */
-    static GuiTriggerWait waitForGuiReadyTriggerForTest(final Path stateDir,
-        final long timeoutMillis, final BooleanSupplier stopped,
-        final SessionFileReadiness.TriggerSleeper sleeper) {
+    static GuiTriggerWait waitForGuiReadyTriggerForTest(
+            final Path stateDir,
+            final long timeoutMillis,
+            final BooleanSupplier stopped,
+            final SessionFileReadiness.TriggerSleeper sleeper) {
         final GuiTriggerArm arm = prepareGuiTrigger(stateDir);
         return arm.armed()
-            ? waitForArmedGuiTrigger(arm, timeoutMillis, stopped, sleeper)
-            : GuiTriggerWait.rejected(arm.diagnostic());
+                ? waitForArmedGuiTrigger(arm, timeoutMillis, stopped, sleeper)
+                : GuiTriggerWait.rejected(arm.diagnostic());
     }
 
     static GuiTriggerArm prepareGuiTriggerForTest(final Path stateDir) {
         return prepareGuiTrigger(stateDir);
     }
 
-    static GuiTriggerWait waitForArmedGuiTriggerForTest(final GuiTriggerArm arm,
-        final long timeoutMillis, final BooleanSupplier stopped,
-        final SessionFileReadiness.TriggerSleeper sleeper) {
+    static GuiTriggerWait waitForArmedGuiTriggerForTest(
+            final GuiTriggerArm arm,
+            final long timeoutMillis,
+            final BooleanSupplier stopped,
+            final SessionFileReadiness.TriggerSleeper sleeper) {
         return waitForArmedGuiTrigger(arm, timeoutMillis, stopped, sleeper);
     }
 
@@ -469,34 +548,31 @@ final class GuiReadinessDiagnostics {
             return GuiTriggerArm.rejected("GUI readiness trigger is a symlink: " + path);
         }
         if (Files.exists(flag, LinkOption.NOFOLLOW_LINKS)) {
-            return GuiTriggerArm.rejected(
-                "GUI readiness trigger pre-existed this probe: " + path);
+            return GuiTriggerArm.rejected("GUI readiness trigger pre-existed this probe: " + path);
         }
         return GuiTriggerArm.armed(flag);
     }
 
-    static GuiTriggerWait waitForArmedGuiTrigger(final GuiTriggerArm arm,
-        final long timeoutMillis, final BooleanSupplier stopped,
-        final SessionFileReadiness.TriggerSleeper sleeper) {
+    static GuiTriggerWait waitForArmedGuiTrigger(
+            final GuiTriggerArm arm,
+            final long timeoutMillis,
+            final BooleanSupplier stopped,
+            final SessionFileReadiness.TriggerSleeper sleeper) {
         Objects.requireNonNull(stopped, "stopped");
         Objects.requireNonNull(sleeper, "sleeper");
         if (SwingUtilities.isEventDispatchThread()) {
-            return GuiTriggerWait.rejected(
-                "GUI readiness trigger wait must run off the EDT");
+            return GuiTriggerWait.rejected("GUI readiness trigger wait must run off the EDT");
         }
         if (timeoutMillis <= 0) {
             return GuiTriggerWait.rejected("GUI readiness trigger timeout must be positive");
         }
         if (arm == null || !arm.armed() || arm.path() == null) {
-            return GuiTriggerWait.rejected(arm == null
-                ? "GUI readiness trigger was not armed"
-                : arm.diagnostic());
+            return GuiTriggerWait.rejected(arm == null ? "GUI readiness trigger was not armed" : arm.diagnostic());
         }
         final Path flag = arm.path();
         final String path = flag.toString();
 
-        final long deadline = System.nanoTime()
-            + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
         while (!stopped.getAsBoolean() && System.nanoTime() < deadline) {
             try {
                 // Revalidate the fixed directory and trigger parent on every poll.  The
@@ -504,8 +580,7 @@ final class GuiReadinessDiagnostics {
                 // runner is allowed to create the file before this wait's first poll.
                 final Path current = HostCloseCoordinator.guiReadyTriggerPath(flag.getParent());
                 if (!current.equals(flag)) {
-                    return GuiTriggerWait.rejected(
-                        "GUI readiness trigger path changed after arming: " + path);
+                    return GuiTriggerWait.rejected("GUI readiness trigger path changed after arming: " + path);
                 }
             } catch (RuntimeException invalidStateDirectory) {
                 return GuiTriggerWait.rejected(invalidStateDirectory.getMessage());
@@ -517,12 +592,10 @@ final class GuiReadinessDiagnostics {
                 if (Files.isRegularFile(flag, LinkOption.NOFOLLOW_LINKS)) {
                     return GuiTriggerWait.ready(flag);
                 }
-                return GuiTriggerWait.rejected(
-                    "GUI readiness trigger is not a regular file: " + path);
+                return GuiTriggerWait.rejected("GUI readiness trigger is not a regular file: " + path);
             }
             try {
-                final long remainingMillis = Math.max(1L,
-                    TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+                final long remainingMillis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
                 sleeper.sleep(Math.min(GUI_READY_TRIGGER_POLL_MILLIS, remainingMillis));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -530,9 +603,8 @@ final class GuiReadinessDiagnostics {
             }
         }
         return stopped.getAsBoolean()
-            ? GuiTriggerWait.rejected("probe stopped while waiting for GUI readiness trigger")
-            : GuiTriggerWait.rejected("GUI readiness trigger timeout after "
-                + timeoutMillis + "ms: " + path);
+                ? GuiTriggerWait.rejected("probe stopped while waiting for GUI readiness trigger")
+                : GuiTriggerWait.rejected("GUI readiness trigger timeout after " + timeoutMillis + "ms: " + path);
     }
 
     record GuiTriggerArm(boolean armed, Path path, String diagnostic) {

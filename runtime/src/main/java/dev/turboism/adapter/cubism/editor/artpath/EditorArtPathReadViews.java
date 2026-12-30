@@ -162,6 +162,12 @@ public final class EditorArtPathReadViews {
         }
 
         @Override
+        public String guid() {
+            final ArtPathRef value = current();
+            return core.sourceGuid(value.source());
+        }
+
+        @Override
         public String name() {
             final ArtPathRef value = current();
             return core.objectName(value.source(), value.id());

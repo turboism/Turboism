@@ -962,12 +962,8 @@ public interface CubismModel {
     }
 
     /**
-     * Thread-confined read-snapshot scope closed with try-with-resources.
-     *
-     * <p>While open on the calling thread, repeated live-handle reads against this model reuse
-     * validated collection snapshots instead of rescanning the host on every property getter.
-     * Any model write invalidates cached snapshots immediately. Nested scopes stack and close
-     * independently.</p>
+     * Thread-confined read-snapshot scope closed with try-with-resources; caches validated
+     * collection snapshots on the calling thread until closed or invalidated by a model write.
      */
     interface ReadScope extends AutoCloseable {
 
@@ -980,17 +976,23 @@ public interface CubismModel {
 
     /**
      * Opens a thread-confined read-snapshot scope for synchronous multi-object reads on the
-     * calling thread.
-     *
-     * <p>Callers that iterate live handles outside a host read epoch (such as background workers
-     * or direct Swing listeners) should wrap their read pass in try-with-resources so collection
-     * validation runs once per object family instead of once per property getter. Any write
-     * performed while the scope is open invalidates cached snapshots immediately.</p>
+     * calling thread; any write performed while open invalidates cached snapshots immediately.
      *
      * @return a closeable scope handle (never {@code null})
      */
     default ReadScope openReadScope() {
         return ReadScope.NOOP;
+    }
+
+    /**
+     * Returns the modeling-view solo mode inspection and control service for this model.
+     *
+     * @return the modeling solo service
+     * @throws UnsupportedOperationException when the backend does not expose modeling solo access
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
+        throw new UnsupportedOperationException("Cubism modeling solo access is unavailable.");
     }
 
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */

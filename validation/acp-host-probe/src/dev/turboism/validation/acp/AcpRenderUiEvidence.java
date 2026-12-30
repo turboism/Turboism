@@ -32,7 +32,8 @@ final class AcpRenderUiEvidence {
         details.put("dimensionsLabel", text.contains("256×256"));
         details.put("noBase64Text", !text.contains(Base64.getEncoder().encodeToString(png)));
         details.put("transcriptChars", text.length());
-        boolean provenance = details.values().stream().filter(Boolean.class::isInstance).allMatch(Boolean.TRUE::equals);
+        boolean provenance =
+                details.values().stream().filter(Boolean.class::isInstance).allMatch(Boolean.TRUE::equals);
         if (expected == null || expected.getWidth() != 256 || expected.getHeight() != 256)
             return new Inspection(null, Map.copyOf(details));
         final var document = transcript.getStyledDocument();
@@ -40,7 +41,7 @@ final class AcpRenderUiEvidence {
         BufferedImage matched = null;
         int count = 0;
         final var dimensions = new java.util.ArrayList<String>();
-        for (int offset = 0; offset < document.getLength();) {
+        for (int offset = 0; offset < document.getLength(); ) {
             final var element = document.getCharacterElement(offset);
             final var icon = StyleConstants.getIcon(element.getAttributes());
             if (icon != null) {
@@ -54,7 +55,10 @@ final class AcpRenderUiEvidence {
                             matched = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
                             matched.setRGB(0, 0, 256, 256, actual, 0, 256);
                         }
-                    } catch (InterruptedException failure) { Thread.currentThread().interrupt(); return new Inspection(null, Map.copyOf(details)); }
+                    } catch (InterruptedException failure) {
+                        Thread.currentThread().interrupt();
+                        return new Inspection(null, Map.copyOf(details));
+                    }
                 }
             }
             offset = Math.max(offset + 1, element.getEndOffset());

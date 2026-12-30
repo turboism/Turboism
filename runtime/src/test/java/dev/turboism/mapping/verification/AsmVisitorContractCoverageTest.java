@@ -88,6 +88,7 @@ final class AsmVisitorContractCoverageTest {
             Map.entry("optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch")),
             Map.entry("optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration")),
             Map.entry("optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer")),
+            Map.entry("optimization/psd/PsdAsmPatchSupport.java", Set.of("psd-optimization")),
             Map.entry("optimization/renderpass/RenderPassImplInspector.java", Set.of("render-pass-traversal")),
             Map.entry(
                     "optimization/renderpass/RenderPassRecursiveTraverseRewriter.java",
