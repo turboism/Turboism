@@ -1017,15 +1017,12 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
 
             // INV path: call-scoped synchronous one-shot callback returns inline relCbs
             final PythonSdkGatewaySession.InvokeResponse invResp = harness.session.handleInvokeWithMetadata(
-                    txExecuteId, txHandle, List.of("label", Map.of("$cb", 501, "sync", true)));
+                    txExecuteId, txHandle, List.of("label", Map.of("$cb", 501)));
             assertEquals(List.of(501), invResp.releasedCallbackIds());
 
             // OVL path: call-scoped synchronous one-shot callback returns inline relCbs
             final PythonSdkGatewaySession.InvokeResponse ovlResp = harness.session.handleOverloadWithMetadata(
-                    UiScheduler.class.getName(),
-                    "callOnUiThread",
-                    uiHandle,
-                    List.of(Map.of("$cb", 502, "sync", true), 1000L));
+                    UiScheduler.class.getName(), "callOnUiThread", uiHandle, List.of(Map.of("$cb", 502), 1000L));
             assertEquals(List.of(502), ovlResp.releasedCallbackIds());
 
             // Tracked Registration: owned by trackedRegistrations, never inline-released
@@ -1044,8 +1041,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             assertTrue(persistentResp.releasedCallbackIds().isEmpty());
 
             // Verify INV uiCallId also works directly
-            final PythonSdkGatewaySession.InvokeResponse uiInvResp = harness.session.handleInvokeWithMetadata(
-                    uiCallId, uiHandle, List.of(Map.of("$cb", 506, "sync", true), 1000L));
+            final PythonSdkGatewaySession.InvokeResponse uiInvResp =
+                    harness.session.handleInvokeWithMetadata(uiCallId, uiHandle, List.of(Map.of("$cb", 506), 1000L));
             assertEquals(List.of(506), uiInvResp.releasedCallbackIds());
         } finally {
             harness.close();
@@ -1254,8 +1251,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             };
             final long uiHandle = handles.register(OWNER_ID, uiScheduler, UiScheduler.class.getName());
 
-            final PythonSdkGatewaySession.InvokeResponse response = session.handleInvokeWithMetadata(
-                    teardownMethodId, uiHandle, List.of(Map.of("$cb", 801, "sync", true), 50L));
+            final PythonSdkGatewaySession.InvokeResponse response =
+                    session.handleInvokeWithMetadata(teardownMethodId, uiHandle, List.of(Map.of("$cb", 801), 50L));
             assertEquals(Boolean.FALSE, response.wireValue());
             assertTrue(
                     response.releasedCallbackIds().isEmpty(),
@@ -1349,8 +1346,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             };
             final long uiHandle = handles.register(OWNER_ID, uiScheduler, UiScheduler.class.getName());
 
-            final PythonSdkGatewaySession.InvokeResponse response = session.handleInvokeWithMetadata(
-                    uiCallId, uiHandle, List.of(Map.of("$cb", 802, "sync", true), 50L));
+            final PythonSdkGatewaySession.InvokeResponse response =
+                    session.handleInvokeWithMetadata(uiCallId, uiHandle, List.of(Map.of("$cb", 802), 50L));
             assertTrue(response.releasedCallbackIds().isEmpty(), "CompletionStage return must withhold inline relCbs");
             capturedProxy.set(null);
 
@@ -1581,7 +1578,7 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
             }
         };
         final int filterMethodId = dispatcher.registerMethod(Parameters.class.getName(), "filter");
-        final int attachMethodId = dispatcher.registerMethod(ScriptEvent.class.getName(), "attachListener");
+        final int attachMethodId = dispatcher.registerMethod(SyncScriptEvent.class.getName(), "attachListener");
 
         final DisposableScope scope = new DisposableScope();
         final ObjectHandleRegistry handles = new ObjectHandleRegistry();
@@ -1627,9 +1624,8 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                 Duration.ofSeconds(5));
         try {
             @SuppressWarnings("unchecked")
-            final Consumer<ScriptEvent> syncConsumer =
-                    session.fromWire(Map.of("$cb", 903, "sync", true), Consumer.class);
-            final ScriptEvent scopedEvent = new ScriptEvent("scoped");
+            final Consumer<SyncScriptEvent> syncConsumer = session.fromWire(Map.of("$cb", 903), Consumer.class);
+            final SyncScriptEvent scopedEvent = new SyncScriptEvent("scoped");
             final CountDownLatch ownerDone = new CountDownLatch(1);
             final AtomicReference<Throwable> ownerFailure = new AtomicReference<>();
             final Thread ownerThread = new Thread(
@@ -2330,6 +2326,10 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
 
     /** Event type used to observe broker subscription demand. */
     record ScriptEvent(String name) implements EventBus.TurboismEvent {}
+
+    @dev.turboism.sdk.event.TurboismEvent.Delivery(
+            dev.turboism.sdk.event.TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
+    record SyncScriptEvent(String name) implements EventBus.TurboismEvent {}
 
     /** Recording {@link Registration} that journals its close order and can fail on purpose. */
     private static final class JournalledRegistration implements Registration {
