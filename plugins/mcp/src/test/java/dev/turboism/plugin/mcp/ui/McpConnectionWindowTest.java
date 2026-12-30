@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.transport.McpCapabilityScope;
@@ -194,15 +195,18 @@ final class McpConnectionWindowTest {
                 final var frame = findVisibleFrame();
                 final var banner = findByName(frame, JLabel.class, "turboism-mcp.unavailable-banner");
                 final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
-                final var copyStdio = findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config");
+                final var copyClientConfig = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
+                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
                 final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
                 final var prompt = findByName(frame, JTextArea.class, "turboism-mcp.agent-prompt");
                 final var refreshButton = findButtonByText(frame, "button.refresh");
 
+                assertNull(findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config"));
+                clientTabs.setSelectedIndex(3); // Stdio tab
                 assertTrue(banner.isVisible());
                 assertEquals("status.server-unavailable", banner.getText());
                 assertFalse(copyEndpoint.isEnabled());
-                assertFalse(copyStdio.isEnabled());
+                assertFalse(copyClientConfig.isEnabled());
                 assertFalse(copyPrompt.isEnabled());
                 assertEquals("", prompt.getText());
 
@@ -212,7 +216,7 @@ final class McpConnectionWindowTest {
                 refreshButton.doClick();
                 assertTrue(banner.isVisible());
                 assertTrue(copyEndpoint.isEnabled());
-                assertFalse(copyStdio.isEnabled());
+                assertFalse(copyClientConfig.isEnabled());
                 assertFalse(copyPrompt.isEnabled());
                 assertEquals("", prompt.getText());
 
@@ -222,7 +226,7 @@ final class McpConnectionWindowTest {
                 refreshButton.doClick();
                 assertFalse(banner.isVisible());
                 assertTrue(copyEndpoint.isEnabled());
-                assertTrue(copyStdio.isEnabled());
+                assertTrue(copyClientConfig.isEnabled());
                 assertTrue(copyPrompt.isEnabled());
                 assertFalse(prompt.getText().isBlank());
             } finally {
@@ -309,9 +313,10 @@ final class McpConnectionWindowTest {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             final List<String> copied = new ArrayList<>();
+            final var logger = new McpHttpServerTestFixtures.CapturingLogger();
             final var window = new McpConnectionWindow(
                     keyAwareLocalization(),
-                    new McpHttpServerTestFixtures.CapturingLogger(),
+                    logger,
                     copied::add,
                     Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
             try {
@@ -320,25 +325,32 @@ final class McpConnectionWindowTest {
                 window.showAndFront();
                 final var frame = findVisibleFrame();
                 final var copyEndpoint = findByName(frame, JButton.class, "turboism-mcp.copy-endpoint");
-                final var copyStdio = findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config");
+                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                final var copyClientConfig = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
                 final var copyPrompt = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
                 final var feedback = findByName(frame, JLabel.class, "turboism-mcp.copy-feedback");
+
+                assertNull(findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config"));
 
                 copyEndpoint.doClick();
                 assertEquals(List.of("http://127.0.0.1:43123/mcp"), copied);
                 assertEquals("status.endpoint-copied", feedback.getText());
+                assertTrue(logger.messages().contains("MCP address copied by explicit user action"));
                 assertTrue(window.copyFeedbackTimerRunning());
 
-                // Rapid subsequent click updates message and keeps the single timer active
-                copyStdio.doClick();
+                // Rapid subsequent click on Stdio tab updates message and keeps the single timer active
+                clientTabs.setSelectedIndex(3);
+                copyClientConfig.doClick();
                 assertEquals(2, copied.size());
                 assertEquals(STDIO_CONFIG, copied.get(1));
-                assertEquals("status.stdio-config-copied", feedback.getText());
+                assertEquals("status.client-config-copied", feedback.getText());
+                assertTrue(logger.messages().contains("MCP client config copied by explicit user action"));
                 assertTrue(window.copyFeedbackTimerRunning());
 
                 copyPrompt.doClick();
                 assertEquals(3, copied.size());
                 assertEquals("status.agent-prompt-copied", feedback.getText());
+                assertTrue(logger.messages().contains("MCP agent prompt copied by explicit user action"));
                 assertTrue(window.copyFeedbackTimerRunning());
 
                 // Closing the window stops the timer and clears the feedback label
@@ -569,6 +581,129 @@ final class McpConnectionWindowTest {
     }
 
     @Test
+    void policyChangesSynchronizeAgentPromptStdioCopyResetButtonAndWindowCloseLifecycle() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final String token = "3333333333333333333333333333333333333333333333333333333333333333";
+        final Path stateDir = Path.of("/tmp/turboism state/mcp");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final List<String> copied = new ArrayList<>();
+            final var logger = new McpHttpServerTestFixtures.CapturingLogger();
+            final var defaultPolicyRef = new AtomicReference<>(McpSessionToolPolicy.DEFAULT);
+            final var window = new McpConnectionWindow(
+                    keyAwareLocalization(),
+                    logger,
+                    copied::add,
+                    Clock.fixed(Instant.parse("2026-12-22T10:15:30Z"), ZoneId.systemDefault()));
+            try {
+                window.bind(() -> new McpConnectionWindow.McpConnectionSnapshot(
+                        URI.create("http://127.0.0.1:43123/mcp"),
+                        STDIO_CONFIG,
+                        List.of(),
+                        43123,
+                        false,
+                        token,
+                        stateDir,
+                        defaultPolicyRef.get()));
+                window.showAndFront();
+
+                final var frame = findVisibleFrame();
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpToolShape> shapeCombo =
+                        findByName(frame, JComboBox.class, "turboism-mcp.policy-shape");
+                @SuppressWarnings("unchecked")
+                final JComboBox<McpCapabilityScope> scopeCombo =
+                        findByName(frame, JComboBox.class, "turboism-mcp.policy-scope");
+                final var strictCheck = findByName(frame, JCheckBox.class, "turboism-mcp.policy-strict");
+                final var resetBtn = findByName(frame, JButton.class, "turboism-mcp.reset-policy-defaults");
+                final var scopeHint = findByName(frame, JLabel.class, "turboism-mcp.policy-scope-hint");
+                final var clientTabs = findByName(frame, JTabbedPane.class, "turboism-mcp.client-tabs");
+                final var clientConfig = findByName(frame, JTextArea.class, "turboism-mcp.client-config");
+                final var copyConfigBtn = findByName(frame, JButton.class, "turboism-mcp.copy-client-config");
+                final var promptArea = findByName(frame, JTextArea.class, "turboism-mcp.agent-prompt");
+                final var copyPromptBtn = findByName(frame, JButton.class, "turboism-mcp.copy-agent-prompt");
+
+                assertNull(findByName(frame, JButton.class, "turboism-mcp.copy-stdio-config"));
+                assertEquals("hint.tool-policy-scope", scopeHint.getText());
+                assertFalse(resetBtn.isEnabled());
+                assertFalse(promptArea.getText().contains("--tool-shape=grouped"));
+                assertFalse(promptArea.getText().contains("--tool-scope=read_only"));
+                assertFalse(promptArea.getText().contains("--strict-scope"));
+
+                // AC1: Switching Shape=GROUPED, Scope=READ_ONLY, Strict=true updates agentPrompt & copied prompt
+                shapeCombo.setSelectedItem(McpToolShape.GROUPED);
+                scopeCombo.setSelectedItem(McpCapabilityScope.READ_ONLY);
+                strictCheck.doClick();
+
+                assertTrue(resetBtn.isEnabled());
+                assertTrue(promptArea.getText().contains("--tool-shape=grouped"));
+                assertTrue(promptArea.getText().contains("--tool-scope=read_only"));
+                assertTrue(promptArea.getText().contains("--strict-scope"));
+                assertFalse(promptArea.getText().contains(token));
+
+                copyPromptBtn.doClick();
+                final String copiedPrompt = copied.get(copied.size() - 1);
+                assertEquals(promptArea.getText(), copiedPrompt);
+                assertTrue(copiedPrompt.contains("--tool-shape=grouped"));
+                assertTrue(copiedPrompt.contains("--tool-scope=read_only"));
+                assertTrue(copiedPrompt.contains("--strict-scope"));
+                assertFalse(copiedPrompt.contains(token));
+
+                // AC4: Switching to Stdio tab and clicking Copy config copies stdio JSON with policy flags
+                clientTabs.setSelectedIndex(3);
+                copyConfigBtn.doClick();
+                final String copiedStdio = copied.get(copied.size() - 1);
+                assertTrue(copiedStdio.contains("\"mcpServers\""));
+                assertTrue(copiedStdio.contains("--tool-shape=grouped"));
+                assertTrue(copiedStdio.contains("--tool-scope=read_only"));
+                assertTrue(copiedStdio.contains("--strict-scope"));
+
+                // AC3: Clicking Reset to defaults restores lastSnapshot.defaultPolicy() and refreshes all views
+                resetBtn.doClick();
+                assertFalse(resetBtn.isEnabled());
+                assertEquals(McpToolShape.FLAT, shapeCombo.getSelectedItem());
+                assertEquals(McpCapabilityScope.ALL, scopeCombo.getSelectedItem());
+                assertFalse(strictCheck.isSelected());
+                assertFalse(clientConfig.getText().contains("--tool-shape=grouped"));
+                assertFalse(clientConfig.getText().contains("--tool-scope=read_only"));
+                assertFalse(clientConfig.getText().contains("--strict-scope"));
+                assertFalse(promptArea.getText().contains("--tool-shape=grouped"));
+                assertFalse(promptArea.getText().contains("--tool-scope=read_only"));
+                assertFalse(promptArea.getText().contains("--strict-scope"));
+
+                // AC2: Customizing policy, firing WINDOW_CLOSING, updating defaultPolicy, and reopening syncs new
+                // defaults
+                shapeCombo.setSelectedItem(McpToolShape.MINIMAL);
+                scopeCombo.setSelectedItem(McpCapabilityScope.MODELING);
+                assertTrue(resetBtn.isEnabled());
+
+                frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
+                assertFalse(resetBtn.isEnabled());
+
+                defaultPolicyRef.set(
+                        new McpSessionToolPolicy(McpToolShape.GROUPED, McpCapabilityScope.READ_ONLY, true));
+                window.showAndFront();
+
+                assertFalse(resetBtn.isEnabled());
+                assertEquals(McpToolShape.GROUPED, shapeCombo.getSelectedItem());
+                assertEquals(McpCapabilityScope.READ_ONLY, scopeCombo.getSelectedItem());
+                assertTrue(strictCheck.isSelected());
+                assertTrue(clientConfig.getText().contains("--tool-shape=grouped"));
+                assertTrue(clientConfig.getText().contains("--tool-scope=read_only"));
+                assertTrue(clientConfig.getText().contains("--strict-scope"));
+                assertTrue(promptArea.getText().contains("--tool-shape=grouped"));
+                assertTrue(promptArea.getText().contains("--tool-scope=read_only"));
+                assertTrue(promptArea.getText().contains("--strict-scope"));
+
+                for (final String logLine : logger.messages()) {
+                    assertFalse(logLine.contains(token), "token leaked to logger");
+                }
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
     void i18nBundlesMatchBaselineKeysWithNoBlankValues() throws Exception {
         final Set<String> baseline = new TreeSet<>();
         try (var stream = getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt");
@@ -580,6 +715,9 @@ final class McpConnectionWindowTest {
                 }
             }
         }
+        assertTrue(baseline.contains("button.reset-policy-defaults"));
+        assertTrue(baseline.contains("hint.tool-policy-scope"));
+        assertFalse(baseline.contains("button.copy-stdio-config"));
         assertTrue(baseline.contains("history.empty.title"));
         assertTrue(baseline.contains("history.empty.guidance"));
         assertTrue(baseline.contains("status.copy-failed"));
@@ -587,6 +725,15 @@ final class McpConnectionWindowTest {
         assertTrue(baseline.contains("status.port-fallback"));
         assertTrue(baseline.contains("status.server-unavailable"));
         assertTrue(baseline.contains("settings.auto-port-fallback"));
+
+        final List<String> copiedStatusKeys = List.of(
+                "status.agent-prompt-copied",
+                "status.client-config-copied",
+                "status.endpoint-copied",
+                "status.stdio-config-copied",
+                "status.token-copied");
+        final List<String> forbiddenAuditPhrases =
+                List.of("by explicit user action", "用户已显式复制", "使用者已明確複製", "ユーザー操作により", "사용자 작업으로");
 
         for (final String bundle : List.of(
                 "messages.properties",
@@ -597,12 +744,20 @@ final class McpConnectionWindowTest {
                 "messages_zh_Hant.properties")) {
             final Properties props = new Properties();
             try (var stream = getClass().getResourceAsStream("/META-INF/turboism/i18n/" + bundle);
-                    var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 props.load(reader);
             }
             assertEquals(baseline, new TreeSet<>(props.stringPropertyNames()), "Key mismatch in " + bundle);
             for (final String key : baseline) {
                 assertFalse(props.getProperty(key, "").isBlank(), "Blank value for " + key + " in " + bundle);
+            }
+            for (final String statusKey : copiedStatusKeys) {
+                final String value = props.getProperty(statusKey, "");
+                for (final String phrase : forbiddenAuditPhrases) {
+                    assertFalse(
+                            value.contains(phrase),
+                            "Audit phrasing '" + phrase + "' should not appear in " + bundle + " for " + statusKey);
+                }
             }
         }
     }

@@ -288,7 +288,7 @@
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1684,
-        "cubism/editor/history/NativeEditIngressSession.java": 1029,
+        "cubism/editor/history/NativeEditIngressSession.java": 1028,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1425,
         "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1741,
@@ -419,9 +419,9 @@
     "distribution": { },
     "exportsettings": {
       "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1171,
-        "ProtectedExportOrchestrator.java": 1424,
-        "ProtectedExportStaging.java": 1669,
+        "ProtectedExportHardener.java": 1158,
+        "ProtectedExportOrchestrator.java": 1416,
+        "ProtectedExportStaging.java": 1632,
         "RuntimeExportSettingsAuthority.java": 1159,
         "VerifiedProtectedExportHostOperations.java": 1185,
         "orchestration/ProtectedExportHostPort.java": 1034
@@ -442,7 +442,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1189
+        "LocalPluginRuntime.java": 1188
       }
     },
     "keybinding": {

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.37
+version: 0.68.38
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.37` |
+| 버전 | `0.68.38` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -148,6 +148,10 @@ interface: swing
 - **세션을 불러올 수 없음**: 저장된 영구 세션이 만료되었을 수 있으며 플러그인이 자동으로 새 세션으로 폴백합니다.
 
 ## 변경 이력
+
+### 0.68.38
+
+- `AcpProcessTransport`의 백그라운드 하위 프로세스 폴링 및 종료 유예 폴링을 POSIX 프로세스 그룹 격리와 이벤트 기반 종료 처리로 대체했습니다.
 
 ### 0.68.37
 

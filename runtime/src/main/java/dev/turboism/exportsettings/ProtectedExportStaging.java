@@ -1,9 +1,18 @@
 package dev.turboism.exportsettings;
 
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.boolOf;
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.floatEquals;
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.intEquals;
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.textOf;
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.vectorEquals;
+import static dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson.windowEquals;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson;
+import dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.core.MocConsistency;
 import dev.turboism.sdk.cubism.core.MocData;
@@ -218,16 +227,54 @@ public final class ProtectedExportStaging {
             boolean verifyGeometricWatermark,
             boolean verifyTextureWatermark,
             String expectedWatermarkTagHex,
-            int expectedWatermarkFlags) {
+            int expectedWatermarkFlags,
+            ProtectedExportWatermarkReceipts.ReceiptSet preVerifiedWatermarks) {
 
         static final HardeningValidation NONE =
                 new HardeningValidation(Map.of(), false, Set.of(), Map.of(), false, false, "", 0);
+
+        HardeningValidation(
+                final Map<String, String> parameterIdRemap,
+                final boolean allowSurvivingDeformers,
+                final Set<String> expectedDeformerIds,
+                final Map<String, List<Moc3ArtMeshMerger.MergedSlice>> mergeProvenance,
+                final boolean verifyGeometricWatermark,
+                final boolean verifyTextureWatermark,
+                final String expectedWatermarkTagHex,
+                final int expectedWatermarkFlags) {
+            this(
+                    parameterIdRemap,
+                    allowSurvivingDeformers,
+                    expectedDeformerIds,
+                    mergeProvenance,
+                    verifyGeometricWatermark,
+                    verifyTextureWatermark,
+                    expectedWatermarkTagHex,
+                    expectedWatermarkFlags,
+                    ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY);
+        }
+
+        static HardeningValidation fromOutcome(final ProtectedExportHardener.HardenedOutcome outcome) {
+            return new HardeningValidation(
+                    outcome.parameterIdRemap(),
+                    outcome.allowSurvivingDeformers(),
+                    outcome.expectedDeformerIds(),
+                    outcome.mergeProvenance(),
+                    outcome.verifyGeometricWatermark(),
+                    outcome.verifyTextureWatermark(),
+                    outcome.expectedWatermarkTagHex(),
+                    outcome.expectedWatermarkFlags(),
+                    outcome.preVerifiedWatermarks());
+        }
 
         HardeningValidation {
             parameterIdRemap = parameterIdRemap == null ? Map.of() : Map.copyOf(parameterIdRemap);
             expectedDeformerIds = expectedDeformerIds == null ? Set.of() : Set.copyOf(expectedDeformerIds);
             mergeProvenance = mergeProvenance == null ? Map.of() : Map.copyOf(mergeProvenance);
             expectedWatermarkTagHex = expectedWatermarkTagHex == null ? "" : expectedWatermarkTagHex;
+            preVerifiedWatermarks = preVerifiedWatermarks == null
+                    ? ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY
+                    : preVerifiedWatermarks;
         }
     }
 
@@ -372,7 +419,8 @@ public final class ProtectedExportStaging {
         }
 
         boolean sawMoc = false;
-        boolean verifiedTextureWatermark = false;
+        boolean verifiedTextureWatermark = checks.verifyTextureWatermark()
+                && ProtectedExportWatermarkReceipts.hasVerifiedStagedTexture(staged, checks.preVerifiedWatermarks());
         for (Path path : staged) {
             final String name = path.getFileName().toString();
             if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".moc3")) {
@@ -389,7 +437,7 @@ public final class ProtectedExportStaging {
                     return Validation.rejected(failure.key(), failure.detail());
                 }
             } else if (name.endsWith(".model3.json")) {
-                if (!validateModelJson(path, staged)) {
+                if (!ProtectedExportSidecarJson.validateModelJsonReferences(json, path, staged)) {
                     return Validation.rejected("protected-export.model3-invalid");
                 }
             } else if (name.endsWith(".physics3.json")) {
@@ -406,10 +454,9 @@ public final class ProtectedExportStaging {
                     && !verifiedTextureWatermark
                     && name.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
                 try {
-                    final ProtectedExportWatermark.ExtractionResult extracted = textureWatermarkExtractor.extract(path);
-                    if (extracted.detected()
-                            && extracted.flags() == checks.expectedWatermarkFlags()
-                            && extracted.tagHex().equalsIgnoreCase(checks.expectedWatermarkTagHex())) {
+                    if (textureWatermarkExtractor
+                            .extract(path)
+                            .matchesTag(checks.expectedWatermarkFlags(), checks.expectedWatermarkTagHex())) {
                         verifiedTextureWatermark = true;
                     }
                 } catch (IOException failure) {
@@ -444,8 +491,15 @@ public final class ProtectedExportStaging {
             return new MocFailure("protected-export.moc3-loader-absent", null);
         }
         try {
-            final byte[] bytes = Files.readAllBytes(path);
-            try (OwnedMoc moc = mocLoader.load(MocData.copyOf(bytes))) {
+            byte[] bytes = Files.readAllBytes(path);
+            final boolean geoPreVerified = hardening.verifyGeometricWatermark()
+                    && ProtectedExportWatermarkReceipts.matchesMocReceipt(
+                            path, bytes, hardening.preVerifiedWatermarks());
+            final MocData mocData = MocData.copyOf(bytes);
+            if (geoPreVerified) {
+                bytes = null;
+            }
+            try (OwnedMoc moc = mocLoader.load(mocData)) {
                 if (moc == null) {
                     return new MocFailure("protected-export.moc3-null", null);
                 }
@@ -512,12 +566,11 @@ public final class ProtectedExportStaging {
                         return new MocFailure(
                                 "protected-export.moc3-glue-ids", setDiffDetail(glueIds, expectedGlueIds));
                     }
-                    if (hardening.verifyGeometricWatermark()) {
+                    if (hardening.verifyGeometricWatermark() && !geoPreVerified) {
                         final ProtectedExportWatermark.ExtractionResult extracted =
                                 ProtectedExportWatermark.extractFromMoc3(bytes);
-                        if (!extracted.detected()
-                                || extracted.flags() != hardening.expectedWatermarkFlags()
-                                || !extracted.tagHex().equalsIgnoreCase(hardening.expectedWatermarkTagHex())) {
+                        if (!extracted.matchesTag(
+                                hardening.expectedWatermarkFlags(), hardening.expectedWatermarkTagHex())) {
                             return new MocFailure(
                                     "protected-export.watermark-moc3-unverified",
                                     "reason=" + extracted.failureReason()
@@ -972,45 +1025,6 @@ public final class ProtectedExportStaging {
     }
 
     /**
-     * Every {@code FileReferences} entry in a {@code model3.json} must name a file that was itself staged — a
-     * reference outside the staged set means the output is incomplete or escaped the task-owned directory.
-     */
-    private boolean validateModelJson(final Path modelJson, final Set<Path> staged) {
-        try {
-            final JsonNode root = json.readTree(Files.readAllBytes(modelJson));
-            final JsonNode references = root.get("FileReferences");
-            if (references == null || !references.isObject()) {
-                return false;
-            }
-            final Path parent = modelJson.getParent();
-            final List<String> names = new ArrayList<>();
-            references.fields().forEachRemaining(entry -> collectNames(entry.getValue(), names));
-            for (String name : names) {
-                final Path resolved = parent.resolve(name).toAbsolutePath().normalize();
-                if (!staged.contains(resolved)) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (IOException | RuntimeException failure) {
-            return false;
-        }
-    }
-
-    private static void collectNames(final JsonNode node, final List<String> names) {
-        if (node == null) {
-            return;
-        }
-        if (node.isTextual()) {
-            names.add(node.asText());
-            return;
-        }
-        if (node.isArray()) {
-            node.forEach(child -> collectNames(child, names));
-        }
-    }
-
-    /**
      * Semantic validation of a staged {@code physics3.json}: the artifact must reproduce the censused physics
      * content verbatim with only the settings identities rewritten to non-authored tokens. The native writer
      * canonicalizes setting IDs positionally ({@code PhysicsSetting1..N} in settings-list order) before
@@ -1227,57 +1241,6 @@ public final class ProtectedExportStaging {
             }
         }
         return null;
-    }
-
-    /**
-     * One staged float equals the expected value exactly after the writer's three-decimal rounding — the host
-     * emits physics3 values through a {@code DecimalFormat} capped at three fraction digits, so the comparison
-     * applies the identical half-even rounding to the expected side.
-     */
-    private static boolean floatEquals(final JsonNode node, final float expected) {
-        if (node == null || !node.isNumber()) {
-            return false;
-        }
-        final java.math.BigDecimal wanted =
-                java.math.BigDecimal.valueOf((double) expected).setScale(3, java.math.RoundingMode.HALF_EVEN);
-        return wanted.compareTo(java.math.BigDecimal.valueOf(node.doubleValue())) == 0;
-    }
-
-    private static boolean intEquals(final JsonNode node, final int expected) {
-        return node != null && node.isNumber() && node.longValue() == expected;
-    }
-
-    private static String textOf(final JsonNode node) {
-        return node == null || !node.isTextual() ? null : node.asText();
-    }
-
-    private static Boolean boolOf(final JsonNode node) {
-        return node == null || !node.isBoolean() ? null : node.asBoolean();
-    }
-
-    /** {@code {"X":x,"Y":y}} equals an {@code "x,y"} token after writer rounding. */
-    private static boolean vectorEquals(final JsonNode node, final String token) {
-        if (node == null || token == null || "null".equals(token)) {
-            return false;
-        }
-        final String[] parts = token.split(",", -1);
-        if (parts.length != 2) {
-            return false;
-        }
-        try {
-            return floatEquals(node.get("X"), Float.parseFloat(parts[0]))
-                    && floatEquals(node.get("Y"), Float.parseFloat(parts[1]));
-        } catch (NumberFormatException malformed) {
-            return false;
-        }
-    }
-
-    /** {@code {"Minimum":..,"Default":..,"Maximum":..}} equals {@code "min|def|max"}. */
-    private static boolean windowEquals(final JsonNode node, final float[] window) {
-        return node != null
-                && floatEquals(node.get("Minimum"), window[0])
-                && floatEquals(node.get("Default"), window[1])
-                && floatEquals(node.get("Maximum"), window[2]);
     }
 
     /**

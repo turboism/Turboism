@@ -12,6 +12,7 @@ from summarize_native import case
 spec = importlib.util.spec_from_file_location(
     "texture_native_runner", Path(__file__).with_name("run_native.py")
 )
+assert spec is not None and spec.loader is not None
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 
