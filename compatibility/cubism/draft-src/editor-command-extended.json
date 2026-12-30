@@ -758,7 +758,25 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.morph-constraint-set.remove-entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.morph-constraint-set.try-add": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.morph-constraint.get-blend-weight": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

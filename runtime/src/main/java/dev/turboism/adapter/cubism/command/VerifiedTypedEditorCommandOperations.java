@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEven
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
@@ -514,6 +515,12 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_MORPH_CONSTRAINT_FIND = "cubism.editor-command.extended.morph-constraint-set.find";
         static final String EXTENDED_MORPH_CONSTRAINT_REMOVE =
                 "cubism.editor-command.extended.morph-constraint-set.remove";
+        static final String EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY =
+                "cubism.editor-command.extended.morph-constraint-set.remove-entry";
+        static final String EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE =
+                "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value";
+        static final String EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT =
+                "cubism.editor-command.extended.morph-constraint.get-blend-weight";
         static final String EXTENDED_PARAMETER_GROUP_GET_NAME =
                 "cubism.editor-command.extended.parameter-group.get-name";
         static final String EXTENDED_PARAMETER_GROUP_SET_NAME =
@@ -1793,26 +1800,14 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         }
         final boolean saved;
-        if (dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
-                        .SUPPORTED_CUBISM_VERSIONS
-                        .contains(resolver.cubismVersion())
+        if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.contains(resolver.cubismVersion())
                 && editorModelResolver != null
-                && dev
-                        .turboism
-                        .mapping
-                        .verification
-                        .selector
-                        .EditorParameterInterpolationSelectorContract
-                        .SUPPORTED_CUBISM_VERSIONS
-                        .stream()
+                && EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
                         .anyMatch(editorModelResolver::isExactCubismVersion)
                 && editorModelResolver.authorizesFeature(
-                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
-                                .ADAPTER_SLICE_ID,
-                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
-                                .CAPABILITY_ID,
-                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
-                                .REQUIRED_ALIASES)) {
+                        EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                        EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES)) {
             requireSupport().requireResolvable(Aliases.CANVAS_MODEL_SOURCE);
             final Object source = callSites(resolver).canvasModelSource().invoke(document);
             saved = NativeInterpolationSaveCache.save(editorModelResolver, source, () ->

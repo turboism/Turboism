@@ -1036,6 +1036,21 @@
       "alias": "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
       "kind": "staticMethod",
       "optional": true
+    },
+    "extendedMorphConstraintRemoveEntry": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.remove-entry",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintGetParameterValue": {
+      "alias": "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintGetBlendWeight": {
+      "alias": "cubism.editor-command.extended.morph-constraint.get-blend-weight",
+      "kind": "method",
+      "optional": true
     }
   }
 }

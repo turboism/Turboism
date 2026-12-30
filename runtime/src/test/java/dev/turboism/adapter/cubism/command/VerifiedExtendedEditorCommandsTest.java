@@ -262,6 +262,24 @@ final class VerifiedExtendedEditorCommandsTest {
                     "remove",
                     "(Ljava/lang/Iterable;)V"
                 }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+                    "remove",
+                    "(Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+                    "getConstraintParameterValue",
+                    "()F"
+                }),
+                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+                    "getBlendWeight",
+                    "()F"
+                }),
                 Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/CModelSource",
@@ -1003,6 +1021,212 @@ final class VerifiedExtendedEditorCommandsTest {
                                         EditorMorphTargetConstraintEditRequest.Action.CLEAR, null, null, 0.0f, 0.5f))
                         .status(),
                 "no selected parameter-controllable source must fail closed");
+    }
+
+    @Test
+    void morphTargetConstraintRemoveIsKeyScopedAndPreservesSiblings() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        -1.0f,
+                                        0.2f))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.0f,
+                                        0.5f))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        1.0f,
+                                        0.9f))
+                        .status());
+        assertEquals(3, host.constraints.size());
+
+        // Removing 0.0f must only remove the 0.0f key and preserve -1.0f and 1.0f intact.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.0f,
+                                        0.0f))
+                        .status());
+        assertEquals(2, host.constraints.size());
+        assertEquals(-1.0f, host.constraints.get(0).key());
+        assertEquals(0.2f, host.constraints.get(0).blendWeight());
+        assertEquals(1.0f, host.constraints.get(1).key());
+        assertEquals(0.9f, host.constraints.get(1).blendWeight());
+
+        // Removing a non-existent key on the same parameter pair must return INVALID_STATE and close the transaction.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.0f))
+                        .status());
+        assertFalse(host.editing, "a refused key-scoped REMOVE must not leave an open edit transaction");
+        assertEquals(2, host.constraints.size());
+    }
+
+    @Test
+    void morphTargetConstraintAddUpsertsExistingKeyWithUndoRedoAndRollbackOnFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        -1.0f,
+                                        0.9f))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status());
+        assertEquals(2, host.constraints.size());
+
+        // Updating existing key 0.5f from 0.25f -> 0.75f succeeds and preserves sibling -1.0f.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.75f))
+                        .status());
+        assertEquals(2, host.constraints.size());
+        assertEquals(-1.0f, host.constraints.get(0).key());
+        assertEquals(0.9f, host.constraints.get(0).blendWeight());
+        assertEquals(0.5f, host.constraints.get(1).key());
+        assertEquals(0.75f, host.constraints.get(1).blendWeight());
+
+        // Undo restores 0.5f back to 0.25f; redo reapplies 0.75f.
+        host.undo();
+        assertEquals(2, host.constraints.size());
+        assertEquals(0.5f, host.constraints.get(1).key());
+        assertEquals(0.25f, host.constraints.get(1).blendWeight());
+
+        host.redo();
+        assertEquals(2, host.constraints.size());
+        assertEquals(0.5f, host.constraints.get(1).key());
+        assertEquals(0.75f, host.constraints.get(1).blendWeight());
+
+        // If tryAdd returns false after pre-removing the conflicting key, rollback restores the original key intact.
+        host.failOnConstraintTryAdd = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.1f))
+                        .status());
+        host.failOnConstraintTryAdd = false;
+        assertFalse(host.editing, "rollback after tryAdd failure must close the edit transaction");
+        assertEquals(2, host.constraints.size());
+        assertEquals(-1.0f, host.constraints.get(0).key());
+        assertEquals(0.9f, host.constraints.get(0).blendWeight());
+        assertEquals(0.5f, host.constraints.get(1).key());
+        assertEquals(0.75f, host.constraints.get(1).blendWeight());
+    }
+
+    @Test
+    void morphTargetConstraintReadbackDetectsSilentSingleKeyRemoveOrWeightMismatchWithSiblings() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        execute(
+                executor,
+                new EditorMorphTargetConstraintEditRequest(
+                        EditorMorphTargetConstraintEditRequest.Action.ADD, "ParamMorph", "ParamAngleX", -1.0f, 0.4f));
+        execute(
+                executor,
+                new EditorMorphTargetConstraintEditRequest(
+                        EditorMorphTargetConstraintEditRequest.Action.ADD, "ParamMorph", "ParamAngleX", 0.5f, 0.25f));
+        assertEquals(2, host.constraints.size());
+
+        // Silent host no-op on single-key REMOVE with sibling key present must fail readback and roll back.
+        host.failOnConstraintRemove = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorMorphTargetConstraintEditRequest(
+                                EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                "ParamMorph",
+                                "ParamAngleX",
+                                0.5f,
+                                0.0f)));
+        host.failOnConstraintRemove = false;
+        assertFalse(host.editing);
+        assertEquals(2, host.constraints.size());
+
+        // Silent wrong-weight write on ADD with sibling key present must fail readback and roll back to 0.25f.
+        host.corruptConstraintBlendWeight = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorMorphTargetConstraintEditRequest(
+                                EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                "ParamMorph",
+                                "ParamAngleX",
+                                0.5f,
+                                0.8f)));
+        host.corruptConstraintBlendWeight = false;
+        assertFalse(host.editing);
+        assertEquals(2, host.constraints.size());
+        assertEquals(-1.0f, host.constraints.get(0).key());
+        assertEquals(0.4f, host.constraints.get(0).blendWeight());
+        assertEquals(0.5f, host.constraints.get(1).key());
+        assertEquals(0.25f, host.constraints.get(1).blendWeight());
     }
 
     @Test
@@ -2362,6 +2586,8 @@ final class VerifiedExtendedEditorCommandsTest {
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
         boolean failOnConstraintRemove;
+        boolean failOnConstraintTryAdd;
+        boolean corruptConstraintBlendWeight;
         boolean failOnTextureAtlasHeightWrite;
         boolean failOnAutoYureAddConfig;
         boolean failOnAutoYureBridge;
@@ -3247,6 +3473,24 @@ final class VerifiedExtendedEditorCommandsTest {
                             constraintSet,
                             "remove",
                             "(Ljava/lang/Iterable;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
+                            constraintSet,
+                            "remove",
+                            "(L" + internal(FakeConstraint.class) + ";)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
+                            internal(FakeConstraint.class),
+                            "getConstraintParameterValue",
+                            "()F",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
+                            internal(FakeConstraint.class),
+                            "getBlendWeight",
+                            "()F",
                             PUBLIC),
                     StaticSelector.field(
                             Aliases.EXTENDED_CONVERT_ID_MODEL_INSTANCE,
@@ -6306,12 +6550,21 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float constraintParameterValue,
                 final float blendWeight) {
             final FakeHost host = FakeHost.current;
-            backingList()
-                    .add(new FakeConstraint(
-                            host.parameterId(morphTargetParameterGuid),
-                            host.parameterId(constraintParameterGuid),
-                            constraintParameterValue,
-                            blendWeight));
+            if (host.failOnConstraintTryAdd) {
+                return false;
+            }
+            final String morphTarget = host.parameterId(morphTargetParameterGuid);
+            final String constraint = host.parameterId(constraintParameterGuid);
+            for (final FakeConstraint existing : backingList()) {
+                if (existing.morphTargetId().equals(morphTarget)
+                        && existing.constraintId().equals(constraint)
+                        && Math.abs(existing.key() - constraintParameterValue) <= 0.001f) {
+                    return false;
+                }
+            }
+            final float persistedWeight =
+                    host.corruptConstraintBlendWeight ? (blendWeight > 0.5f ? 0.0f : 1.0f) : blendWeight;
+            backingList().add(new FakeConstraint(morphTarget, constraint, constraintParameterValue, persistedWeight));
             return true;
         }
 
@@ -6334,10 +6587,25 @@ final class VerifiedExtendedEditorCommandsTest {
                 backingList().remove(entry);
             }
         }
+
+        public void remove(final FakeConstraint entry) {
+            if (FakeHost.current.failOnConstraintRemove) {
+                return;
+            }
+            backingList().remove(entry);
+        }
     }
 
     /** One constrained parameter pair. */
-    record FakeConstraint(String morphTargetId, String constraintId, float key, float blendWeight) {}
+    record FakeConstraint(String morphTargetId, String constraintId, float key, float blendWeight) {
+        public float getConstraintParameterValue() {
+            return key;
+        }
+
+        public float getBlendWeight() {
+            return blendWeight;
+        }
+    }
 
     /** Fake host ID converter whose singleton is invoked as an instance method. */
     static final class FakeIdConverter {

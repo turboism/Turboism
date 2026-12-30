@@ -427,7 +427,10 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.morph-target-utils.is-supported",
             "cubism.editor-command.extended.morph-target-parameter-utils.instance",
             "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
-            "cubism.editor-command.extended.morph-constraint-set.create-undo-default");
+            "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
+            "cubism.editor-command.extended.morph-constraint-set.remove-entry",
+            "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value",
+            "cubism.editor-command.extended.morph-constraint.get-blend-weight");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",
