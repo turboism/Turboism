@@ -64,8 +64,6 @@
 - `cubism.deform-brush.expansion-and-shapes`: 无已验证记录 5.0.00–5.2.03
 - `cubism.deform-brush.mesh-editor`: 无已验证记录 5.0.00–5.3.03
 - `cubism.editor-model.alias.write`: 无已验证记录 5.0.00–5.2.03
-- `cubism.editor-model.template.read`: 无已验证记录 5.0.00–5.0.06
-- `cubism.editor-model.template.write`: 无已验证记录 5.0.00–5.0.06
 - `cubism.host-conflict-polygons.control`: 无已验证记录 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 无已验证记录 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.group-blend` (参数控制器组混合权重曲线): 无已验证记录 5.0.00–5.2.03
@@ -328,7 +326,6 @@
 | `OPEN_RANDOM_POSE_SETTING` | EditorParameterizedCommand | 5.3.03–5.3.05 | 真实边界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 真实边界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 真实边界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
-| `MODELING_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 待确认 | — |
 
 ## 已确认版本边界
 
@@ -336,9 +333,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 
 | 表面 / 标识 | 缺失版本 | 官方引入版本 | 原因 |
 |---|---|---|---|
-| `dev.turboism.sdk.cubism.template.ModelTemplateService` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template chooser and merge packages (com/live2d/cubism/doc/modeling/ui/template/*) were introduced in Cubism 5.1.00. |
-| `cubism.editor-model.template.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template chooser and directory accessors (com/live2d/cubism/doc/modeling/ui/template/chooser/*) were introduced in Cubism 5.1.00. |
-| `cubism.editor-model.template.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template merge configuration and apply engine (com/live2d/cubism/doc/modeling/ui/template/merge/*) were introduced in Cubism 5.1.00. |
+| `dev.turboism.sdk.cubism.template.ModelTemplateService` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template library chooser and merge configuration packages (com/live2d/cubism/doc/modeling/ui/template/chooser/* and merge/*) required by ModelTemplateService were introduced in Cubism 5.1.00; core template file application (EditorFileCommand.MODELING_TEMPLATE) is supported since 5.0.00. |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3. |
 | `cubism.host-conflict-polygons.read` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |

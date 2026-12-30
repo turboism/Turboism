@@ -290,6 +290,358 @@ class NativeModelTemplateBridgeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
+    void reviewedCubism50ArtifactsResolveLegacyEngineAndGateDirectories() throws Exception {
+        final String root = System.getenv("TURBOISM_CUBISM_REF_ROOT");
+        assumeTrue(root != null);
+        final Path archive = Path.of(root);
+        for (String version : List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06")) {
+            final Path directory = archive.resolve(version);
+            if (!Files.isDirectory(directory)) continue;
+            assertTrue(NativeModelTemplateResolver.usesLegacyEngine(version), version);
+            try (var loader = HostArtifactTestLoader.open(
+                    directory, HostArtifactTestLoader.reviewedJogl(archive).orElse(null))) {
+                final var legacy = NativeModelTemplateResolver.resolveLegacy(loader, version);
+                assertNotNull(legacy.modelCtor(), version);
+                assertNotNull(legacy.modelCompanion(), version);
+                assertNotNull(legacy.modelLoadMethod(), version);
+                assertNotNull(legacy.modelSourceGetter(), version);
+                assertNotNull(legacy.sessionCtor(), version);
+                assertNotNull(legacy.sessionSetDst(), version);
+                assertNotNull(legacy.sessionSetSrc(), version);
+                assertNotNull(legacy.sessionSetFile(), version);
+                assertNotNull(legacy.sessionInitPairing(), version);
+                assertNotNull(legacy.sessionPairAdd(), version);
+                assertNotNull(legacy.sessionPairClear(), version);
+                assertNotNull(legacy.sessionPairMap(), version);
+                assertNotNull(legacy.sessionUndoGroup(), version);
+                assertNotNull(legacy.applyEngineSingleton(), version);
+                assertNotNull(legacy.applyEngineMethod(), version);
+                assertNotNull(legacy.groupUndoPlusAssign(), version);
+                assertSame(legacy, NativeModelTemplateResolver.resolveLegacy(loader, version), version);
+                assertThrows(
+                        ClassNotFoundException.class,
+                        () -> NativeModelTemplateResolver.resolveDirectories(loader, version),
+                        version + " must fail closed for 5.1+ template library directories");
+            }
+        }
+        assertFalse(NativeModelTemplateResolver.usesLegacyEngine("5.1.00"));
+        assertFalse(NativeModelTemplateResolver.usesLegacyEngine("5.3.05"));
+    }
+
+    @Test
+    void legacyCubism50ApplyFileRunsEndToEndAndGatesLibraryOperations(@TempDir final Path tempDir) throws Exception {
+        final Path templateFile = tempDir.resolve("legacy-rig.cmo3");
+        Files.writeString(templateFile, "LEGACY-CMO3", StandardCharsets.UTF_8);
+        try (URLClassLoader loader = compileFakeLegacy50Host(tempDir.resolve("fake-50-host"))) {
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, loader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final AtomicBoolean writerCalled = new AtomicBoolean(false);
+            final EditorAuthoringWriter writer = write -> {
+                writerCalled.set(true);
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean(), "Postcondition must hold after legacy apply");
+            };
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.0.06", writer, coordinator);
+
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    // 1. applyFile succeeds on Cubism 5.0.06 via legacy apply engine + GroupUndo.plusAssign
+                    final ModelTemplateService.ApplyResult result = bridge.applyFile(templateFile.toFile());
+                    assertTrue(writerCalled.get(), "authoringWriter must be invoked for legacy applyFile");
+                    assertEquals("legacy-rig.cmo3", result.templateId());
+                    assertEquals(ModelTemplateService.IdMergeMode.OVERWRITE, result.idMergeMode());
+                    assertEquals(
+                            List.of(new ModelTemplateService.ArtMeshMapping("SrcMesh1", "DstMesh1")),
+                            result.appliedMappings());
+                    assertEquals(List.of("AddedDeformer1"), result.addedDeformerIds());
+                    assertEquals(List.of("ParamAdded1"), result.addedParameterIds());
+                    assertEquals(2, result.totalDeformerCount());
+                    assertEquals(2, result.totalParameterCount());
+                    final int attachedUndos =
+                            (int) groupUndoClass.getField("attachedCount").get(fakeEditGroup);
+                    assertEquals(1, attachedUndos, "session undo group must be attached to authoring edit group");
+
+                    // 2. 5.1.00+ library / chooser / merge operations fail closed on Cubism 5.0.06
+                    assertFalse(bridge.list().available());
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> bridge.create(new ModelTemplateService.CreateRequest("tpl", "", "", false)));
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> bridge.importTemplate(new ModelTemplateService.ImportRequest(
+                                    "tpl", "", "", new byte[] {1}, null, false)));
+                    assertThrows(UnsupportedOperationException.class, () -> bridge.delete("local:tpl"));
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl", List.of())));
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> bridge.apply(new ModelTemplateService.ApplyRequest(
+                                    "local:tpl",
+                                    List.of(),
+                                    List.of(),
+                                    false,
+                                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                                    ModelTemplateService.MergeOptions.defaults())));
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(tempDir.resolve("out.cmo3"))));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+        }
+    }
+
+    private static URLClassLoader compileFakeLegacy50Host(final Path workDir) throws Exception {
+        final Path srcDir = Files.createDirectories(workDir.resolve("src"));
+        final Path classesDir = Files.createDirectories(workDir.resolve("classes"));
+        final String instanceGetter = hostSymbol("instanceGetter");
+        final String legacyModelFqcn =
+                optionalHostSymbol("5.0.06", "legacyTemplateModel").orElseThrow();
+        final String legacySessionFqcn =
+                optionalHostSymbol("5.0.06", "legacyTemplateSession").orElseThrow();
+        final String legacyApplyFqcn =
+                optionalHostSymbol("5.0.06", "legacyTemplateApplyEngine").orElseThrow();
+        final String setDstMethod =
+                optionalHostSymbol("5.0.06", "legacyTemplateSessionSetDst").orElseThrow();
+        final String setSrcMethod =
+                optionalHostSymbol("5.0.06", "legacyTemplateSessionSetSrc").orElseThrow();
+        final String initPairingMethod =
+                optionalHostSymbol("5.0.06", "legacyTemplateSessionInitPairing").orElseThrow();
+        final String clearPairsMethod =
+                optionalHostSymbol("5.0.06", "legacyTemplateSessionClearPairs").orElseThrow();
+        final String pairMapMethod =
+                optionalHostSymbol("5.0.06", "legacyTemplateSessionPairMap").orElseThrow();
+        final String plusAssignMethod = hostSymbol("nativeMeshMirrorReflectionOps.plusAssign");
+
+        final int modelDot = legacyModelFqcn.lastIndexOf('.');
+        final String templatePkg = legacyModelFqcn.substring(0, modelDot);
+        final String modelSimple = legacyModelFqcn.substring(modelDot + 1);
+        final String sessionSimple = legacySessionFqcn.substring(legacySessionFqcn.lastIndexOf('.') + 1);
+        final String applySimple = legacyApplyFqcn.substring(legacyApplyFqcn.lastIndexOf('.') + 1);
+
+        final List<Path> sources = List.of(
+                writeSource(
+                        srcDir,
+                        "com.live2d.undo.ACUndoable",
+                        "package com.live2d.undo;\n" + "public abstract class ACUndoable {}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.undo.GroupUndo",
+                        "package com.live2d.undo;\n"
+                                + "public final class GroupUndo extends ACUndoable {\n"
+                                + "    public int attachedCount = 0;\n"
+                                + "    public void " + plusAssignMethod + "(ACUndoable child) {\n"
+                                + "        if (child != null) { attachedCount++; }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.type.CDrawableGuid",
+                        "package com.live2d.type;\n"
+                                + "import java.util.Objects;\n"
+                                + "public final class CDrawableGuid {\n"
+                                + "    private final String value;\n"
+                                + "    public CDrawableGuid(String value) { this.value = value; }\n"
+                                + "    @Override public boolean equals(Object o) {\n"
+                                + "        return o instanceof CDrawableGuid other && Objects.equals(value, other.value);\n"
+                                + "    }\n"
+                                + "    @Override public int hashCode() { return Objects.hashCode(value); }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.pack.CECompletePack",
+                        "package com.live2d.cubism.pack;\n" + "public final class CECompletePack {}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.model.CModelSource",
+                        "package com.live2d.cubism.doc.model;\n"
+                                + "import com.live2d.type.CDrawableGuid;\n"
+                                + "import java.util.ArrayList;\n"
+                                + "import java.util.List;\n"
+                                + "public final class CModelSource {\n"
+                                + "    public final List<Item> meshes = new ArrayList<>();\n"
+                                + "    public final List<Item> deformers = new ArrayList<>();\n"
+                                + "    public final List<Item> params = new ArrayList<>();\n"
+                                + "    public static final class IdWrapper {\n"
+                                + "        private final String id;\n"
+                                + "        public IdWrapper(String id) { this.id = id; }\n"
+                                + "        public String getIdString() { return id; }\n"
+                                + "    }\n"
+                                + "    public static final class Item {\n"
+                                + "        private final CDrawableGuid guid;\n"
+                                + "        private final IdWrapper id;\n"
+                                + "        public Item(String guid, String id) {\n"
+                                + "            this.guid = new CDrawableGuid(guid);\n"
+                                + "            this.id = new IdWrapper(id);\n"
+                                + "        }\n"
+                                + "        public CDrawableGuid getGuid() { return guid; }\n"
+                                + "        public IdWrapper getId() { return id; }\n"
+                                + "    }\n"
+                                + "    public Object getTextureManager() { return null; }\n"
+                                + "    public List<Item> getAllArtMeshes() { return meshes; }\n"
+                                + "    public List<Item> getAllDeformers() { return deformers; }\n"
+                                + "    public List<Item> getAllParameters() { return params; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.model.CModel",
+                        "package com.live2d.cubism.doc.model;\n"
+                                + "public final class CModel {\n"
+                                + "    private final CModelSource src;\n"
+                                + "    public CModel(CModelSource src) { this.src = src; }\n"
+                                + "    public CModelSource getSource() { return src; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.modeling.CModelingDocument",
+                        "package com.live2d.cubism.doc.modeling;\n"
+                                + "import com.live2d.cubism.doc.model.CModel;\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "public final class CModelingDocument {\n"
+                                + "    public final CModel model;\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    public CModelingDocument(CModelSource src) { this.model = new CModel(src); }\n"
+                                + "    public CModel getModel() { return model; }\n"
+                                + "    public CModelingEditMode_Main getCurrentEditMode() { return mode; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.modeling.CModelingEditMode_Main",
+                        "package com.live2d.cubism.doc.modeling;\n"
+                                + "public final class CModelingEditMode_Main {\n"
+                                + "    public boolean isEditing() { return false; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.view.context.CEViewContext_ModelingView",
+                        "package com.live2d.cubism.view.context;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingEditMode_Main;\n"
+                                + "public final class CEViewContext_ModelingView {\n"
+                                + "    private final CModelingDocument doc;\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    public CEViewContext_ModelingView(CModelingDocument doc) { this.doc = doc; }\n"
+                                + "    public CModelingDocument getDoc() { return doc; }\n"
+                                + "    public com.live2d.cubism.doc.model.CModel getModel() { return doc.getModel(); }\n"
+                                + "    public CModelingEditMode_Main getCurrentEditMode() { return mode; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.CEAppCtrl",
+                        "package com.live2d.cubism;\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.pack.CECompletePack;\n"
+                                + "import com.live2d.cubism.view.context.CEViewContext_ModelingView;\n"
+                                + "public final class CEAppCtrl {\n"
+                                + "    public static final Companion Companion = new Companion();\n"
+                                + "    private static final CEAppCtrl INSTANCE = new CEAppCtrl();\n"
+                                + "    private final CModelSource dstSource = new CModelSource();\n"
+                                + "    private final CModelingDocument doc = new CModelingDocument(dstSource);\n"
+                                + "    private final CEViewContext_ModelingView view = new CEViewContext_ModelingView(doc);\n"
+                                + "    private final CECompletePack completePack = new CECompletePack();\n"
+                                + "    public CEAppCtrl() {\n"
+                                + "        dstSource.meshes.add(new CModelSource.Item(\"dst-g1\", \"DstMesh1\"));\n"
+                                + "        dstSource.deformers.add(new CModelSource.Item(\"def-0\", \"ExistingDeformer\"));\n"
+                                + "        dstSource.params.add(new CModelSource.Item(\"par-0\", \"ParamExisting\"));\n"
+                                + "    }\n"
+                                + "    public static final class Companion {\n"
+                                + "        public CEAppCtrl " + instanceGetter + "() { return INSTANCE; }\n"
+                                + "    }\n"
+                                + "    public Object getCurrentViewContext() { return view; }\n"
+                                + "    public Object getCurrentEditMode() { return view.getCurrentEditMode(); }\n"
+                                + "    public CECompletePack getCompletePack() { return completePack; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        legacyModelFqcn,
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.model.CModel;\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import java.io.File;\n"
+                                + "public final class " + modelSimple + " {\n"
+                                + "    public static final Companion a = new Companion();\n"
+                                + "    private final CModelSource source;\n"
+                                + "    public " + modelSimple
+                                + "(CModelSource src, CModel model, String label, int size) {\n"
+                                + "        this.source = src;\n"
+                                + "    }\n"
+                                + "    public CModelSource a() { return source; }\n"
+                                + "    public static final class Companion {\n"
+                                + "        public " + modelSimple + " a(File file, String label, int size) {\n"
+                                + "            CModelSource src = new CModelSource();\n"
+                                + "            src.meshes.add(new CModelSource.Item(\"src-g1\", \"SrcMesh1\"));\n"
+                                + "            return new " + modelSimple + "(src, null, label, size);\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        legacySessionFqcn,
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.pack.CECompletePack;\n"
+                                + "import com.live2d.type.CDrawableGuid;\n"
+                                + "import com.live2d.undo.GroupUndo;\n"
+                                + "import java.io.File;\n"
+                                + "import java.util.LinkedHashMap;\n"
+                                + "import java.util.Map;\n"
+                                + "public final class " + sessionSimple + " {\n"
+                                + "    public " + modelSimple + " dst;\n"
+                                + "    public " + modelSimple + " src;\n"
+                                + "    public File file;\n"
+                                + "    public final Map<CDrawableGuid, CDrawableGuid> pairs = new LinkedHashMap<>();\n"
+                                + "    public GroupUndo undoGroup;\n"
+                                + "    public " + sessionSimple + "(CECompletePack pack, CModelingDocument doc) {}\n"
+                                + "    public void " + setDstMethod + "(" + modelSimple + " m) { this.dst = m; }\n"
+                                + "    public void " + setSrcMethod + "(" + modelSimple + " m) { this.src = m; }\n"
+                                + "    public void a(File f) { this.file = f; }\n"
+                                + "    public void " + initPairingMethod + "() {\n"
+                                + "        pairs.put(new CDrawableGuid(\"dst-g1\"), new CDrawableGuid(\"src-g1\"));\n"
+                                + "    }\n"
+                                + "    public void a(CDrawableGuid dstGuid, CDrawableGuid srcGuid) { pairs.put(dstGuid, srcGuid); }\n"
+                                + "    public void " + clearPairsMethod + "() { pairs.clear(); }\n"
+                                + "    public Map<CDrawableGuid, CDrawableGuid> " + pairMapMethod
+                                + "() { return pairs; }\n"
+                                + "    public GroupUndo H() { return undoGroup; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        legacyApplyFqcn,
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import com.live2d.undo.GroupUndo;\n"
+                                + "public final class " + applySimple + " {\n"
+                                + "    public static final " + applySimple + " a = new " + applySimple + "();\n"
+                                + "    public void a(" + sessionSimple + " session) {\n"
+                                + "        session.dst.a().deformers.add(new CModelSource.Item(\"def-1\", \"AddedDeformer1\"));\n"
+                                + "        session.dst.a().params.add(new CModelSource.Item(\"par-1\", \"ParamAdded1\"));\n"
+                                + "        session.undoGroup = new GroupUndo();\n"
+                                + "    }\n"
+                                + "}\n"));
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "JDK compiler must be available for fake host compilation");
+        final List<String> args = new java.util.ArrayList<>();
+        args.add("-d");
+        args.add(classesDir.toString());
+        for (Path src : sources) {
+            args.add(src.toString());
+        }
+        assertEquals(0, compiler.run(null, null, null, args.toArray(String[]::new)));
+        return new URLClassLoader(new URL[] {classesDir.toUri().toURL()}, null);
+    }
+
+    @Test
     void exportTemplateSingleFileBundleFailuresAndStateChecks(@TempDir final Path tempDir) throws Exception {
         final Path outDir = Files.createDirectories(tempDir.resolve("exports"));
         final Path bundleDir = Files.createDirectories(tempDir.resolve("bundle"));

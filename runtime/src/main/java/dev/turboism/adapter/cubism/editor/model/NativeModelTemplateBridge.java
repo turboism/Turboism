@@ -95,6 +95,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
     private static final String TEMP_EXPORT_PREFIX = ".turboism-template-export-";
+    private static final String LEGACY_DST_LABEL = "Dst";
+    private static final String LEGACY_SRC_LABEL = "Src";
+    private static final int LEGACY_DST_SIZE = 1500;
+    private static final int LEGACY_SRC_SIZE = 1200;
     private static final int MAX_NAME_LENGTH = 120;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
     private static final int RENDER_DEFAULT_MASK = 31;
@@ -677,15 +681,12 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                     lifecycleEvents.before(op, fileName);
                     boolean succeeded = false;
                     try {
-                        final ModelTemplateService.ApplyResult result = applyResolvedFile(
-                                hostContext(),
-                                fileName,
-                                templateModelFile,
-                                List.of(),
-                                List.of(),
-                                false,
-                                ModelTemplateService.IdMergeMode.OVERWRITE,
-                                ModelTemplateService.MergeOptions.defaults());
+                        final ModelTemplateService.ApplyResult result;
+                        if (NativeModelTemplateResolver.usesLegacyEngine(this.cubismVersion)) {
+                            result = applyFileLegacy(fileName, templateModelFile);
+                        } else {
+                            result = applyFileModernOrLegacyFallback(fileName, templateModelFile);
+                        }
                         succeeded = true;
                         lifecycleEvents.on(op, fileName);
                         return result;
@@ -696,6 +697,131 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                     }
                 },
                 Objects::nonNull);
+    }
+
+    private ModelTemplateService.ApplyResult applyFileModernOrLegacyFallback(
+            final String fileName, final File templateModelFile) throws ReflectiveOperationException {
+        try {
+            return applyResolvedFile(
+                    hostContext(),
+                    fileName,
+                    templateModelFile,
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                    ModelTemplateService.MergeOptions.defaults());
+        } catch (ClassNotFoundException missingModernHost) {
+            if (this.cubismVersion != null && !this.cubismVersion.isBlank()) {
+                throw missingModernHost;
+            }
+            return applyFileLegacy(fileName, templateModelFile);
+        }
+    }
+
+    private ModelTemplateService.ApplyResult applyFileLegacy(final String fileName, final File templateModelFile)
+            throws ReflectiveOperationException {
+        final LegacyHostContext ctx = legacyHostContext();
+        if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+            throw new IllegalStateException(BUSY);
+        }
+        ensureModelImageTextureMode(ctx.source());
+
+        final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api = ctx.api();
+        final Object dstModel =
+                HostHandleBinder.newInstance(api.modelCtor(), ctx.source(), null, LEGACY_DST_LABEL, LEGACY_DST_SIZE);
+        final Object srcModel = invoke(
+                api.modelLoadMethod(), api.modelCompanion(), templateModelFile, LEGACY_SRC_LABEL, LEGACY_SRC_SIZE);
+        final Object templateSource = invoke(api.modelSourceGetter(), srcModel);
+        final Object completePack = call(ctx.app(), COMPLETE_PACK);
+        final Object session = HostHandleBinder.newInstance(api.sessionCtor(), completePack, ctx.document());
+        invoke(api.sessionSetDst(), session, dstModel);
+        invoke(api.sessionSetSrc(), session, srcModel);
+        invoke(api.sessionSetFile(), session, templateModelFile);
+        invoke(api.sessionInitPairing(), session);
+
+        final List<ModelTemplateService.ArtMeshMapping> appliedMappings =
+                readLegacyMappings(api, session, templateSource, ctx.source());
+
+        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
+        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
+
+        final AtomicReference<Object> editRef = new AtomicReference<>();
+        final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> parametersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> addedDeformersRef = new AtomicReference<>(List.of());
+        final AtomicReference<List<String>> addedParametersRef = new AtomicReference<>(List.of());
+
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
+                .subject("template:" + fileName)
+                .refusalLabel(REFUSAL_LABEL)
+                .admit((edit, transactionLabel) -> {
+                    if (edit == null) {
+                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                    }
+                    editRef.set(edit);
+                })
+                .mutate(() -> {
+                    try {
+                        invoke(api.applyEngineMethod(), api.applyEngineSingleton(), session);
+                        final Object templateUndo = invoke(api.sessionUndoGroup(), session);
+                        if (templateUndo != null) {
+                            invoke(api.groupUndoPlusAssign(), editRef.get(), templateUndo);
+                        }
+                        final List<String> deformersAfter = ids(list(ctx.source(), ALL_DEFORMERS));
+                        final List<String> parametersAfter = ids(list(ctx.source(), ALL_PARAMETERS));
+                        deformersAfterRef.set(deformersAfter);
+                        parametersAfterRef.set(parametersAfter);
+                        addedDeformersRef.set(deformersAfter.stream()
+                                .filter(id -> !deformersBefore.contains(id))
+                                .toList());
+                        addedParametersRef.set(parametersAfter.stream()
+                                .filter(id -> !parametersBefore.contains(id))
+                                .toList());
+                    } catch (ReflectiveOperationException | LinkageError failure) {
+                        throw new IllegalStateException(HOST_FAILURE, failure);
+                    }
+                })
+                .verifyApplied(() -> postconditionSatisfied(
+                        deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
+                .restored(() -> templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
+                        && authoringCoordinator.ambientGroupUndoApplied())
+                .refresh(TEMPLATE_APPLY_REFRESH)
+                .build());
+
+        final List<String> deformersAfter = deformersAfterRef.get();
+        final List<String> parametersAfter = parametersAfterRef.get();
+        return new ModelTemplateService.ApplyResult(
+                fileName,
+                ModelTemplateService.IdMergeMode.OVERWRITE,
+                appliedMappings,
+                addedDeformersRef.get(),
+                addedParametersRef.get(),
+                deformersAfter == null ? 0 : deformersAfter.size(),
+                parametersAfter == null ? 0 : parametersAfter.size());
+    }
+
+    private static List<ModelTemplateService.ArtMeshMapping> readLegacyMappings(
+            final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api,
+            final Object session,
+            final Object templateSource,
+            final Object targetSource)
+            throws ReflectiveOperationException {
+        final Map<Object, String> templateIdsByGuid = idByGuid(list(templateSource, ALL_MESHES));
+        final Map<Object, String> targetIdsByGuid = idByGuid(list(targetSource, ALL_MESHES));
+        final Map<?, ?> raw = (Map<?, ?>) invoke(api.sessionPairMap(), session);
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        final ArrayList<ModelTemplateService.ArtMeshMapping> result = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : raw.entrySet()) {
+            final String targetId = targetIdsByGuid.get(entry.getKey());
+            final String templateId = templateIdsByGuid.get(entry.getValue());
+            if (targetId != null && templateId != null) {
+                result.add(new ModelTemplateService.ArtMeshMapping(templateId, targetId));
+            }
+        }
+        return List.copyOf(result);
     }
 
     private ModelTemplateService.ApplyResult applyResolvedFile(
@@ -1229,6 +1355,31 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return new HostContext(loader, handles, api, app, document, mode, model, source);
     }
 
+    private LegacyHostContext legacyHostContext() throws ReflectiveOperationException {
+        final ClassLoader loader = this.hostLoader;
+        final LoaderHandles handles = handles();
+        final NativeModelTemplateResolver.ResolvedLegacyTemplateApi api =
+                NativeModelTemplateResolver.resolveLegacy(loader, this.cubismVersion);
+        final HostTypes hostTypes = handles.hostTypes();
+        final Object companion = hostTypes.companionField().get(null);
+        final Object app = call(companion, INSTANCE_GETTER);
+        if (app == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object view = call(app, CURRENT_VIEW);
+        if (view == null || !hostTypes.modelViewType().isInstance(view)) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object mode = call(app, CURRENT_MODE);
+        if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object document = call(view, GET_DOC);
+        final Object model = call(view, GET_MODEL);
+        final Object source = call(model, GET_SOURCE);
+        return new LegacyHostContext(api, app, document, mode, source);
+    }
+
     private LoaderHandles handles() {
         LoaderHandles handles = this.cachedHandles;
         if (handles == null) {
@@ -1437,6 +1588,13 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             Object document,
             Object mode,
             Object model,
+            Object source) {}
+
+    private record LegacyHostContext(
+            NativeModelTemplateResolver.ResolvedLegacyTemplateApi api,
+            Object app,
+            Object document,
+            Object mode,
             Object source) {}
 
     private record TemplateSessionHandle(

@@ -284,8 +284,9 @@ def _check_mcp_four_way_consistency(
         failures.append(f"{MCP_VERSION_MATRIX_RELATIVE.as_posix()}: must not contain 'com.live2d'")
 
     op_steps: dict[str, list[str]] = matrix["operationSteps"]  # type: ignore[assignment]
-    capabilities: dict[str, list[str]] = matrix["capabilities"]  # type: ignore[assignment]
-    template_14 = capabilities.get("cubism.editor-model.template.write", [])
+    template_service_14 = [
+        v for v in ordered_versions if cubism_version_key(v) >= cubism_version_key("5.1.00")
+    ]
 
     # 2. Validate mcp-sdk-coverage.json against reviewed versions & matrix boundaries
     ledger_path = root / MCP_SDK_COVERAGE_RELATIVE
@@ -365,14 +366,14 @@ def _check_mcp_four_way_consistency(
             for sm, row in by_method.items():
                 if (
                     sm.startswith("dev.turboism.sdk.cubism.template.ModelTemplateService#")
-                    and row.get("supportedVersions") != template_14
+                    and row.get("supportedVersions") != template_service_14
                 ):
                     failures.append(
                         f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: {sm} must match "
-                        f"cubism.editor-model.template.write ({len(template_14)} versions)"
+                        f"ModelTemplateService 5.1.00+ boundary ({len(template_service_14)} versions)"
                     )
 
-    # 3. Validate EditorFileCommand.MODELING_TEMPLATE declares ReviewedVersions.since("5.1.00")
+    # 3. Validate EditorFileCommand.MODELING_TEMPLATE declares ReviewedVersions.since("5.0.00")
     efc_path = root / EDITOR_FILE_COMMAND_RELATIVE
     if not efc_path.is_file():
         failures.append(f"missing {EDITOR_FILE_COMMAND_RELATIVE.as_posix()}")
@@ -383,7 +384,7 @@ def _check_mcp_four_way_consistency(
             efc_text,
             re.DOTALL,
         )
-        expected_since = template_14[0] if template_14 else "5.1.00"
+        expected_since = ordered_versions[0] if ordered_versions else "5.0.00"
         if mt_match is None or mt_match.group(1) != expected_since:
             got = mt_match.group(1) if mt_match else "<missing>"
             failures.append(

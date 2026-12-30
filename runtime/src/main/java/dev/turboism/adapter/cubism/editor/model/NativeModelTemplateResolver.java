@@ -45,10 +45,12 @@ public final class NativeModelTemplateResolver {
     private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
     private static final String C_COLOR = "com.live2d.type.CColor";
     private static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
+    private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
     private static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
     private static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String DRAWABLE_GUID = "com.live2d.type.CDrawableGuid";
     private static final String GROUP_UNDO = "com.live2d.undo.GroupUndo";
+    private static final String AC_UNDOABLE = "com.live2d.undo.ACUndoable";
     private static final String KOTLIN_FUNCTION0 = "kotlin.jvm.functions.Function0";
     private static final String KOTLIN_UNIT = "kotlin.Unit";
     private static final String RESOURCE_SUFFIX = ".class";
@@ -56,9 +58,12 @@ public final class NativeModelTemplateResolver {
     private static final String FILE_ARRAY_VOID = "([Ljava/io/File;)V";
     private static final String INSTANCE_FIELD = hostSymbol("instanceField");
     private static final String COMPANION_FIELD = hostSymbol("nativeModelTemplateResolver.companionField");
+    private static final String GROUP_UNDO_PLUS_ASSIGN = hostSymbol("nativeMeshMirrorReflectionOps.plusAssign");
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
     private static final ReflectCaches.PerClassLoaderCache<ResolvedTemplateApi> CACHE = ReflectCaches.perClassLoader();
+    private static final ReflectCaches.PerClassLoaderCache<ResolvedLegacyTemplateApi> LEGACY_CACHE =
+            ReflectCaches.perClassLoader();
     private static final ReflectCaches.PerClassLoaderCache<ResolvedDirectories> DIRECTORIES_CACHE =
             ReflectCaches.perClassLoader();
     private static final ReflectCaches.PerClassLoaderCache<MergeConfigHandles> MERGE_CONFIG_CACHE =
@@ -80,6 +85,113 @@ public final class NativeModelTemplateResolver {
         return CACHE.getOrCompute(
                 loader,
                 key -> resolveUncached(key, cubismVersion, chooserLoaderName, mergeConfigName, idMergeTypeName));
+    }
+
+    /** Returns whether the admitted Cubism version uses the Cubism 5.0 legacy template apply engine. */
+    static boolean usesLegacyEngine(final String cubismVersion) {
+        return cubismVersion != null
+                && !cubismVersion.isBlank()
+                && optionalHostSymbol(cubismVersion, "chooserLoader").isEmpty()
+                && optionalHostSymbol(cubismVersion, "legacyTemplateApplyEngine")
+                        .isPresent();
+    }
+
+    /**
+     * Resolves and caches the Cubism 5.0 legacy native template apply engine handles for the
+     * given host class loader and Cubism version.
+     */
+    static ResolvedLegacyTemplateApi resolveLegacy(final ClassLoader loader, final String cubismVersion)
+            throws ReflectiveOperationException {
+        final String modelName = resolveHostClassName(cubismVersion, "legacyTemplateModel");
+        final String sessionName = resolveHostClassName(cubismVersion, "legacyTemplateSession");
+        final String applyEngineName = resolveHostClassName(cubismVersion, "legacyTemplateApplyEngine");
+        final String setDstName = resolveHostClassName(cubismVersion, "legacyTemplateSessionSetDst");
+        final String setSrcName = resolveHostClassName(cubismVersion, "legacyTemplateSessionSetSrc");
+        final String initPairingName = resolveHostClassName(cubismVersion, "legacyTemplateSessionInitPairing");
+        final String pairMapName = resolveHostClassName(cubismVersion, "legacyTemplateSessionPairMap");
+        final String clearPairsName = resolveHostClassName(cubismVersion, "legacyTemplateSessionClearPairs");
+        return LEGACY_CACHE.getOrCompute(
+                loader,
+                key -> resolveLegacyUncached(
+                        key,
+                        cubismVersion,
+                        modelName,
+                        sessionName,
+                        applyEngineName,
+                        setDstName,
+                        setSrcName,
+                        initPairingName,
+                        pairMapName,
+                        clearPairsName));
+    }
+
+    private static ResolvedLegacyTemplateApi resolveLegacyUncached(
+            final ClassLoader loader,
+            final String cubismVersion,
+            final String modelName,
+            final String sessionName,
+            final String applyEngineName,
+            final String setDstName,
+            final String setSrcName,
+            final String initPairingName,
+            final String pairMapName,
+            final String clearPairsName)
+            throws ReflectiveOperationException {
+        final Class<?> modelSourceType = load(loader, MODEL_SOURCE);
+        final Class<?> modelTypeClass = load(loader, MODEL);
+        final Class<?> completePackType = load(loader, COMPLETE_PACK);
+        final Class<?> modelingDocType = load(loader, MODELING_DOC);
+        final Class<?> drawableGuidType = load(loader, DRAWABLE_GUID);
+        final Class<?> groupUndoType = load(loader, GROUP_UNDO);
+        final Class<?> acUndoableType = load(loader, AC_UNDOABLE);
+
+        final Class<?> legacyModelType = load(loader, modelName);
+        final Constructor<?> modelCtor = HostHandleBinder.publicConstructor(
+                legacyModelType, modelSourceType, modelTypeClass, String.class, int.class);
+        final Method modelSourceGetter = findNoArgMethodReturning(legacyModelType, modelSourceType);
+        final Field modelCompanionField = HostHandleBinder.publicField(legacyModelType, INSTANCE_FIELD);
+        final Method modelLoadMethod =
+                findMethodByParams(modelCompanionField.getType(), legacyModelType, File.class, String.class, int.class);
+
+        final Class<?> sessionType = load(loader, sessionName);
+        final Constructor<?> sessionCtor =
+                HostHandleBinder.publicConstructor(sessionType, completePackType, modelingDocType);
+        final Method sessionSetDst = HostHandleBinder.publicMethod(sessionType, setDstName, legacyModelType);
+        final Method sessionSetSrc = HostHandleBinder.publicMethod(sessionType, setSrcName, legacyModelType);
+        final Method sessionSetFile = findMethodByParams(sessionType, void.class, File.class);
+        final Method sessionInitPairing = HostHandleBinder.publicMethod(sessionType, initPairingName);
+        final Method sessionPairMap = HostHandleBinder.publicMethod(sessionType, pairMapName);
+        final Method sessionPairAdd = findMethodByParams(sessionType, void.class, drawableGuidType, drawableGuidType);
+        final Method sessionPairClear = HostHandleBinder.publicMethod(sessionType, clearPairsName);
+        final Method sessionUndoGroup = findNoArgMethodReturning(sessionType, groupUndoType);
+
+        final Class<?> applyEngineType = load(loader, applyEngineName);
+        final Field applyEngineSingletonField = HostHandleBinder.publicField(applyEngineType, INSTANCE_FIELD);
+        final Method applyEngineMethod = findMethodByParams(applyEngineType, void.class, sessionType);
+
+        final Method groupUndoPlusAssign =
+                HostHandleBinder.publicMethod(groupUndoType, GROUP_UNDO_PLUS_ASSIGN, acUndoableType);
+
+        return new ResolvedLegacyTemplateApi(
+                legacyModelType,
+                modelCtor,
+                modelSourceGetter,
+                modelCompanionField,
+                modelLoadMethod,
+                sessionType,
+                sessionCtor,
+                sessionSetDst,
+                sessionSetSrc,
+                sessionSetFile,
+                sessionInitPairing,
+                sessionPairMap,
+                sessionPairAdd,
+                sessionPairClear,
+                sessionUndoGroup,
+                applyEngineSingletonField,
+                applyEngineMethod,
+                groupUndoPlusAssign,
+                cubismVersion);
     }
 
     /**
@@ -1090,6 +1202,37 @@ public final class NativeModelTemplateResolver {
 
         Object mergeWrapperCompanion() throws IllegalAccessException {
             return mergeWrapperCompanionField.get(null);
+        }
+
+        Object applyEngineSingleton() throws IllegalAccessException {
+            return applyEngineSingletonField.get(null);
+        }
+    }
+
+    /** Resolved Cubism 5.0 legacy native Model Template apply engine handles. */
+    record ResolvedLegacyTemplateApi(
+            Class<?> modelType,
+            Constructor<?> modelCtor,
+            Method modelSourceGetter,
+            Field modelCompanionField,
+            Method modelLoadMethod,
+            Class<?> sessionType,
+            Constructor<?> sessionCtor,
+            Method sessionSetDst,
+            Method sessionSetSrc,
+            Method sessionSetFile,
+            Method sessionInitPairing,
+            Method sessionPairMap,
+            Method sessionPairAdd,
+            Method sessionPairClear,
+            Method sessionUndoGroup,
+            Field applyEngineSingletonField,
+            Method applyEngineMethod,
+            Method groupUndoPlusAssign,
+            String cubismVersion) {
+
+        Object modelCompanion() throws IllegalAccessException {
+            return modelCompanionField.get(null);
         }
 
         Object applyEngineSingleton() throws IllegalAccessException {
