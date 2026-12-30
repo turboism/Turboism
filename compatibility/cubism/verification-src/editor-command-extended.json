@@ -8691,6 +8691,276 @@
           "id": "cubism.mapping.editor_command_extended.231"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model-handler.validate-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler",
+        "memberName": "a",
+        "descriptor": "(Ljava/lang/String;ZLcom/live2d/core/id/a;)Lcom/live2d/cubism/doc/model/ModelHandler$a;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.232"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model-handler.get-id-map",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler",
+        "memberName": "c",
+        "descriptor": "()Lcom/live2d/core/id/f;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.233"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model-handler.id-check-ok",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/ModelHandler$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.234"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model-source.update-param-instance",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "updateParamInstance",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.235"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-target-utils.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetUtils;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.236"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-target-utils.is-supported",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.237"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-target-parameter-utils.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.238"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Lcom/live2d/type/CParameterGuid;)Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.239"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+        "memberName": "createUndo$default",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet;Ljava/lang/String;ILjava/lang/Object;)Lcom/live2d/undo/SimpleUndo;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.240"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -8892,7 +9162,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -9093,7 +9372,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -9308,7 +9596,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -9529,7 +9826,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -9750,7 +10056,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -9971,7 +10286,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -10192,7 +10516,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -10413,7 +10746,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     },
     {
@@ -10634,7 +10976,16 @@
         285,
         286,
         287,
-        288
+        288,
+        289,
+        290,
+        291,
+        292,
+        293,
+        294,
+        295,
+        296,
+        297
       ]
     }
   ],
