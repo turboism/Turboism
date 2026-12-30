@@ -180,6 +180,6 @@
       "dev/turboism/ui/table/SceneTableHostProfile": 3,
       "dev/turboism/ui/toolbar/VerifiedVerticalToolbarHostOperations": 2
     },
-    "bootstrap": {}
+    "bootstrap": { }
   }
 }
