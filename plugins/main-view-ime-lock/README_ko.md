@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 메인 뷰를 조작하는 동안 입력기(IME) 조합을 자동으로 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.4` |
+| 버전 | `0.1.5` |
 | 플러그인 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 카테고리 | `workflow` |
 | 태그 | ime, input-method, shortcuts, viewport, workspace |
@@ -85,6 +85,10 @@ Turboism 표준 릴리스 패키지에 포함되며 플러그인 디렉터리에
 - **일시적으로 비활성화해야 하는 경우**: **플러그인 설정 -> Main View IME Lock**에서 **IME를 영문으로 잠금** 체크를 해제하고 **적용** 또는 **확인**을 클릭하면 즉시 복원됩니다.
 
 ## 변경 이력
+
+### 0.1.5
+
+- 활성화 토글과 적용 범위 선택기의 기본값을 선언하여 인라인 및 페이지 단위 초기화 컨트롤로 기본값을 복원할 수 있도록 했습니다.
 
 ### 0.1.4
 
