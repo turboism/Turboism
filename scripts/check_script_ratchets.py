@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Fail-closed file and function size ratchet gate for repository scripts.
 
-Enforces ``defaultMaxFileLines`` across non-test ``.py`` and ``.sh`` files under ``scripts/``
-and ``defaultMaxFunctionLines`` across top-level functions and class methods in non-test
-``.py`` and ``.sh`` files under ``scripts/``. Pre-existing oversized files and functions are locked via
-monotonically decreasing ``legacyFileLimits`` and ``legacyFunctionLimits`` ceilings in
-``scripts/boundaries/script-ratchets.json``.
+Enforces ``defaultMaxFileLines`` across non-test ``.py`` and ``.sh`` files under configured
+``managedRoots`` (e.g. ``scripts/`` and ``packaging/``) and ``defaultMaxFunctionLines`` across
+top-level functions and class methods in those files. Pre-existing oversized files and functions
+are locked via monotonically decreasing ``legacyFileLimits`` and ``legacyFunctionLimits`` ceilings
+in ``scripts/boundaries/script-ratchets.json`` with zero idle slack.
 """
 
 from __future__ import annotations
@@ -35,10 +35,21 @@ class ScriptRatchetConfig:
 
     default_max_file_lines: int
     default_max_function_lines: int
+    managed_roots: tuple[str, ...]
     included_extensions: tuple[str, ...]
     excluded_path_prefixes: tuple[str, ...]
     legacy_file_limits: dict[str, int]
     legacy_function_limits: dict[str, int]
+
+
+@dataclass(frozen=True)
+class RatchetEvaluation:
+    """Result of evaluating all managed scripts against a ratchet configuration."""
+
+    regressions: list[str]
+    stale: list[str]
+    tightened_file_limits: dict[str, int]
+    tightened_function_limits: dict[str, int]
 
 
 def _require_positive_int(raw: Any, field_name: str) -> int:
@@ -62,11 +73,36 @@ def _require_string_tuple(
     return tuple(items)
 
 
+def _require_managed_roots(raw: Any, field_name: str) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{field_name} must be a non-empty JSON list of directory prefixes")
+    items: list[str] = []
+    seen: set[str] = set()
+    for idx, entry in enumerate(raw):
+        if not isinstance(entry, str) or not entry.strip():
+            raise ValueError(f"{field_name}[{idx}] must be a non-empty string")
+        if (
+            "\\" in entry
+            or not entry.endswith("/")
+            or entry.startswith("/")
+            or ".." in entry.split("/")
+        ):
+            raise ValueError(
+                f"{field_name}[{idx}] must be a relative POSIX directory prefix ending with '/': {entry!r}"
+            )
+        if entry in seen:
+            raise ValueError(f"{field_name}[{idx}] duplicates managed root {entry!r}")
+        seen.add(entry)
+        items.append(entry)
+    return tuple(items)
+
+
 def _require_legacy_limits(
     raw: Any,
     field_name: str,
     *,
     default_limit: int,
+    managed_roots: tuple[str, ...],
     require_separator: bool = False,
 ) -> dict[str, int]:
     if not isinstance(raw, dict):
@@ -75,9 +111,10 @@ def _require_legacy_limits(
     for key, value in raw.items():
         if not isinstance(key, str) or not key.strip():
             raise ValueError(f"{field_name} contains an invalid empty key")
-        if "\\" in key or not key.startswith("scripts/"):
+        if "\\" in key or not any(key.startswith(prefix) for prefix in managed_roots):
+            roots_desc = ", ".join(repr(prefix) for prefix in managed_roots)
             raise ValueError(
-                f"{field_name}[{key!r}] must use POSIX relative path starting with 'scripts/'"
+                f"{field_name}[{key!r}] must use a POSIX relative path starting with one of: {roots_desc}"
             )
         if require_separator and "::" not in key:
             raise ValueError(f"{field_name}[{key!r}] must use '<relpath>::<qualname>' format")
@@ -111,6 +148,7 @@ def load_ratchet_config(config_path: Path) -> ScriptRatchetConfig:
     default_max_function_lines = _require_positive_int(
         raw.get("defaultMaxFunctionLines"), "defaultMaxFunctionLines"
     )
+    managed_roots = _require_managed_roots(raw.get("managedRoots"), "managedRoots")
     included_extensions = _require_string_tuple(
         raw.get("includedExtensions"), "includedExtensions", require_dot=True
     )
@@ -121,16 +159,19 @@ def load_ratchet_config(config_path: Path) -> ScriptRatchetConfig:
         raw.get("legacyFileLimits"),
         "legacyFileLimits",
         default_limit=default_max_file_lines,
+        managed_roots=managed_roots,
     )
     legacy_function_limits = _require_legacy_limits(
         raw.get("legacyFunctionLimits"),
         "legacyFunctionLimits",
         default_limit=default_max_function_lines,
+        managed_roots=managed_roots,
         require_separator=True,
     )
     return ScriptRatchetConfig(
         default_max_file_lines=default_max_file_lines,
         default_max_function_lines=default_max_function_lines,
+        managed_roots=managed_roots,
         included_extensions=included_extensions,
         excluded_path_prefixes=excluded_path_prefixes,
         legacy_file_limits=legacy_file_limits,
@@ -147,20 +188,21 @@ def _is_excluded_script(rel_path: str, config: ScriptRatchetConfig) -> bool:
 
 
 def _discover_script_files(root: Path, config: ScriptRatchetConfig) -> list[tuple[str, Path]]:
-    scripts_dir = root / "scripts"
-    if not scripts_dir.is_dir():
-        return []
-    discovered: list[tuple[str, Path]] = []
-    for path in sorted(scripts_dir.rglob("*")):
-        if not path.is_file() or path.suffix not in config.included_extensions:
+    discovered: dict[str, Path] = {}
+    for managed_root in config.managed_roots:
+        base_dir = root / managed_root.rstrip("/")
+        if not base_dir.is_dir():
             continue
-        if "__pycache__" in path.parts:
-            continue
-        rel_path = path.relative_to(root).as_posix()
-        if _is_excluded_script(rel_path, config):
-            continue
-        discovered.append((rel_path, path))
-    return discovered
+        for path in sorted(base_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in config.included_extensions:
+                continue
+            if "__pycache__" in path.parts:
+                continue
+            rel_path = path.relative_to(root).as_posix()
+            if _is_excluded_script(rel_path, config):
+                continue
+            discovered[rel_path] = path
+    return sorted(discovered.items())
 
 
 def _collect_python_function_spans(source: str, rel_path: str) -> dict[str, int]:
@@ -338,10 +380,13 @@ def _collect_shell_function_spans(source: str, rel_path: str) -> dict[str, int]:
     return spans
 
 
-def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
-    """Validate script file and Python/Shell function sizes against the configured ratchet ceilings."""
+def evaluate_script_ratchets(root: Path, config_path: Path) -> RatchetEvaluation:
+    """Evaluate all managed script files and functions against the configured ratchet ceilings."""
     config = load_ratchet_config(config_path)
-    violations: list[str] = []
+    regressions: list[str] = []
+    stale: list[str] = []
+    tightened_file_limits: dict[str, int] = {}
+    tightened_function_limits: dict[str, int] = {}
     seen_files: set[str] = set()
     seen_functions: set[str] = set()
 
@@ -350,7 +395,7 @@ def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
         try:
             source = file_path.read_text(encoding="utf-8")
         except OSError as exc:
-            violations.append(f"{rel_path}: failed to read file: {exc}")
+            regressions.append(f"{rel_path}: failed to read file: {exc}")
             continue
 
         line_count = len(source.splitlines())
@@ -360,21 +405,31 @@ def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
         )
         if line_count > file_limit:
             kind = "legacy file ceiling" if legacy_file_limit is not None else "defaultMaxFileLines"
-            violations.append(
+            regressions.append(
                 f"{rel_path}: {line_count} lines exceeds {kind} ({file_limit}); "
                 "decompose into smaller modules instead of growing oversized scripts"
             )
-        elif legacy_file_limit is not None and line_count <= config.default_max_file_lines:
-            violations.append(
-                f"{rel_path}: {line_count} lines is now within defaultMaxFileLines "
-                f"({config.default_max_file_lines}); remove stale entry from legacyFileLimits"
-            )
+        elif legacy_file_limit is not None:
+            if line_count <= config.default_max_file_lines:
+                stale.append(
+                    f"{rel_path}: {line_count} lines is now within defaultMaxFileLines "
+                    f"({config.default_max_file_lines}); remove stale entry from legacyFileLimits "
+                    "or run --tighten-ratchet"
+                )
+            elif line_count < legacy_file_limit:
+                stale.append(
+                    f"{rel_path}: {line_count} lines is below legacy file ceiling "
+                    f"({legacy_file_limit}); lower limit to {line_count} or run --tighten-ratchet"
+                )
+                tightened_file_limits[rel_path] = line_count
+            else:
+                tightened_file_limits[rel_path] = line_count
 
         if file_path.suffix == ".py":
             try:
                 fn_spans = _collect_python_function_spans(source, rel_path)
             except SyntaxError as exc:
-                violations.append(f"{rel_path}: Python syntax error prevents ratchet scan: {exc}")
+                regressions.append(f"{rel_path}: Python syntax error prevents ratchet scan: {exc}")
                 continue
         elif file_path.suffix == ".sh":
             fn_spans = _collect_shell_function_spans(source, rel_path)
@@ -395,26 +450,97 @@ def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
                     if legacy_fn_limit is not None
                     else "defaultMaxFunctionLines"
                 )
-                violations.append(
+                regressions.append(
                     f"{fn_key}: {span} lines exceeds {kind} ({fn_limit}); "
                     "extract focused helper functions instead of growing long routines"
                 )
-            elif legacy_fn_limit is not None and span <= config.default_max_function_lines:
-                violations.append(
-                    f"{fn_key}: {span} lines is now within defaultMaxFunctionLines "
-                    f"({config.default_max_function_lines}); remove stale entry from legacyFunctionLimits"
-                )
+            elif legacy_fn_limit is not None:
+                if span <= config.default_max_function_lines:
+                    stale.append(
+                        f"{fn_key}: {span} lines is now within defaultMaxFunctionLines "
+                        f"({config.default_max_function_lines}); remove stale entry from "
+                        "legacyFunctionLimits or run --tighten-ratchet"
+                    )
+                elif span < legacy_fn_limit:
+                    stale.append(
+                        f"{fn_key}: {span} lines is below legacy function ceiling "
+                        f"({legacy_fn_limit}); lower limit to {span} or run --tighten-ratchet"
+                    )
+                    tightened_function_limits[fn_key] = span
+                else:
+                    tightened_function_limits[fn_key] = span
 
     for stale_file in sorted(set(config.legacy_file_limits) - seen_files):
-        violations.append(
-            f"legacyFileLimits[{stale_file!r}]: file no longer exists or is excluded; remove stale entry"
+        stale.append(
+            f"legacyFileLimits[{stale_file!r}]: file no longer exists or is excluded; "
+            "remove stale entry or run --tighten-ratchet"
         )
     for stale_fn in sorted(set(config.legacy_function_limits) - seen_functions):
-        violations.append(
-            f"legacyFunctionLimits[{stale_fn!r}]: function no longer exists; remove stale entry"
+        stale.append(
+            f"legacyFunctionLimits[{stale_fn!r}]: function no longer exists; "
+            "remove stale entry or run --tighten-ratchet"
         )
 
-    return violations
+    return RatchetEvaluation(
+        regressions=regressions,
+        stale=stale,
+        tightened_file_limits=dict(sorted(tightened_file_limits.items())),
+        tightened_function_limits=dict(sorted(tightened_function_limits.items())),
+    )
+
+
+def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
+    """Validate script file and Python/Shell function sizes against the configured ratchet ceilings."""
+    evaluation = evaluate_script_ratchets(root, config_path)
+    return [*evaluation.regressions, *evaluation.stale]
+
+
+def _format_inline_string_array(values: tuple[str, ...]) -> str:
+    if not values:
+        return "[ ]"
+    return "[ " + ", ".join(json.dumps(item) for item in values) + " ]"
+
+
+def _format_limits_object(limits: dict[str, int]) -> list[str]:
+    if not limits:
+        return ["{}"]
+    lines = ["{"]
+    items = sorted(limits.items())
+    for idx, (key, value) in enumerate(items):
+        comma = "," if idx + 1 < len(items) else ""
+        lines.append(f"    {json.dumps(key)}: {value}{comma}")
+    lines.append("  }")
+    return lines
+
+
+def write_ratchet_config(
+    config_path: Path,
+    config: ScriptRatchetConfig,
+    *,
+    legacy_file_limits: dict[str, int],
+    legacy_function_limits: dict[str, int],
+) -> None:
+    """Write a tightened ratchet config JSON matching Spotless Jackson formatting."""
+    file_limit_lines = _format_limits_object(legacy_file_limits)
+    fn_limit_lines = _format_limits_object(legacy_function_limits)
+    lines = [
+        "{",
+        f'  "schemaVersion": {SCHEMA_VERSION},',
+        f'  "defaultMaxFileLines": {config.default_max_file_lines},',
+        f'  "defaultMaxFunctionLines": {config.default_max_function_lines},',
+        f'  "managedRoots": {_format_inline_string_array(config.managed_roots)},',
+        f'  "includedExtensions": {_format_inline_string_array(config.included_extensions)},',
+        f'  "excludedPathPrefixes": {_format_inline_string_array(config.excluded_path_prefixes)},',
+        f'  "legacyFileLimits": {file_limit_lines[0]}',
+        *file_limit_lines[1:-1],
+        *([f"{file_limit_lines[-1]},"] if len(file_limit_lines) > 1 else []),
+    ]
+    if len(file_limit_lines) == 1:
+        lines[-1] += ","
+    lines.append(f'  "legacyFunctionLimits": {fn_limit_lines[0]}')
+    lines.extend(fn_limit_lines[1:])
+    lines.append("}")
+    config_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -431,6 +557,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         default=None,
         help=f"Path to ratchet config JSON (defaults to <root>/{DEFAULT_CONFIG_RELPATH}).",
     )
+    parser.add_argument(
+        "--tighten-ratchet",
+        action="store_true",
+        help=(
+            "Lower recorded legacy file/function ceilings with idle slack to observed line counts "
+            "(removing entries within default ceilings or no longer present); fails closed without "
+            "writing if any ceiling is exceeded."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -442,11 +577,45 @@ def main(argv: list[str] | None = None) -> int:
         args.config if args.config is not None else root / DEFAULT_CONFIG_RELPATH
     ).resolve()
     try:
-        violations = check_script_ratchets(root, config_path)
+        config = load_ratchet_config(config_path)
+        evaluation = evaluate_script_ratchets(root, config_path)
     except ValueError as exc:
         print(f"checkScriptRatchets: invalid ratchet configuration: {exc}", file=sys.stderr)
         return 1
 
+    if args.tighten_ratchet:
+        if evaluation.regressions:
+            print(
+                f"checkScriptRatchets: FAILED with {len(evaluation.regressions)} regression(s); "
+                "refusing to tighten ratchet config:",
+                file=sys.stderr,
+            )
+            for violation in evaluation.regressions:
+                print(f"  - {violation}", file=sys.stderr)
+            return 1
+        if evaluation.stale:
+            before_files = sum(config.legacy_file_limits.values())
+            after_files = sum(evaluation.tightened_file_limits.values())
+            before_fns = sum(config.legacy_function_limits.values())
+            after_fns = sum(evaluation.tightened_function_limits.values())
+            write_ratchet_config(
+                config_path,
+                config,
+                legacy_file_limits=evaluation.tightened_file_limits,
+                legacy_function_limits=evaluation.tightened_function_limits,
+            )
+            print(
+                f"checkScriptRatchets: TIGHTENED {config_path} "
+                f"(files: {before_files} -> {after_files} LOC across "
+                f"{len(evaluation.tightened_file_limits)} file(s); "
+                f"functions: {before_fns} -> {after_fns} LOC across "
+                f"{len(evaluation.tightened_function_limits)} function(s))."
+            )
+            return 0
+        print("checkScriptRatchets: ratchet ceilings are already tight with zero idle slack.")
+        return 0
+
+    violations = [*evaluation.regressions, *evaluation.stale]
     if violations:
         print(
             f"checkScriptRatchets: FAILED with {len(violations)} violation(s):",

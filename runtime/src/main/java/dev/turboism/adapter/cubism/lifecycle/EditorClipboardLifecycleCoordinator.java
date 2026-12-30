@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -206,32 +207,37 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
             return executor.get();
         }
         if (vetoDemand && veto(operation).isPresent()) {
-            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.name());
+            DeferredSemanticLifecycleScope.recordVeto();
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.id());
         }
-        if (beforeDemand) {
-            publishSync(new EditorClipboardLifecycleEvent.Before(operation));
-        }
-        final EditorCommandResult result;
-        try {
-            result = executor.get();
-        } catch (RuntimeException | Error failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            if (postDemand) {
-                publish(new EditorClipboardLifecycleEvent.After(operation, false));
-            }
-            throw failure;
-        }
-        if (!postDemand) {
-            return result;
-        }
-        // On reports that the host clipboard operation actually ran; a null or non-executed
-        // result settles as Before -> After(succeeded=false) without an On phase.
-        final boolean executed = result != null && result.executed();
-        if (executed) {
-            publish(new EditorClipboardLifecycleEvent.On(operation));
-        }
-        publish(new EditorClipboardLifecycleEvent.After(operation, executed));
-        return result;
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    if (beforeDemand) {
+                        publishSync(new EditorClipboardLifecycleEvent.Before(operation));
+                    }
+                    final EditorCommandResult result;
+                    try {
+                        result = executor.get();
+                    } catch (RuntimeException | Error failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        if (postDemand) {
+                            publish(new EditorClipboardLifecycleEvent.After(operation, false));
+                        }
+                        throw failure;
+                    }
+                    if (!postDemand) {
+                        return result;
+                    }
+                    // On reports that the host clipboard operation actually ran; a null or non-executed
+                    // result settles as Before -> After(succeeded=false) without an On phase.
+                    final boolean executed = result != null && result.executed();
+                    if (executed) {
+                        publish(new EditorClipboardLifecycleEvent.On(operation));
+                    }
+                    publish(new EditorClipboardLifecycleEvent.After(operation, executed));
+                    return result;
+                },
+                result -> result != null && result.executed());
     }
 
     boolean handleKeyEvent(final KeyEvent event, final Component focusOwner) {

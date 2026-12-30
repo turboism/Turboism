@@ -192,6 +192,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                     publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
                 }
                 case REDO -> {
+                    EditorHistoryMetadataRegistry.recordSwingUndoTransition();
                     if (standardManager) {
                         snapshotProvider.recordShadowSwingRedo(manager, eventState, safeToPruneDead);
                     }

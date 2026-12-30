@@ -1,10 +1,11 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
+import static dev.turboism.plugin.mcp.domain.animation.McpAnimationSchemaHelpers.*;
+import static dev.turboism.plugin.mcp.domain.animation.McpAnimationValueCodec.*;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
-import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -13,17 +14,10 @@ import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
 import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
-import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
-import dev.turboism.sdk.cubism.model.AnimationDocument;
-import dev.turboism.sdk.cubism.model.AnimationKeyframe;
-import dev.turboism.sdk.cubism.model.AnimationScene;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -126,59 +120,46 @@ final class McpAnimationLoopPhaseOffsetSupport {
     }
 
     static Map<String, Object> handleLoopPhaseOffset(final McpAnimationDomain domain, final Map<String, Object> args) {
-        final boolean dryRun = optionalBoolean(args.get("dryRun"), false);
-        if (dryRun) {
-            try {
-                final AnimationDocument document = domain.requireAnimationDocument();
-                final AnimationScene scene =
-                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-                final AnimationCyclicPhaseOffsetRequest request = parseRequest(args);
-                final AnimationCyclicPhaseOffsetPlan plan = scene.planCyclicPhaseOffset(request);
-                return McpWriteResults.envelope(encodePlan(plan));
-            } catch (RuntimeException failure) {
-                return domain.error(domain.errorCode(failure));
-            }
+        return domain.executeTimelineEdit(
+                McpAnimationDomain.LOOP_PHASE_OFFSET,
+                args,
+                McpAnimationLoopPhaseOffsetSupport::parseRequest,
+                (scene, request) -> encodePlan(scene.planCyclicPhaseOffset(request)),
+                (scene, request) -> encodeResult(
+                        scene.applyCyclicPhaseOffset(request), requireText(args.get("operationId"), "operationId")));
+    }
+
+    private static Map<String, Object> encodeResult(
+            final AnimationCyclicPhaseOffsetResult result, final String operationId) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("dryRun", false);
+        out.put("operationId", operationId);
+        out.put("action", "cyclicPhaseOffset");
+        out.put("valid", true);
+        out.put("loopStartFrame", result.loopStartFrame());
+        out.put("loopEndFrame", result.loopEndFrame());
+        out.put("basePhaseOffsetFrames", result.basePhaseOffsetFrames());
+        out.put("cascadeStepFrames", result.cascadeStepFrames());
+        out.put("affectedCount", result.movedKeyframes() + result.boundaryKeyframesInserted());
+        out.put("affectedAttributes", result.affectedAttributes());
+        out.put("movedKeyframes", result.movedKeyframes());
+        out.put("boundaryKeyframesInserted", result.boundaryKeyframesInserted());
+        final List<Map<String, Object>> summaries = new ArrayList<>();
+        for (final AnimationCyclicPhaseOffsetResult.AttributeSummary s : result.attributeSummaries()) {
+            final Map<String, Object> item = new LinkedHashMap<>();
+            item.put("trackGuid", s.trackGuid());
+            item.put("attributeGuid", s.attributeGuid());
+            item.put("appliedOffsetFrames", s.appliedOffsetFrames());
+            item.put("movedKeyframes", s.movedKeyframes());
+            item.put("boundaryKeyframesInserted", s.boundaryKeyframesInserted());
+            item.put("beforeContinuity", encodeContinuity(s.beforeContinuity()));
+            item.put("afterContinuity", encodeContinuity(s.afterContinuity()));
+            summaries.add(item);
         }
-        return domain.idempotentWrite(McpAnimationDomain.LOOP_PHASE_OFFSET, args, () -> {
-            final AnimationDocument document = domain.requireAnimationDocument();
-            final AnimationScene scene =
-                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-            final AnimationCyclicPhaseOffsetRequest request = parseRequest(args);
-            try {
-                final AnimationCyclicPhaseOffsetResult result = scene.applyCyclicPhaseOffset(request);
-                final Map<String, Object> out = new LinkedHashMap<>();
-                out.put("ok", true);
-                out.put("dryRun", false);
-                out.put("operationId", requireText(args.get("operationId"), "operationId"));
-                out.put("action", "cyclicPhaseOffset");
-                out.put("valid", true);
-                out.put("loopStartFrame", result.loopStartFrame());
-                out.put("loopEndFrame", result.loopEndFrame());
-                out.put("basePhaseOffsetFrames", result.basePhaseOffsetFrames());
-                out.put("cascadeStepFrames", result.cascadeStepFrames());
-                out.put("affectedCount", result.movedKeyframes() + result.boundaryKeyframesInserted());
-                out.put("affectedAttributes", result.affectedAttributes());
-                out.put("movedKeyframes", result.movedKeyframes());
-                out.put("boundaryKeyframesInserted", result.boundaryKeyframesInserted());
-                final List<Map<String, Object>> summaries = new ArrayList<>();
-                for (final AnimationCyclicPhaseOffsetResult.AttributeSummary s : result.attributeSummaries()) {
-                    final Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("trackGuid", s.trackGuid());
-                    item.put("attributeGuid", s.attributeGuid());
-                    item.put("appliedOffsetFrames", s.appliedOffsetFrames());
-                    item.put("movedKeyframes", s.movedKeyframes());
-                    item.put("boundaryKeyframesInserted", s.boundaryKeyframesInserted());
-                    item.put("beforeContinuity", encodeContinuity(s.beforeContinuity()));
-                    item.put("afterContinuity", encodeContinuity(s.afterContinuity()));
-                    summaries.add(item);
-                }
-                out.put("attributeSummaries", summaries);
-                out.put("issues", List.of());
-                return McpWriteResults.envelope(out);
-            } catch (AnimationTimelineEditException preflight) {
-                return preflightError(preflight.issues());
-            }
-        });
+        out.put("attributeSummaries", summaries);
+        out.put("issues", List.of());
+        return out;
     }
 
     private static AnimationCyclicPhaseOffsetRequest parseRequest(final Map<String, Object> args) {
@@ -202,10 +183,10 @@ final class McpAnimationLoopPhaseOffsetSupport {
         }
         final AnimationLoopUnclosedPolicy policy = args.get("unclosedLoopPolicy") == null
                 ? AnimationLoopUnclosedPolicy.FAIL
-                : parseUnclosedPolicy(args.get("unclosedLoopPolicy"));
+                : parseEnum(args.get("unclosedLoopPolicy"), AnimationLoopUnclosedPolicy.class, "unclosedLoopPolicy");
         final AnimationCurveTools.LoopAnchor anchor = args.get("autoCloseAnchor") == null
                 ? AnimationCurveTools.LoopAnchor.MATCH_START
-                : parseLoopAnchor(args.get("autoCloseAnchor"));
+                : parseEnum(args.get("autoCloseAnchor"), AnimationCurveTools.LoopAnchor.class, "autoCloseAnchor");
         return new AnimationCyclicPhaseOffsetRequest(
                 loopStartFrame, loopEndFrame, attributeGuids, basePhaseOffsetFrames, cascadeStepFrames, policy, anchor);
     }
@@ -264,129 +245,5 @@ final class McpAnimationLoopPhaseOffsetSupport {
         m.put("valueContinuous", c.valueContinuous());
         m.put("tangentContinuous", c.tangentContinuous());
         return m;
-    }
-
-    private static List<Map<String, Object>> encodeKeyframes(final List<AnimationKeyframe> keyframes) {
-        final List<Map<String, Object>> list = new ArrayList<>(keyframes.size());
-        for (final AnimationKeyframe kf : keyframes) {
-            final Map<String, Object> m = new LinkedHashMap<>();
-            m.put("frame", kf.frame());
-            if (kf.value().isPresent()) {
-                m.put("value", kf.value().getAsDouble());
-            }
-            if (kf.pointValue().isPresent()) {
-                m.put("x", kf.pointValue().get().x());
-                m.put("y", kf.pointValue().get().y());
-            }
-            kf.curveType().ifPresent(ct -> m.put("curveType", ct.name()));
-            kf.inHandle().ifPresent(h -> m.put("inHandle", encodeHandle(h)));
-            kf.outHandle().ifPresent(h -> m.put("outHandle", encodeHandle(h)));
-            list.add(m);
-        }
-        return list;
-    }
-
-    private static Map<String, Object> encodeHandle(final AnimationBezierHandle h) {
-        return Map.of("frame", h.frame(), "value", h.value(), "corner", h.corner());
-    }
-
-    private static List<Map<String, Object>> encodeIssues(final List<AnimationTimelineEditIssue> issues) {
-        final List<Map<String, Object>> list = new ArrayList<>(issues.size());
-        for (final AnimationTimelineEditIssue issue : issues) {
-            final Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", issue.code().name());
-            m.put("trackGuid", issue.trackGuid().orElse(null));
-            m.put("attributeGuid", issue.attributeGuid().orElse(null));
-            m.put(
-                    "sourceFrame",
-                    issue.sourceFrame().isPresent() ? issue.sourceFrame().getAsInt() : null);
-            m.put(
-                    "targetFrame",
-                    issue.targetFrame().isPresent() ? issue.targetFrame().getAsInt() : null);
-            m.put("message", issue.message());
-            list.add(m);
-        }
-        return list;
-    }
-
-    private static Map<String, Object> preflightError(final List<AnimationTimelineEditIssue> issues) {
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ok", false);
-        out.put("error", "PREFLIGHT_FAILED");
-        out.put("issues", encodeIssues(issues));
-        return McpWriteResults.envelope(out);
-    }
-
-    private static Map<String, Object> issueSchema() {
-        final Map<String, Object> props = new LinkedHashMap<>();
-        props.put("code", text(64));
-        props.put("trackGuid", nullable(text(256)));
-        props.put("attributeGuid", nullable(text(256)));
-        props.put("sourceFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
-        props.put("targetFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
-        props.put("message", text(512));
-        return object(props, List.of("code", "message"));
-    }
-
-    private static Map<String, Object> oneOfSuccessOrPreflightError(final Map<String, Object> success) {
-        final Map<String, Object> errProps = new LinkedHashMap<>();
-        errProps.put("ok", Map.of("const", false));
-        errProps.put("error", text(128));
-        errProps.put("issues", Map.of("type", "array", "items", issueSchema()));
-        return Map.of("type", "object", "oneOf", List.of(success, object(errProps, List.of("ok", "error"))));
-    }
-
-    private static AnimationLoopUnclosedPolicy parseUnclosedPolicy(final Object raw) {
-        final String text = requireText(raw, "unclosedLoopPolicy").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationLoopUnclosedPolicy.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported unclosedLoopPolicy: " + raw, ex);
-        }
-    }
-
-    private static AnimationCurveTools.LoopAnchor parseLoopAnchor(final Object raw) {
-        final String text = requireText(raw, "autoCloseAnchor").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationCurveTools.LoopAnchor.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported autoCloseAnchor: " + raw, ex);
-        }
-    }
-
-    private static String optionalText(final Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        final String text = String.valueOf(raw).trim();
-        return text.isEmpty() ? null : text;
-    }
-
-    private static String requireText(final Object raw, final String field) {
-        final String text = optionalText(raw);
-        if (text == null) {
-            throw new IllegalArgumentException(field + " must be a non-empty string");
-        }
-        return text;
-    }
-
-    private static int requireInt(final Object raw, final String field) {
-        if (raw instanceof Integer i) {
-            return i;
-        }
-        if (raw instanceof Number n && Math.rint(n.doubleValue()) == n.doubleValue()) {
-            return n.intValue();
-        }
-        throw new IllegalArgumentException(field + " must be an integer");
-    }
-
-    private static boolean optionalBoolean(final Object raw, final boolean defaultValue) {
-        if (raw == null) {
-            return defaultValue;
-        }
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalArgumentException("Expected boolean value");
     }
 }

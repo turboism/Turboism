@@ -1,0 +1,170 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.workspace",
+  "className": "GeneratedClipMaskCallSites",
+  "description": "Prebound verified call-site handle table for VerifiedClipMaskHostOperations.",
+  "strictAccessors": true,
+  "entries": {
+    "aliasGuidClass": {
+      "alias": "cubism.clipmask.alias-guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "aliasSourceClass": {
+      "alias": "cubism.clipmask.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "aliasSourceClipGuidList": {
+      "alias": "cubism.clipmask.alias-source.clip-guid-list",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasSourceGuid": {
+      "alias": "cubism.clipmask.alias-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasSourceInvertClippingMask": {
+      "alias": "cubism.clipmask.alias-source.invert-clipping-mask",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasSourceUseOffscreen": {
+      "alias": "cubism.clipmask.alias-source.use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerClass": {
+      "alias": "cubism.clipmask.app-controller.class",
+      "kind": "class",
+      "optional": true
+    },
+    "appControllerCurrentDocument": {
+      "alias": "cubism.clipmask.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.clipmask.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.clipmask.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathSourceClass": {
+      "alias": "cubism.clipmask.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "documentClass": {
+      "alias": "cubism.clipmask.document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableGuidClass": {
+      "alias": "cubism.clipmask.drawable-guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableSourceClass": {
+      "alias": "cubism.clipmask.drawable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableSourceClipGuidList": {
+      "alias": "cubism.clipmask.drawable-source.clip-guid-list",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableSourceGuid": {
+      "alias": "cubism.clipmask.drawable-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableSourceInvertClippingMask": {
+      "alias": "cubism.clipmask.drawable-source.invert-clipping-mask",
+      "kind": "method",
+      "optional": true
+    },
+    "guidClass": {
+      "alias": "cubism.clipmask.guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.clipmask.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllAliases": {
+      "alias": "cubism.clipmask.model-source.all-aliases",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllArtMeshes": {
+      "alias": "cubism.clipmask.model-source.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllArtPaths": {
+      "alias": "cubism.clipmask.model-source.all-art-paths",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllParts": {
+      "alias": "cubism.clipmask.model-source.all-parts",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceClass": {
+      "alias": "cubism.clipmask.model-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "alias": "cubism.clipmask.modeling-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDocumentModelSource": {
+      "alias": "cubism.clipmask.modeling-document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "partGuidClass": {
+      "alias": "cubism.clipmask.part-guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partSourceClass": {
+      "alias": "cubism.clipmask.part-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partSourceClipGuidList": {
+      "alias": "cubism.clipmask.part-source.clip-guid-list",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceGuid": {
+      "alias": "cubism.clipmask.part-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceInvertClippingMask": {
+      "alias": "cubism.clipmask.part-source.invert-clipping-mask",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceUseOffscreen": {
+      "alias": "cubism.clipmask.part-source.use-offscreen",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

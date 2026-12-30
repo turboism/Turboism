@@ -92,6 +92,11 @@ final class SessionAlias
     }
 
     @Override
+    public String guid() {
+        return host.guarded(generation, delegate::guid);
+    }
+
+    @Override
     public int index() {
         return host.guarded(generation, delegate::index);
     }
