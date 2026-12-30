@@ -27,13 +27,15 @@ final class OutputPaths {
     static Path runDirectory() throws IOException {
         Path classes;
         try {
-            classes = checked(Path.of(Main.class.getProtectionDomain()
-                    .getCodeSource().getLocation().toURI()));
+            classes = checked(Path.of(Main.class
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation()
+                    .toURI()));
         } catch (java.net.URISyntaxException | IllegalArgumentException e) {
             throw new IOException("refused: invalid code source", e);
         }
-        if (classes.getNameCount() < 6
-                || !classes.getFileName().toString().equals("classes")) {
+        if (classes.getNameCount() < 6 || !classes.getFileName().toString().equals("classes")) {
             throw new IOException("refused: compile using the offline build entrypoint");
         }
         Path run = classes.getParent();

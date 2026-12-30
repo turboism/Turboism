@@ -9,7 +9,7 @@ import java.util.jar.JarFile;
 
 /** Offline only: use the bundled runtime's real content contract; never load the plugin or Cubism. */
 public final class PluginJarCheck {
-    private PluginJarCheck() { }
+    private PluginJarCheck() {}
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) throw new IllegalArgumentException("expected one probe JAR");
@@ -20,16 +20,20 @@ public final class PluginJarCheck {
             try (var input = jar.getInputStream(metadata)) {
                 descriptor = new PluginDescriptorParser().parse(input);
             }
-            List<String> entries = jar.stream().filter(e -> !e.isDirectory()).map(e -> e.getName()).toList();
+            List<String> entries = jar.stream()
+                    .filter(e -> !e.isDirectory())
+                    .map(e -> e.getName())
+                    .toList();
             if (entries.stream().distinct().count() != entries.size()) {
                 throw new IllegalArgumentException("duplicate JAR entries");
             }
             PluginJarContract.validate(descriptor, entries, args[0]);
             String base = descriptor.i18n().baseName() + ".properties";
-            reject(descriptor, entries.stream().filter(e -> !e.equals(base)).toList(),
-                    "PLUGIN_I18N_CATALOG_MISSING");
+            reject(descriptor, entries.stream().filter(e -> !e.equals(base)).toList(), "PLUGIN_I18N_CATALOG_MISSING");
             String entrypoint = descriptor.entrypoints().get(0).replace('.', '/') + ".class";
-            reject(descriptor, entries.stream().filter(e -> !e.equals(entrypoint)).toList(),
+            reject(
+                    descriptor,
+                    entries.stream().filter(e -> !e.equals(entrypoint)).toList(),
                     "PLUGIN_ENTRYPOINT_CLASS_MISSING");
             var extraCatalog = new ArrayList<>(entries);
             extraCatalog.add(descriptor.i18n().baseName() + "_undeclared.properties");

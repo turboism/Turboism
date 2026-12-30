@@ -914,7 +914,7 @@
     "targetType": "ART_PATH_BINDING",
     "property": "artPathBinding",
     "valueKind": "TEXT",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_POINT_BINDINGS"
   }, {
     "targetType": "MODEL_VIEWER_SETTINGS",
     "property": "viewerSettings",

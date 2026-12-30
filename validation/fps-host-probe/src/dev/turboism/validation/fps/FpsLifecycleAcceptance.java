@@ -5,7 +5,6 @@ import dev.turboism.sdk.performance.PerformanceSnapshot;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.tests.plugin.McpValidationHostClose;
-
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -24,10 +23,9 @@ import java.util.function.Consumer;
 
 /** Test-only two-plugin acceptance on the real public performance service. Never exits the JVM. */
 public final class FpsLifecycleAcceptance {
-    private FpsLifecycleAcceptance() { }
+    private FpsLifecycleAcceptance() {}
 
-    static void run(final PluginContext context, final Path stateDir,
-                    final String hostVersion, final String modelId) {
+    static void run(final PluginContext context, final Path stateDir, final String hostVersion, final String modelId) {
         final Map<String, String> result = new LinkedHashMap<>();
         final String runId = System.getProperty("turboism.validation.runId", "");
         final Path observer = stateDir.getParent().resolve("dev.turboism.validation.fps.observer");
@@ -41,7 +39,9 @@ public final class FpsLifecycleAcceptance {
         boolean passed = false;
         try {
             check(result, "activeModelPresent", !modelId.isBlank() && !"missing".equals(modelId));
-            final PerformanceProbeService stats = context.services().find(PerformanceProbeService.class).orElse(PerformanceProbeService.unavailable());
+            final PerformanceProbeService stats = context.services()
+                    .find(PerformanceProbeService.class)
+                    .orElse(PerformanceProbeService.unavailable());
             await(() -> number(observer, "count") >= 3, "observer-started");
             check(result, "observerStarted", true);
             final AtomicLong fastCount = new AtomicLong();
@@ -90,7 +90,7 @@ public final class FpsLifecycleAcceptance {
             check(result, "scopeCancellation", scopedCount.get() == settled);
             check(result, "retainedSnapshotRejected", rejects(stats::snapshot));
             check(result, "retainedSampleRejected", rejects(() -> {
-                final Registration leaked = stats.sample(Duration.ofHours(1), sample -> { });
+                final Registration leaked = stats.sample(Duration.ofHours(1), sample -> {});
                 leaked.close();
             }));
             check(result, "otherPluginStillSampling", number(observer, "count") >= observerBefore + 4);
@@ -105,16 +105,19 @@ public final class FpsLifecycleAcceptance {
         } catch (Throwable failure) {
             result.put("failure", failure.getClass().getName() + ":" + safe(failure.getMessage()));
             context.logger().warn("FPS_LIFECYCLE_ASSERTION_FAILED " + result.get("failure"));
-            try { context.disposableScope().close(); }
-            catch (Throwable cleanup) { result.put("cleanupFailure", cleanup.getClass().getName()); }
+            try {
+                context.disposableScope().close();
+            } catch (Throwable cleanup) {
+                result.put("cleanupFailure", cleanup.getClass().getName());
+            }
         }
         result.put("status", passed ? "PASS" : "FAIL");
         result.put("closeEvidence", "normal-native-close-requested-supervisor-verdict-required");
         try {
             publish(stateDir.resolve("result.txt"), result);
             context.logger().info("FPS_LIFECYCLE_RESULT status=" + result.get("status"));
-            final String close = McpValidationHostClose.request(true, true, true, runId,
-                System.getProperty("turboism.validation.hostVersion"));
+            final String close = McpValidationHostClose.request(
+                    true, true, true, runId, System.getProperty("turboism.validation.hostVersion"));
             context.logger().info("FPS_LIFECYCLE_NORMAL_CLOSE " + close);
             if (close.startsWith("SKIPPED:")) {
                 result.put("status", "FAIL");
@@ -124,8 +127,11 @@ public final class FpsLifecycleAcceptance {
         } catch (Throwable closeFailure) {
             result.put("status", "FAIL");
             result.put("closeFailure", closeFailure.getClass().getName() + ":" + safe(closeFailure.getMessage()));
-            try { publish(stateDir.resolve("result.txt"), result); }
-            catch (IOException writeFailure) { context.logger().warn("FPS_LIFECYCLE_RESULT_WRITE_FAILED"); }
+            try {
+                publish(stateDir.resolve("result.txt"), result);
+            } catch (IOException writeFailure) {
+                context.logger().warn("FPS_LIFECYCLE_RESULT_WRITE_FAILED");
+            }
             context.logger().warn("FPS_LIFECYCLE_NORMAL_CLOSE_FAILED " + result.get("closeFailure"));
             // No arbitrary window, process exit, or force-close fallback. The queue owns containment.
         }
@@ -139,8 +145,12 @@ public final class FpsLifecycleAcceptance {
     }
 
     private static boolean rejects(final Runnable action) {
-        try { action.run(); return false; }
-        catch (IllegalStateException expected) { return true; }
+        try {
+            action.run();
+            return false;
+        } catch (IllegalStateException expected) {
+            return true;
+        }
     }
 
     private static void await(final BooleanSupplier condition, final String assertion) throws InterruptedException {
@@ -152,15 +162,21 @@ public final class FpsLifecycleAcceptance {
     }
 
     private static long number(final Path observer, final String key) {
-        try { return Long.parseLong(readObserver(observer).getProperty(key, "-1")); }
-        catch (NumberFormatException invalid) { return -1; }
+        try {
+            return Long.parseLong(readObserver(observer).getProperty(key, "-1"));
+        } catch (NumberFormatException invalid) {
+            return -1;
+        }
     }
 
     private static Properties readObserver(final Path directory) {
         final Properties properties = new Properties();
-        try (Reader reader = Files.newBufferedReader(directory.resolve("observations.properties"), StandardCharsets.UTF_8)) {
+        try (Reader reader =
+                Files.newBufferedReader(directory.resolve("observations.properties"), StandardCharsets.UTF_8)) {
             properties.load(reader);
-        } catch (IOException unavailable) { /* A not-yet-published observer record is not success. */ }
+        } catch (IOException unavailable) {
+            /* A not-yet-published observer record is not success. */
+        }
         return properties;
     }
 
@@ -170,10 +186,14 @@ public final class FpsLifecycleAcceptance {
 
     private static void publish(final Path target, final Map<String, String> values) throws IOException {
         final StringBuilder text = new StringBuilder();
-        values.forEach((key, value) -> text.append(key).append('=').append(safe(value)).append('\n'));
+        values.forEach(
+                (key, value) -> text.append(key).append('=').append(safe(value)).append('\n'));
         final Path pending = target.resolveSibling(target.getFileName() + ".pending");
         Files.writeString(pending, text, StandardCharsets.UTF_8);
-        try { Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-        catch (AtomicMoveNotSupportedException unsupported) { Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING); }
+        try {
+            Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }

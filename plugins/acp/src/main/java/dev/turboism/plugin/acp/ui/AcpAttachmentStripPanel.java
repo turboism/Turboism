@@ -1,18 +1,26 @@
 package dev.turboism.plugin.acp.ui;
 
 import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.support.AcpModelEntityIndex;
+import dev.turboism.plugin.acp.support.AcpSelectionContext;
+import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.AlphaComposite;
 import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import javax.swing.ImageIcon;
+import javax.swing.JButton;
 
 /** Attachment strip that reuses card instances and applies FLIP reflow on insert and removal. */
 final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleStripPanel {
@@ -136,6 +144,164 @@ final class AcpAttachmentStripPanel extends AcpThemeControls.CollapsibleStripPan
             } finally {
                 cg.dispose();
             }
+        }
+    }
+
+    /**
+     * Collapsible selection context chip strip shown above the composer when the active Cubism
+     * Editor document has selected objects or an active ArtMesh, Deformer, or Parameter.
+     */
+    static final class SelectionStrip extends AcpThemeControls.CollapsibleStripPanel {
+
+        static final String CHIP_NAME = "turboism-acp.selection-chip";
+        private static final String SUMMARY_KEY = "composer.selection.summary";
+        private static final String COUNT_KEY = "composer.selection.count";
+        private static final String INCLUDED_HINT_KEY = "composer.selection.included-hint";
+        private static final String EXCLUDED_HINT_KEY = "composer.selection.excluded-hint";
+        private static final String SEPARATOR = " · ";
+        private static final int MAX_LABEL_CHARS = 56;
+        private static final int MAX_TOOLTIP_IDS = 12;
+
+        private final PluginLocalization localization;
+        private final JButton chip = new AcpComposerPanel.OptionButton("");
+        private final AtomicBoolean includeSelection = new AtomicBoolean(true);
+        private volatile AcpSelectionContext currentSelection = AcpSelectionContext.EMPTY;
+        private volatile AcpModelEntityIndex.ModelEntitySnapshot currentEntities =
+                AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL;
+
+        SelectionStrip(final PluginLocalization localization) {
+            super(new FlowLayout(FlowLayout.LEADING, 4, 2));
+            this.localization = Objects.requireNonNull(localization, "localization");
+            chip.setName(CHIP_NAME);
+            AcpChatLayoutBuilder.configureCompactButton(chip);
+            chip.addActionListener(ignored -> toggleInclude());
+            add(chip);
+            refreshChipAppearance();
+        }
+
+        void updateSelection(
+                final AcpSelectionContext selection, final AcpModelEntityIndex.ModelEntitySnapshot entities) {
+            currentSelection = selection == null ? AcpSelectionContext.EMPTY : selection;
+            currentEntities = entities == null ? AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL : entities;
+            final boolean hasSelection = currentSelection.hasSelection();
+            if (hasSelection) {
+                refreshChipAppearance();
+            }
+            setExpanded(hasSelection, AcpMotion.STRIP_EXPAND_MS, null);
+            revalidate();
+            repaint();
+        }
+
+        void updateEntities(final AcpModelEntityIndex.ModelEntitySnapshot entities) {
+            currentEntities = entities == null ? AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL : entities;
+            if (currentSelection.hasSelection()) {
+                refreshChipAppearance();
+                revalidate();
+                repaint();
+            }
+        }
+
+        void setIncludeSelection(final boolean include) {
+            includeSelection.set(include);
+            refreshChipAppearance();
+            repaint();
+        }
+
+        boolean isSelectionIncluded() {
+            return includeSelection.get();
+        }
+
+        AcpSelectionContext selectionContext() {
+            return currentSelection;
+        }
+
+        JButton chipButton() {
+            return chip;
+        }
+
+        private void toggleInclude() {
+            includeSelection.set(!includeSelection.get());
+            refreshChipAppearance();
+            repaint();
+        }
+
+        private void refreshChipAppearance() {
+            final boolean included = includeSelection.get();
+            chip.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, included);
+            chip.setSelected(included);
+            final String summary = buildSummaryText(currentSelection, currentEntities);
+            final String label = localization.format(SUMMARY_KEY, summary);
+            chip.setText(truncate(label, MAX_LABEL_CHARS));
+            chip.setToolTipText(buildTooltip(currentSelection, currentEntities, included));
+        }
+
+        private String buildSummaryText(
+                final AcpSelectionContext selection, final AcpModelEntityIndex.ModelEntitySnapshot entities) {
+            if (!selection.hasSelection()) {
+                return "";
+            }
+            final List<String> parts = new ArrayList<>();
+            final int count = selection.selectedObjectIds().size();
+            if (count == 1) {
+                parts.add(displayName(selection.selectedObjectIds().get(0), entities));
+            } else if (count > 1) {
+                parts.add(localization.format(COUNT_KEY, count));
+            }
+            selection
+                    .activeArtMeshId()
+                    .filter(id ->
+                            count != 1 || !selection.selectedObjectIds().get(0).equals(id))
+                    .ifPresent(id -> parts.add(displayName(id, entities)));
+            selection
+                    .activeDeformerId()
+                    .filter(id ->
+                            count != 1 || !selection.selectedObjectIds().get(0).equals(id))
+                    .ifPresent(id -> parts.add(displayName(id, entities)));
+            selection.activeParameterId().ifPresent(id -> parts.add(displayName(id, entities)));
+            return String.join(SEPARATOR, parts);
+        }
+
+        private String buildTooltip(
+                final AcpSelectionContext selection,
+                final AcpModelEntityIndex.ModelEntitySnapshot entities,
+                final boolean included) {
+            final StringBuilder tip = new StringBuilder();
+            tip.append(localization.text(included ? INCLUDED_HINT_KEY : EXCLUDED_HINT_KEY));
+            if (!selection.selectedObjectIds().isEmpty()) {
+                tip.append(" | ");
+                final int shown = Math.min(selection.selectedObjectIds().size(), MAX_TOOLTIP_IDS);
+                for (int i = 0; i < shown; i++) {
+                    if (i > 0) tip.append(", ");
+                    tip.append(displayName(selection.selectedObjectIds().get(i), entities));
+                }
+                if (selection.selectedObjectIds().size() > shown) {
+                    tip.append(" (+")
+                            .append(selection.selectedObjectIds().size() - shown)
+                            .append(')');
+                }
+            }
+            selection
+                    .activeArtMeshId()
+                    .ifPresent(id -> tip.append(" | ArtMesh: ").append(displayName(id, entities)));
+            selection
+                    .activeDeformerId()
+                    .ifPresent(id -> tip.append(" | Deformer: ").append(displayName(id, entities)));
+            selection
+                    .activeParameterId()
+                    .ifPresent(id -> tip.append(" | Parameter: ").append(displayName(id, entities)));
+            return tip.toString();
+        }
+
+        private static String displayName(final String id, final AcpModelEntityIndex.ModelEntitySnapshot entities) {
+            if (entities == null) return id;
+            return entities.findById(id)
+                    .map(AcpModelEntityIndex.ModelEntity::name)
+                    .orElse(id);
+        }
+
+        private static String truncate(final String text, final int maxChars) {
+            if (text == null || text.length() <= maxChars) return text == null ? "" : text;
+            return text.substring(0, AcpTranscriptRenderer.safePrefixLength(text, maxChars - 1)) + "…";
         }
     }
 }

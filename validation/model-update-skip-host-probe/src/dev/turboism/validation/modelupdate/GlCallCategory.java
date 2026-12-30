@@ -35,18 +35,36 @@ enum GlCallCategory {
     // DRAW so glClearBufferData/glClearBufferSubData stay uploads while
     // framebuffer glClearBufferfv-style clears remain draws.
     private static final String[] UPLOAD_PREFIXES = {
-        "glBufferData", "glBufferSubData", "glBufferStorage",
-        "glNamedBufferData", "glNamedBufferSubData", "glNamedBufferStorage",
-        "glCopyBufferSubData", "glCopyNamedBufferSubData",
-        "glMapBuffer", "glMapBufferRange", "glMapNamedBuffer", "glMapNamedBufferRange",
-        "glUnmapBuffer", "glUnmapNamedBuffer",
-        "glFlushMappedBufferRange", "glFlushMappedNamedBufferRange",
-        "glClearBufferData", "glClearBufferSubData",
-        "glClearNamedBufferData", "glClearNamedBufferSubData",
-        "glClearTexImage", "glClearTexSubImage",
-        "glTexImage", "glTexSubImage", "glTexStorage", "glTextureSubImage",
-        "glCompressedTexImage", "glCompressedTexSubImage",
-        "glCopyTexImage", "glCopyTexSubImage"
+        "glBufferData",
+        "glBufferSubData",
+        "glBufferStorage",
+        "glNamedBufferData",
+        "glNamedBufferSubData",
+        "glNamedBufferStorage",
+        "glCopyBufferSubData",
+        "glCopyNamedBufferSubData",
+        "glMapBuffer",
+        "glMapBufferRange",
+        "glMapNamedBuffer",
+        "glMapNamedBufferRange",
+        "glUnmapBuffer",
+        "glUnmapNamedBuffer",
+        "glFlushMappedBufferRange",
+        "glFlushMappedNamedBufferRange",
+        "glClearBufferData",
+        "glClearBufferSubData",
+        "glClearNamedBufferData",
+        "glClearNamedBufferSubData",
+        "glClearTexImage",
+        "glClearTexSubImage",
+        "glTexImage",
+        "glTexSubImage",
+        "glTexStorage",
+        "glTextureSubImage",
+        "glCompressedTexImage",
+        "glCompressedTexSubImage",
+        "glCopyTexImage",
+        "glCopyTexSubImage"
     };
 
     // Every GL getter/status query except the exact glGetError, which is an
@@ -60,24 +78,60 @@ enum GlCallCategory {
     // Rasterization submissions. No bare "glDraw" prefix: glDrawBuffer(s) are
     // state, not submissions, and reach STATE below.
     private static final String[] DRAW_PREFIXES = {
-        "glDrawArrays", "glDrawElements", "glDrawRangeElements",
-        "glMultiDraw", "glDrawTransformFeedback",
-        "glClearBuffer", "glClearNamedBuffer"
+        "glDrawArrays",
+        "glDrawElements",
+        "glDrawRangeElements",
+        "glMultiDraw",
+        "glDrawTransformFeedback",
+        "glClearBuffer",
+        "glClearNamedBuffer"
     };
 
     private static final String[] STATE_PREFIXES = {
-        "glBind", "glUseProgram",
-        "glEnable", "glDisable",
-        "glBlend", "glViewport", "glScissor", "glDepthRange", "glDepthFunc", "glDepthMask",
-        "glVertexAttrib", "glVertexArray",
-        "glVertexPointer", "glNormalPointer", "glColorPointer", "glTexCoordPointer", "glIndexPointer",
-        "glActiveTexture", "glPixelStore", "glTexParameter",
-        "glStencil", "glColorMask", "glLineWidth",
-        "glCullFace", "glFrontFace", "glPolygonOffset", "glPolygonMode", "glHint",
-        "glPointSize", "glSampleCoverage", "glSampleMask", "glLogicOp",
-        "glDrawBuffer", "glReadBuffer", "glProvokingVertex", "glPrimitiveRestart",
-        "glClipControl", "glMinSampleShading", "glPatchParameter",
-        "glClearColor", "glClearDepth", "glClearStencil", "glClearAccum", "glClearIndex"
+        "glBind",
+        "glUseProgram",
+        "glEnable",
+        "glDisable",
+        "glBlend",
+        "glViewport",
+        "glScissor",
+        "glDepthRange",
+        "glDepthFunc",
+        "glDepthMask",
+        "glVertexAttrib",
+        "glVertexArray",
+        "glVertexPointer",
+        "glNormalPointer",
+        "glColorPointer",
+        "glTexCoordPointer",
+        "glIndexPointer",
+        "glActiveTexture",
+        "glPixelStore",
+        "glTexParameter",
+        "glStencil",
+        "glColorMask",
+        "glLineWidth",
+        "glCullFace",
+        "glFrontFace",
+        "glPolygonOffset",
+        "glPolygonMode",
+        "glHint",
+        "glPointSize",
+        "glSampleCoverage",
+        "glSampleMask",
+        "glLogicOp",
+        "glDrawBuffer",
+        "glReadBuffer",
+        "glProvokingVertex",
+        "glPrimitiveRestart",
+        "glClipControl",
+        "glMinSampleShading",
+        "glPatchParameter",
+        "glClearColor",
+        "glClearDepth",
+        "glClearStencil",
+        "glClearAccum",
+        "glClearIndex"
     };
 
     private static final String[] READBACK_PREFIXES = {"glReadPixels", "glReadnPixels"};
@@ -99,7 +153,7 @@ enum GlCallCategory {
         if (methodName.equals("glClear") || any(DRAW_PREFIXES, methodName)) return DRAW;
         if (any(STATE_PREFIXES, methodName)) return STATE;
         if (methodName.startsWith("glGen") && !methodName.startsWith("glGenerate")
-            || any(BUFFER_LIFECYCLE_PREFIXES, methodName)) return BUFFER_LIFECYCLE;
+                || any(BUFFER_LIFECYCLE_PREFIXES, methodName)) return BUFFER_LIFECYCLE;
         return OTHER;
     }
 

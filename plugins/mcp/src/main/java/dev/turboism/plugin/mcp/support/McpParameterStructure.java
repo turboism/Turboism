@@ -6,9 +6,9 @@ import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Bounded structural projection and pure, sequential plan simulation. Parameter GUIDs and group display IDs remain distinct. */
+/** Bounded structural projection of model parameters and groups. Parameter GUIDs and group display IDs remain distinct. */
 public final class McpParameterStructure {
-    static final int MAX_GROUPS = 128, MAX_PARAMETERS = 512, MAX_EDITS = 16, MAX_BYTES = 192 * 1024;
+    static final int MAX_GROUPS = 128, MAX_PARAMETERS = 512, MAX_BYTES = 192 * 1024;
     /** Cross-package constant or field for new. */
     public static final String NEW = "~created-group:";
 
@@ -42,10 +42,6 @@ public final class McpParameterStructure {
             float defaultValue,
             Boolean combined,
             String partnerId) {
-        Param pair(Boolean flag, String partner) {
-            return new Param(id, guid, name, type, repeat, min, max, defaultValue, flag, partner);
-        }
-
         public Map<String, Object> json(int index) {
             var m = new LinkedHashMap<String, Object>();
             m.put("id", id);
@@ -88,14 +84,6 @@ public final class McpParameterStructure {
             return Map.of("groups", groups.stream().map(Group::json).toList(), "parameters", List.copyOf(rows));
         }
 
-        Group group(String id) {
-            return groups.stream().filter(g -> g.id.equals(id)).findFirst().orElseThrow();
-        }
-
-        Param parameter(String id) {
-            return parameters.stream().filter(p -> p.id.equals(id)).findFirst().orElseThrow();
-        }
-
         Group parent(String parameter) {
             return groups.stream()
                     .filter(g -> g.children.contains(ParameterGroupChild.parameter(new ParameterId(parameter))))
@@ -126,8 +114,6 @@ public final class McpParameterStructure {
                     parameters);
         }
     }
-
-    record Step(Map<String, Object> edit, State after, List<String> deletedGroups, List<String> deletedParameters) {}
 
     /**
      * Handles capture.
@@ -271,177 +257,6 @@ public final class McpParameterStructure {
         if (bytes(state.json()) > MAX_BYTES) throw new Budget();
     }
 
-    static List<Step> simulate(State before, Object raw) {
-        if (!(raw instanceof List<?> edits) || edits.isEmpty() || edits.size() > MAX_EDITS)
-            throw new IllegalArgumentException();
-        var steps = new ArrayList<Step>();
-        State state = before;
-        var refs = new HashMap<String, String>();
-        for (Object edit : edits) {
-            var op = fieldsWithKind(edit);
-            String kind = McpDomainSupport.text(op.get("kind"), 64);
-            var groups = new LinkedHashMap<String, Group>();
-            state.groups.forEach(g -> groups.put(g.id, g));
-            var params = new ArrayList<>(state.parameters);
-            var deletedGroups = new ArrayList<String>();
-            var deletedParams = new ArrayList<String>();
-            switch (kind) {
-                case "create_group" -> {
-                    fields(op, "kind", "ref", "name");
-                    String ref = McpDomainSupport.text(op.get("ref"), 64),
-                            name = McpDomainSupport.text(op.get("name"), 256);
-                    if (refs.putIfAbsent(ref, NEW + ref) != null) throw new IllegalArgumentException();
-                    String id = NEW + ref;
-                    if (groups.containsKey(id))
-                        throw new IllegalArgumentException("created ref collides with an existing group ID");
-                    var root = state.groups.get(0);
-                    var children = new ArrayList<>(root.children);
-                    children.add(ParameterGroupChild.group(new ParameterGroupId(id)));
-                    groups.put(root.id, new Group(root.id, root.name, null, children));
-                    groups.put(id, new Group(id, name, root.id, List.of()));
-                }
-                case "rename_group" -> {
-                    fields(op, "kind", "group", "name");
-                    var g = state.group(target(op.get("group"), refs));
-                    groups.put(
-                            g.id, new Group(g.id, McpDomainSupport.text(op.get("name"), 256), g.parentId, g.children));
-                }
-                case "remove_group" -> {
-                    fields(op, "kind", "group", "expectedGroupIds", "expectedParameterIds");
-                    var g = state.group(target(op.get("group"), refs));
-                    if (g.parentId == null || refs.containsValue(g.id)) throw new IllegalArgumentException();
-                    var subtree = new HashSet<String>();
-                    subtree.add(g.id);
-                    for (var candidate : state.groups)
-                        if (subtree.contains(candidate.parentId)) subtree.add(candidate.id);
-                    state.groups.stream().filter(v -> subtree.contains(v.id)).forEach(v -> deletedGroups.add(v.id));
-                    state.parameters.stream()
-                            .filter(p -> subtree.contains(stateParentId(groups, p.id)))
-                            .forEach(p -> deletedParams.add(p.id));
-                    if (!ids(op.get("expectedGroupIds"), MAX_GROUPS).equals(deletedGroups)
-                            || !ids(op.get("expectedParameterIds"), MAX_PARAMETERS)
-                                    .equals(deletedParams)) throw new IllegalArgumentException();
-                    var parent = groups.get(g.parentId);
-                    var children = new ArrayList<>(parent.children);
-                    children.remove(ParameterGroupChild.group(new ParameterGroupId(g.id)));
-                    groups.put(parent.id, new Group(parent.id, parent.name, parent.parentId, children));
-                    subtree.forEach(groups::remove);
-                    params.removeIf(p -> deletedParams.contains(p.id));
-                }
-                case "move_parameter" -> {
-                    fields(op, "kind", "parameterId", "targetGroup", "insertIndex");
-                    var p = state.parameter(McpDomainSupport.text(op.get("parameterId"), 4096));
-                    requireUnpaired(p);
-                    var old = state.parent(p.id);
-                    var target = state.group(target(op.get("targetGroup"), refs));
-                    var child = ParameterGroupChild.parameter(new ParameterId(p.id));
-                    var oldChildren = new ArrayList<>(old.children);
-                    oldChildren.remove(child);
-                    groups.put(old.id, new Group(old.id, old.name, old.parentId, oldChildren));
-                    var newChildren = new ArrayList<>(groups.get(target.id).children);
-                    int index = integer(op.get("insertIndex"), newChildren.size());
-                    // Inserting between a Combined first and second would split a pair.
-                    if (index > 0) {
-                        var prior = newChildren.get(index - 1);
-                        if (prior.kind() == ParameterGroupChild.Kind.PARAMETER
-                                && Boolean.TRUE.equals(state.parameter(prior.id()).combined))
-                            throw new IllegalArgumentException();
-                    }
-                    newChildren.add(index, child);
-                    groups.put(target.id, new Group(target.id, target.name, target.parentId, newChildren));
-                }
-                case "combine" -> {
-                    fields(op, "kind", "parameterId", "partnerId");
-                    var first = state.parameter(McpDomainSupport.text(op.get("parameterId"), 4096));
-                    var second = state.parameter(McpDomainSupport.text(op.get("partnerId"), 4096));
-                    if (first.id.equals(second.id)
-                            || first.type != ParameterType.NORMAL
-                            || second.type != ParameterType.NORMAL) throw new IllegalArgumentException();
-                    if (first.partnerId != null && first.partnerId.equals(second.id)) break;
-                    requireUnpaired(first);
-                    requireUnpaired(second);
-                    var group = state.parent(first.id);
-                    if (!group.id.equals(state.parent(second.id).id)) throw new IllegalArgumentException();
-                    var children = new ArrayList<>(group.children);
-                    var a = ParameterGroupChild.parameter(new ParameterId(first.id));
-                    var b = ParameterGroupChild.parameter(new ParameterId(second.id));
-                    children.remove(b);
-                    children.add(children.indexOf(a) + 1, b);
-                    groups.put(group.id, new Group(group.id, group.name, group.parentId, children));
-                    replace(params, first.pair(true, second.id));
-                    replace(params, second.pair(false, first.id));
-                }
-                case "uncombine" -> {
-                    fields(op, "kind", "parameterId");
-                    var p = state.parameter(McpDomainSupport.text(op.get("parameterId"), 4096));
-                    if (p.combined == null) throw new UnsupportedOperationException();
-                    if (p.partnerId != null) {
-                        replace(params, p.pair(false, null));
-                        replace(params, state.parameter(p.partnerId).pair(false, null));
-                    }
-                }
-                default -> throw new IllegalArgumentException();
-            }
-            state = reorder(groups, params);
-            validate(state);
-            steps.add(new Step(op, state, List.copyOf(deletedGroups), List.copyOf(deletedParams)));
-        }
-        return List.copyOf(steps);
-    }
-
-    private static String stateParentId(Map<String, Group> groups, String parameter) {
-        return groups.values().stream()
-                .filter(g -> g.children.contains(ParameterGroupChild.parameter(new ParameterId(parameter))))
-                .findFirst()
-                .orElseThrow()
-                .id;
-    }
-
-    private static State reorder(Map<String, Group> groups, List<Param> params) {
-        String root = groups.values().stream()
-                .filter(g -> g.parentId == null)
-                .findFirst()
-                .orElseThrow()
-                .id;
-        var ordered = new ArrayList<Group>();
-        var pending = new ArrayDeque<String>();
-        pending.push(root);
-        while (!pending.isEmpty()) {
-            var g = groups.get(pending.pop());
-            ordered.add(g);
-            for (int i = g.children.size() - 1; i >= 0; i--)
-                if (g.children.get(i).kind() == ParameterGroupChild.Kind.GROUP)
-                    pending.push(g.children.get(i).id());
-        }
-        return new State(ordered, params);
-    }
-
-    private static void replace(List<Param> params, Param changed) {
-        for (int i = 0; i < params.size(); i++)
-            if (params.get(i).id.equals(changed.id)) {
-                params.set(i, changed);
-                return;
-            }
-        throw new NoSuchElementException();
-    }
-
-    private static void requireUnpaired(Param p) {
-        if (p.combined == null) throw new UnsupportedOperationException();
-        if (p.partnerId != null || p.combined) throw new IllegalArgumentException();
-    }
-
-    static String target(Object raw, Map<String, String> refs) {
-        var m = fieldsWithKind(raw);
-        if (m.keySet().equals(Set.of("id"))) {
-            String id = McpDomainSupport.text(m.get("id"), 4096);
-            if (refs.containsValue(id)) throw new IllegalArgumentException();
-            return id;
-        }
-        fields(m, "createdRef");
-        String ref = McpDomainSupport.text(m.get("createdRef"), 64);
-        return Objects.requireNonNull(refs.get(ref), "unknown createdRef");
-    }
-
     /**
      * Handles fields.
      *
@@ -477,13 +292,6 @@ public final class McpParameterStructure {
                 || n.intValue() < 0
                 || n.intValue() > max) throw new IllegalArgumentException();
         return n.intValue();
-    }
-
-    private static List<String> ids(Object raw, int max) {
-        if (!(raw instanceof List<?> values) || values.size() > max) throw new IllegalArgumentException();
-        var result = values.stream().map(v -> McpDomainSupport.text(v, 4096)).toList();
-        if (new HashSet<>(result).size() != result.size()) throw new IllegalArgumentException();
-        return result;
     }
 
     /**

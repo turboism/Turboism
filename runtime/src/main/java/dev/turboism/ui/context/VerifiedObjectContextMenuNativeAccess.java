@@ -19,7 +19,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
 
 /** Exact-selector adapter from Cubism menu callbacks to typed selection snapshots and native items. */
@@ -83,6 +87,15 @@ public final class VerifiedObjectContextMenuNativeAccess
 
     @Override
     public void begin(final Object menu, final Location location) {
+        if (menu instanceof JPopupMenu popupMenu
+                && (location == Location.PHYSICS_PENDULUM_TABLE || location == Location.PHYSICS_OUTPUT_TABLE)) {
+            if (popupMenu.getComponentCount() > 0) {
+                final JPopupMenu.Separator separator = new JPopupMenu.Separator();
+                separator.putClientProperty(PhysicsTableContextMenuHook.CONTRIBUTED_ENTRY_MARKER, Boolean.TRUE);
+                popupMenu.add(separator);
+            }
+            return;
+        }
         if (location != Location.WORKSPACE_OBJECT || menu instanceof List<?>) return;
         final String title = TopMenuText.pluginOptionsLabel(locale.get());
         final Object heading = resolver.construct(MENU_ITEM_CREATE, title, null, null);
@@ -95,11 +108,24 @@ public final class VerifiedObjectContextMenuNativeAccess
     public ContextMenuSelection resolve(final Location location, final Object source) {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(source, "source");
+        if (location == Location.PHYSICS_PENDULUM_TABLE || location == Location.PHYSICS_OUTPUT_TABLE) {
+            if (!(source instanceof PhysicsTableMenuSource physicsSource)) {
+                throw new IllegalStateException("physics table context-menu source is unsupported");
+            }
+            return ContextMenuSelection.forPhysicsTable(
+                    hostGeneration,
+                    documentIdentity.get(),
+                    location,
+                    physicsSource.physicsGroupId(),
+                    physicsSource.selectedRowIndices());
+        }
         final List<?> selected =
                 switch (location) {
                     case DEFORMER_TAB, PART_TAB -> list(source, "palette selection");
                     case PARAMETER_TAB -> parameterSources(source);
                     case WORKSPACE_OBJECT -> workspaceSources(source);
+                    case PHYSICS_PENDULUM_TABLE, PHYSICS_OUTPUT_TABLE ->
+                        throw new IllegalStateException("unreachable physics table location");
                 };
         final List<ContextMenuSelection.Item> items = new ArrayList<>(selected.size());
         for (Object value : selected) items.add(item(value));
@@ -134,6 +160,10 @@ public final class VerifiedObjectContextMenuNativeAccess
         Objects.requireNonNull(menu, "menu");
         Objects.requireNonNull(contribution, "contribution");
         Objects.requireNonNull(action, "action");
+        if (menu instanceof JPopupMenu popupMenu) {
+            appendSwingPopupEntry(popupMenu, contribution.entry(), contribution.placement(), action);
+            return;
+        }
         final Object item = nativeEntry(contribution.entry(), action);
         final PlacementKind placementKind = contribution.placement().kind();
         if (contribution.location() == Location.WORKSPACE_OBJECT
@@ -227,6 +257,58 @@ public final class VerifiedObjectContextMenuNativeAccess
             FatalErrors.rethrowIfFatal(failure);
             return "unavailable:" + failure.getClass().getSimpleName();
         }
+    }
+
+    private static void appendSwingPopupEntry(
+            final JPopupMenu popupMenu,
+            final dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuEntry entry,
+            final dev.turboism.sdk.ui.context.ContextMenuRegistry.Placement placement,
+            final java.util.function.Consumer<String> action) {
+        final JComponent swingEntry = swingEntry(entry, action);
+        swingEntry.putClientProperty(PhysicsTableContextMenuHook.CONTRIBUTED_ENTRY_MARKER, Boolean.TRUE);
+        switch (placement.kind()) {
+            case FIRST -> popupMenu.insert(swingEntry, 0);
+            case LAST -> popupMenu.add(swingEntry);
+            case BEFORE, AFTER -> {
+                final int anchor = swingAnchorIndex(popupMenu, placement.anchorId());
+                if (anchor < 0) {
+                    popupMenu.add(swingEntry);
+                } else {
+                    final int targetIndex = placement.kind() == PlacementKind.BEFORE ? anchor : anchor + 1;
+                    popupMenu.insert(swingEntry, targetIndex);
+                }
+            }
+        }
+    }
+
+    private static JComponent swingEntry(
+            final dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuEntry entry,
+            final java.util.function.Consumer<String> action) {
+        return switch (entry.kind()) {
+            case ITEM -> {
+                final JMenuItem menuItem = new JMenuItem(entry.label());
+                menuItem.addActionListener(ignored -> action.accept(entry.actionId()));
+                yield menuItem;
+            }
+            case SEPARATOR -> new JPopupMenu.Separator();
+            case SUBMENU -> {
+                final JMenu submenu = new JMenu(entry.label());
+                for (final var child : entry.children()) {
+                    submenu.add(swingEntry(child, action));
+                }
+                yield submenu;
+            }
+        };
+    }
+
+    private static int swingAnchorIndex(final JPopupMenu popupMenu, final String anchorId) {
+        for (int index = 0; index < popupMenu.getComponentCount(); index++) {
+            final Component child = popupMenu.getComponent(index);
+            if (child instanceof JMenuItem item && anchorId.equals(item.getText())) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     private Object nativeEntry(

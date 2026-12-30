@@ -10,15 +10,30 @@ import java.util.concurrent.CountDownLatch;
 final class ObservationSession {
     interface Platform extends ReportCompletion.Writer {
         void addHook(Thread hook);
+
         boolean removeHook(Thread hook);
+
         void startReporter(Thread reporter);
     }
 
     static final Platform JVM = new Platform() {
-        @Override public void addHook(final Thread hook) { Runtime.getRuntime().addShutdownHook(hook); }
-        @Override public boolean removeHook(final Thread hook) { return Runtime.getRuntime().removeShutdownHook(hook); }
-        @Override public void startReporter(final Thread reporter) { reporter.start(); }
-        @Override public void write(final Path file, final Properties values) throws Exception {
+        @Override
+        public void addHook(final Thread hook) {
+            Runtime.getRuntime().addShutdownHook(hook);
+        }
+
+        @Override
+        public boolean removeHook(final Thread hook) {
+            return Runtime.getRuntime().removeShutdownHook(hook);
+        }
+
+        @Override
+        public void startReporter(final Thread reporter) {
+            reporter.start();
+        }
+
+        @Override
+        public void write(final Path file, final Properties values) throws Exception {
             AtlasImageLoadProbeAgent.write(file, values);
         }
     };
@@ -36,17 +51,22 @@ final class ObservationSession {
     private boolean hookAdded;
     private String stage = "NEW";
 
-    ObservationSession(final Instrumentation instrumentation, final AtlasImageLoadProbeAgent.Recorder recorder,
-                       final Path run, final Platform platform) {
+    ObservationSession(
+            final Instrumentation instrumentation,
+            final AtlasImageLoadProbeAgent.Recorder recorder,
+            final Path run,
+            final Platform platform) {
         this.instrumentation = instrumentation;
         this.recorder = recorder;
         this.run = run;
         this.platform = platform;
         completion = new ReportCompletion(recorder, run, platform);
-        shutdown = new Thread(() -> {
-            if (!armed) recorder.reject("SHUTDOWN_DURING_ARMING");
-            completion.attempt("JVM_SHUTDOWN");
-        }, "atlas-load-probe-shutdown");
+        shutdown = new Thread(
+                () -> {
+                    if (!armed) recorder.reject("SHUTDOWN_DURING_ARMING");
+                    completion.attempt("JVM_SHUTDOWN");
+                },
+                "atlas-load-probe-shutdown");
         reporter = new Thread(this::report, "atlas-load-probe-reporter");
         reporter.setDaemon(true);
     }
@@ -73,8 +93,8 @@ final class ObservationSession {
         } catch (Throwable failure) {
             final String failedStage = stage;
             final boolean cleaned = abort();
-            System.err.println("ATLAS_IMAGE_LOAD_PROBE_BLOCKED stage=" + failedStage
-                + " failure=" + failure.getClass().getSimpleName() + " cleanupComplete=" + cleaned);
+            System.err.println("ATLAS_IMAGE_LOAD_PROBE_BLOCKED stage=" + failedStage + " failure="
+                    + failure.getClass().getSimpleName() + " cleanupComplete=" + cleaned);
             return false;
         }
     }
@@ -103,17 +123,27 @@ final class ObservationSession {
         boolean cleaned = true;
         reporter.interrupt();
         if (reporter.isAlive()) {
-            try { reporter.join(5000L); }
-            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); cleaned = false; }
+            try {
+                reporter.join(5000L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                cleaned = false;
+            }
             if (reporter.isAlive()) cleaned = false;
         }
         if (hookAdded) {
-            try { if (!platform.removeHook(shutdown)) cleaned = false; }
-            catch (Throwable failure) { cleaned = false; }
+            try {
+                if (!platform.removeHook(shutdown)) cleaned = false;
+            } catch (Throwable failure) {
+                cleaned = false;
+            }
         }
         if (transformerAttempted) {
-            try { if (!instrumentation.removeTransformer(recorder)) cleaned = false; }
-            catch (Throwable failure) { cleaned = false; }
+            try {
+                if (!instrumentation.removeTransformer(recorder)) cleaned = false;
+            } catch (Throwable failure) {
+                cleaned = false;
+            }
         }
         if (!cleaned) recorder.reject("CLEANUP_INCOMPLETE");
         completion.attempt("ARMING_FAILED");

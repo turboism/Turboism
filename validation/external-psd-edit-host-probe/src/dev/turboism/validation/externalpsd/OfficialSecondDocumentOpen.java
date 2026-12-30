@@ -1,6 +1,5 @@
 package dev.turboism.validation.externalpsd;
 
-import javax.swing.SwingUtilities;
 import java.awt.Dialog;
 import java.awt.Window;
 import java.io.File;
@@ -23,6 +22,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import javax.swing.SwingUtilities;
 
 /**
  * Validation-only second CMO open. Observes document/model object identity, raw names/GUIDs,
@@ -30,19 +30,31 @@ import java.util.function.BooleanSupplier;
  * bindings, RGB and Undo are outside this observation; it does not establish F2 isolation.
  */
 public final class OfficialSecondDocumentOpen {
-    private static final String SHA =
-        "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
+    private static final String SHA = "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
 
-    private OfficialSecondDocumentOpen() { }
+    private OfficialSecondDocumentOpen() {}
 
     /** firstDocumentId/firstContentId belong to the SDK, never the native UID namespace. */
-    public record Request(Path taskRoot, Path cmo, String sha256, String firstDocumentId,
-        String firstContentId, Window window, long timeoutMillis) { }
+    public record Request(
+            Path taskRoot,
+            Path cmo,
+            String sha256,
+            String firstDocumentId,
+            String firstContentId,
+            Window window,
+            long timeoutMillis) {}
 
     /** Native references are intentionally confined to this validation helper's result. */
-    public record Document(Object nativeDocument, Object nativeModel, String documentId,
-        String contentId, Path file, String modelId, boolean dirty,
-        Map<String, String> rawNames, Map<String, Image> images) {
+    public record Document(
+            Object nativeDocument,
+            Object nativeModel,
+            String documentId,
+            String contentId,
+            Path file,
+            String modelId,
+            boolean dirty,
+            Map<String, String> rawNames,
+            Map<String, Image> images) {
         public Document {
             Objects.requireNonNull(nativeDocument);
             Objects.requireNonNull(nativeModel);
@@ -52,8 +64,9 @@ public final class OfficialSecondDocumentOpen {
             file = Objects.requireNonNull(file).toAbsolutePath().normalize();
             rawNames = Map.copyOf(rawNames);
             images = Map.copyOf(images);
-            if (rawNames.isEmpty() || images.isEmpty()) throw new IllegalArgumentException(
-                "second-document control requires populated raw and model-image relations");
+            if (rawNames.isEmpty() || images.isEmpty())
+                throw new IllegalArgumentException(
+                        "second-document control requires populated raw and model-image relations");
         }
     }
 
@@ -62,20 +75,28 @@ public final class OfficialSecondDocumentOpen {
             requireText(current);
             linked = List.copyOf(linked);
             selectorKeys = Set.copyOf(selectorKeys);
-            if (!selectorKeys.contains(current) || linked.size() != new HashSet<>(linked).size()
-                || !selectorKeys.equals(new HashSet<>(linked))) throw new IllegalArgumentException(
-                    "current/linked/selector key relations are inconsistent");
+            if (!selectorKeys.contains(current)
+                    || linked.size() != new HashSet<>(linked).size()
+                    || !selectorKeys.equals(new HashSet<>(linked)))
+                throw new IllegalArgumentException("current/linked/selector key relations are inconsistent");
         }
     }
 
-    public record Result(Document first, Document second, int commandCalls) { }
+    public record Result(Document first, Document second, int commandCalls) {}
 
     interface Host {
         Object window() throws Exception;
+
         Object currentDocument() throws Exception;
+
         List<Document> documents() throws Exception;
+
         boolean hasDialog() throws Exception;
-        default String dialogDiagnostic() throws Exception { return "dialog details unavailable"; }
+
+        default String dialogDiagnostic() throws Exception {
+            return "dialog details unavailable";
+        }
+
         void open(Path cmo) throws Exception;
         /** The native document object currently active in the app; command hosts only. */
         default Object currentNativeDocument() throws Exception {
@@ -92,14 +113,19 @@ public final class OfficialSecondDocumentOpen {
     }
 
     @FunctionalInterface
-    public interface Admission { SdkIdentity check(Document nativeDocument, boolean completing) throws Exception; }
-
-    public record SdkIdentity(String documentId, String contentId) {
-        public SdkIdentity { requireText(documentId); requireText(contentId); }
+    public interface Admission {
+        SdkIdentity check(Document nativeDocument, boolean completing) throws Exception;
     }
 
-    public static Result open(Request request, BooleanSupplier stopped,
-        BooleanSupplier taskBound, Admission admission) throws Exception {
+    public record SdkIdentity(String documentId, String contentId) {
+        public SdkIdentity {
+            requireText(documentId);
+            requireText(contentId);
+        }
+    }
+
+    public static Result open(Request request, BooleanSupplier stopped, BooleanSupplier taskBound, Admission admission)
+            throws Exception {
         validateSource(request);
         Objects.requireNonNull(request.window(), "bound main window");
         return run(request, stopped, taskBound, new NativeHost(), Objects.requireNonNull(admission));
@@ -132,8 +158,8 @@ public final class OfficialSecondDocumentOpen {
         Objects.requireNonNull(prepared);
         Objects.requireNonNull(host);
         final List<Document> docs = host.documents();
-        if (docs.size() != 2) throw new IllegalStateException(
-            "re-observation requires exactly two open model documents");
+        if (docs.size() != 2)
+            throw new IllegalStateException("re-observation requires exactly two open model documents");
         Document first = null;
         Document second = null;
         for (Document doc : docs) {
@@ -145,108 +171,127 @@ public final class OfficialSecondDocumentOpen {
                 second = doc;
             }
         }
-        if (first == null || second == null) throw new IllegalStateException(
-            "re-observed documents differ from the prepared pair");
+        if (first == null || second == null)
+            throw new IllegalStateException("re-observed documents differ from the prepared pair");
         if (!first.file().equals(prepared.first().file())
-            || !second.file().equals(prepared.second().file())) throw new IllegalStateException(
-                "re-observed document paths differ from the prepared pair");
+                || !second.file().equals(prepared.second().file()))
+            throw new IllegalStateException("re-observed document paths differ from the prepared pair");
         return new Recheck(first, second, host.currentDocument());
     }
 
-    static Result run(Request request, BooleanSupplier stopped, BooleanSupplier taskBound,
-        Host host) throws Exception {
-        return run(request, stopped, taskBound, host, (document, completing) -> new SdkIdentity(document.documentId(), document.contentId()));
+    static Result run(Request request, BooleanSupplier stopped, BooleanSupplier taskBound, Host host) throws Exception {
+        return run(
+                request,
+                stopped,
+                taskBound,
+                host,
+                (document, completing) -> new SdkIdentity(document.documentId(), document.contentId()));
     }
 
-    static Result run(Request request, BooleanSupplier stopped, BooleanSupplier taskBound,
-        Host host, Admission admission) throws Exception {
-        if (SwingUtilities.isEventDispatchThread()) throw new IllegalStateException(
-            "second-document coordinator must run off EDT");
+    static Result run(
+            Request request, BooleanSupplier stopped, BooleanSupplier taskBound, Host host, Admission admission)
+            throws Exception {
+        if (SwingUtilities.isEventDispatchThread())
+            throw new IllegalStateException("second-document coordinator must run off EDT");
         validateSource(request);
         Objects.requireNonNull(stopped);
         Objects.requireNonNull(taskBound);
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(request.timeoutMillis());
         AtomicBoolean live = new AtomicBoolean(true);
-        BooleanSupplier allowed = () -> live.get() && !stopped.getAsBoolean()
-            && taskBound.getAsBoolean() && System.nanoTime() < deadline;
+        BooleanSupplier allowed =
+                () -> live.get() && !stopped.getAsBoolean() && taskBound.getAsBoolean() && System.nanoTime() < deadline;
         try {
             Document observedFirst = null;
             var waitingDialog = new java.util.concurrent.atomic.AtomicReference<>("none");
             while (observedFirst == null) {
-                if (!allowed.getAsBoolean()) throw new IllegalStateException(
-                    "initial document readiness stopped/expired; last dialog=" + waitingDialog.get());
+                if (!allowed.getAsBoolean())
+                    throw new IllegalStateException(
+                            "initial document readiness stopped/expired; last dialog=" + waitingDialog.get());
                 try {
-                    observedFirst = edt(() -> {
-                        check(allowed);
-                        checkWindow(host, request);
-                        if (host.hasDialog()) {
-                            waitingDialog.set(host.dialogDiagnostic());
-                            return null;
-                        }
-                        List<Document> docs = host.documents();
-                        if (docs.size() != 1) throw new IllegalStateException(
-                            "second-document preparation requires exactly one initial model document");
-                        Document initial = docs.get(0);
-                        requireFirstSdk(request, admission.check(initial, false));
-                        if (initial.nativeDocument() != host.currentDocument()
-                            || initial.file().equals(request.cmo().normalize())) throw new IllegalStateException(
-                                "initial document identity/path differs");
-                        return initial;
-                    }, deadline, allowed);
+                    observedFirst = edt(
+                            () -> {
+                                check(allowed);
+                                checkWindow(host, request);
+                                if (host.hasDialog()) {
+                                    waitingDialog.set(host.dialogDiagnostic());
+                                    return null;
+                                }
+                                List<Document> docs = host.documents();
+                                if (docs.size() != 1)
+                                    throw new IllegalStateException(
+                                            "second-document preparation requires exactly one initial model document");
+                                Document initial = docs.get(0);
+                                requireFirstSdk(request, admission.check(initial, false));
+                                if (initial.nativeDocument() != host.currentDocument()
+                                        || initial.file().equals(request.cmo().normalize()))
+                                    throw new IllegalStateException("initial document identity/path differs");
+                                return initial;
+                            },
+                            deadline,
+                            allowed);
                 } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException failure) {
-                    throw new IllegalStateException("initial document readiness failed; last dialog="
-                        + waitingDialog.get(), failure);
+                    throw new IllegalStateException(
+                            "initial document readiness failed; last dialog=" + waitingDialog.get(), failure);
                 }
-                if (observedFirst == null) Thread.sleep(Math.min(100L, Math.max(1L,
-                    TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
+                if (observedFirst == null)
+                    Thread.sleep(
+                            Math.min(100L, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
             }
             final Document first = observedFirst;
             // Hash off EDT immediately before dispatch; the task owns this immutable input copy.
             validateSource(request);
-            edt(() -> {
-                check(allowed);
-                checkHost(host, request);
-                List<Document> docs = host.documents();
-                if (docs.size() != 1 || !unchanged(first, docs.get(0))
-                    || host.currentDocument() != first.nativeDocument()) throw new IllegalStateException(
-                        "initial document changed before command_open");
-                check(allowed);
-                requireFirstSdk(request, admission.check(first, false));
-                checkHost(host, request);
-                if (host.currentDocument() != first.nativeDocument()) throw new IllegalStateException(
-                    "native current document changed during SDK admission");
-                check(allowed);
-                host.open(request.cmo().normalize());
-                return null;
-            }, deadline, allowed);
+            edt(
+                    () -> {
+                        check(allowed);
+                        checkHost(host, request);
+                        List<Document> docs = host.documents();
+                        if (docs.size() != 1
+                                || !unchanged(first, docs.get(0))
+                                || host.currentDocument() != first.nativeDocument())
+                            throw new IllegalStateException("initial document changed before command_open");
+                        check(allowed);
+                        requireFirstSdk(request, admission.check(first, false));
+                        checkHost(host, request);
+                        if (host.currentDocument() != first.nativeDocument())
+                            throw new IllegalStateException("native current document changed during SDK admission");
+                        check(allowed);
+                        host.open(request.cmo().normalize());
+                        return null;
+                    },
+                    deadline,
+                    allowed);
             while (true) {
                 check(allowed);
-                Document second = edt(() -> {
-                    check(allowed);
-                    if (host.window() != request.window()) throw new IllegalStateException(
-                        "bound host window changed while opening");
-                    // command_open owns a progress dialog; never click it or accept completion
-                    // while any dialog remains. The common deadline bounds this observation.
-                    if (host.hasDialog()) return null;
-                    Document candidate = observe(first, host.documents(), request.cmo().normalize());
-                    if (candidate != null && host.currentDocument() != candidate.nativeDocument()) {
-                        return null;
-                    }
-                    if (candidate != null) {
-                        SdkIdentity sdk = admission.check(candidate, true);
-                        if (request.firstDocumentId().equals(sdk.documentId())
-                            || request.firstContentId().equals(sdk.contentId())) {
-                            throw new IllegalStateException("second SDK document/content identity reused");
-                        }
-                        if (host.currentDocument() != candidate.nativeDocument()) throw new IllegalStateException(
-                            "native current document changed during SDK observation");
-                    }
-                    check(allowed);
-                    return candidate;
-                }, deadline, allowed);
+                Document second = edt(
+                        () -> {
+                            check(allowed);
+                            if (host.window() != request.window())
+                                throw new IllegalStateException("bound host window changed while opening");
+                            // command_open owns a progress dialog; never click it or accept completion
+                            // while any dialog remains. The common deadline bounds this observation.
+                            if (host.hasDialog()) return null;
+                            Document candidate = observe(
+                                    first, host.documents(), request.cmo().normalize());
+                            if (candidate != null && host.currentDocument() != candidate.nativeDocument()) {
+                                return null;
+                            }
+                            if (candidate != null) {
+                                SdkIdentity sdk = admission.check(candidate, true);
+                                if (request.firstDocumentId().equals(sdk.documentId())
+                                        || request.firstContentId().equals(sdk.contentId())) {
+                                    throw new IllegalStateException("second SDK document/content identity reused");
+                                }
+                                if (host.currentDocument() != candidate.nativeDocument())
+                                    throw new IllegalStateException(
+                                            "native current document changed during SDK observation");
+                            }
+                            check(allowed);
+                            return candidate;
+                        },
+                        deadline,
+                        allowed);
                 if (second != null) return new Result(first, second, 1);
-                Thread.sleep(Math.min(100L, Math.max(1L,
-                    TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
+                Thread.sleep(Math.min(100L, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
             }
         } finally {
             live.set(false);
@@ -254,8 +299,7 @@ public final class OfficialSecondDocumentOpen {
     }
 
     static Document observe(Document first, List<Document> docs, Path expected) {
-        if (docs.isEmpty() || docs.size() > 2) throw new IllegalStateException(
-            "unexpected model document count");
+        if (docs.isEmpty() || docs.size() > 2) throw new IllegalStateException("unexpected model document count");
         Document original = null;
         Document second = null;
         Set<String> ids = new HashSet<>();
@@ -267,31 +311,37 @@ public final class OfficialSecondDocumentOpen {
             if (doc.nativeDocument() == first.nativeDocument()) original = doc;
             else second = doc;
         }
-        if (original == null || !unchanged(first, original)) throw new IllegalStateException(
-            "original document identity or observed relations changed");
-        if (second != null && (second.nativeModel() == first.nativeModel()
-            || !second.file().equals(expected))) throw new IllegalStateException(
-                "second document model object/path differs");
+        if (original == null || !unchanged(first, original))
+            throw new IllegalStateException("original document identity or observed relations changed");
+        if (second != null
+                && (second.nativeModel() == first.nativeModel()
+                        || !second.file().equals(expected)))
+            throw new IllegalStateException("second document model object/path differs");
         return second;
     }
 
     private static boolean unchanged(Document a, Document b) {
-        return a.nativeDocument() == b.nativeDocument() && a.nativeModel() == b.nativeModel()
-            && a.documentId().equals(b.documentId()) && a.contentId().equals(b.contentId())
-            && a.file().equals(b.file()) && a.modelId().equals(b.modelId())
-            && a.dirty() == b.dirty() && a.rawNames().equals(b.rawNames())
-            && a.images().equals(b.images());
+        return a.nativeDocument() == b.nativeDocument()
+                && a.nativeModel() == b.nativeModel()
+                && a.documentId().equals(b.documentId())
+                && a.contentId().equals(b.contentId())
+                && a.file().equals(b.file())
+                && a.modelId().equals(b.modelId())
+                && a.dirty() == b.dirty()
+                && a.rawNames().equals(b.rawNames())
+                && a.images().equals(b.images());
     }
 
     private static void requireFirstSdk(Request request, SdkIdentity identity) {
         if (!request.firstDocumentId().equals(identity.documentId())
-            || !request.firstContentId().equals(identity.contentId())) throw new IllegalStateException(
-                "initial SDK document/content identity changed");
+                || !request.firstContentId().equals(identity.contentId()))
+            throw new IllegalStateException("initial SDK document/content identity changed");
     }
 
     private static String objectId(Object value) {
-        return value == null ? "null" : value.getClass().getName() + "@"
-            + Integer.toHexString(System.identityHashCode(value));
+        return value == null
+                ? "null"
+                : value.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(value));
     }
 
     /** Read-only bounded diagnostics. Editable text/password values are never inspected. */
@@ -304,10 +354,11 @@ public final class OfficialSecondDocumentOpen {
         while (!pending.isEmpty() && items.size() < 48) {
             var component = pending.removeFirst();
             if (!seen.add(component)) continue;
-            String label = component instanceof javax.swing.JLabel value ? value.getText()
-                : component instanceof javax.swing.AbstractButton value ? value.getText() : "";
+            String label = component instanceof javax.swing.JLabel value
+                    ? value.getText()
+                    : component instanceof javax.swing.AbstractButton value ? value.getText() : "";
             items.add(component.getClass().getName() + " bounds=" + component.getBounds()
-                + (label == null || label.isBlank() ? "" : " label=" + diagnosticText(label)));
+                    + (label == null || label.isBlank() ? "" : " label=" + diagnosticText(label)));
             if (component instanceof java.awt.Container container) {
                 for (var child : container.getComponents()) {
                     if (pending.size() + items.size() >= 48) break;
@@ -326,14 +377,15 @@ public final class OfficialSecondDocumentOpen {
 
     private static void checkWindow(Host host, Request request) throws Exception {
         Object actual = host.window();
-        if (actual != request.window()) throw new IllegalStateException(
-            "bound host window differs: expected=" + objectId(request.window()) + " actual=" + objectId(actual));
+        if (actual != request.window())
+            throw new IllegalStateException("bound host window differs: expected=" + objectId(request.window())
+                    + " actual=" + objectId(actual));
     }
 
     private static void checkHost(Host host, Request request) throws Exception {
         checkWindow(host, request);
-        if (host.hasDialog()) throw new IllegalStateException(
-            "dialog requires observation: " + host.dialogDiagnostic());
+        if (host.hasDialog())
+            throw new IllegalStateException("dialog requires observation: " + host.dialogDiagnostic());
     }
 
     private static void check(BooleanSupplier allowed) {
@@ -342,9 +394,11 @@ public final class OfficialSecondDocumentOpen {
         }
     }
 
-    private static <T> T edt(Callable<T> call, long deadline, BooleanSupplier allowed)
-        throws Exception {
-        FutureTask<T> task = new FutureTask<>(() -> { check(allowed); return call.call(); });
+    private static <T> T edt(Callable<T> call, long deadline, BooleanSupplier allowed) throws Exception {
+        FutureTask<T> task = new FutureTask<>(() -> {
+            check(allowed);
+            return call.call();
+        });
         SwingUtilities.invokeLater(task);
         try {
             return task.get(Math.max(1L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -358,16 +412,22 @@ public final class OfficialSecondDocumentOpen {
         Objects.requireNonNull(r);
         requireText(r.firstDocumentId());
         requireText(r.firstContentId());
-        if (r.timeoutMillis() < 1000 || r.timeoutMillis() > 480000
-            || r.taskRoot() == null || r.cmo() == null || !r.taskRoot().isAbsolute()
-            || !r.cmo().isAbsolute() || r.sha256() == null || !r.sha256().matches("[0-9a-f]{64}")) {
+        if (r.timeoutMillis() < 1000
+                || r.timeoutMillis() > 480000
+                || r.taskRoot() == null
+                || r.cmo() == null
+                || !r.taskRoot().isAbsolute()
+                || !r.cmo().isAbsolute()
+                || r.sha256() == null
+                || !r.sha256().matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("invalid second-document request");
         }
         Path root = r.taskRoot().normalize();
         Path file = r.cmo().normalize();
-        if (!file.startsWith(root) || !file.getFileName().toString().endsWith(".cmo3")
-            || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
-            || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+        if (!file.startsWith(root)
+                || !file.getFileName().toString().endsWith(".cmo3")
+                || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException("second CMO must be a task-owned regular .cmo3");
         }
         for (Path p = file; p != null; p = p.getParent()) {
@@ -380,7 +440,7 @@ public final class OfficialSecondDocumentOpen {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         try (var input = Files.newInputStream(p, LinkOption.NOFOLLOW_LINKS)) {
             byte[] bytes = new byte[65536];
-            for (int count; (count = input.read(bytes)) >= 0;) digest.update(bytes, 0, count);
+            for (int count; (count = input.read(bytes)) >= 0; ) digest.update(bytes, 0, count);
         }
         return HexFormat.of().formatHex(digest.digest());
     }
@@ -400,17 +460,19 @@ public final class OfficialSecondDocumentOpen {
             if (SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("preflight on EDT");
             Class<?> app;
             try {
-                app = Class.forName("com.live2d.cubism.CEAppCtrl", false,
-                    Thread.currentThread().getContextClassLoader());
+                app = Class.forName(
+                        "com.live2d.cubism.CEAppCtrl",
+                        false,
+                        Thread.currentThread().getContextClassLoader());
             } catch (ClassNotFoundException missing) {
-                app = Class.forName("com.live2d.cubism.CEAppCtrl", false,
-                    ClassLoader.getSystemClassLoader());
+                app = Class.forName("com.live2d.cubism.CEAppCtrl", false, ClassLoader.getSystemClassLoader());
             }
             appClass = app;
             loader = app.getClassLoader();
             artifact = source(app);
-            if (loader == null || !Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)
-                || !SHA.equals(digest(artifact))) throw new IllegalStateException("official JAR mismatch");
+            if (loader == null
+                    || !Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)
+                    || !SHA.equals(digest(artifact))) throw new IllegalStateException("official JAR mismatch");
             bind("instance", app, "access$get_instance$cp", app, true);
             bind("open", app, "command_open", void.class, false, File.class, boolean.class);
             Class<?> iDocument = type("com.live2d.cubism.doc.IDocument");
@@ -443,11 +505,17 @@ public final class OfficialSecondDocumentOpen {
             bind("rawName", raw, "getName", String.class, false);
             bind("guid", type("com.live2d.type.Guid"), "getUuidString", String.class, false);
             Class<?> image = type("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
-            bind("images", type("com.live2d.cubism.doc.model.texture.modelImage.CModelImageGroup"), "getModelImages", List.class, false);
+            bind(
+                    "images",
+                    type("com.live2d.cubism.doc.model.texture.modelImage.CModelImageGroup"),
+                    "getModelImages",
+                    List.class,
+                    false);
             bind("imageGuid", image, "getGuid", type("com.live2d.type.CModelImageGuid"), false);
             bind("linked", image, "getLinkedRawImageGuids", type("com.live2d.type.CArrayList"), false);
             Class<?> env = type("com.live2d.cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv");
-            Class<?> selector = type("com.live2d.cubism.doc.model.extension.textureInput.inputFilter.CLayerSelectorMap");
+            Class<?> selector =
+                    type("com.live2d.cubism.doc.model.extension.textureInput.inputFilter.CLayerSelectorMap");
             bind("env", image, "getInputFilterEnv", env, false);
             bind("currentRaw", env, "getCurrentImageGuid", rawGuid, false);
             bind("selector", env, "getLayerInputData", selector, false);
@@ -455,7 +523,11 @@ public final class OfficialSecondDocumentOpen {
         }
 
         private static Path source(Class<?> type) throws Exception {
-            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+            return Path.of(type.getProtectionDomain()
+                            .getCodeSource()
+                            .getLocation()
+                            .toURI())
+                    .toRealPath();
         }
 
         private Class<?> type(String name) throws Exception {
@@ -470,12 +542,14 @@ public final class OfficialSecondDocumentOpen {
             }
         }
 
-        private void bind(String key, Class<?> owner, String name, Class<?> result,
-            boolean isStatic, Class<?>... args) throws Exception {
+        private void bind(String key, Class<?> owner, String name, Class<?> result, boolean isStatic, Class<?>... args)
+                throws Exception {
             verify(owner);
             Method method = owner.getDeclaredMethod(name, args);
-            if (method.getReturnType() != result || !Modifier.isPublic(method.getModifiers())
-                || Modifier.isStatic(method.getModifiers()) != isStatic || !method.trySetAccessible()) {
+            if (method.getReturnType() != result
+                    || !Modifier.isPublic(method.getModifiers())
+                    || Modifier.isStatic(method.getModifiers()) != isStatic
+                    || !method.trySetAccessible()) {
                 throw new IllegalStateException("official method shape differs: " + name);
             }
             methods.put(key, method);
@@ -492,7 +566,8 @@ public final class OfficialSecondDocumentOpen {
             return app;
         }
 
-        @Override public Object window() throws Exception {
+        @Override
+        public Object window() throws Exception {
             Object frame = get("cframe", get("frame", app()));
             Window window = (Window) get("window", frame);
             if (window != get("jframe", frame) || !window.isShowing() || !window.isDisplayable()) {
@@ -501,37 +576,59 @@ public final class OfficialSecondDocumentOpen {
             return window;
         }
 
-        @Override public boolean hasDialog() {
+        @Override
+        public boolean hasDialog() {
             if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("dialog read off EDT");
             for (Window w : Window.getWindows()) if (w instanceof Dialog && w.isShowing()) return true;
             return false;
         }
 
-        @Override public String dialogDiagnostic() {
+        @Override
+        public String dialogDiagnostic() {
             if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("dialog read off EDT");
             List<String> values = new ArrayList<>();
-            for (Window w : Window.getWindows()) if (w instanceof Dialog d && w.isShowing()) {
-                values.add("class=" + d.getClass().getName() + " identity=" + objectId(d)
-                    + " owner=" + objectId(d.getOwner()) + " showing=" + d.isShowing()
-                    + " displayable=" + d.isDisplayable() + " modal=" + d.isModal()
-                    + " title=" + diagnosticText(d.getTitle()) + " bounds=" + d.getBounds()
-                    + " type=" + d.getType() + " components=" + componentDiagnostic(d));
-            }
+            for (Window w : Window.getWindows())
+                if (w instanceof Dialog d && w.isShowing()) {
+                    values.add("class=" + d.getClass().getName() + " identity=" + objectId(d)
+                            + " owner=" + objectId(d.getOwner()) + " showing=" + d.isShowing()
+                            + " displayable=" + d.isDisplayable() + " modal=" + d.isModal()
+                            + " title=" + diagnosticText(d.getTitle()) + " bounds=" + d.getBounds()
+                            + " type=" + d.getType() + " components=" + componentDiagnostic(d));
+                }
             return values.toString();
         }
 
-        @Override public Object currentDocument() throws Exception { return get("current", app()); }
-        @Override public Object currentNativeDocument() throws Exception { return get("current", app()); }
-        @Override public void open(Path cmo) throws Exception { get("open", app(), cmo.toFile(), true); }
-        @Override public void undo(Object nativeDocument) throws Exception {
+        @Override
+        public Object currentDocument() throws Exception {
+            return get("current", app());
+        }
+
+        @Override
+        public Object currentNativeDocument() throws Exception {
+            return get("current", app());
+        }
+
+        @Override
+        public void open(Path cmo) throws Exception {
+            get("open", app(), cmo.toFile(), true);
+        }
+
+        @Override
+        public void undo(Object nativeDocument) throws Exception {
             get("undo", app(), nativeDocument);
         }
-        @Override public void redo(Object nativeDocument) throws Exception {
+
+        @Override
+        public void redo(Object nativeDocument) throws Exception {
             get("redo", app(), nativeDocument);
         }
-        private String guid(Object value) throws Exception { return (String) get("guid", value); }
 
-        @Override public List<Document> documents() throws Exception {
+        private String guid(Object value) throws Exception {
+            return (String) get("guid", value);
+        }
+
+        @Override
+        public List<Document> documents() throws Exception {
             List<Document> result = new ArrayList<>();
             for (Object doc : (List<?>) get("docs", app())) {
                 if (doc.getClass() != methods.get("uid").getDeclaringClass()) {
@@ -563,13 +660,22 @@ public final class OfficialSecondDocumentOpen {
                         }
                     }
                 }
-                result.add(new Document(doc, model, (String) get("uid", doc), guid(get("content", doc)),
-                    ((File) get("file", doc)).toPath(), guid(get("modelGuid", model)),
-                    (Boolean) get("dirty", doc), raws, images));
+                result.add(new Document(
+                        doc,
+                        model,
+                        (String) get("uid", doc),
+                        guid(get("content", doc)),
+                        ((File) get("file", doc)).toPath(),
+                        guid(get("modelGuid", model)),
+                        (Boolean) get("dirty", doc),
+                        raws,
+                        images));
             }
             return List.copyOf(result);
         }
     }
 
-    static void verifyShape() throws Exception { new NativeHost(); }
+    static void verifyShape() throws Exception {
+        new NativeHost();
+    }
 }

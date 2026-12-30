@@ -215,11 +215,16 @@ public record RuntimeHostAdapters(
      */
     static RuntimeHostAdapters withVerifiedClipMask(final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
-        if (!ClipMaskVerificationManifest.reviewedCubismVersions().contains(resolver.admittedCubismVersion())
-                || !resolver.authorizes(
+        final boolean authorized = resolver.authorizes(
                         ClipMaskVerificationManifest.ADAPTER_SLICE_ID,
                         ClipMaskVerificationManifest.CAPABILITY_IDS,
-                        ClipMaskVerificationManifest.REQUIRED_ALIASES)) {
+                        ClipMaskVerificationManifest.REQUIRED_ALIASES)
+                || resolver.authorizes(
+                        ClipMaskVerificationManifest.ADAPTER_SLICE_ID,
+                        ClipMaskVerificationManifest.CAPABILITY_IDS,
+                        ClipMaskVerificationManifest.cubism53PlusAliases());
+        if (!ClipMaskVerificationManifest.reviewedCubismVersions().contains(resolver.admittedCubismVersion())
+                || !authorized) {
             throw new IllegalArgumentException("resolver does not authorize the complete clip-mask adapter slice");
         }
         return new RuntimeHostAdapters(

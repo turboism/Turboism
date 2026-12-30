@@ -17,6 +17,15 @@ public interface Alias {
     AliasId id();
 
     /**
+     * Stable Alias GUID (distinct from {@link #id()}); unavailable until the host access implements it.
+     *
+     * @return the guid
+     */
+    default String guid() {
+        throw unavailable("Alias guid");
+    }
+
+    /**
      * Returns this Alias's position within the model's Alias list.
      *
      * @return zero-based Alias list index

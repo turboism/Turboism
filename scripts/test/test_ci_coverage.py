@@ -1505,6 +1505,18 @@ def check_gates(
         "runtime tooling strict javadoc must run in devCheck"
     )
     assert "checkBuildSrcJavadoc" in dev_check, "buildSrc strict javadoc must run in devCheck"
+    assert ":testing:test-support:javadoc" in dev_check, (
+        "test-support strict javadoc must run in devCheck"
+    )
+    assert ":testing:test-support:javadoc" in covered, (
+        "test-support strict javadoc must run on completed commits"
+    )
+    assert "checkInstallerListenerJavadoc" in dev_check, (
+        "installerListener strict javadoc must run in devCheck"
+    )
+    assert "checkInstallerListenerJavadoc" in covered, (
+        "installerListener strict javadoc must run on completed commits"
+    )
     assert "@all-plugin-javadoc" not in dev_check, (
         "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
     )
@@ -1514,13 +1526,22 @@ def check_gates(
     assert "checkPythonLint" in dev_check, "Python lint and formatting must run in devCheck"
     assert "checkPythonTypecheck" in dev_check, "Python static typecheck must run in devCheck"
     typecheck_body = bodies.get("checkPythonTypecheck", [])
+    assert '"scripts/check_python_lint.py"' in typecheck_body, (
+        "checkPythonTypecheck must declare scripts/check_python_lint.py as an input"
+    )
     assert '"scripts/test/python-typecheck-ratchet-allowlist.json"' in typecheck_body, (
         "checkPythonTypecheck must declare scripts/test/python-typecheck-ratchet-allowlist.json as an input"
     )
-    assert '"scripts"' in typecheck_body, (
-        "checkPythonTypecheck must track all non-test Python scripts under scripts/ as inputs"
-    )
+    for active_dir in ("scripts", "packaging", "plugins", "testing"):
+        assert f'"{active_dir}"' in typecheck_body, (
+            f"checkPythonTypecheck must track active Python directory {active_dir}/ as an input"
+        )
     assert "checkScriptRatchets" in dev_check, "script size ratchet gate must run in devCheck"
+    ratchets_body = bodies.get("checkScriptRatchets", [])
+    for managed_dir in ("scripts", "packaging"):
+        assert f'"{managed_dir}"' in ratchets_body, (
+            f"checkScriptRatchets must track managed script directory {managed_dir}/ as an input"
+        )
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
     assert ":runtime:updateUiRegressionTest" in dev_check, (
         "devCheck must cover update and UI regressions"
@@ -2707,17 +2728,12 @@ def self_test_affected_selector() -> None:
         "scripts/verification-sources/templates/Example.java",
         "testing/host-validation/image-archive/src/Example.java",
         "plugins/turbo-mesh/prototypes/texture-regions/Example.java",
+        "validation/probe/Example.java",
     ):
         assert (
             check_formatting_coverage.classify_java_path(active_java, sample_subprojects)
             == "active"
         ), active_java
-    assert (
-        check_formatting_coverage.classify_java_path(
-            "validation/probe/Example.java", sample_subprojects
-        )
-        == "exempt"
-    )
     for uncovered_java in (
         "tools/Example.java",
         "packaging/other/Example.java",
@@ -2785,6 +2801,8 @@ def self_test_affected_selector() -> None:
         "sdk/api-contracts/python-current.json",
         "runtime/src/main/resources/example.json",
         "scripts/shellcheck-warning-baseline.json",
+        "validation/shared/probe-host-mappings.json",
+        "validation/probe/src/META-INF/turboism/plugin.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(
@@ -2794,7 +2812,8 @@ def self_test_affected_selector() -> None:
         ), active_json
     for exempt_json in (
         "testing/fixtures/sample.json",
-        "validation/probe/sample.json",
+        "validation/texture-atlas-current-page/host-ab-summary.json",
+        "validation/cubism-version-matrix/inventory.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(

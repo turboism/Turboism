@@ -710,19 +710,18 @@ final class CubismFacadeOwAndAnimationDelegate {
             public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
                 facade.requireOwWrite(OW_PROJECT_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_OW_PROJECT_AS,
                         CubismOperation.UPDATE_OW_PROJECT,
                         CubismFacadeAdapters.pathFileName(targetFile),
                         "Save OW Project As",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
-                                OW_PROJECT_SAVE_AS,
-                                () -> live.saveProjectAs(targetFile),
-                                result -> result != null && result.projectLoaded()));
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(targetFile),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override
@@ -732,19 +731,18 @@ final class CubismFacadeOwAndAnimationDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = facade.resolveOwWriteTarget(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_OW_PROJECT_AS,
                         CubismOperation.UPDATE_OW_PROJECT,
                         CubismFacadeAdapters.pathFileName(resolvedTarget),
                         "Save OW Project As",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
-                                OW_PROJECT_SAVE_AS,
-                                () -> live.saveProjectAs(resolvedTarget),
-                                result -> result != null && result.projectLoaded()));
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        OW_PROJECT_SAVE_AS,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        result -> result != null && result.projectLoaded());
             }
 
             @Override

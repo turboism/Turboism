@@ -64,9 +64,12 @@ public final class AcpClient implements AutoCloseable {
     private static final String ERROR_DETAILS_KEY = "details";
     private static final int MAX_STDERR_LINE_CHARS = 16 * 1024;
     private static final int MAX_PENDING_REQUESTS = 64;
+    private static final String SET_MODEL = "session/set_model";
+    private static final String MODEL_ID_KEY = "modelId";
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(15);
 
     private final AcpTransport transport;
+    private final ConcurrentHashMap<String, AcpConfigCatalog.LegacyModels> legacyModels = new ConcurrentHashMap<>();
     private final AcpListener listener;
     private final BufferedWriter writer;
     private final Object writeLock = new Object();
@@ -388,15 +391,54 @@ public final class AcpClient implements AutoCloseable {
      * @return the result
      */
     public PendingConfigUpdate setConfigOption(final String sessionId, final String configId, final String value) {
+        final String session = requireText(sessionId, "sessionId", 512);
+        final String id = requireText(configId, "configId", 128);
+        if (AcpConfigCatalog.MODEL_OPTION_ID.equals(id) && legacyModels.containsKey(session)) {
+            final String modelId = requireLegacyModelId(value);
+            final CompletableFuture<Object> request =
+                    request(SET_MODEL, Map.of(SESSION_ID_KEY, session, MODEL_ID_KEY, modelId));
+            return new PendingConfigUpdate(
+                    request, request.thenApply(result -> legacyModelUpdate(session, modelId, result)));
+        }
         final CompletableFuture<Object> request = request(
                 "session/set_config_option",
-                Map.of(
-                        "sessionId", requireText(sessionId, "sessionId", 512),
-                        "configId", requireText(configId, "configId", 128),
-                        "value", requireText(value, "value", 8192)));
+                Map.of(SESSION_ID_KEY, session, "configId", id, "value", requireText(value, "value", 8192)));
         return new PendingConfigUpdate(
                 request,
-                request.thenApply(result -> configOptions(object(result).get("configOptions"))));
+                request.thenApply(result ->
+                        AcpConfigCatalog.parseConfigOptions(object(result).get("configOptions"))));
+    }
+
+    private List<AcpConfigOption> legacyModelUpdate(final String sessionId, final String modelId, final Object result) {
+        final AcpConfigCatalog.LegacyModels current = legacyModels.get(sessionId);
+        if (current == null) {
+            return AcpConfigCatalog.parseConfigOptions(objectOrEmpty(result).get("configOptions"));
+        }
+        final AcpConfigCatalog.LegacyUpdate update =
+                AcpConfigCatalog.updateLegacy(current, modelId, objectOrEmpty(result));
+        legacyModels.put(sessionId, update.state());
+        return update.options();
+    }
+
+    private static String requireLegacyModelId(final String value) {
+        final String modelId = requireText(value, MODEL_ID_KEY, AcpConfigCatalog.MAX_MODEL_ID_CHARS);
+        for (int index = 0; index < modelId.length(); index++) {
+            final char character = modelId.charAt(index);
+            if (Character.isWhitespace(character) || Character.isISOControl(character)) {
+                throw new IllegalArgumentException("modelId is invalid");
+            }
+        }
+        return modelId;
+    }
+
+    static AcpConfigOption modelOption(final List<AcpConfigOption> options) {
+        for (AcpConfigOption option : options) {
+            if (AcpConfigCatalog.MODEL_OPTION_ID.equalsIgnoreCase(option.id())
+                    || AcpConfigCatalog.MODEL_CATEGORY.equalsIgnoreCase(option.category())) {
+                return option;
+            }
+        }
+        return null;
     }
 
     /**
@@ -498,6 +540,7 @@ public final class AcpClient implements AutoCloseable {
         final String target = requireText(sessionId, "sessionId", 512);
         interactiveRouter.cancelPermissions(target);
         await(request("session/close", Map.of("sessionId", target)), timeout);
+        legacyModels.remove(target);
     }
 
     /**
@@ -511,6 +554,7 @@ public final class AcpClient implements AutoCloseable {
         final String target = requireText(sessionId, SESSION_ID_KEY, MAX_SESSION_ID_CHARS);
         interactiveRouter.cancelPermissions(target);
         await(request(SESSION_DELETE, Map.of(SESSION_ID_KEY, target)), timeout);
+        legacyModels.remove(target);
     }
 
     private CompletableFuture<Object> request(final String method, final Object params) {
@@ -685,7 +729,14 @@ public final class AcpClient implements AutoCloseable {
         if (resolvedId == null) {
             throw new IllegalArgumentException("ACP new-session response has an invalid sessionId");
         }
-        return new AcpSession(resolvedId, configOptions(response.get("configOptions")), capabilities, attachment);
+        final AcpConfigCatalog.SessionCatalog catalog =
+                AcpConfigCatalog.parseSession(response.get("configOptions"), response.get("models"));
+        if (catalog.legacy() != null) {
+            legacyModels.put(resolvedId, catalog.legacy());
+        } else {
+            legacyModels.remove(resolvedId);
+        }
+        return new AcpSession(resolvedId, catalog.options(), capabilities, attachment);
     }
 
     /**
@@ -802,6 +853,7 @@ public final class AcpClient implements AutoCloseable {
     private void fail(final AcpException failure) {
         if (!closed.compareAndSet(false, true)) return;
         interactiveRouter.cancelAllAndShutdown();
+        legacyModels.clear();
         completePendingExceptionally(failure);
         closeWriter();
         transport.close();
@@ -818,6 +870,7 @@ public final class AcpClient implements AutoCloseable {
         }
         interactiveRouter.cancelAllAndShutdown();
         completePendingExceptionally(new AcpException("ACP client closed"));
+        legacyModels.clear();
         closeWriter();
         transport.close();
     }

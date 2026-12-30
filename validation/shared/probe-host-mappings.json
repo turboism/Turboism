@@ -1,0 +1,38 @@
+{
+  "format": "turboism.probe-host-mappings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "editProtocol.toggleDialog": {
+      "default": "com.live2d.cubism.doc.webSocket.y",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      },
+      "fields": {
+        "instance": {
+          "default": "a"
+        },
+        "remoteControl": {
+          "default": "p"
+        }
+      },
+      "methods": {
+        "build": {
+          "default": "b",
+          "descriptors": {
+            "default": "(Lcom/live2d/ui/window/V;)V",
+            "overrides": {
+              "5.1.00..5.2.03": "(Lcom/live2d/ui/window/X;)V"
+            }
+          }
+        }
+      }
+    },
+    "paletteReorder.partsTreeTable": {
+      "default": "com.live2d.cubism.view.palette.parts.CPartsTreeTable.g",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    }
+  }
+}
