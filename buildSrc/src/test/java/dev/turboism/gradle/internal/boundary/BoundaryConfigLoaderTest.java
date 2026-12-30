@@ -39,9 +39,15 @@ class BoundaryConfigLoaderTest {
         assertTrue(ratchets.moduleRatchets().containsKey(":event-processor"));
         assertTrue(ratchets.deployablePlugins().containsKey(":plugins:acp"));
         assertTrue(ratchets.sharedPluginLibraries().containsKey(":plugins:shared:declarative-mesh"));
+        assertFalse(ratchets.packageCycleBaselines().containsKey(":bootstrap"));
         ratchets.packageCycleBaselines()
                 .values()
                 .forEach(cycles -> cycles.forEach(cycle -> assertTrue(cycle.size() >= 2)));
+        assertFalse(ratchets.packageEdgeRatchets().isEmpty());
+        ratchets.packageEdgeRatchets().values().forEach(packages -> {
+            assertFalse(packages.isEmpty());
+            packages.values().forEach(limit -> assertTrue(limit.maxOutgoing() != null || limit.maxIncoming() != null));
+        });
 
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
                 BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());
@@ -113,6 +119,11 @@ class BoundaryConfigLoaderTest {
                   "packageCycleBaselines": {
                     ":sdk": [ [ "dev.turboism.sdk.a", "dev.turboism.sdk.b" ] ]
                   },
+                  "packageEdgeRatchets": {
+                    ":sdk": {
+                      "dev.turboism.sdk.a": { "maxOutgoing": 12, "maxIncoming": 7 }
+                    }
+                  },
                   "deployablePlugins": {
                     ":plugins:demo": {
                       "maxFileLines": 1000,
@@ -137,6 +148,18 @@ class BoundaryConfigLoaderTest {
         assertEquals(
                 List.of(List.of("dev.turboism.sdk.a", "dev.turboism.sdk.b")),
                 ratchets.packageCycleBaselines().get(":sdk"));
+        assertEquals(
+                Integer.valueOf(12),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.a")
+                        .maxOutgoing());
+        assertEquals(
+                Integer.valueOf(7),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.a")
+                        .maxIncoming());
         assertEquals(
                 1150,
                 ratchets.deployablePlugins()
@@ -440,5 +463,42 @@ class BoundaryConfigLoaderTest {
         GradleException overlapEx =
                 assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(overlapping, Set.of()));
         assertTrue(overlapEx.getMessage().contains("appears in multiple baseline cycles"));
+    }
+
+    @Test
+    void rejectsMalformedPackageEdgeRatchets(@TempDir Path tempDir) throws IOException {
+        Path emptyLimit = tempDir.resolve("empty-edge-limit.json");
+        Files.writeString(
+                emptyLimit,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageEdgeRatchets\": {\":sdk\": {\"dev.turboism.sdk.plugin\": {}}},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException emptyEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(emptyLimit, Set.of()));
+        assertTrue(emptyEx.getMessage().contains("must specify at least one of 'maxOutgoing' or 'maxIncoming'"));
+
+        Path negativeLimit = tempDir.resolve("negative-edge-limit.json");
+        Files.writeString(
+                negativeLimit,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageEdgeRatchets\": {\":sdk\": {\"dev.turboism.sdk.plugin\": {\"maxOutgoing\": -1}}},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException negEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(negativeLimit, Set.of()));
+        assertTrue(negEx.getMessage().contains("expected non-negative integer"));
     }
 }

@@ -4,6 +4,7 @@ import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.NativeOptimizationHookContributor;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveSpec;
 
@@ -21,7 +22,7 @@ import dev.turboism.bootstrap.WeaveSpec;
  * <p>One instance is created per start attempt, so implementers keep no install-time state outside
  * the handle this type closes.</p>
  */
-public interface VerifiedHookInstaller extends AutoCloseable {
+public interface VerifiedHookInstaller extends NativeOptimizationHookContributor.VerifiedHook {
 
     /**
      * Re-runs the installer's own reviewed-contract gate against the launch facts, so a declarative
@@ -30,7 +31,8 @@ public interface VerifiedHookInstaller extends AutoCloseable {
      * @param context the launch facts for this attempt
      * @return whether this installer's reviewed contract admits the host
      */
-    public boolean admits(InstallContext context);
+    @Override
+    boolean admits(InstallContext context);
 
     /**
      * Installs the weave through {@link VerifiedInstall}.
@@ -38,12 +40,14 @@ public interface VerifiedHookInstaller extends AutoCloseable {
      * @throws Exception when the host is admitted but verification, registration, retransformation or
      *     a post-check fails
      */
-    public void install() throws Exception;
+    @Override
+    void install() throws Exception;
 
     /**
      * Optionally binds runtime-owned services once {@code KernelRuntime} has started.
      *
      * @param environment the runtime-ready hook environment
      */
-    public default void bind(final HookEnvironment environment) {}
+    @Override
+    default void bind(final HookEnvironment environment) {}
 }
