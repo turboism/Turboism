@@ -289,6 +289,82 @@ final class OffEdtMediaFrameExportPipelineTest {
     }
 
     @Test
+    void markAbortedUnblocksProducerWaitingInAcquireSlotWhenQueuedTasksNeverRun() throws Exception {
+        final CountDownLatch blockerEntered = new CountDownLatch(1);
+        final CountDownLatch releaseBlocker = new CountDownLatch(1);
+        final ExecutorService singleWorker =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("turboism-test-slot-abort"));
+        try {
+            singleWorker.submit(() -> {
+                blockerEntered.countDown();
+                try {
+                    releaseBlocker.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(blockerEntered.await(5, TimeUnit.SECONDS));
+
+            final MediaFrameExportPipeline pipeline = MediaFrameExportPipeline.create(
+                    singleWorker, (snapshot, targetFile, quality, useFastDefault, singleFrame) -> {}, 1, false);
+            final BufferedImage img = createPatternImage(8, 8, BufferedImage.TYPE_INT_ARGB, 1);
+            pipeline.acquireSlot();
+            pipeline.submitFrame(
+                    MediaFrameExportPipeline.captureSnapshot(img), tempDir.resolve("queued_0.png"), 100, true);
+
+            final CompletableFuture<Throwable> acquireOutcome = CompletableFuture.supplyAsync(() -> {
+                try {
+                    pipeline.acquireSlot();
+                    return null;
+                } catch (Throwable failure) {
+                    return failure;
+                }
+            });
+
+            pipeline.markAborted(new IOException("External abort while slot exhausted"));
+            final Throwable failure = acquireOutcome.get(5, TimeUnit.SECONDS);
+            assertTrue(failure instanceof IOException, "Expected acquireSlot to unblock with IOException");
+            pipeline.abortAndAwaitQuiescence();
+        } finally {
+            releaseBlocker.countDown();
+            singleWorker.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentSubmissionsDuringWorkerFailureAbortCleanlyWithoutDeadlock() throws Exception {
+        final ExecutorService executor =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("turboism-test-race"));
+        try {
+            final MediaFrameExportPipeline pipeline = MediaFrameExportPipeline.create(
+                    executor,
+                    (snapshot, targetFile, quality, useFastDefault, singleFrame) -> {
+                        if (targetFile.getFileName().toString().equals("race_0003.png")) {
+                            throw new IOException("Simulated failure during active submission");
+                        }
+                    },
+                    8,
+                    false);
+            final BufferedImage img = createPatternImage(8, 8, BufferedImage.TYPE_INT_ARGB, 2);
+            final MediaFrameExportPipeline.FrameSnapshot snapshot = MediaFrameExportPipeline.captureSnapshot(img);
+
+            assertThrows(
+                    IOException.class,
+                    () -> pipeline.runSequence(
+                            64,
+                            idx -> idx,
+                            idx -> tempDir.resolve(String.format(Locale.ROOT, "race_%04d.png", idx)),
+                            (sceneFrame, fallbackFile) -> snapshot,
+                            100,
+                            true));
+            pipeline.abortAndAwaitQuiescence();
+            assertTrue(pipeline.isAborted());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void byteBudgetCalculationRespectsHighResolutionMemoryBounds() {
         final long budget128MiB = 128L * 1024L * 1024L;
         // 4K RGBA frame = 3840 * 2160 * 4 = 33,177,600 bytes (~31.6 MiB) -> max 4 in-flight frames

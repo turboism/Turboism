@@ -428,12 +428,14 @@ public final class MediaFrameExportPipeline {
         Objects.requireNonNull(snapshot, "snapshot");
         Objects.requireNonNull(targetFile, "targetFile");
         final CompletableFuture<Void> completion = new CompletableFuture<>();
-        if (aborted.get()) {
-            inFlightPermits.release();
-            completion.cancel(true);
-            return completion;
+        synchronized (pendingTasks) {
+            if (aborted.get()) {
+                inFlightPermits.release();
+                completion.cancel(true);
+                return completion;
+            }
+            pendingTasks.add(completion);
         }
-        pendingTasks.add(completion);
         final Runnable task = () -> {
             if (!drain.tryEnter()) {
                 inFlightPermits.release();
@@ -542,7 +544,13 @@ public final class MediaFrameExportPipeline {
                 runnable.run();
             }
         });
-        pendingTasks.add(copyFuture);
+        synchronized (pendingTasks) {
+            if (aborted.get()) {
+                copyFuture.cancel(true);
+                return copyFuture;
+            }
+            pendingTasks.add(copyFuture);
+        }
         return copyFuture;
     }
 
@@ -553,7 +561,11 @@ public final class MediaFrameExportPipeline {
      * @throws IOException if any submitted encode or copy task failed
      */
     public void awaitAll() throws IOException {
-        for (final CompletableFuture<Void> task : pendingTasks) {
+        final List<CompletableFuture<Void>> tasks;
+        synchronized (pendingTasks) {
+            tasks = List.copyOf(pendingTasks);
+        }
+        for (final CompletableFuture<Void> task : tasks) {
             try {
                 task.join();
             } catch (CompletionException wrapped) {
@@ -572,8 +584,11 @@ public final class MediaFrameExportPipeline {
      * guaranteed closed before temporary directory cleanup.
      */
     public void abortAndAwaitQuiescence() {
-        aborted.set(true);
+        final boolean newlyAborted = aborted.compareAndSet(false, true);
         drain.markAborted();
+        if (newlyAborted) {
+            inFlightPermits.release(maxInFlightSlots);
+        }
         cancelAllSubmitted();
         drain.awaitQuiescence();
     }
@@ -593,19 +608,27 @@ public final class MediaFrameExportPipeline {
         }
         if (aborted.compareAndSet(false, true)) {
             drain.markAborted();
+            // Unblock any producer waiting in acquireSlot() when queued tasks are cancelled before running.
+            inFlightPermits.release(maxInFlightSlots);
             cancelAllSubmitted();
         }
     }
 
     private void cancelAllSubmitted() {
-        for (final CompletableFuture<Void> future : pendingTasks) {
+        final List<CompletableFuture<Void>> completions;
+        synchronized (pendingTasks) {
+            completions = List.copyOf(pendingTasks);
+        }
+        for (final CompletableFuture<Void> future : completions) {
             future.cancel(true);
         }
+        final List<Future<?>> poolTasks;
         synchronized (submittedPoolTasks) {
-            for (final Future<?> future : submittedPoolTasks) {
-                if (future != null) {
-                    future.cancel(true);
-                }
+            poolTasks = List.copyOf(submittedPoolTasks);
+        }
+        for (final Future<?> future : poolTasks) {
+            if (future != null) {
+                future.cancel(true);
             }
         }
     }

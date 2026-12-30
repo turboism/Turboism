@@ -242,8 +242,8 @@ final class VerifiedMediaExportCommandExecutor {
      *
      * <p>Brackets only host setup, audio collection, per-frame rendering/unpremultiplication/pixel
      * snapshot extraction, and render-context disposal on the Cubism Swing EDT; PNG encoding and
-     * duplicate frame copying execute off the EDT in a bounded parallel {@link FastPngEncoder}
-     * pipeline before returning the staging directory for {@code ffmpeg}.</p>
+     * duplicate frame copying execute off the EDT in a bounded parallel
+     * {@link MediaFrameExportPipeline} before returning the staging directory for {@code ffmpeg}.</p>
      */
     VideoRenderStaging renderVideoFramesOnEdt(final ResolvedEditorFileCommand command) {
         return renderVideoFramesOnEdt(command, MediaFrameExportPipeline::createDefault);
