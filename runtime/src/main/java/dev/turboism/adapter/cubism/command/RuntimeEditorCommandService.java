@@ -332,7 +332,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static CubismOperation semanticOperationOf(final EditorCommand command) {
-        return command == EditorCommand.RELOAD_MODEL ? CubismOperation.RELOAD_DOCUMENT : null;
+        return switch (command) {
+            case RELOAD_MODEL -> CubismOperation.RELOAD_DOCUMENT;
+            case SAVE -> CubismOperation.SAVE_DOCUMENT;
+            case NEW_MODEL -> CubismOperation.OPEN_DOCUMENT;
+            case UNDO -> CubismOperation.UNDO;
+            case REDO -> CubismOperation.REDO;
+            default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
+        };
     }
 
     private static CubismOperation semanticOperationOf(
@@ -353,12 +360,12 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     EXPORT_ANIMATED_GIF,
                     EXPORT_PNG_SEQUENCE,
                     EXPORT_COLLECTED_ANIMATION,
-                    EXPORT_MODEL_PART_PACKAGE -> CubismOperation.EXPORT_PROJECT;
+                    EXPORT_MODEL_PART_PACKAGE,
+                    CSV_EXPORT_MODEL_IDS -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS -> CubismOperation.IMPORT_MODEL_IDS;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> CubismOperation.MANAGE_ANIMATION_RESOURCES;
-            case CSV_EXPORT_MODEL_IDS -> null;
         };
     }
 
