@@ -24,10 +24,6 @@ import java.util.Set;
  */
 final class DirectControllableSourceUndoDecoder {
 
-    private static final String LIVE_LOCAL_NAME = "cubism.editor-model.parameter-controllable-source.local-name";
-    private static final String LIVE_VISIBLE = "cubism.editor-model.parameter-controllable-source.visible";
-    private static final String LIVE_LOCKED = "cubism.editor-model.parameter-controllable-source.locked";
-
     private static final String DIAGNOSTIC_VALUE_UNSUPPORTED = "history.detail.value-unsupported";
 
     private static final Set<String> CONTROLLABLE_TARGET_TYPES = Set.of(

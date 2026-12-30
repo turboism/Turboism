@@ -18,10 +18,6 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     static final String POLYMORPHIC_FALLBACK_DIAGNOSTIC = "history.detail.add-remove-polymorphic-fallback";
 
-    private static final String BASE_CLASS_ALIAS = "cubism.editor-history.semantic.add-remove.class";
-    private static final String IS_ADD_ALIAS = "cubism.editor-history.semantic.add-remove.is-add";
-    private static final String INDEX_ALIAS = "cubism.editor-history.semantic.add-remove.index";
-    private static final String OWNER_ALIAS = "cubism.editor-history.semantic.add-remove.owner";
     private static final String GUID_VALUE_ALIAS = "cubism.editor-model.guid.value";
 
     private static final List<TargetDescriptor> DESCRIPTORS = List.of(
