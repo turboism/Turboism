@@ -31,11 +31,6 @@
       "kind": "method",
       "optional": true
     },
-    "modelingFormAnimationViewClass": {
-      "alias": "cubism.editor-command.modeling.view-context.form-animation.class",
-      "kind": "class",
-      "optional": true
-    },
     "modelingIdString": {
       "alias": "cubism.editor-command.modeling.id.string",
       "kind": "method",
