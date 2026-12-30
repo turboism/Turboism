@@ -115,8 +115,7 @@ def main() -> int:
     require(
         offscreen["alias"] == "cubism.core.model.get-offscreen-rendering"
         and offscreen["role"] == "STRUCTURAL"
-        and offscreen["profiles"]
-        == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"],
+        and offscreen["profiles"] == ["5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"],
         "5.3-only offscreen rendering selector drifted",
     )
     partial_update = selector(roster, "MODEL_PARTIAL_UPDATE")
