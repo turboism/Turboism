@@ -127,7 +127,9 @@ public final class McpClientConfigGenerator {
         out.append("      \"command\": \"java\",\n");
         out.append("      \"args\": [\n");
         for (int index = 0; index < args.size(); index++) {
-            out.append("        \"").append(McpBridgeJson.escape(args.get(index))).append('"');
+            out.append("        \"")
+                    .append(McpBridgeJson.escape(args.get(index)))
+                    .append('"');
             if (index + 1 < args.size()) {
                 out.append(',');
             }
@@ -197,7 +199,9 @@ public final class McpClientConfigGenerator {
         out.append("  \"mcpServers\": {\n");
         out.append("    \"").append(SERVER_NAME).append("\": {\n");
         out.append("      \"type\": \"http\",\n");
-        out.append("      \"url\": \"").append(McpBridgeJson.escape(endpoint.toString())).append("\",\n");
+        out.append("      \"url\": \"")
+                .append(McpBridgeJson.escape(endpoint.toString()))
+                .append("\",\n");
         out.append("      \"headers\": {\n");
         int index = 0;
         for (final Map.Entry<String, String> header : headers.entrySet()) {

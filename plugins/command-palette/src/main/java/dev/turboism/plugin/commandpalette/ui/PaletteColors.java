@@ -97,8 +97,7 @@ final class PaletteColors {
 
     /** Subtle 1px divider color derived from background and foreground. */
     static Color dividerColor(final Color background, final Color foreground) {
-        return TurboismThemeTokens.blend(
-                foreground, background, TurboismThemeTokens.isDark(background) ? 0.20 : 0.16);
+        return TurboismThemeTokens.blend(foreground, background, TurboismThemeTokens.isDark(background) ? 0.20 : 0.16);
     }
 
     /** Subtle pill background for inline keyboard shortcut badges. */

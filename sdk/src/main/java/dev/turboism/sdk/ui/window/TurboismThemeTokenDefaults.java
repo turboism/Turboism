@@ -70,10 +70,8 @@ final class TurboismThemeTokenDefaults {
             new BannerColors(new Color(0x3A1B1E), new Color(0xFFB4AB), new Color(0x8B3A3E));
 
     // Table highlight pairs
-    static final HighlightColors TABLE_HIGHLIGHT_LIGHT =
-            new HighlightColors(new Color(0xFFF4C8), new Color(0x1F2937));
-    static final HighlightColors TABLE_HIGHLIGHT_DARK =
-            new HighlightColors(new Color(0x4A3B12), new Color(0xFFF3C4));
+    static final HighlightColors TABLE_HIGHLIGHT_LIGHT = new HighlightColors(new Color(0xFFF4C8), new Color(0x1F2937));
+    static final HighlightColors TABLE_HIGHLIGHT_DARK = new HighlightColors(new Color(0x4A3B12), new Color(0xFFF3C4));
 
     // HTML / CSS hex helpers
     static final String CODE_BG_LIGHT_HEX = "#f3f4f6";
