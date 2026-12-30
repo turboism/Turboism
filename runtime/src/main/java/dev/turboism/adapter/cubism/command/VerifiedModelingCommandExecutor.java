@@ -252,14 +252,13 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         if (selectedObjects.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String axisAlias =
-                switch (request.axis()) {
-                    case HORIZONTAL -> Aliases.MODELING_REFLECT_AXIS_HORIZONTAL;
-                    case VERTICAL -> Aliases.MODELING_REFLECT_AXIS_VERTICAL;
-                    case BOTH -> Aliases.MODELING_REFLECT_AXIS_BOTH;
-                };
-        final Object axisValue =
-                support.domainCallSites(modeling).staticFieldByAlias(axisAlias).readStatic();
+        final GeneratedCommandDomainCallSites domainSites = support.domainCallSites(modeling);
+        final Object axisValue = (switch (request.axis()) {
+                    case HORIZONTAL -> domainSites.modelingReflectAxisHorizontal();
+                    case VERTICAL -> domainSites.modelingReflectAxisVertical();
+                    case BOTH -> domainSites.modelingReflectAxisBoth();
+                })
+                .readStatic();
         final int undoPosBefore = support.undoPosition(editMode);
         try {
             support.domainCallSites(modeling).modelingReflect().invoke(editMode, axisValue);

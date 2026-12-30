@@ -1547,11 +1547,11 @@
   }, {
     "targetType": "ART_PATH_BINDING",
     "changeOperation": "ADD",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_POINT_BINDINGS"
   }, {
     "targetType": "ART_PATH_BINDING",
     "changeOperation": "REMOVE",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "UPDATE_ART_PATH_POINT_BINDINGS"
   }, {
     "targetType": "WARP_BEZIER_EXTENSION",
     "changeOperation": "ADD",

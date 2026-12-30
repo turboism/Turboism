@@ -125,8 +125,8 @@ public final class ParameterSyncHostValidationPlugin implements TurboismPlugin {
                 observedIds.add(event.parameter().id().value());
             }
         })) {
-            final AuthoringTransactionResult<Void> result = transactions.execute(
-                    AuthoringTransactionOptions.of("Turboism: Parameter Sync Probe"), () -> {
+            final AuthoringTransactionResult<Void> result =
+                    transactions.execute(AuthoringTransactionOptions.of("Turboism: Parameter Sync Probe"), () -> {
                         first.setValue(firstTarget);
                         second.setValue(secondTarget);
                         return null;
@@ -138,8 +138,8 @@ public final class ParameterSyncHostValidationPlugin implements TurboismPlugin {
                     result.successful(),
                     result.successful() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
-            final boolean observedBoth =
-                    observedIds.contains(first.id().value()) && observedIds.contains(second.id().value());
+            final boolean observedBoth = observedIds.contains(first.id().value())
+                    && observedIds.contains(second.id().value());
             assertions.record(
                     "parameterValueEvent.observedBoth",
                     true,

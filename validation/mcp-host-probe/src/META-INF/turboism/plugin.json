@@ -5,36 +5,37 @@
   "name": "MCP Host Validation Probe",
   "version": "0.0.0",
   "description": "Task-local lifecycle probe that closes the exact host after an external MCP client publishes terminal validation evidence.",
-  "entrypoints": [
-    "dev.turboism.validation.mcp.McpHostValidationPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.validation.mcp.McpHostValidationPlugin" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Validation" }
-  ],
+  "authors": [ {
+    "name": "Turboism Validation"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": ["base"]
+    "locales": [ "base" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {"id": "turboism.cubism.model.read", "scope": "application", "reason": "Reads the isolated task model for texture persistence and stored geometry recovery assertions."},
-    {"id": "turboism.cubism.model.write", "scope": "application", "reason": "Exercises texture/ordinary geometry writes, injected rollback and native Undo only on the verified task fixture."},
-    {"id": "turboism.cubism.project.read", "scope": "application", "reason": "Verifies the task-owned document and native history during persistence acceptance."}
-  ],
-  "capabilities": [
-    "validation.mcp.lifecycle"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads the isolated task model for texture persistence and stored geometry recovery assertions."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Exercises texture/ordinary geometry writes, injected rollback and native Undo only on the verified task fixture."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Verifies the task-owned document and native history during persistence acceptance."
+  } ],
+  "capabilities": [ "validation.mcp.lifecycle" ],
   "environment": {
     "requiresCubism": true,
     "ui": "none"
   },
-  "tags": [
-    "validation",
-    "mcp"
-  ],
+  "tags": [ "validation", "mcp" ],
   "category": "integration"
 }

@@ -55,6 +55,7 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -412,6 +413,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.On.class)
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)
+                || subscriptionType.isAssignableFrom(ModelingSoloStateChangedEvent.class)
                 || subscriptionType.isAssignableFrom(MirrorConflictEvent.class)
                 || subscriptionType.isAssignableFrom(MirrorParametersAutoMappedEvent.class)
                 || subscriptionType.isAssignableFrom(MirrorRelationHealthEvent.class)) {

@@ -65,8 +65,7 @@ import javax.swing.filechooser.FileSystemView;
 public final class ProtectedExportHostProbeAgent {
 
     private static final String APP_CTRL = "com.live2d.cubism.CEAppCtrl";
-    private static final String MODELING_DOCUMENT =
-        "com.live2d.cubism.doc.modeling.CModelingDocument";
+    private static final String MODELING_DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String DIALOG_OWNER = "com.live2d.cubism.doc.model.exporter.e";
     private static final String STATE_PATH = "state/dev.turboism.validation.protectedexport";
     private static final String RESULT_NAME = "host-validation-result.properties";
@@ -81,11 +80,12 @@ public final class ProtectedExportHostProbeAgent {
      * instead of being smoothed over.
      */
     private static final String OPTIONS_PEER_5_3 = "com.live2d.ui.swingImpl.u";
+
     private static final String OPTIONS_PEER_5_2 = "com.live2d.ui.swingImpl.u";
     /** Affirmative button labels across the host's localized warning dialogs. */
     private static final java.util.regex.Pattern AFFIRMATIVE_LABEL =
-        java.util.regex.Pattern.compile(
-            "(?i)(yes|ok|确定|是|继续|continue|proceed|save|保存)");
+            java.util.regex.Pattern.compile("(?i)(yes|ok|确定|是|继续|continue|proceed|save|保存)");
+
     private static final String BRIDGE_PREFIX = "turboism.export-settings.dialog.";
     private static final String ATTACH_KEY = BRIDGE_PREFIX + "attach";
     private static final String CANCEL_KEY = BRIDGE_PREFIX + "cancel";
@@ -97,6 +97,7 @@ public final class ProtectedExportHostProbeAgent {
      * a silent veto is the exact regression this probe exists to catch.
      */
     private static final String VETO_DIALOG_NAME = "turboism.export-settings.veto";
+
     private static final AtomicBoolean STARTED = new AtomicBoolean();
 
     private static final long READY_TIMEOUT_MILLIS = 300_000L;
@@ -106,6 +107,7 @@ public final class ProtectedExportHostProbeAgent {
     private static final long QUIESCENCE_MILLIS = 15_000L;
     /** An armed session's terminal veto arrives after the worker unwinds — bound the wait. */
     private static final long VETO_TIMEOUT_MILLIS = 120_000L;
+
     private static final long IDLE_MILLIS = 6_000L;
     private static final long POLL_MILLIS = 200L;
     private static final long EXIT_GRACE_MILLIS = 60_000L;
@@ -114,17 +116,14 @@ public final class ProtectedExportHostProbeAgent {
     private static final int TRIGGER_ATTEMPTS = 3;
     private static final long ATTEMPT_SETTLE_MILLIS = 15_000L;
 
-    private ProtectedExportHostProbeAgent() {
-    }
+    private ProtectedExportHostProbeAgent() {}
 
     public static void premain(final String ignored, final Instrumentation instrumentation) {
         if (!STARTED.compareAndSet(false, true)) {
             return;
         }
         System.out.println("PROTECTED_EXPORT_PROBE_INITIALIZED");
-        final Thread probe = new Thread(
-            () -> run(instrumentation), "turboism-protected-export-probe"
-        );
+        final Thread probe = new Thread(() -> run(instrumentation), "turboism-protected-export-probe");
         probe.setDaemon(true);
         probe.start();
     }
@@ -159,11 +158,9 @@ public final class ProtectedExportHostProbeAgent {
 
             if (phases.contains("dialog")) {
                 ensureTextureAtlas(controller, evidence);
-                final boolean unchecked = phaseUncheckedConfirm(
-                    controller, appCtrl, instrumentation, stateDir, evidence
-                );
-                final boolean rejected =
-                    unchecked && phaseCheckedReject(controller, appCtrl, stateDir, evidence);
+                final boolean unchecked =
+                        phaseUncheckedConfirm(controller, appCtrl, instrumentation, stateDir, evidence);
+                final boolean rejected = unchecked && phaseCheckedReject(controller, appCtrl, stateDir, evidence);
                 if (rejected) {
                     phaseCancel(controller, appCtrl, stateDir, evidence);
                 }
@@ -216,9 +213,7 @@ public final class ProtectedExportHostProbeAgent {
 
     /** Comma-separated phase list; default is the dialog-only evidence run. */
     private static List<String> requestedPhases() {
-        final String raw = System.getProperty(
-            "turboism.validation.protectedExport.phase", "dialog"
-        );
+        final String raw = System.getProperty("turboism.validation.protectedExport.phase", "dialog");
         final List<String> phases = new ArrayList<>();
         for (String token : raw.split(",")) {
             final String phase = token.trim();
@@ -234,21 +229,18 @@ public final class ProtectedExportHostProbeAgent {
     // ------------------------------------------------------------------
 
     private static boolean phaseUncheckedConfirm(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Instrumentation instrumentation,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+            final Object controller,
+            final Class<?> appCtrl,
+            final Instrumentation instrumentation,
+            final Path stateDir,
+            final Evidence evidence) {
         for (int attempt = 1; attempt <= TRIGGER_ATTEMPTS; attempt++) {
             final Set<Window> alreadyVisible = visibleWindows();
             evidence.put("triggerAttempt", Integer.toString(attempt));
             if (!triggerExport(controller, appCtrl, evidence)) {
                 return false;
             }
-            final JDialog settings = awaitExportSettingsDialog(
-                alreadyVisible, stateDir, evidence, "p1a" + attempt
-            );
+            final JDialog settings = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, "p1a" + attempt);
             if (settings == null) {
                 settle(ATTEMPT_SETTLE_MILLIS);
                 continue;
@@ -267,18 +259,12 @@ public final class ProtectedExportHostProbeAgent {
     // ------------------------------------------------------------------
 
     private static boolean phaseCheckedReject(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
         final Set<Window> alreadyVisible = visibleWindows();
         if (!triggerExport(controller, appCtrl, evidence)) {
             return false;
         }
-        final JDialog settings = awaitExportSettingsDialog(
-            alreadyVisible, stateDir, evidence, "p2"
-        );
+        final JDialog settings = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, "p2");
         if (settings == null) {
             evidence.fail("CHECKED_SETTINGS_DIALOG_NOT_OBSERVED");
             return false;
@@ -309,13 +295,11 @@ public final class ProtectedExportHostProbeAgent {
         UnsupportedInjection injection = null;
         try {
             final Object original = readNoArg(controller, "getCurrentDoc");
-            injection = onEdt(() ->
-                injectUnsupportedSources(original, evidence, "checked"));
+            injection = onEdt(() -> injectUnsupportedSources(original, evidence, "checked"));
         } catch (Throwable failure) {
             evidence.put("checkedInjectionFailure", text(failure));
         }
-        evidence.put("checkedUnpinnableInjected",
-            Boolean.toString(injection != null && !injection.injected.isEmpty()));
+        evidence.put("checkedUnpinnableInjected", Boolean.toString(injection != null && !injection.injected.isEmpty()));
         final AbstractButton confirm = confirmButton(settings);
         if (confirm == null) {
             evidence.fail("CHECKED_CONFIRM_BUTTON_MISSING");
@@ -335,12 +319,9 @@ public final class ProtectedExportHostProbeAgent {
         // rejection at once, or the armed session's terminal failure posts the
         // veto dialog. Wait for it; every other new window stays unexpected.
         final List<String> unexpected = new ArrayList<>();
-        awaitVetoDialog(alreadyVisible, settings, unexpected, stateDir, evidence,
-            "checkedVeto", "checkedReject");
+        awaitVetoDialog(alreadyVisible, settings, unexpected, stateDir, evidence, "checkedVeto", "checkedReject");
         evidence.put("checkedPostDecisionDialogs", String.join(" -> ", unexpected));
-        evidence.put(
-            "checkedNoContinuation", Boolean.toString(unexpected.isEmpty())
-        );
+        evidence.put("checkedNoContinuation", Boolean.toString(unexpected.isEmpty()));
         if (settings.isVisible()) {
             dismiss(settings);
             evidence.put("checkedSettingsStillOpen", "dismissed");
@@ -365,18 +346,12 @@ public final class ProtectedExportHostProbeAgent {
     // ------------------------------------------------------------------
 
     private static void phaseCancel(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
         final Set<Window> alreadyVisible = visibleWindows();
         if (!triggerExport(controller, appCtrl, evidence)) {
             return;
         }
-        final JDialog settings = awaitExportSettingsDialog(
-            alreadyVisible, stateDir, evidence, "p3"
-        );
+        final JDialog settings = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, "p3");
         if (settings == null) {
             evidence.fail("CANCEL_SETTINGS_DIALOG_NOT_OBSERVED");
             return;
@@ -415,11 +390,7 @@ public final class ProtectedExportHostProbeAgent {
     // admitted only after this evidence exists.
     // ------------------------------------------------------------------
 
-    private static void phaseCopyBinding(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+    private static void phaseCopyBinding(final Object controller, final Path stateDir, final Evidence evidence) {
         copySession(controller, evidence, "copy.", null);
     }
 
@@ -436,13 +407,8 @@ public final class ProtectedExportHostProbeAgent {
     // or guard failure rejects the run before or during mutation.
     // ------------------------------------------------------------------
 
-    private static void phaseFlatten(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        copySession(controller, evidence, "flat.", scope ->
-            flattenSupportedDeformers(controller, scope, evidence));
+    private static void phaseFlatten(final Object controller, final Path stateDir, final Evidence evidence) {
+        copySession(controller, evidence, "flat.", scope -> flattenSupportedDeformers(controller, scope, evidence));
     }
 
     // ------------------------------------------------------------------
@@ -462,13 +428,8 @@ public final class ProtectedExportHostProbeAgent {
     // ------------------------------------------------------------------
 
     private static void phaseExport(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        phaseExportRun(controller, appCtrl, stateDir, evidence, "exp.", false,
-            false, false, false);
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
+        phaseExportRun(controller, appCtrl, stateDir, evidence, "exp.", false, false, false, false);
     }
 
     /**
@@ -479,13 +440,8 @@ public final class ProtectedExportHostProbeAgent {
      * the unsaved edit survives the copy round-trip.
      */
     private static void phaseExportDirty(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        phaseExportRun(controller, appCtrl, stateDir, evidence, "dexp.", true,
-            false, false, false);
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
+        phaseExportRun(controller, appCtrl, stateDir, evidence, "dexp.", true, false, false, false);
     }
 
     /**
@@ -496,13 +452,8 @@ public final class ProtectedExportHostProbeAgent {
      * drawable references, and the live document's Glue is untouched.
      */
     private static void phaseExportGlue(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        phaseExportRun(controller, appCtrl, stateDir, evidence, "gexp.", false,
-            true, false, false);
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
+        phaseExportRun(controller, appCtrl, stateDir, evidence, "gexp.", false, true, false, false);
     }
 
     /**
@@ -512,13 +463,8 @@ public final class ProtectedExportHostProbeAgent {
      * IDs exactly reproduce the censused set.
      */
     private static void phaseExportPhysics(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        phaseExportRun(controller, appCtrl, stateDir, evidence, "pexp.", false,
-            false, true, true);
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
+        phaseExportRun(controller, appCtrl, stateDir, evidence, "pexp.", false, false, true, true);
     }
 
     /**
@@ -530,26 +476,20 @@ public final class ProtectedExportHostProbeAgent {
      * any pass-through path runs.
      */
     private static void phaseExportBroad(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
-        phaseExportRun(controller, appCtrl, stateDir, evidence, "bexp.", false,
-            false, false, true);
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
+        phaseExportRun(controller, appCtrl, stateDir, evidence, "bexp.", false, false, false, true);
     }
 
     private static void phaseExportRun(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix,
-        final boolean dirty,
-        final boolean glue,
-        final boolean physicsOutput,
-        final boolean placeMeshes
-    ) {
+            final Object controller,
+            final Class<?> appCtrl,
+            final Path stateDir,
+            final Evidence evidence,
+            final String prefix,
+            final boolean dirty,
+            final boolean glue,
+            final boolean physicsOutput,
+            final boolean placeMeshes) {
         try {
             final Object original = readNoArg(controller, "getCurrentDoc");
             if (original == null || !isA(original.getClass(), MODELING_DOCUMENT)) {
@@ -557,8 +497,7 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final Object content = readNoArg(original, "getFileContent");
-            final Object fileObj =
-                content == null ? null : readNoArg(content, "getFile");
+            final Object fileObj = content == null ? null : readNoArg(content, "getFile");
             if (!(fileObj instanceof File originalFile) || !originalFile.isFile()) {
                 evidence.fail("EXP_ORIGINAL_FILE_MISSING");
                 return;
@@ -572,8 +511,8 @@ public final class ProtectedExportHostProbeAgent {
                 // oracle would have nothing to compare. Shelf-pack the model
                 // images into the atlas and relink each mesh to TEXTURE_ATLAS —
                 // in-memory only; the source file stays byte-identical.
-                final String placement = onEdtBounded(APPLY_STEP_MILLIS,
-                    () -> placeAllMeshesIntoAtlas(controller, evidence, prefix));
+                final String placement =
+                        onEdtBounded(APPLY_STEP_MILLIS, () -> placeAllMeshesIntoAtlas(controller, evidence, prefix));
                 evidence.put(prefix + "meshPlacement", placement);
             }
             if (physicsOutput) {
@@ -581,18 +520,12 @@ public final class ProtectedExportHostProbeAgent {
                 // IDs so the published physics3.json can prove identity
                 // obfuscation (canonical positional IDs + hash-token names)
                 // and unchanged parameter references.
-                final List<String> physicsIds = onEdtBounded(APPLY_STEP_MILLIS,
-                    () -> physicsSettingIds(original));
-                evidence.put(prefix + "censusPhysicsIds",
-                    String.join(",", physicsIds));
-                final List<String> physicsNames = onEdtBounded(APPLY_STEP_MILLIS,
-                    () -> physicsSettingNames(original));
-                evidence.put(prefix + "censusPhysicsNames",
-                    String.join(",", physicsNames));
-                final List<String> parameterIds = onEdtBounded(APPLY_STEP_MILLIS,
-                    () -> modelParameterIds(original));
-                evidence.put(prefix + "censusParameterIds",
-                    String.join(",", parameterIds));
+                final List<String> physicsIds = onEdtBounded(APPLY_STEP_MILLIS, () -> physicsSettingIds(original));
+                evidence.put(prefix + "censusPhysicsIds", String.join(",", physicsIds));
+                final List<String> physicsNames = onEdtBounded(APPLY_STEP_MILLIS, () -> physicsSettingNames(original));
+                evidence.put(prefix + "censusPhysicsNames", String.join(",", physicsNames));
+                final List<String> parameterIds = onEdtBounded(APPLY_STEP_MILLIS, () -> modelParameterIds(original));
+                evidence.put(prefix + "censusParameterIds", String.join(",", parameterIds));
             }
             if (glue) {
                 // Glue variant: build one real Glue relation on the live model
@@ -609,8 +542,7 @@ public final class ProtectedExportHostProbeAgent {
                     return;
                 }
             } else if (!glue && !placeMeshes) {
-                final Object modifiedCheck =
-                    readNoArg(content, "isModifiedAfterSaving");
+                final Object modifiedCheck = readNoArg(content, "isModifiedAfterSaving");
                 if (Boolean.TRUE.equals(modifiedCheck)) {
                     // The clean-fixture variant must start clean; a dirty
                     // baseline here means fixture setup, not the export path,
@@ -619,8 +551,7 @@ public final class ProtectedExportHostProbeAgent {
                     return;
                 }
             }
-            final DocumentState before =
-                snapshotDocument(original, evidence, prefix + "orig");
+            final DocumentState before = snapshotDocument(original, evidence, prefix + "orig");
             evidence.put(prefix + "origFile", originalFile.getAbsolutePath());
             evidence.put(prefix + "origFileSha256", sha256(originalFile));
 
@@ -632,8 +563,7 @@ public final class ProtectedExportHostProbeAgent {
             // transformer replaces whatever is picked with the staged output
             // anyway, so both picks stay inside the task-owned export-out.
             final File pick = exportOut.toFile();
-            final File pickFile =
-                exportOut.resolve("protected-export.moc3").toFile();
+            final File pickFile = exportOut.resolve("protected-export.moc3").toFile();
             evidence.put(prefix + "pick", pick.getAbsolutePath());
 
             final Set<Window> alreadyVisible = visibleWindows();
@@ -641,17 +571,14 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final String phaseTag = prefix.replace(".", "");
-            final JDialog outer = awaitExportSettingsDialog(
-                alreadyVisible, stateDir, evidence, phaseTag + "Outer"
-            );
+            final JDialog outer = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, phaseTag + "Outer");
             if (outer == null) {
                 evidence.fail("EXP_OUTER_DIALOG_NOT_OBSERVED");
                 return;
             }
             inspectSettingsDialog(outer, stateDir, evidence, phaseTag + "Outer");
             final List<JCheckBox> injected = injectedCheckBoxes(outer);
-            evidence.put(
-                prefix + "outerInjectedCheckBoxCount", Integer.toString(injected.size()));
+            evidence.put(prefix + "outerInjectedCheckBoxCount", Integer.toString(injected.size()));
             if (injected.isEmpty()) {
                 evidence.fail("EXP_OUTER_OPTION_MISSING");
                 dismiss(outer);
@@ -681,17 +608,14 @@ public final class ProtectedExportHostProbeAgent {
             evidence.put(prefix + "outerConfirmed", "true");
             waitForHidden(outer);
 
-            final JDialog inner = awaitInnerDialog(
-                controller, alreadyVisible, outer, stateDir, evidence, prefix);
+            final JDialog inner = awaitInnerDialog(controller, alreadyVisible, outer, stateDir, evidence, prefix);
             if (inner == null) {
                 return; // inner wait recorded its own failure evidence
             }
             inspectSettingsDialog(inner, stateDir, evidence, phaseTag + "Inner");
             final int innerInjected = injectedCheckBoxes(inner).size();
-            evidence.put(prefix + "innerInjectedCheckBoxCount",
-                Integer.toString(innerInjected));
-            evidence.put(prefix + "innerInjectedSuppressed",
-                Boolean.toString(innerInjected == 0));
+            evidence.put(prefix + "innerInjectedCheckBoxCount", Integer.toString(innerInjected));
+            evidence.put(prefix + "innerInjectedSuppressed", Boolean.toString(innerInjected == 0));
             if (innerInjected != 0) {
                 // Suppression failed: the inner dialog must be byte-identical to
                 // a native unchecked dialog. Cancel it so the session unwinds.
@@ -703,8 +627,7 @@ public final class ProtectedExportHostProbeAgent {
                 // The physics3 output stays governed by the user's native
                 // checkbox — turn it on here so the staged physics3.json is
                 // exercised against the censused setting IDs.
-                final AbstractButton physicsBox =
-                    findButtonByText(inner, "physics3.json");
+                final AbstractButton physicsBox = findButtonByText(inner, "physics3.json");
                 if (physicsBox == null) {
                     evidence.put(prefix + "physicsOutputCheckbox", "missing");
                     dismiss(inner);
@@ -717,8 +640,7 @@ public final class ProtectedExportHostProbeAgent {
                     return null;
                 });
                 final boolean selected = physicsBox.isSelected();
-                evidence.put(prefix + "physicsOutputChecked",
-                    Boolean.toString(selected));
+                evidence.put(prefix + "physicsOutputChecked", Boolean.toString(selected));
                 if (!selected) {
                     evidence.fail("EXP_PHYSICS_CHECKBOX_NOT_ENABLED");
                     dismiss(inner);
@@ -731,10 +653,8 @@ public final class ProtectedExportHostProbeAgent {
                 // further.
                 final Object baselineContent = content;
                 final Boolean baselineModified = onEdt(() ->
-                    Boolean.valueOf(Boolean.TRUE.equals(
-                        readNoArg(baselineContent, "isModifiedAfterSaving"))));
-                evidence.put(prefix + "postCheckboxModified",
-                    String.valueOf(baselineModified));
+                        Boolean.valueOf(Boolean.TRUE.equals(readNoArg(baselineContent, "isModifiedAfterSaving"))));
+                evidence.put(prefix + "postCheckboxModified", String.valueOf(baselineModified));
             }
             final AbstractButton innerConfirm = confirmButton(inner);
             if (innerConfirm == null) {
@@ -748,11 +668,9 @@ public final class ProtectedExportHostProbeAgent {
             });
             evidence.put(prefix + "innerConfirmed", "true");
             waitForHidden(inner);
-            evidence.put(prefix + "innerHiddenAfterConfirm",
-                Boolean.toString(!inner.isVisible()));
+            evidence.put(prefix + "innerHiddenAfterConfirm", Boolean.toString(!inner.isVisible()));
 
-            final File approved = driveToDestination(inner, pickFile,
-                alreadyVisible, stateDir, evidence, prefix);
+            final File approved = driveToDestination(inner, pickFile, alreadyVisible, stateDir, evidence, prefix);
             if (approved == null) {
                 return; // chooser drive recorded its own failure evidence
             }
@@ -760,50 +678,43 @@ public final class ProtectedExportHostProbeAgent {
             // Dump the published moc3 through the SDK Core so it can be
             // diffed against the unprotected native baseline byte-semantics.
             final Path published = approved.getName().endsWith(".moc3")
-                ? approved.toPath().toAbsolutePath()
-                : approved.toPath().toAbsolutePath().getParent()
-                    .resolve(approved.getName() + ".moc3");
-            dumpMoc3(published, stateDir.resolve("published-moc3.txt"),
-                evidence, prefix);
+                    ? approved.toPath().toAbsolutePath()
+                    : approved.toPath().toAbsolutePath().getParent().resolve(approved.getName() + ".moc3");
+            dumpMoc3(published, stateDir.resolve("published-moc3.txt"), evidence, prefix);
 
             final Object restored = readNoArg(controller, "getCurrentDoc");
-            evidence.put(prefix + "restoredActive",
-                Boolean.toString(restored != null
-                    && System.identityHashCode(restored) == before.docId));
+            evidence.put(
+                    prefix + "restoredActive",
+                    Boolean.toString(restored != null && System.identityHashCode(restored) == before.docId));
             if (restored != null) {
-                final DocumentState after =
-                    snapshotDocument(restored, evidence, prefix + "restored");
-                evidence.put(prefix + "sameLiveDocument",
-                    Boolean.toString(after.docId == before.docId));
+                final DocumentState after = snapshotDocument(restored, evidence, prefix + "restored");
+                evidence.put(prefix + "sameLiveDocument", Boolean.toString(after.docId == before.docId));
                 // For the physics variant the baseline is the state after the
                 // probe's own native checkbox toggle — a legitimate user action
                 // that dirties the document before the session runs.
-                final boolean modifiedBaseline = physicsOutput
-                    && evidence.values.containsKey(prefix + "postCheckboxModified")
-                    ? Boolean.parseBoolean(
-                        evidence.values.get(prefix + "postCheckboxModified"))
-                    : before.modified;
-                evidence.put(prefix + "modifiedPreserved",
-                    Boolean.toString(after.modified == modifiedBaseline));
-                evidence.put(prefix + "undoPreserved",
-                    Boolean.toString(
-                        after.undoSignature.equals(before.undoSignature)));
-                evidence.put(prefix + "selectionPreserved",
-                    Boolean.toString(after.selectionSignature
-                        .equals(before.selectionSignature)));
+                final boolean modifiedBaseline =
+                        physicsOutput && evidence.values.containsKey(prefix + "postCheckboxModified")
+                                ? Boolean.parseBoolean(evidence.values.get(prefix + "postCheckboxModified"))
+                                : before.modified;
+                evidence.put(prefix + "modifiedPreserved", Boolean.toString(after.modified == modifiedBaseline));
+                evidence.put(
+                        prefix + "undoPreserved", Boolean.toString(after.undoSignature.equals(before.undoSignature)));
+                evidence.put(
+                        prefix + "selectionPreserved",
+                        Boolean.toString(after.selectionSignature.equals(before.selectionSignature)));
                 if (dirty) {
                     // The unsaved edit must still be present on the live
                     // original — proving the export neither saved nor reloaded
                     // the document it started from.
-                    evidence.put(prefix + "unsavedEditPreserved",
-                        Boolean.toString(unsavedEditValue(restored)
-                            .equals(evidence.values.get(
-                                prefix + "editedParamMax"))));
+                    evidence.put(
+                            prefix + "unsavedEditPreserved",
+                            Boolean.toString(
+                                    unsavedEditValue(restored).equals(evidence.values.get(prefix + "editedParamMax"))));
                 }
             }
-            evidence.put(prefix + "fileSha256Preserved",
-                Boolean.toString(sha256(originalFile)
-                    .equals(evidence.values.get(prefix + "origFileSha256"))));
+            evidence.put(
+                    prefix + "fileSha256Preserved",
+                    Boolean.toString(sha256(originalFile).equals(evidence.values.get(prefix + "origFileSha256"))));
             if (glue) {
                 recordGlueOutcome(restored, evidence, prefix);
             }
@@ -812,8 +723,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             reportStagingResidue(stateDir, evidence, prefix);
         } catch (Throwable failure) {
-            evidence.fail("EXP_PHASE_FAILURE:" + failure.getClass().getName()
-                + ":" + text(failure));
+            evidence.fail("EXP_PHASE_FAILURE:" + failure.getClass().getName() + ":" + text(failure));
         }
     }
 
@@ -823,15 +733,11 @@ public final class ProtectedExportHostProbeAgent {
      * document's Glue must still hold the exact identity and target references
      * recorded at injection time.
      */
-    private static void recordGlueOutcome(
-        final Object restored,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void recordGlueOutcome(final Object restored, final Evidence evidence, final String prefix) {
         final String glueId = evidence.values.getOrDefault(prefix + "glueId", "");
         boolean inMoc = false;
-        for (String id : evidence.values
-            .getOrDefault(prefix + "moc3GlueIds", "").split(",")) {
+        for (String id :
+                evidence.values.getOrDefault(prefix + "moc3GlueIds", "").split(",")) {
             if (!id.isBlank() && (glueId.equals(id) || id.startsWith("Glue_"))) {
                 inMoc = true;
             }
@@ -840,19 +746,18 @@ public final class ProtectedExportHostProbeAgent {
         final String[] preserved = {"false"};
         try {
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
-                final Object found = restored == null
-                    ? null : findGlue(restored, glueId);
+                final Object found = restored == null ? null : findGlue(restored, glueId);
                 if (found == null) {
                     return null;
                 }
-                preserved[0] = Boolean.toString(
-                    glueId.equals(idString(found))
-                        && evidence.values.getOrDefault(prefix + "glueGuid", "")
-                            .equals(guidString(found))
-                        && evidence.values.getOrDefault(prefix + "glueName", "")
-                            .equals(String.valueOf(readNoArg(found, "getLocalName")))
-                        && evidence.values.getOrDefault(prefix + "glueTargets", "")
-                            .equals(glueTargetSignature(found)));
+                preserved[0] = Boolean.toString(glueId.equals(idString(found))
+                        && evidence.values.getOrDefault(prefix + "glueGuid", "").equals(guidString(found))
+                        && evidence.values
+                                .getOrDefault(prefix + "glueName", "")
+                                .equals(String.valueOf(readNoArg(found, "getLocalName")))
+                        && evidence.values
+                                .getOrDefault(prefix + "glueTargets", "")
+                                .equals(glueTargetSignature(found)));
                 return null;
             });
         } catch (Throwable failure) {
@@ -868,16 +773,11 @@ public final class ProtectedExportHostProbeAgent {
      * proves the staged copy was serialized from memory, not copied from disk.
      * Must run on the EDT; failures land as evidence, not exceptions.
      */
-    private static void applyUnsavedEdit(
-        final Object document,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void applyUnsavedEdit(final Object document, final Evidence evidence, final String prefix) {
         try {
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 final Object source = readNoArg(document, "getModelSource");
-                final Object parameters = source == null
-                    ? null : readNoArg(source, "getAllParameters");
+                final Object parameters = source == null ? null : readNoArg(source, "getAllParameters");
                 if (!(parameters instanceof List<?> list) || list.isEmpty()) {
                     evidence.fail("DIRTY_NO_PARAMETER_SOURCE");
                     return null;
@@ -888,12 +788,9 @@ public final class ProtectedExportHostProbeAgent {
                     evidence.fail("DIRTY_PARAM_MAX_UNREADABLE");
                     return null;
                 }
-                final float bumped =
-                    ((Number) max).floatValue() + 1.0f;
-                invoke(parameter, "setMaxValue",
-                    new Class<?>[] {float.class}, bumped);
-                invoke(document, "updateLastModifiedTime",
-                    new Class<?>[0]);
+                final float bumped = ((Number) max).floatValue() + 1.0f;
+                invoke(parameter, "setMaxValue", new Class<?>[] {float.class}, bumped);
+                invoke(document, "updateLastModifiedTime", new Class<?>[0]);
                 evidence.put(prefix + "editedParamMax", Float.toString(bumped));
                 return null;
             });
@@ -901,8 +798,7 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final Object content = readNoArg(document, "getFileContent");
-            final Object modified = content == null
-                ? null : readNoArg(content, "isModifiedAfterSaving");
+            final Object modified = content == null ? null : readNoArg(content, "isModifiedAfterSaving");
             evidence.put(prefix + "dirtyArmed", String.valueOf(modified));
             if (!Boolean.TRUE.equals(modified)) {
                 evidence.fail("DIRTY_MARKING_FAILED");
@@ -918,8 +814,7 @@ public final class ProtectedExportHostProbeAgent {
             final String[] value = {""};
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 final Object source = readNoArg(document, "getModelSource");
-                final Object parameters = source == null
-                    ? null : readNoArg(source, "getAllParameters");
+                final Object parameters = source == null ? null : readNoArg(source, "getAllParameters");
                 if (!(parameters instanceof List<?> list) || list.isEmpty()) {
                     return null;
                 }
@@ -943,13 +838,12 @@ public final class ProtectedExportHostProbeAgent {
      * so the re-drive can return and the session can fail cleanly.
      */
     private static JDialog awaitInnerDialog(
-        final Object controller,
-        final Set<Window> alreadyVisible,
-        final JDialog outer,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final Object controller,
+            final Set<Window> alreadyVisible,
+            final JDialog outer,
+            final Path stateDir,
+            final Evidence evidence,
+            final String prefix) {
         final Set<Window> seen = new LinkedHashSet<>(alreadyVisible);
         seen.add(outer);
         // The settings window is a plain JDialog titled by the host (the owner
@@ -961,8 +855,7 @@ public final class ProtectedExportHostProbeAgent {
         final long deadline = System.currentTimeMillis() + 240_000L;
         while (System.currentTimeMillis() < deadline) {
             if (!copyAtlas[0]) {
-                copyAtlas[0] =
-                    injectAtlasOnBoundCopy(controller, stateDir, evidence, prefix);
+                copyAtlas[0] = injectAtlasOnBoundCopy(controller, stateDir, evidence, prefix);
             }
             for (Window window : visibleWindows()) {
                 if (seen.contains(window)) {
@@ -971,39 +864,35 @@ public final class ProtectedExportHostProbeAgent {
                 seen.add(window);
                 final String signature = describe(window);
                 observed.add(signature);
-                dumpTree(stateDir.resolve(
-                        "dialog-tree-" + prefix.replace(".", "")
-                            + "Inner-observed-" + observed.size() + ".txt"),
-                    window);
+                dumpTree(
+                        stateDir.resolve("dialog-tree-" + prefix.replace(".", "") + "Inner-observed-" + observed.size()
+                                + ".txt"),
+                        window);
                 // Title match alone identifies the settings window; requiring
                 // native checkboxes here could dismiss the inner dialog if its
                 // tree is still populating when it first becomes visible.
                 if (window instanceof JDialog dialog
-                    && settingsTitle != null
-                    && settingsTitle.equals(dialog.getTitle())) {
+                        && settingsTitle != null
+                        && settingsTitle.equals(dialog.getTitle())) {
                     evidence.put(prefix + "innerObserved", "true");
-                    evidence.put(prefix + "innerObservedBefore",
-                        String.join(" | ", observed));
+                    evidence.put(prefix + "innerObservedBefore", String.join(" | ", observed));
                     return dialog;
                 }
                 // A veto/error dialog blocks the EDT; record then dismiss so the
                 // re-drive unwinds and the session reports its own failure.
                 if (isVetoDialog(window)) {
-                    recordVetoDialog((java.awt.Dialog) window, stateDir,
-                        evidence, prefix + "veto", "innerWait");
+                    recordVetoDialog((java.awt.Dialog) window, stateDir, evidence, prefix + "veto", "innerWait");
                     dismiss((java.awt.Dialog) window);
                     continue;
                 }
-                if (window instanceof java.awt.Dialog dialog
-                    && firstButton(dialog) != null) {
+                if (window instanceof java.awt.Dialog dialog && firstButton(dialog) != null) {
                     dismiss(dialog);
                 }
             }
             sleep(POLL_MILLIS);
         }
         evidence.put(prefix + "innerObserved", "false");
-        evidence.put(prefix + "innerObservedBeforeTimeout",
-            String.join(" | ", observed));
+        evidence.put(prefix + "innerObservedBeforeTimeout", String.join(" | ", observed));
         evidence.fail("EXP_INNER_DIALOG_NOT_OBSERVED");
         return null;
     }
@@ -1015,52 +904,41 @@ public final class ProtectedExportHostProbeAgent {
      * only — the same precedent as {@link #ensureTextureAtlas}.
      */
     private static boolean injectAtlasOnBoundCopy(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final Object controller, final Path stateDir, final Evidence evidence, final String prefix) {
         try {
             // The copy must live under the runtime's own staging root
             // (<home>/state/runtime/protected-export/<session>/file.cmo3). The
             // task directory itself is named protected-export too, so a bare
             // substring match would false-positive on the original document.
-            final Path stagingRoot = stateDir.getParent() == null ? null
-                : stateDir.getParent().resolve("runtime").resolve("protected-export");
+            final Path stagingRoot = stateDir.getParent() == null
+                    ? null
+                    : stateDir.getParent().resolve("runtime").resolve("protected-export");
             final Object document = readNoArg(controller, "getCurrentDoc");
             if (document == null || stagingRoot == null) {
                 return false;
             }
             final Object content = readNoArg(document, "getFileContent");
-            final Object bound =
-                content == null ? null : readNoArg(content, "getFile");
+            final Object bound = content == null ? null : readNoArg(content, "getFile");
             if (!(bound instanceof File boundFile)
-                || !boundFile.toPath().toAbsolutePath().normalize()
-                    .startsWith(stagingRoot)) {
+                    || !boundFile.toPath().toAbsolutePath().normalize().startsWith(stagingRoot)) {
                 return false;
             }
             evidence.put(prefix + "copyBoundPath", boundFile.getAbsolutePath());
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 final Object source = readNoArg(document, "getModelSource");
-                final Object manager =
-                    source == null ? null : readNoArg(source, "getTextureManager");
-                final Object atlases =
-                    manager == null ? null : readNoArg(manager, "getTextureAtlases");
+                final Object manager = source == null ? null : readNoArg(source, "getTextureManager");
+                final Object atlases = manager == null ? null : readNoArg(manager, "getTextureAtlases");
                 if (!(atlases instanceof List<?> list) || !list.isEmpty()) {
                     evidence.put(prefix + "copyAtlasInjected", "not-needed");
                     return null;
                 }
-                final Class<?> atlasType = Class.forName(
-                    "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-                final java.lang.reflect.Constructor<?> ctor =
-                    atlasType.getDeclaredConstructor(
-                        Class.forName("com.live2d.cubism.doc.model.CModelSource"),
-                        String.class, int.class, int.class);
+                final Class<?> atlasType =
+                        Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+                final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
+                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
                 ctor.setAccessible(true);
-                final Object atlas =
-                    ctor.newInstance(source, "pe-probe-atlas", 1024, 1024);
-                invoke(manager, "addTextureAtlas",
-                    new Class<?>[] {atlasType, int.class}, atlas, 0);
+                final Object atlas = ctor.newInstance(source, "pe-probe-atlas", 1024, 1024);
+                invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
                 evidence.put(prefix + "copyAtlasInjected", "true");
                 return null;
             });
@@ -1078,13 +956,12 @@ public final class ProtectedExportHostProbeAgent {
      * the window carrying a {@code JFileChooser} and is driven to the pick.
      */
     private static File driveToDestination(
-        final JDialog inner,
-        final File pickFile,
-        final Set<Window> alreadyVisible,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final JDialog inner,
+            final File pickFile,
+            final Set<Window> alreadyVisible,
+            final Path stateDir,
+            final Evidence evidence,
+            final String prefix) {
         final Map<Window, Integer> seen = new LinkedHashMap<>();
         for (Window window : alreadyVisible) {
             seen.put(window, Integer.MAX_VALUE);
@@ -1119,22 +996,16 @@ public final class ProtectedExportHostProbeAgent {
                         // Desktop entry; click it like a user would, then
                         // approve a selection inside Desktop. The redirect
                         // transformer replaces the picked File regardless.
-                        final AbstractButton desktopShortcut =
-                            desktopShortcut(target);
+                        final AbstractButton desktopShortcut = desktopShortcut(target);
                         if (desktopShortcut != null) {
                             desktopShortcut.doClick(0);
                         }
                         final File desktop = desktopDir();
-                        if (desktop != null
-                                && target.getDialogType()
-                                    == javax.swing.JFileChooser
-                                        .SAVE_DIALOG) {
+                        if (desktop != null && target.getDialogType() == javax.swing.JFileChooser.SAVE_DIALOG) {
                             target.setCurrentDirectory(desktop);
                             final File current = target.getSelectedFile();
                             final String name =
-                                current != null && !current.isDirectory()
-                                    ? current.getName()
-                                    : pickFile.getName();
+                                    current != null && !current.isDirectory() ? current.getName() : pickFile.getName();
                             approved[0] = new File(desktop, name);
                             target.setSelectedFile(approved[0]);
                         } else if (desktop != null) {
@@ -1157,39 +1028,31 @@ public final class ProtectedExportHostProbeAgent {
                     // disappears so a refused selection is retried or timed out
                     // rather than mistaken for a successful drive.
                     evidence.put(prefix + "chooserDriven", "true");
-                    final long hideDeadline =
-                        System.currentTimeMillis() + 10_000L;
-                    while (System.currentTimeMillis() < hideDeadline
-                            && target.isShowing()) {
+                    final long hideDeadline = System.currentTimeMillis() + 10_000L;
+                    while (System.currentTimeMillis() < hideDeadline && target.isShowing()) {
                         sleep(POLL_MILLIS);
                     }
                     if (!target.isShowing()) {
-                        evidence.put(prefix + "chooserDialogSequence",
-                            String.join(" -> ", sequence));
+                        evidence.put(prefix + "chooserDialogSequence", String.join(" -> ", sequence));
                         return approved[0];
                     }
                     final java.awt.Window carrier = currentCarrier(target);
-                    evidence.put(prefix + "chooserApproveRefused",
-                        carrier == null ? "<detached>" : describe(carrier));
+                    evidence.put(prefix + "chooserApproveRefused", carrier == null ? "<detached>" : describe(carrier));
                 } catch (Throwable failure) {
                     evidence.put(prefix + "chooserDriveFailure", text(failure));
                     evidence.fail("EXP_CHOOSER_DRIVE_FAILED");
                     return null;
                 }
             }
-            clickSettledDialogs(seen, sequence, stateDir, evidence, prefix,
-                "expChooser");
+            clickSettledDialogs(seen, sequence, stateDir, evidence, prefix, "expChooser");
             sleep(POLL_MILLIS);
         }
         evidence.put(prefix + "chooserDriven", "false");
-        evidence.put(prefix + "chooserDialogSequence",
-            String.join(" -> ", sequence));
+        evidence.put(prefix + "chooserDialogSequence", String.join(" -> ", sequence));
         final List<String> open = new ArrayList<>();
         for (Window window : visibleWindows()) {
             open.add(describe(window));
-            dumpTree(stateDir.resolve(
-                    "dialog-tree-expChooser-timeout-" + open.size() + ".txt"),
-                window);
+            dumpTree(stateDir.resolve("dialog-tree-expChooser-timeout-" + open.size() + ".txt"), window);
         }
         evidence.put(prefix + "chooserTimeoutWindows", String.join(" | ", open));
         evidence.fail("EXP_CHOOSER_NOT_OBSERVED");
@@ -1207,21 +1070,19 @@ public final class ProtectedExportHostProbeAgent {
      * deadlock the loop that is supposed to drive that very dialog.
      */
     private static void clickSettledDialogs(
-        final Map<Window, Integer> seen,
-        final List<String> sequence,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix,
-        final String dumpTag
-    ) {
+            final Map<Window, Integer> seen,
+            final List<String> sequence,
+            final Path stateDir,
+            final Evidence evidence,
+            final String prefix,
+            final String dumpTag) {
         for (Window window : visibleWindows()) {
             if (isVetoDialog(window)) {
                 // The veto diagnostic is the session's own visible verdict —
                 // never a continuation window. Record its reason once, then
                 // dismiss so the host can unwind.
                 if (seen.get(window) == null) {
-                    recordVetoDialog((java.awt.Dialog) window, stateDir,
-                        evidence, prefix + "veto", dumpTag);
+                    recordVetoDialog((java.awt.Dialog) window, stateDir, evidence, prefix + "veto", dumpTag);
                 }
                 seen.put(window, Integer.MAX_VALUE);
                 dismiss((java.awt.Dialog) window);
@@ -1230,20 +1091,16 @@ public final class ProtectedExportHostProbeAgent {
             final Integer polls = seen.computeIfAbsent(window, k -> 0);
             if (polls == 0) {
                 sequence.add(describe(window));
-                dumpTree(stateDir.resolve(
-                        "dialog-tree-" + dumpTag + "-" + sequence.size() + ".txt"),
-                    window);
+                dumpTree(stateDir.resolve("dialog-tree-" + dumpTag + "-" + sequence.size() + ".txt"), window);
             }
-            if (polls == Integer.MAX_VALUE || polls < 5
-                    || !(window instanceof java.awt.Dialog dialog)) {
+            if (polls == Integer.MAX_VALUE || polls < 5 || !(window instanceof java.awt.Dialog dialog)) {
                 if (polls != Integer.MAX_VALUE) {
                     seen.put(window, polls + 1);
                 }
                 continue;
             }
             final AbstractButton confirm = confirmButton(dialog);
-            final AbstractButton click =
-                confirm != null ? confirm : firstButton(dialog);
+            final AbstractButton click = confirm != null ? confirm : firstButton(dialog);
             if (click != null) {
                 java.awt.EventQueue.invokeLater(() -> click.doClick(0));
                 evidence.put(prefix + "intermediateClicked", describe(window));
@@ -1274,16 +1131,13 @@ public final class ProtectedExportHostProbeAgent {
      * the Wine-guaranteed-writable location a user would pick when the default
      * destination folder rejects the save.
      */
-    private static AbstractButton desktopShortcut(
-        final javax.swing.JFileChooser chooser
-    ) {
+    private static AbstractButton desktopShortcut(final javax.swing.JFileChooser chooser) {
         final java.awt.Window carrier = currentCarrier(chooser);
         final Container root = carrier != null ? carrier : chooser;
         for (Component component : allComponents(root)) {
             if (component instanceof JToggleButton toggle
                     && toggle.getText() != null
-                    && toggle.getText().trim().matches(
-                        "(?i)desktop|桌面|デスクトップ")) {
+                    && toggle.getText().trim().matches("(?i)desktop|桌面|デスクトップ")) {
                 return toggle;
             }
         }
@@ -1299,11 +1153,8 @@ public final class ProtectedExportHostProbeAgent {
         if (home != null && home.isDirectory()) {
             return home;
         }
-        final File desktop =
-            new File(System.getProperty("user.home", "."), "Desktop");
-        return desktop.isDirectory()
-            ? desktop
-            : new File(System.getProperty("user.home", "."));
+        final File desktop = new File(System.getProperty("user.home", "."), "Desktop");
+        return desktop.isDirectory() ? desktop : new File(System.getProperty("user.home", "."));
     }
 
     /**
@@ -1312,19 +1163,15 @@ public final class ProtectedExportHostProbeAgent {
      * the approved pick's real destination for the moc3 and its companions.
      */
     private static void awaitPublished(
-        final File approved,
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final File approved, final Path stateDir, final Evidence evidence, final String prefix) {
         // The chooser-redirect transformer mirrors the approved pick into
         // staging, so publication lands at the approved destination itself:
         // a file pick is the output path; a directory pick gains <name>.moc3
         // beside it in the parent directory.
         final Path approvedPath = approved.toPath().toAbsolutePath();
         final Path moc3 = approved.getName().endsWith(".moc3")
-            ? approvedPath
-            : approvedPath.getParent().resolve(approved.getName() + ".moc3");
+                ? approvedPath
+                : approvedPath.getParent().resolve(approved.getName() + ".moc3");
         evidence.put(prefix + "approvedPick", approvedPath.toString());
         // The export can raise trailing prompts after the chooser (completion
         // notices, overwrite or error dialogs); each parks al.a on the EDT
@@ -1336,38 +1183,32 @@ public final class ProtectedExportHostProbeAgent {
         final List<String> postChooser = new ArrayList<>();
         final long deadline = System.currentTimeMillis() + 300_000L;
         while (System.currentTimeMillis() < deadline) {
-            clickSettledDialogs(seen, postChooser, stateDir, evidence, prefix,
-                "expPostChooser");
+            clickSettledDialogs(seen, postChooser, stateDir, evidence, prefix, "expPostChooser");
             try {
                 if (Files.isRegularFile(moc3) && Files.size(moc3) > 0L) {
                     // Companions may still be streaming in; settle then list.
                     // Trailing modals (progress/completion prompts) must also
                     // be driven closed — a leftover dialog parks the EDT and
                     // blocks the host's exit path after the verdict lands.
-                    final long settleDeadline =
-                        System.currentTimeMillis() + 10_000L;
+                    final long settleDeadline = System.currentTimeMillis() + 10_000L;
                     while (System.currentTimeMillis() < settleDeadline) {
-                        clickSettledDialogs(seen, postChooser, stateDir,
-                            evidence, prefix, "expPostChooser");
+                        clickSettledDialogs(seen, postChooser, stateDir, evidence, prefix, "expPostChooser");
                         sleep(POLL_MILLIS);
                     }
                     final Path parent = moc3.getParent();
                     final List<String> files = new ArrayList<>();
                     try (var walk = Files.walk(parent)) {
                         walk.filter(Files::isRegularFile)
-                            .forEach(p -> files.add(
-                                parent.relativize(p).toString()));
+                                .forEach(p -> files.add(parent.relativize(p).toString()));
                     }
                     evidence.put(prefix + "publishedMoc3", "true");
-                    evidence.put(prefix + "publishedMoc3Bytes",
-                        Long.toString(Files.size(moc3)));
+                    evidence.put(prefix + "publishedMoc3Bytes", Long.toString(Files.size(moc3)));
                     evidence.put(prefix + "publishedFiles", String.join(",", files));
-                    evidence.put(prefix + "publishedModelJson",
-                        Boolean.toString(files.stream().anyMatch(
-                            name -> name.endsWith(".model3.json")
-                                || name.endsWith(".cdi3.json"))));
-                    evidence.put(prefix + "postChooserDialogs",
-                        String.join(" -> ", postChooser));
+                    evidence.put(
+                            prefix + "publishedModelJson",
+                            Boolean.toString(files.stream()
+                                    .anyMatch(name -> name.endsWith(".model3.json") || name.endsWith(".cdi3.json"))));
+                    evidence.put(prefix + "postChooserDialogs", String.join(" -> ", postChooser));
                     return;
                 }
             } catch (IOException ignored) {
@@ -1376,8 +1217,7 @@ public final class ProtectedExportHostProbeAgent {
             sleep(POLL_MILLIS);
         }
         evidence.put(prefix + "publishedMoc3", "false");
-        evidence.put(prefix + "postChooserDialogs",
-            String.join(" -> ", postChooser));
+        evidence.put(prefix + "postChooserDialogs", String.join(" -> ", postChooser));
         evidence.fail("EXP_OUTPUT_NOT_PUBLISHED");
     }
 
@@ -1386,22 +1226,17 @@ public final class ProtectedExportHostProbeAgent {
      * directories or copied cmo3 files anywhere under the Turboism state tree
      * after the session ended.
      */
-    private static void reportStagingResidue(
-        final Path stateDir,
-        final Evidence evidence,
-        final String prefix
-    ) {
-        final Path stateRoot = stateDir.getParent() == null
-            ? stateDir : stateDir.getParent().getParent();
+    private static void reportStagingResidue(final Path stateDir, final Evidence evidence, final String prefix) {
+        final Path stateRoot =
+                stateDir.getParent() == null ? stateDir : stateDir.getParent().getParent();
         int residue = 0;
         final List<String> leftovers = new ArrayList<>();
         if (stateRoot != null && Files.isDirectory(stateRoot)) {
             try (var walk = Files.walk(stateRoot, 6)) {
                 for (Path path : walk.toList()) {
-                    final String name = path.getFileName() == null
-                        ? "" : path.getFileName().toString();
-                    if (name.contains("protected-export-")
-                        || (name.endsWith(".cmo3") && name.contains("pe-"))) {
+                    final String name =
+                            path.getFileName() == null ? "" : path.getFileName().toString();
+                    if (name.contains("protected-export-") || (name.endsWith(".cmo3") && name.contains("pe-"))) {
                         residue++;
                         leftovers.add(stateRoot.relativize(path).toString());
                     }
@@ -1412,8 +1247,9 @@ public final class ProtectedExportHostProbeAgent {
         }
         evidence.put(prefix + "stagingResidue", Integer.toString(residue));
         if (!leftovers.isEmpty()) {
-            evidence.put(prefix + "stagingLeftovers",
-                String.join(",", leftovers.subList(0, Math.min(10, leftovers.size()))));
+            evidence.put(
+                    prefix + "stagingLeftovers",
+                    String.join(",", leftovers.subList(0, Math.min(10, leftovers.size()))));
         }
     }
 
@@ -1428,17 +1264,14 @@ public final class ProtectedExportHostProbeAgent {
      * the runner's exit-marker gate.
      */
     private static void phaseExpectReject(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence,
-        final boolean injectUnsupported
-    ) {
+            final Object controller,
+            final Class<?> appCtrl,
+            final Path stateDir,
+            final Evidence evidence,
+            final boolean injectUnsupported) {
         final String prefix = "rej.";
         final String expectedFailure = System.getProperty(
-            "turboism.validation.protectedExport.expectFailure",
-            "protected-export.preflight-failed"
-        );
+                "turboism.validation.protectedExport.expectFailure", "protected-export.preflight-failed");
         evidence.put(prefix + "expectedFailure", expectedFailure);
         UnsupportedInjection injection = null;
         try {
@@ -1448,8 +1281,7 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final Object content = readNoArg(original, "getFileContent");
-            final Object fileObj =
-                content == null ? null : readNoArg(content, "getFile");
+            final Object fileObj = content == null ? null : readNoArg(content, "getFile");
             if (!(fileObj instanceof File originalFile) || !originalFile.isFile()) {
                 evidence.fail("REJ_ORIGINAL_FILE_MISSING");
                 return;
@@ -1464,21 +1296,18 @@ public final class ProtectedExportHostProbeAgent {
                 // pinnable identity semantics — the census cannot pin it, so
                 // the session must reject at preflight with a readable
                 // unpinnable-structure detail rather than publish.
-                injection = onEdt(() ->
-                    injectUnsupportedSources(original, evidence, prefix));
+                injection = onEdt(() -> injectUnsupportedSources(original, evidence, prefix));
                 if (injection == null || injection.injected.isEmpty()) {
                     evidence.fail("REJ_INJECTION_FAILED");
                     return;
                 }
-                evidence.put(prefix + "injectedFamilies",
-                    "art-path=" + injection.unpinnable);
-                evidence.put(prefix + "expectedDetail",
-                    "protected-export.unpinnable-structure:art-path="
-                        + injection.unpinnable);
+                evidence.put(prefix + "injectedFamilies", "art-path=" + injection.unpinnable);
+                evidence.put(
+                        prefix + "expectedDetail",
+                        "protected-export.unpinnable-structure:art-path=" + injection.unpinnable);
             }
             ensureTextureAtlas(controller, evidence);
-            final DocumentState before =
-                snapshotDocument(original, evidence, prefix + "orig");
+            final DocumentState before = snapshotDocument(original, evidence, prefix + "orig");
             evidence.put(prefix + "origFile", originalFile.getAbsolutePath());
             evidence.put(prefix + "origFileSha256", sha256(originalFile));
 
@@ -1486,23 +1315,19 @@ public final class ProtectedExportHostProbeAgent {
             // runtime log; only lines appended after the trigger count.
             final Path turboismLog = turboismLogPath(stateDir);
             evidence.put(prefix + "runtimeLog", turboismLog.toString());
-            final long logMark = Files.isRegularFile(turboismLog)
-                ? Files.size(turboismLog) : 0L;
+            final long logMark = Files.isRegularFile(turboismLog) ? Files.size(turboismLog) : 0L;
 
             final Set<Window> alreadyVisible = visibleWindows();
             if (!triggerExport(controller, appCtrl, evidence)) {
                 return;
             }
-            final JDialog outer = awaitExportSettingsDialog(
-                alreadyVisible, stateDir, evidence, "rejOuter"
-            );
+            final JDialog outer = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, "rejOuter");
             if (outer == null) {
                 evidence.fail("REJ_OUTER_DIALOG_NOT_OBSERVED");
                 return;
             }
             final List<JCheckBox> injected = injectedCheckBoxes(outer);
-            evidence.put(prefix + "outerInjectedCheckBoxCount",
-                Integer.toString(injected.size()));
+            evidence.put(prefix + "outerInjectedCheckBoxCount", Integer.toString(injected.size()));
             if (injected.isEmpty()) {
                 evidence.fail("REJ_OUTER_OPTION_MISSING");
                 dismiss(outer);
@@ -1540,8 +1365,7 @@ public final class ProtectedExportHostProbeAgent {
             final long deadline = System.currentTimeMillis() + 150_000L;
             String terminal = null;
             while (System.currentTimeMillis() < deadline && terminal == null) {
-                clickSettledDialogs(seenDialogs, unexpected, stateDir, evidence,
-                    prefix, "rejWait");
+                clickSettledDialogs(seenDialogs, unexpected, stateDir, evidence, prefix, "rejWait");
                 terminal = sessionTerminalLine(turboismLog, logMark);
                 sleep(POLL_MILLIS);
             }
@@ -1549,67 +1373,53 @@ public final class ProtectedExportHostProbeAgent {
                 // The veto surface is posted off the same terminal report but
                 // can land a poll later; bound the wait so the verdict can
                 // assert it actually appeared.
-                final long vetoDeadline =
-                    System.currentTimeMillis() + QUIESCENCE_MILLIS;
+                final long vetoDeadline = System.currentTimeMillis() + QUIESCENCE_MILLIS;
                 while (!"true".equals(evidence.values.get(prefix + "vetoDialog"))
-                    && System.currentTimeMillis() < vetoDeadline) {
-                    clickSettledDialogs(seenDialogs, unexpected, stateDir,
-                        evidence, prefix, "rejWait");
+                        && System.currentTimeMillis() < vetoDeadline) {
+                    clickSettledDialogs(seenDialogs, unexpected, stateDir, evidence, prefix, "rejWait");
                     sleep(POLL_MILLIS);
                 }
             }
-            evidence.put(prefix + "unexpectedDialogs",
-                String.join(" -> ", unexpected));
+            evidence.put(prefix + "unexpectedDialogs", String.join(" -> ", unexpected));
             if (terminal == null) {
                 evidence.fail("REJ_SESSION_TERMINAL_MISSING");
                 return;
             }
             evidence.put(prefix + "sessionTerminal", terminal);
-            evidence.put(prefix + "sessionFailed",
-                Boolean.toString(terminal.contains("reached=FAILED")));
-            evidence.put(prefix + "sessionPublished",
-                Boolean.toString(terminal.contains("published=true")));
+            evidence.put(prefix + "sessionFailed", Boolean.toString(terminal.contains("reached=FAILED")));
+            evidence.put(prefix + "sessionPublished", Boolean.toString(terminal.contains("published=true")));
             final String failure = terminalField(terminal, "failure=");
-            evidence.put(prefix + "sessionFailureKey",
-                failure == null ? "" : failure);
-            evidence.put(prefix + "failureMatched",
-                Boolean.toString(expectedFailure.equals(failure)));
+            evidence.put(prefix + "sessionFailureKey", failure == null ? "" : failure);
+            evidence.put(prefix + "failureMatched", Boolean.toString(expectedFailure.equals(failure)));
             final String detail = terminalField(terminal, "detail=");
             evidence.put(prefix + "sessionDetail", detail == null ? "" : detail);
             if (injectUnsupported) {
-                final String expectedDetail =
-                    evidence.values.getOrDefault(prefix + "expectedDetail", "");
-                final String vetoMessage =
-                    evidence.values.getOrDefault(prefix + "vetoMessage", "");
-                evidence.put(prefix + "detailMatched",
-                    Boolean.toString(
-                        !expectedDetail.isEmpty()
-                            && expectedDetail.equals(detail)
-                            && vetoMessage.contains(expectedDetail)));
+                final String expectedDetail = evidence.values.getOrDefault(prefix + "expectedDetail", "");
+                final String vetoMessage = evidence.values.getOrDefault(prefix + "vetoMessage", "");
+                evidence.put(
+                        prefix + "detailMatched",
+                        Boolean.toString(!expectedDetail.isEmpty()
+                                && expectedDetail.equals(detail)
+                                && vetoMessage.contains(expectedDetail)));
             }
 
             final Object restored = readNoArg(controller, "getCurrentDoc");
             if (restored != null) {
-                final DocumentState after =
-                    snapshotDocument(restored, evidence, prefix + "restored");
-                evidence.put(prefix + "sameLiveDocument",
-                    Boolean.toString(after.docId == before.docId));
-                evidence.put(prefix + "modifiedPreserved",
-                    Boolean.toString(after.modified == before.modified));
-                evidence.put(prefix + "undoPreserved",
-                    Boolean.toString(
-                        after.undoSignature.equals(before.undoSignature)));
-                evidence.put(prefix + "selectionPreserved",
-                    Boolean.toString(after.selectionSignature
-                        .equals(before.selectionSignature)));
+                final DocumentState after = snapshotDocument(restored, evidence, prefix + "restored");
+                evidence.put(prefix + "sameLiveDocument", Boolean.toString(after.docId == before.docId));
+                evidence.put(prefix + "modifiedPreserved", Boolean.toString(after.modified == before.modified));
+                evidence.put(
+                        prefix + "undoPreserved", Boolean.toString(after.undoSignature.equals(before.undoSignature)));
+                evidence.put(
+                        prefix + "selectionPreserved",
+                        Boolean.toString(after.selectionSignature.equals(before.selectionSignature)));
             }
-            evidence.put(prefix + "fileSha256Preserved",
-                Boolean.toString(sha256(originalFile)
-                    .equals(evidence.values.get(prefix + "origFileSha256"))));
+            evidence.put(
+                    prefix + "fileSha256Preserved",
+                    Boolean.toString(sha256(originalFile).equals(evidence.values.get(prefix + "origFileSha256"))));
             reportStagingResidue(stateDir, evidence, prefix);
         } catch (Throwable failure) {
-            evidence.fail("REJ_PHASE_FAILURE:" + failure.getClass().getName()
-                + ":" + text(failure));
+            evidence.fail("REJ_PHASE_FAILURE:" + failure.getClass().getName() + ":" + text(failure));
         } finally {
             if (injection != null) {
                 try {
@@ -1620,8 +1430,7 @@ public final class ProtectedExportHostProbeAgent {
                     });
                     evidence.put(prefix + "injectionRestored", "true");
                 } catch (Throwable failure) {
-                    evidence.put(prefix + "injectionRestored",
-                        "failed:" + text(failure));
+                    evidence.put(prefix + "injectionRestored", "failed:" + text(failure));
                 }
             }
         }
@@ -1636,10 +1445,7 @@ public final class ProtectedExportHostProbeAgent {
      * the authoring document returns untouched.
      */
     private static UnsupportedInjection injectUnsupportedSources(
-        final Object document,
-        final Evidence evidence,
-        final String prefix
-    ) throws Exception {
+            final Object document, final Evidence evidence, final String prefix) throws Exception {
         final Object source = readNoArg(document, "getModelSource");
         if (source == null) {
             return null;
@@ -1647,8 +1453,7 @@ public final class ProtectedExportHostProbeAgent {
         final UnsupportedInjection injection = new UnsupportedInjection();
         final Object drawableSet = readNoArg(source, "getDrawableSourceSet");
         @SuppressWarnings("unchecked")
-        final List<Object> drawables = drawableSet == null ? null
-            : (List<Object>) readNoArg(drawableSet, "getSources");
+        final List<Object> drawables = drawableSet == null ? null : (List<Object>) readNoArg(drawableSet, "getSources");
         if (drawables == null) {
             return null;
         }
@@ -1657,24 +1462,20 @@ public final class ProtectedExportHostProbeAgent {
         // pin it, so admission must reject at preflight with
         // unpinnable-structure:art-path=N — before any copy bind, so the
         // in-memory member never has to serialize.
-        final Class<?> artPathType = Class.forName(
-            "com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource");
-        final java.lang.reflect.Constructor<?> artPathCtor =
-            artPathType.getDeclaredConstructor();
+        final Class<?> artPathType = Class.forName("com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource");
+        final java.lang.reflect.Constructor<?> artPathCtor = artPathType.getDeclaredConstructor();
         artPathCtor.setAccessible(true);
         final Object artPath = artPathCtor.newInstance();
         // setGuid is Kotlin null-checked, so the identity is stripped through
         // the backing field instead.
-        final Field guidField = Class.forName(
-            "com.live2d.cubism.doc.model.drawable.ACDrawableSource")
-            .getDeclaredField("guid");
+        final Field guidField = Class.forName("com.live2d.cubism.doc.model.drawable.ACDrawableSource")
+                .getDeclaredField("guid");
         guidField.setAccessible(true);
         guidField.set(artPath, null);
         drawables.add(artPath);
         injection.injected.add(new InjectSlot(drawables, artPath));
         injection.unpinnable++;
-        evidence.put(prefix + "injectedCount",
-            Integer.toString(injection.injected.size()));
+        evidence.put(prefix + "injectedCount", Integer.toString(injection.injected.size()));
         return injection;
     }
 
@@ -1736,9 +1537,9 @@ public final class ProtectedExportHostProbeAgent {
      * scraping to a single array inside the physics3 document.
      */
     private static String jsonArraySlice(final String content, final String key) {
-        final java.util.regex.Matcher keyMatcher = java.util.regex.Pattern
-            .compile("\"" + java.util.regex.Pattern.quote(key) + "\"\\s*:")
-            .matcher(content);
+        final java.util.regex.Matcher keyMatcher = java.util.regex.Pattern.compile(
+                        "\"" + java.util.regex.Pattern.quote(key) + "\"\\s*:")
+                .matcher(content);
         if (!keyMatcher.find()) {
             return "";
         }
@@ -1766,11 +1567,7 @@ public final class ProtectedExportHostProbeAgent {
      * {@code Physics_<hash>} tokens — and whose parameter references reproduce
      * the authored parameter ID set verbatim.
      */
-    private static void recordPhysicsOutcome(
-        final File approved,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void recordPhysicsOutcome(final File approved, final Evidence evidence, final String prefix) {
         final Path parent = approved.toPath().toAbsolutePath().getParent();
         Path physics3 = null;
         try (java.util.stream.Stream<Path> files = Files.list(parent)) {
@@ -1783,8 +1580,7 @@ public final class ProtectedExportHostProbeAgent {
             evidence.put(prefix + "physics3ReadFailure", text(failure));
             return;
         }
-        evidence.put(prefix + "physics3Published",
-            Boolean.toString(physics3 != null));
+        evidence.put(prefix + "physics3Published", Boolean.toString(physics3 != null));
         if (physics3 == null) {
             return;
         }
@@ -1792,14 +1588,16 @@ public final class ProtectedExportHostProbeAgent {
             final String content = Files.readString(physics3);
             final List<String> authored = new ArrayList<>();
             for (String id : evidence.values
-                .getOrDefault(prefix + "censusPhysicsIds", "").split(",")) {
+                    .getOrDefault(prefix + "censusPhysicsIds", "")
+                    .split(",")) {
                 if (!id.isBlank()) {
                     authored.add(id);
                 }
             }
             final List<String> authoredNames = new ArrayList<>();
             for (String name : evidence.values
-                .getOrDefault(prefix + "censusPhysicsNames", "").split(",")) {
+                    .getOrDefault(prefix + "censusPhysicsNames", "")
+                    .split(",")) {
                 if (!name.isBlank()) {
                     authoredNames.add(name);
                 }
@@ -1807,28 +1605,24 @@ public final class ProtectedExportHostProbeAgent {
             // Scoped to the PhysicsSettings array — Input/Output parameter
             // entries carry their own Id fields elsewhere in the document.
             final String slice = jsonArraySlice(content, "PhysicsSettings").isEmpty()
-                ? jsonArraySlice(content, "physicsSettings")
-                : jsonArraySlice(content, "PhysicsSettings");
-            final java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("\"Id\"\\s*:\\s*\"([^\"]+)\"")
-                .matcher(slice);
+                    ? jsonArraySlice(content, "physicsSettings")
+                    : jsonArraySlice(content, "PhysicsSettings");
+            final java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\"Id\"\\s*:\\s*\"([^\"]+)\"")
+                    .matcher(slice);
             final List<String> ids = new ArrayList<>();
             while (matcher.find()) {
                 ids.add(matcher.group(1));
             }
             java.util.Collections.sort(ids);
             evidence.put(prefix + "publishedPhysics3Ids", String.join(",", ids));
-            final java.util.regex.Pattern canonical = java.util.regex.Pattern
-                .compile("PhysicsSetting\\d+|PhysicsId_[0-9a-f]+");
+            final java.util.regex.Pattern canonical =
+                    java.util.regex.Pattern.compile("PhysicsSetting\\d+|PhysicsId_[0-9a-f]+");
             final boolean canonicalIds = !ids.isEmpty()
-                && ids.size() == authored.size()
-                && ids.stream().allMatch(id -> canonical.matcher(id).matches());
-            evidence.put(prefix + "physics3IdsCanonical",
-                Boolean.toString(canonicalIds));
-            final boolean authoredAbsent = ids.stream()
-                .noneMatch(authored::contains);
-            evidence.put(prefix + "physics3AuthoredIdsAbsent",
-                Boolean.toString(authoredAbsent));
+                    && ids.size() == authored.size()
+                    && ids.stream().allMatch(id -> canonical.matcher(id).matches());
+            evidence.put(prefix + "physics3IdsCanonical", Boolean.toString(canonicalIds));
+            final boolean authoredAbsent = ids.stream().noneMatch(authored::contains);
+            evidence.put(prefix + "physics3AuthoredIdsAbsent", Boolean.toString(authoredAbsent));
             if (!canonicalIds) {
                 evidence.fail("EXP_PHYSICS3_IDS_NOT_CANONICAL");
             }
@@ -1838,52 +1632,43 @@ public final class ProtectedExportHostProbeAgent {
             // Dictionary names must be the planned hash tokens — authored
             // names never serialize.
             final String dictionary = jsonArraySlice(content, "PhysicsDictionary");
-            final java.util.regex.Matcher nameMatcher = java.util.regex.Pattern
-                .compile("\"Name\"\\s*:\\s*\"([^\"]+)\"")
-                .matcher(dictionary);
+            final java.util.regex.Matcher nameMatcher = java.util.regex.Pattern.compile("\"Name\"\\s*:\\s*\"([^\"]+)\"")
+                    .matcher(dictionary);
             final List<String> names = new ArrayList<>();
             while (nameMatcher.find()) {
                 names.add(nameMatcher.group(1));
             }
-            evidence.put(prefix + "publishedPhysics3Names",
-                String.join(",", names));
-            final java.util.regex.Pattern nameToken = java.util.regex.Pattern
-                .compile("Physics_[0-9a-f]+");
+            evidence.put(prefix + "publishedPhysics3Names", String.join(",", names));
+            final java.util.regex.Pattern nameToken = java.util.regex.Pattern.compile("Physics_[0-9a-f]+");
             final boolean namesObfuscated = names.size() == authoredNames.size()
-                && names.stream().allMatch(n -> nameToken.matcher(n).matches())
-                && names.stream().noneMatch(authoredNames::contains);
-            evidence.put(prefix + "physics3NamesObfuscated",
-                Boolean.toString(namesObfuscated));
+                    && names.stream().allMatch(n -> nameToken.matcher(n).matches())
+                    && names.stream().noneMatch(authoredNames::contains);
+            evidence.put(prefix + "physics3NamesObfuscated", Boolean.toString(namesObfuscated));
             if (!namesObfuscated) {
                 evidence.fail("EXP_PHYSICS3_NAMES_NOT_OBFUSCATED");
             }
             // Parameter references inside Source/Destination blocks must equal
             // the authored parameter ID set — obfuscation never remaps them.
-            final java.util.regex.Matcher refMatcher = java.util.regex.Pattern
-                .compile("\"(?:Source|Destination)\"\\s*:\\s*\\{[^}]*"
-                    + "\"Id\"\\s*:\\s*\"([^\"]+)\"")
-                .matcher(content);
+            final java.util.regex.Matcher refMatcher = java.util.regex.Pattern.compile(
+                            "\"(?:Source|Destination)\"\\s*:\\s*\\{[^}]*" + "\"Id\"\\s*:\\s*\"([^\"]+)\"")
+                    .matcher(content);
             final java.util.Set<String> refs = new java.util.TreeSet<>();
             while (refMatcher.find()) {
                 refs.add(refMatcher.group(1));
             }
             final List<String> validParams = new ArrayList<>();
-            final String mocParamsRaw = evidence.values
-                .getOrDefault(prefix + "moc3ParameterIds", "");
+            final String mocParamsRaw = evidence.values.getOrDefault(prefix + "moc3ParameterIds", "");
             final String paramSource = !mocParamsRaw.isBlank()
-                ? mocParamsRaw
-                : evidence.values.getOrDefault(prefix + "censusParameterIds", "");
+                    ? mocParamsRaw
+                    : evidence.values.getOrDefault(prefix + "censusParameterIds", "");
             for (String id : paramSource.split(",")) {
                 if (!id.isBlank()) {
                     validParams.add(id);
                 }
             }
-            final boolean refsPreserved = refs.stream()
-                .allMatch(validParams::contains);
-            evidence.put(prefix + "physics3ParameterRefs",
-                String.join(",", refs));
-            evidence.put(prefix + "physics3ParamRefsPreserved",
-                Boolean.toString(refsPreserved));
+            final boolean refsPreserved = refs.stream().allMatch(validParams::contains);
+            evidence.put(prefix + "physics3ParameterRefs", String.join(",", refs));
+            evidence.put(prefix + "physics3ParamRefsPreserved", Boolean.toString(refsPreserved));
             if (!refsPreserved) {
                 evidence.fail("EXP_PHYSICS3_PARAM_REFS_DRIFTED");
             }
@@ -1897,10 +1682,7 @@ public final class ProtectedExportHostProbeAgent {
      * locale-sensitive surfaces key on stable substrings like
      * {@code "physics3.json"}.
      */
-    private static AbstractButton findButtonByText(
-        final Container root,
-        final String token
-    ) {
+    private static AbstractButton findButtonByText(final Container root, final String token) {
         for (Component component : allComponents(root)) {
             if (component instanceof AbstractButton button) {
                 final String label = button.getText();
@@ -1912,8 +1694,7 @@ public final class ProtectedExportHostProbeAgent {
         return null;
     }
 
-    private record InjectSlot(List<Object> list, Object object) {
-    }
+    private record InjectSlot(List<Object> list, Object object) {}
 
     private static final class UnsupportedInjection {
         final List<InjectSlot> injected = new ArrayList<>();
@@ -1934,53 +1715,47 @@ public final class ProtectedExportHostProbeAgent {
      * intensity 1.0, the keyform grid is attached, and the first mesh vertex
      * pairs are bound 50/50. Must run on the EDT; failures land as evidence.
      */
-    private static void injectGlueFixture(
-        final Object document,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void injectGlueFixture(final Object document, final Evidence evidence, final String prefix) {
         try {
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 final Object source = readNoArg(document, "getModelSource");
-                final List<?> meshes =
-                    source == null ? List.of() : asList(readNoArg(source, "getAllArtMeshes"));
-                final List<?> parts =
-                    source == null ? List.of() : asList(readNoArg(source, "getAllParts"));
+                final List<?> meshes = source == null ? List.of() : asList(readNoArg(source, "getAllArtMeshes"));
+                final List<?> parts = source == null ? List.of() : asList(readNoArg(source, "getAllParts"));
                 if (source == null || meshes.size() < 2 || parts.isEmpty()) {
                     evidence.fail("GEXP_FIXTURE_TOO_SMALL");
                     return null;
                 }
                 final Object meshA = meshes.get(0);
                 final Object meshB = meshes.get(1);
-                final Class<?> modelSourceType =
-                    Class.forName("com.live2d.cubism.doc.model.CModelSource");
-                final Class<?> artMeshType = Class.forName(
-                    "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                final Class<?> glueType = Class.forName(
-                    "com.live2d.cubism.doc.model.affecter.glue.CGlueSource");
-                final Object glue = glueType
-                    .getDeclaredConstructor(modelSourceType, artMeshType, artMeshType)
-                    .newInstance(source, meshA, meshB);
-                invoke(glue, "setLocalName", new Class<?>[] {String.class},
-                    "protected-export-probe-glue");
-                final Class<?> guidType =
-                    Class.forName("com.live2d.type.CAffecterGuid");
-                invoke(glue, "setGuid", new Class<?>[] {guidType},
-                    guidType.getDeclaredConstructor().newInstance());
-                final Class<?> idType =
-                    Class.forName("com.live2d.cubism.doc.model.id.CAffecterId");
-                invoke(glue, "setId", new Class<?>[] {idType},
-                    idType.getDeclaredConstructor(String.class)
-                        .newInstance("ProtectedExportProbeGlue"));
-                final Class<?> vecType =
-                    Class.forName("com.live2d.graphics3d.type.GVector2");
-                invoke(glue, "setTabPosOnCanvas", new Class<?>[] {vecType},
-                    vecType.getDeclaredConstructor(float.class, float.class)
-                        .newInstance(0f, 0f));
+                final Class<?> modelSourceType = Class.forName("com.live2d.cubism.doc.model.CModelSource");
+                final Class<?> artMeshType =
+                        Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+                final Class<?> glueType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlueSource");
+                final Object glue = glueType.getDeclaredConstructor(modelSourceType, artMeshType, artMeshType)
+                        .newInstance(source, meshA, meshB);
+                invoke(glue, "setLocalName", new Class<?>[] {String.class}, "protected-export-probe-glue");
+                final Class<?> guidType = Class.forName("com.live2d.type.CAffecterGuid");
+                invoke(
+                        glue,
+                        "setGuid",
+                        new Class<?>[] {guidType},
+                        guidType.getDeclaredConstructor().newInstance());
+                final Class<?> idType = Class.forName("com.live2d.cubism.doc.model.id.CAffecterId");
+                invoke(
+                        glue,
+                        "setId",
+                        new Class<?>[] {idType},
+                        idType.getDeclaredConstructor(String.class).newInstance("ProtectedExportProbeGlue"));
+                final Class<?> vecType = Class.forName("com.live2d.graphics3d.type.GVector2");
+                invoke(
+                        glue,
+                        "setTabPosOnCanvas",
+                        new Class<?>[] {vecType},
+                        vecType.getDeclaredConstructor(float.class, float.class).newInstance(0f, 0f));
                 // Registration: addPartChild -> setup(modelSource) lands the
                 // source in the affecter set and the part's child list.
-                final Class<?> controllableType = Class.forName(
-                    "com.live2d.cubism.doc.model.ACParameterControllableSource");
+                final Class<?> controllableType =
+                        Class.forName("com.live2d.cubism.doc.model.ACParameterControllableSource");
                 Object partHandler = null;
                 Object part = null;
                 for (Object candidate : parts) {
@@ -1994,43 +1769,39 @@ public final class ProtectedExportHostProbeAgent {
                     evidence.fail("GEXP_NO_PART_HANDLER");
                     return null;
                 }
-                final int childIndex =
-                    asList(readNoArg(part, "getChildGuids")).size();
-                invoke(partHandler, "addPartChild",
-                    new Class<?>[] {controllableType, int.class}, glue, childIndex);
-                final Class<?> formType = Class.forName(
-                    "com.live2d.cubism.doc.model.affecter.glue.CGlueForm");
-                final Class<?> glueInstanceType = Class.forName(
-                    "com.live2d.cubism.doc.model.affecter.glue.CGlue");
-                final Object form = formType
-                    .getDeclaredConstructor(glueType, glueInstanceType)
-                    .newInstance(glue, null);
-                final Class<?> formGuidType =
-                    Class.forName("com.live2d.type.CFormGuid");
-                invoke(form, "setGuid", new Class<?>[] {formGuidType},
-                    formGuidType.getDeclaredConstructor().newInstance());
+                final int childIndex = asList(readNoArg(part, "getChildGuids")).size();
+                invoke(partHandler, "addPartChild", new Class<?>[] {controllableType, int.class}, glue, childIndex);
+                final Class<?> formType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlueForm");
+                final Class<?> glueInstanceType = Class.forName("com.live2d.cubism.doc.model.affecter.glue.CGlue");
+                final Object form = formType.getDeclaredConstructor(glueType, glueInstanceType)
+                        .newInstance(glue, null);
+                final Class<?> formGuidType = Class.forName("com.live2d.type.CFormGuid");
+                invoke(
+                        form,
+                        "setGuid",
+                        new Class<?>[] {formGuidType},
+                        formGuidType.getDeclaredConstructor().newInstance());
                 invoke(form, "setIntensity", new Class<?>[] {float.class}, 1.0f);
-                invoke(readNoArg(glue, "getKeyforms"), "add",
-                    new Class<?>[] {Object.class}, form);
-                final Class<?> gridType = Class.forName(
-                    "com.live2d.cubism.doc.model.interpolator.KeyformGridSource");
-                final Object grid = gridType
-                    .getDeclaredConstructor(controllableType)
-                    .newInstance(glue);
-                final Class<?> markerType =
-                    Class.forName("com.live2d.cubism.doc.model.io.b.c");
+                invoke(readNoArg(glue, "getKeyforms"), "add", new Class<?>[] {Object.class}, form);
+                final Class<?> gridType = Class.forName("com.live2d.cubism.doc.model.interpolator.KeyformGridSource");
+                final Object grid =
+                        gridType.getDeclaredConstructor(controllableType).newInstance(glue);
+                final Class<?> markerType = Class.forName("com.live2d.cubism.doc.model.io.b.c");
                 final Method importDefault = gridType.getDeclaredMethod(
-                    "importCubism21$default", gridType, modelSourceType,
-                    List.class, List.class, markerType, int.class, Object.class);
+                        "importCubism21$default",
+                        gridType,
+                        modelSourceType,
+                        List.class,
+                        List.class,
+                        markerType,
+                        int.class,
+                        Object.class);
                 importDefault.setAccessible(true);
-                importDefault.invoke(null, grid, source, List.of(),
-                    List.of(readNoArg(form, "getGuid")), null, 8, null);
-                invoke(glue, "setKeyformGridSource",
-                    new Class<?>[] {gridType}, grid);
+                importDefault.invoke(null, grid, source, List.of(), List.of(readNoArg(form, "getGuid")), null, 8, null);
+                invoke(glue, "setKeyformGridSource", new Class<?>[] {gridType}, grid);
                 final List<?> pointsA = asList(readNoArg(meshA, "getAllPointRef"));
                 final List<?> pointsB = asList(readNoArg(meshB, "getAllPointRef"));
-                final int pairs =
-                    Math.min(2, Math.min(pointsA.size(), pointsB.size()));
+                final int pairs = Math.min(2, Math.min(pointsA.size(), pointsB.size()));
                 if (pairs < 1) {
                     evidence.fail("GEXP_NO_MESH_POINTS");
                     return null;
@@ -2073,12 +1844,10 @@ public final class ProtectedExportHostProbeAgent {
     /** Finds a Glue source on the document's model by its unchanged ID. */
     private static Object findGlue(final Object document, final String id) {
         final Object source = readNoArg(document, "getModelSource");
-        final Object affecterSet =
-            source == null ? null : readNoArg(source, "getAffecterSourceSet");
+        final Object affecterSet = source == null ? null : readNoArg(source, "getAffecterSourceSet");
         for (Object object : asList(readNoArg(affecterSet, "getSources"))) {
-            if (isA(object.getClass(),
-                    "com.live2d.cubism.doc.model.affecter.glue.CGlueSource")
-                && id.equals(idString(object))) {
+            if (isA(object.getClass(), "com.live2d.cubism.doc.model.affecter.glue.CGlueSource")
+                    && id.equals(idString(object))) {
                 return object;
             }
         }
@@ -2096,19 +1865,14 @@ public final class ProtectedExportHostProbeAgent {
     // dependent on textureState == TEXTURE_ATLAS, so both are recorded.
     // ------------------------------------------------------------------
 
-    private static void phaseCensus(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+    private static void phaseCensus(final Object controller, final Path stateDir, final Evidence evidence) {
         try {
             final List<String> lines = new ArrayList<>();
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 censusCollect(controller, lines);
                 return null;
             });
-            Files.write(stateDir.resolve("census.txt"), lines,
-                StandardCharsets.UTF_8);
+            Files.write(stateDir.resolve("census.txt"), lines, StandardCharsets.UTF_8);
             evidence.put("census.lines", Integer.toString(lines.size()));
         } catch (Throwable failure) {
             evidence.fail("CENSUS_FAILURE:" + text(failure));
@@ -2116,13 +1880,9 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     /** Enumerates the live model source; must run on the EDT. */
-    private static void censusCollect(
-        final Object controller,
-        final List<String> out
-    ) {
+    private static void censusCollect(final Object controller, final List<String> out) {
         final Object document = readNoArg(controller, "getCurrentDoc");
-        final Object source =
-            document == null ? null : readNoArg(document, "getModelSource");
+        final Object source = document == null ? null : readNoArg(document, "getModelSource");
         if (source == null) {
             out.add("error=no-model-source");
             return;
@@ -2140,8 +1900,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             out.add("objects.total=" + objects.size());
             out.add("objects.uniqueGuids=" + uniqueGuids.size());
-            byClass.forEach((name, count) ->
-                out.add("objectClass." + name + "=" + count));
+            byClass.forEach((name, count) -> out.add("objectClass." + name + "=" + count));
         }
         // Parameter sources: evaluable contract + which sources bind them.
         final Map<String, List<String>> bindings = new TreeMap<>();
@@ -2153,16 +1912,11 @@ public final class ProtectedExportHostProbeAgent {
             for (Object parameter : parameters) {
                 final String id = idString(parameter);
                 out.add("param." + index + ".id=" + id);
-                out.add("param." + index + ".name=" + readNoArg(parameter,
-                    "getName"));
-                out.add("param." + index + ".min=" + readNoArg(parameter,
-                    "getMinValue"));
-                out.add("param." + index + ".max=" + readNoArg(parameter,
-                    "getMaxValue"));
-                out.add("param." + index + ".default=" + readNoArg(parameter,
-                    "getDefaultValue"));
-                out.add("param." + index + ".repeat=" + readNoArg(parameter,
-                    "getRepeat"));
+                out.add("param." + index + ".name=" + readNoArg(parameter, "getName"));
+                out.add("param." + index + ".min=" + readNoArg(parameter, "getMinValue"));
+                out.add("param." + index + ".max=" + readNoArg(parameter, "getMaxValue"));
+                out.add("param." + index + ".default=" + readNoArg(parameter, "getDefaultValue"));
+                out.add("param." + index + ".repeat=" + readNoArg(parameter, "getRepeat"));
                 index++;
             }
         }
@@ -2171,22 +1925,17 @@ public final class ProtectedExportHostProbeAgent {
         if (allObjects instanceof List<?> objects) {
             for (Object object : objects) {
                 final Object grid = readNoArg(object, "getKeyformGridSource");
-                final Object bound = grid == null
-                    ? null : readNoArg(grid, "getKeyformBindings");
+                final Object bound = grid == null ? null : readNoArg(grid, "getKeyformBindings");
                 if (!(bound instanceof List<?> list) || list.isEmpty()) {
                     continue;
                 }
                 final String objectId = idString(object);
                 for (Object binding : list) {
-                    final String paramId =
-                        idValueOf(readNoArg(binding, "getParameterId"));
+                    final String paramId = idValueOf(readNoArg(binding, "getParameterId"));
                     final Object keys = readNoArg(binding, "getKeys");
-                    final String keyList = keys instanceof List<?> keyList2
-                        ? join(keyList2) : "?";
-                    bindings.computeIfAbsent(paramId, k -> new ArrayList<>())
-                        .add(objectId);
-                    bindingKeys.merge(paramId, keyList,
-                        (a, b) -> a.contains(b) ? a : a + "|" + b);
+                    final String keyList = keys instanceof List<?> keyList2 ? join(keyList2) : "?";
+                    bindings.computeIfAbsent(paramId, k -> new ArrayList<>()).add(objectId);
+                    bindingKeys.merge(paramId, keyList, (a, b) -> a.contains(b) ? a : a + "|" + b);
                 }
             }
             bindings.forEach((paramId, sources) -> {
@@ -2203,35 +1952,27 @@ public final class ProtectedExportHostProbeAgent {
             int atlasState = 0;
             for (Object mesh : meshes) {
                 final String meshPrefix = "artMesh." + index + ".";
-                out.add(meshPrefix + "guid="
-                    + guidString(mesh));
-                out.add(meshPrefix + "id="
-                    + idString(mesh));
+                out.add(meshPrefix + "guid=" + guidString(mesh));
+                out.add(meshPrefix + "id=" + idString(mesh));
                 out.add(meshPrefix + "name=" + readNoArg(mesh, "getLocalName"));
                 final Object state = readNoArg(mesh, "getTextureState");
                 out.add(meshPrefix + "textureState=" + state);
                 if ("TEXTURE_ATLAS".equals(String.valueOf(state))) {
                     atlasState++;
                 }
-                final Object extension =
-                    readNoArg(mesh, "getTextureInputExtension");
-                final Object input = extension == null
-                    ? null : readNoArg(extension, "getCurrentTextureInputData");
-                out.add(meshPrefix + "textureInput=" + (input == null
-                    ? "<none>" : input.getClass().getSimpleName()));
-                final Object modelImageGuid = input == null
-                    ? null : readNoArg(input, "getModelImageGuid");
+                final Object extension = readNoArg(mesh, "getTextureInputExtension");
+                final Object input = extension == null ? null : readNoArg(extension, "getCurrentTextureInputData");
+                out.add(meshPrefix + "textureInput="
+                        + (input == null ? "<none>" : input.getClass().getSimpleName()));
+                final Object modelImageGuid = input == null ? null : readNoArg(input, "getModelImageGuid");
                 if (modelImageGuid != null) {
-                    out.add(meshPrefix + "modelImage="
-                        + uuidOf(modelImageGuid));
+                    out.add(meshPrefix + "modelImage=" + uuidOf(modelImageGuid));
                 }
-                final Object parents =
-                    readNoArg(mesh, "getAllParentDeformers");
+                final Object parents = readNoArg(mesh, "getAllParentDeformers");
                 if (parents instanceof Iterable<?> chain) {
                     final List<String> links = new ArrayList<>();
                     for (Object deformer : chain) {
-                        links.add(idString(deformer)
-                            + ":" + deformer.getClass().getSimpleName());
+                        links.add(idString(deformer) + ":" + deformer.getClass().getSimpleName());
                     }
                     out.add(meshPrefix + "deformerChain=" + join(links));
                 }
@@ -2245,14 +1986,10 @@ public final class ProtectedExportHostProbeAgent {
             out.add("deformers.count=" + deformers.size());
             int index = 0;
             for (Object deformer : deformers) {
-                out.add("deformer." + index + ".guid="
-                    + guidString(deformer));
-                out.add("deformer." + index + ".id="
-                    + idString(deformer));
-                out.add("deformer." + index + ".class="
-                    + deformer.getClass().getSimpleName());
-                out.add("deformer." + index + ".target="
-                    + targetDeformerGuid(deformer));
+                out.add("deformer." + index + ".guid=" + guidString(deformer));
+                out.add("deformer." + index + ".id=" + idString(deformer));
+                out.add("deformer." + index + ".class=" + deformer.getClass().getSimpleName());
+                out.add("deformer." + index + ".target=" + targetDeformerGuid(deformer));
                 index++;
             }
         }
@@ -2261,49 +1998,41 @@ public final class ProtectedExportHostProbeAgent {
             out.add("parts.count=" + parts.size());
             int index = 0;
             for (Object part : parts) {
-                out.add("part." + index + "="
-                    + idString(part));
+                out.add("part." + index + "=" + idString(part));
                 index++;
             }
         }
         // Texture atlas census: placements are the export gate.
         final Object manager = readNoArg(source, "getTextureManager");
-        final Object images = manager == null
-            ? null : readNoArg(manager, "getAllModelImages");
+        final Object images = manager == null ? null : readNoArg(manager, "getAllModelImages");
         if (images instanceof List<?> list) {
             out.add("modelImages.count=" + list.size());
             int index = 0;
             for (Object image : list) {
-                out.add("modelImage." + index + ".guid="
-                    + uuidOf(readNoArg(image, "getGuid")));
-                out.add("modelImage." + index + ".name="
-                    + readNoArg(image, "getName"));
+                out.add("modelImage." + index + ".guid=" + uuidOf(readNoArg(image, "getGuid")));
+                out.add("modelImage." + index + ".name=" + readNoArg(image, "getName"));
                 out.add("modelImage." + index + ".size="
-                    + readNoArg(image, "getWidth") + "x"
-                    + readNoArg(image, "getHeight"));
+                        + readNoArg(image, "getWidth") + "x"
+                        + readNoArg(image, "getHeight"));
                 index++;
             }
         }
-        final Object atlases = manager == null
-            ? null : readNoArg(manager, "getTextureAtlases");
+        final Object atlases = manager == null ? null : readNoArg(manager, "getTextureAtlases");
         if (atlases instanceof List<?> list) {
             out.add("atlases.count=" + list.size());
             int index = 0;
             for (Object atlas : list) {
-                out.add("atlas." + index + ".name=" + readNoArg(atlas,
-                    "getName"));
+                out.add("atlas." + index + ".name=" + readNoArg(atlas, "getName"));
                 out.add("atlas." + index + ".size="
-                    + readNoArg(atlas, "getWidth") + "x"
-                    + readNoArg(atlas, "getHeight"));
+                        + readNoArg(atlas, "getWidth") + "x"
+                        + readNoArg(atlas, "getHeight"));
                 final Object entries = readNoArg(atlas, "getModelImages");
                 if (entries instanceof List<?> placements) {
-                    out.add("atlas." + index + ".placements="
-                        + placements.size());
+                    out.add("atlas." + index + ".placements=" + placements.size());
                     int entryIndex = 0;
                     for (Object entry : placements) {
-                        out.add("atlas." + index + ".placement." + entryIndex
-                            + "=" + uuidOf(
-                                readNoArg(entry, "getModelImageGuid")));
+                        out.add("atlas." + index + ".placement." + entryIndex + "="
+                                + uuidOf(readNoArg(entry, "getModelImageGuid")));
                         entryIndex++;
                     }
                 }
@@ -2314,15 +2043,13 @@ public final class ProtectedExportHostProbeAgent {
 
     /** UUID text of a host Guid object (e.g. CModelImageGuid). */
     private static String uuidOf(final Object guid) {
-        final Object value =
-            guid == null ? null : readNoArg(guid, "getUuidString");
+        final Object value = guid == null ? null : readNoArg(guid, "getUuidString");
         return value == null ? null : value.toString();
     }
 
     /** Id-string text of a host Id object (e.g. CParameterId). */
     private static String idValueOf(final Object id) {
-        final Object value =
-            id == null ? null : readNoArg(id, "getIdString");
+        final Object value = id == null ? null : readNoArg(id, "getIdString");
         return value == null ? "<null>" : value.toString();
     }
 
@@ -2350,11 +2077,7 @@ public final class ProtectedExportHostProbeAgent {
     // objects the serializer writes back out as a fixture.
     // ------------------------------------------------------------------
 
-    private static void phaseAtlasFixture(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+    private static void phaseAtlasFixture(final Object controller, final Path stateDir, final Evidence evidence) {
         final String prefix = "atlas.";
         try {
             final List<String> before = new ArrayList<>();
@@ -2362,11 +2085,10 @@ public final class ProtectedExportHostProbeAgent {
                 censusCollect(controller, before);
                 return null;
             });
-            Files.write(stateDir.resolve("census-pre.txt"), before,
-                StandardCharsets.UTF_8);
+            Files.write(stateDir.resolve("census-pre.txt"), before, StandardCharsets.UTF_8);
 
-            final String outcome = onEdtBounded(APPLY_STEP_MILLIS,
-                () -> placeAllMeshesIntoAtlas(controller, evidence, prefix));
+            final String outcome =
+                    onEdtBounded(APPLY_STEP_MILLIS, () -> placeAllMeshesIntoAtlas(controller, evidence, prefix));
             evidence.put(prefix + "placeOutcome", outcome);
             if (outcome.startsWith("failure:")) {
                 evidence.fail("ATLAS_PLACE_FAILED");
@@ -2378,24 +2100,20 @@ public final class ProtectedExportHostProbeAgent {
                 censusCollect(controller, after);
                 return null;
             });
-            Files.write(stateDir.resolve("census-post.txt"), after,
-                StandardCharsets.UTF_8);
+            Files.write(stateDir.resolve("census-post.txt"), after, StandardCharsets.UTF_8);
 
-            final File out =
-                stateDir.resolve("atlas-fixture.cmo3").toFile();
+            final File out = stateDir.resolve("atlas-fixture.cmo3").toFile();
             final Boolean saved = onEdtBounded(APPLY_STEP_MILLIS, () -> {
-                final Object document =
-                    readNoArg(controller, "getCurrentDoc");
-                final Object result = invoke(document, "saveDocument",
-                    new Class<?>[] {File.class, boolean.class}, out, false);
+                final Object document = readNoArg(controller, "getCurrentDoc");
+                final Object result =
+                        invoke(document, "saveDocument", new Class<?>[] {File.class, boolean.class}, out, false);
                 return Boolean.TRUE.equals(result);
             });
             evidence.put(prefix + "saved", String.valueOf(saved));
             if (Boolean.TRUE.equals(saved) && out.isFile()) {
                 evidence.put(prefix + "fixture", out.getAbsolutePath());
                 evidence.put(prefix + "fixtureSha256", sha256(out));
-                evidence.put(prefix + "fixtureBytes",
-                    Long.toString(out.length()));
+                evidence.put(prefix + "fixtureBytes", Long.toString(out.length()));
             } else {
                 evidence.fail("ATLAS_FIXTURE_NOT_SAVED");
             }
@@ -2406,24 +2124,17 @@ public final class ProtectedExportHostProbeAgent {
 
     /** Populates one atlas and re-links every mesh to it; EDT only. */
     private static String placeAllMeshesIntoAtlas(
-        final Object controller,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final Object controller, final Evidence evidence, final String prefix) {
         try {
             final Object document = readNoArg(controller, "getCurrentDoc");
-            final Object source =
-                document == null ? null : readNoArg(document, "getModelSource");
-            final Object manager = source == null
-                ? null : readNoArg(source, "getTextureManager");
-            final Object images = manager == null
-                ? null : readNoArg(manager, "getAllModelImages");
+            final Object source = document == null ? null : readNoArg(document, "getModelSource");
+            final Object manager = source == null ? null : readNoArg(source, "getTextureManager");
+            final Object images = manager == null ? null : readNoArg(manager, "getAllModelImages");
             if (!(images instanceof List<?> imageList) || imageList.isEmpty()) {
                 return "failure:no-model-images";
             }
             final Object atlases = readNoArg(manager, "getTextureAtlases");
-            final Class<?> atlasType = Class.forName(
-                "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
+            final Class<?> atlasType = Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
             Object atlas = null;
             if (atlases instanceof List<?> list && !list.isEmpty()) {
                 atlas = list.get(0);
@@ -2441,31 +2152,22 @@ public final class ProtectedExportHostProbeAgent {
                 while (side < widest || (long) side * side < area * 13 / 10) {
                     side <<= 1;
                 }
-                final java.lang.reflect.Constructor<?> ctor =
-                    atlasType.getDeclaredConstructor(
-                        Class.forName("com.live2d.cubism.doc.model.CModelSource"),
-                        String.class, int.class, int.class);
+                final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
+                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
                 ctor.setAccessible(true);
-                atlas = ctor.newInstance(source, "pe-atlas",
-                    Math.min(side, 8192), Math.min(side, 8192));
-                invoke(manager, "addTextureAtlas",
-                    new Class<?>[] {atlasType, int.class}, atlas, 0);
+                atlas = ctor.newInstance(source, "pe-atlas", Math.min(side, 8192), Math.min(side, 8192));
+                invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
             }
             // Shelf-pack every model image into real atlas placements.
             final Class<?> entryType = Class.forName(
-                "com.live2d.cubism.doc.model.texture.textureAtlas."
-                    + "CTextureAtlas$ModelImageEntry");
-            final Class<?> affineType =
-                Class.forName("com.live2d.type.CAffine");
-            final Class<?> guidType =
-                Class.forName("com.live2d.type.CModelImageGuid");
+                    "com.live2d.cubism.doc.model.texture.textureAtlas." + "CTextureAtlas$ModelImageEntry");
+            final Class<?> affineType = Class.forName("com.live2d.type.CAffine");
+            final Class<?> guidType = Class.forName("com.live2d.type.CModelImageGuid");
             final java.lang.reflect.Constructor<?> entryCtor =
-                entryType.getDeclaredConstructor(
-                    atlasType, guidType, affineType);
+                    entryType.getDeclaredConstructor(atlasType, guidType, affineType);
             entryCtor.setAccessible(true);
             @SuppressWarnings("unchecked")
-            final List<Object> placements =
-                (List<Object>) readNoArg(atlas, "getModelImages");
+            final List<Object> placements = (List<Object>) readNoArg(atlas, "getModelImages");
             final int side = intMember(atlas, "getWidth");
             int x = 0;
             int y = 0;
@@ -2487,22 +2189,17 @@ public final class ProtectedExportHostProbeAgent {
                 // atlasLocalToCanvas A must satisfy
                 // modelImageLocalToCanvas ∘ A⁻¹ = translate(x, y), i.e.
                 // A = translate(x, y)⁻¹ ∘ modelImageLocalToCanvas.
-                final java.awt.geom.AffineTransform translation =
-                    new java.awt.geom.AffineTransform();
+                final java.awt.geom.AffineTransform translation = new java.awt.geom.AffineTransform();
                 translation.setToTranslation(x, y);
-                final java.awt.geom.AffineTransform transform =
-                    (java.awt.geom.AffineTransform) translation.clone();
+                final java.awt.geom.AffineTransform transform = (java.awt.geom.AffineTransform) translation.clone();
                 transform.invert();
-                final Object modelToCanvas = readNoArg(image,
-                    "getModelImageLocalToCanvasTransform");
+                final Object modelToCanvas = readNoArg(image, "getModelImageLocalToCanvasTransform");
                 if (modelToCanvas instanceof java.awt.geom.AffineTransform m2c) {
                     transform.concatenate(m2c);
                 }
-                final Object affine =
-                    affineType.getDeclaredConstructor().newInstance();
+                final Object affine = affineType.getDeclaredConstructor().newInstance();
                 ((java.awt.geom.AffineTransform) affine).setTransform(transform);
-                final Object entry = entryCtor.newInstance(
-                    atlas, readNoArg(image, "getGuid"), affine);
+                final Object entry = entryCtor.newInstance(atlas, readNoArg(image, "getGuid"), affine);
                 try {
                     invoke(entry, "setup", new Class<?>[0]);
                 } catch (Throwable ignored) {
@@ -2513,32 +2210,23 @@ public final class ProtectedExportHostProbeAgent {
                 rowHeight = Math.max(rowHeight, height);
                 placed++;
             }
-            evidence.put(prefix + "placementsAdded",
-                Integer.toString(placed));
-            evidence.put(prefix + "placementsOverflow",
-                Integer.toString(overflow));
+            evidence.put(prefix + "placementsAdded", Integer.toString(placed));
+            evidence.put(prefix + "placementsOverflow", Integer.toString(overflow));
             // Re-link each mesh's texture input to an atlas region, then flip
             // it to TEXTURE_ATLAS — the same members the host's own relink
             // and the ArtMeshHandler atlas toggle use.
-            final Class<?> relinkerType =
-                Class.forName("com.live2d.cubism.doc.model.texture.r");
-            final Field relinkerField =
-                relinkerType.getDeclaredField("a");
+            final Class<?> relinkerType = Class.forName("com.live2d.cubism.doc.model.texture.r");
+            final Field relinkerField = relinkerType.getDeclaredField("a");
             relinkerField.setAccessible(true);
             final Object relinker = relinkerField.get(null);
-            final Class<?> meshType = Class.forName(
-                "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-            final Class<?> sourceType = Class.forName(
-                "com.live2d.cubism.doc.model.CModelSource");
-            final Class<?> handlerType = Class.forName(
-                "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler");
-            final java.lang.reflect.Constructor<?> handlerCtor =
-                handlerType.getDeclaredConstructor(meshType);
+            final Class<?> meshType = Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+            final Class<?> sourceType = Class.forName("com.live2d.cubism.doc.model.CModelSource");
+            final Class<?> handlerType = Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler");
+            final java.lang.reflect.Constructor<?> handlerCtor = handlerType.getDeclaredConstructor(meshType);
             handlerCtor.setAccessible(true);
-            final Class<?> collectorType = Class.forName(
-                "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler$c");
-            final java.lang.reflect.Constructor<?> collectorCtor =
-                collectorType.getDeclaredConstructor();
+            final Class<?> collectorType =
+                    Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler$c");
+            final java.lang.reflect.Constructor<?> collectorCtor = collectorType.getDeclaredConstructor();
             collectorCtor.setAccessible(true);
             final Object meshes = readNoArg(source, "getAllArtMeshes");
             int atlasBound = 0;
@@ -2547,41 +2235,37 @@ public final class ProtectedExportHostProbeAgent {
                 meshCount = list.size();
                 for (Object mesh : list) {
                     try {
-                        invoke(relinker, "a",
-                            new Class<?>[] {meshType, sourceType},
-                            mesh, source);
+                        invoke(relinker, "a", new Class<?>[] {meshType, sourceType}, mesh, source);
                     } catch (Throwable ignored) {
                         // Region may already exist; the toggle still applies.
                     }
                     final Object handler = handlerCtor.newInstance(mesh);
                     final Object collector = collectorCtor.newInstance();
-                    invoke(handler, "a",
-                        new Class<?>[] {Boolean.class, collectorType},
-                        Boolean.TRUE, collector);
-                    if ("TEXTURE_ATLAS".equals(String.valueOf(
-                            readNoArg(mesh, "getTextureState")))) {
+                    invoke(handler, "a", new Class<?>[] {Boolean.class, collectorType}, Boolean.TRUE, collector);
+                    if ("TEXTURE_ATLAS".equals(String.valueOf(readNoArg(mesh, "getTextureState")))) {
                         atlasBound++;
                     }
                 }
             }
             evidence.put(prefix + "meshCount", Integer.toString(meshCount));
-            evidence.put(prefix + "atlasBoundMeshes",
-                Integer.toString(atlasBound));
+            evidence.put(prefix + "atlasBoundMeshes", Integer.toString(atlasBound));
             // Rasterize the atlas image the same way the editor does after a
             // layout change; the export reads the cached atlas image.
             try {
                 final Method update = atlasType.getDeclaredMethod(
-                    "updateTexture$default", atlasType, boolean.class,
-                    boolean.class,
-                    Class.forName("com.live2d.util.a.a"),
-                    int.class, Object.class);
+                        "updateTexture$default",
+                        atlasType,
+                        boolean.class,
+                        boolean.class,
+                        Class.forName("com.live2d.util.a.a"),
+                        int.class,
+                        Object.class);
                 update.setAccessible(true);
                 update.invoke(null, atlas, false, false, null, 7, null);
             } catch (Throwable failure) {
                 evidence.put(prefix + "updateTexture", text(failure));
             }
-            return "placed=" + placed + " bound=" + atlasBound
-                + " overflow=" + overflow;
+            return "placed=" + placed + " bound=" + atlasBound + " overflow=" + overflow;
         } catch (Throwable failure) {
             return "failure:" + text(failure);
         }
@@ -2603,11 +2287,7 @@ public final class ProtectedExportHostProbeAgent {
     // ------------------------------------------------------------------
 
     private static void phaseExportNative(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+            final Object controller, final Class<?> appCtrl, final Path stateDir, final Evidence evidence) {
         final String prefix = "nat.";
         try {
             final Object original = readNoArg(controller, "getCurrentDoc");
@@ -2616,41 +2296,37 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final Object content = readNoArg(original, "getFileContent");
-            final Object fileObj =
-                content == null ? null : readNoArg(content, "getFile");
+            final Object fileObj = content == null ? null : readNoArg(content, "getFile");
             if (!(fileObj instanceof File originalFile) || !originalFile.isFile()) {
                 evidence.fail("NAT_ORIGINAL_FILE_MISSING");
                 return;
             }
-            final Object modifiedCheck =
-                readNoArg(content, "isModifiedAfterSaving");
+            final Object modifiedCheck = readNoArg(content, "isModifiedAfterSaving");
             if (Boolean.TRUE.equals(modifiedCheck)) {
                 evidence.fail("NAT_ORIGINAL_DIRTY");
                 return;
             }
             ensureTextureAtlas(controller, evidence);
-            final DocumentState before =
-                snapshotDocument(original, evidence, prefix + "orig");
+            final DocumentState before = snapshotDocument(original, evidence, prefix + "orig");
             evidence.put(prefix + "origFileSha256", sha256(originalFile));
 
             final Path exportOut = stateDir.resolve("export-native-out");
             Files.createDirectories(exportOut);
-            final File pickFile =
-                exportOut.resolve("native-export.moc3").toFile();
+            final File pickFile = exportOut.resolve("native-export.moc3").toFile();
 
             final Set<Window> alreadyVisible = visibleWindows();
             if (!triggerExport(controller, appCtrl, evidence)) {
                 return;
             }
-            final JDialog outer = awaitExportSettingsDialog(
-                alreadyVisible, stateDir, evidence, "natOuter");
+            final JDialog outer = awaitExportSettingsDialog(alreadyVisible, stateDir, evidence, "natOuter");
             if (outer == null) {
                 evidence.fail("NAT_OUTER_DIALOG_NOT_OBSERVED");
                 return;
             }
             inspectSettingsDialog(outer, stateDir, evidence, "natOuter");
-            evidence.put(prefix + "injectedCheckBoxCount",
-                Integer.toString(injectedCheckBoxes(outer).size()));
+            evidence.put(
+                    prefix + "injectedCheckBoxCount",
+                    Integer.toString(injectedCheckBoxes(outer).size()));
             final AbstractButton confirm = confirmButton(outer);
             if (confirm == null) {
                 evidence.fail("NAT_CONFIRM_MISSING");
@@ -2664,29 +2340,25 @@ public final class ProtectedExportHostProbeAgent {
             evidence.put(prefix + "outerConfirmed", "true");
             waitForHidden(outer);
 
-            final File approved = driveToDestination(outer, pickFile,
-                alreadyVisible, stateDir, evidence, prefix);
+            final File approved = driveToDestination(outer, pickFile, alreadyVisible, stateDir, evidence, prefix);
             if (approved == null) {
                 return;
             }
             awaitPublished(approved, stateDir, evidence, prefix);
             final Path moc3 = approved.getName().endsWith(".moc3")
-                ? approved.toPath().toAbsolutePath()
-                : approved.toPath().toAbsolutePath().getParent()
-                    .resolve(approved.getName() + ".moc3");
-            dumpMoc3(moc3, stateDir.resolve("native-moc3.txt"),
-                evidence, prefix);
+                    ? approved.toPath().toAbsolutePath()
+                    : approved.toPath().toAbsolutePath().getParent().resolve(approved.getName() + ".moc3");
+            dumpMoc3(moc3, stateDir.resolve("native-moc3.txt"), evidence, prefix);
 
             final Object restored = readNoArg(controller, "getCurrentDoc");
-            evidence.put(prefix + "sameLiveDocument", Boolean.toString(
-                restored != null && System.identityHashCode(restored)
-                    == before.docId));
-            evidence.put(prefix + "fileSha256Preserved",
-                Boolean.toString(sha256(originalFile)
-                    .equals(evidence.values.get(prefix + "origFileSha256"))));
+            evidence.put(
+                    prefix + "sameLiveDocument",
+                    Boolean.toString(restored != null && System.identityHashCode(restored) == before.docId));
+            evidence.put(
+                    prefix + "fileSha256Preserved",
+                    Boolean.toString(sha256(originalFile).equals(evidence.values.get(prefix + "origFileSha256"))));
         } catch (Throwable failure) {
-            evidence.fail("NAT_PHASE_FAILURE:" + failure.getClass().getName()
-                + ":" + text(failure));
+            evidence.fail("NAT_PHASE_FAILURE:" + failure.getClass().getName() + ":" + text(failure));
         }
     }
 
@@ -2696,118 +2368,100 @@ public final class ProtectedExportHostProbeAgent {
      * hashes — so protected-vs-native diffs compare actual output bytes'
      * semantics, never assumed structure.
      */
-    private static void dumpMoc3(
-        final Path moc3,
-        final Path out,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void dumpMoc3(final Path moc3, final Path out, final Evidence evidence, final String prefix) {
         if (!Files.isRegularFile(moc3)) {
             evidence.put(prefix + "moc3Dump", "absent:" + moc3);
             return;
         }
         try {
             final byte[] bytes = Files.readAllBytes(moc3);
-            final Class<?> mocType =
-                Class.forName("com.live2d.sdk.cubism.core.CubismMoc");
-            final Object moc = mocType
-                .getMethod("instantiate", byte[].class)
-                .invoke(null, bytes);
+            final Class<?> mocType = Class.forName("com.live2d.sdk.cubism.core.CubismMoc");
+            final Object moc = mocType.getMethod("instantiate", byte[].class).invoke(null, bytes);
             final List<String> lines = new ArrayList<>();
             Object model = null;
             try {
                 model = mocType.getMethod("instantiateModel").invoke(moc);
-                final Object parameters = model.getClass()
-                    .getMethod("getParameters").invoke(model);
-                final String[] parameterIds = (String[]) parameters.getClass()
-                    .getMethod("getIds").invoke(parameters);
-                final float[][] keyValues = (float[][]) parameters.getClass()
-                    .getMethod("getKeyValues").invoke(parameters);
-                final float[] minimums = (float[]) parameters.getClass()
-                    .getMethod("getMinimumValues").invoke(parameters);
-                final float[] maximums = (float[]) parameters.getClass()
-                    .getMethod("getMaximumValues").invoke(parameters);
-                final float[] defaults = (float[]) parameters.getClass()
-                    .getMethod("getDefaultValues").invoke(parameters);
+                final Object parameters =
+                        model.getClass().getMethod("getParameters").invoke(model);
+                final String[] parameterIds =
+                        (String[]) parameters.getClass().getMethod("getIds").invoke(parameters);
+                final float[][] keyValues = (float[][])
+                        parameters.getClass().getMethod("getKeyValues").invoke(parameters);
+                final float[] minimums = (float[])
+                        parameters.getClass().getMethod("getMinimumValues").invoke(parameters);
+                final float[] maximums = (float[])
+                        parameters.getClass().getMethod("getMaximumValues").invoke(parameters);
+                final float[] defaults = (float[])
+                        parameters.getClass().getMethod("getDefaultValues").invoke(parameters);
                 boolean[] repeats = null;
                 try {
-                    repeats = (boolean[]) parameters.getClass()
-                        .getMethod("getParameterRepeats").invoke(parameters);
+                    repeats = (boolean[]) parameters
+                            .getClass()
+                            .getMethod("getParameterRepeats")
+                            .invoke(parameters);
                 } catch (NoSuchMethodException missing) {
                     repeats = null;
                 }
                 lines.add("parameters.count=" + parameterIds.length);
-                evidence.put(prefix + "moc3ParameterIds",
-                    String.join(",", parameterIds));
+                evidence.put(prefix + "moc3ParameterIds", String.join(",", parameterIds));
                 for (int i = 0; i < parameterIds.length; i++) {
-                    lines.add("param." + parameterIds[i] + ".keys="
-                        + java.util.Arrays.toString(keyValues[i]));
+                    lines.add("param." + parameterIds[i] + ".keys=" + java.util.Arrays.toString(keyValues[i]));
                     lines.add("param." + parameterIds[i] + ".range="
-                        + minimums[i] + "," + maximums[i]
-                        + "," + defaults[i] + ",repeat="
-                        + (repeats == null ? "unsupported" : repeats[i]));
+                            + minimums[i] + "," + maximums[i]
+                            + "," + defaults[i] + ",repeat="
+                            + (repeats == null ? "unsupported" : repeats[i]));
                 }
-                final Object drawables = model.getClass()
-                    .getMethod("getDrawables").invoke(model);
-                final String[] drawableIds = (String[]) drawables.getClass()
-                    .getMethod("getIds").invoke(drawables);
-                final int[] vertexCounts = (int[]) drawables.getClass()
-                    .getMethod("getVertexCounts").invoke(drawables);
-                final float[][] positions = (float[][]) drawables.getClass()
-                    .getMethod("getVertexPositions").invoke(drawables);
-                final int[] textureIndices = (int[]) drawables.getClass()
-                    .getMethod("getTextureIndices").invoke(drawables);
+                final Object drawables =
+                        model.getClass().getMethod("getDrawables").invoke(model);
+                final String[] drawableIds =
+                        (String[]) drawables.getClass().getMethod("getIds").invoke(drawables);
+                final int[] vertexCounts = (int[])
+                        drawables.getClass().getMethod("getVertexCounts").invoke(drawables);
+                final float[][] positions = (float[][])
+                        drawables.getClass().getMethod("getVertexPositions").invoke(drawables);
+                final int[] textureIndices = (int[])
+                        drawables.getClass().getMethod("getTextureIndices").invoke(drawables);
                 lines.add("drawables.count=" + drawableIds.length);
                 lines.add("drawables.ids=" + String.join(",", drawableIds));
                 for (int i = 0; i < drawableIds.length; i++) {
-                    lines.add("drawable." + drawableIds[i] + ".vertexCount="
-                        + vertexCounts[i]);
-                    lines.add("drawable." + drawableIds[i] + ".textureIndex="
-                        + textureIndices[i]);
-                    lines.add("drawable." + drawableIds[i] + ".positionsSha="
-                        + sha256Floats(positions[i]));
+                    lines.add("drawable." + drawableIds[i] + ".vertexCount=" + vertexCounts[i]);
+                    lines.add("drawable." + drawableIds[i] + ".textureIndex=" + textureIndices[i]);
+                    lines.add("drawable." + drawableIds[i] + ".positionsSha=" + sha256Floats(positions[i]));
                 }
-                final Object parts = model.getClass()
-                    .getMethod("getParts").invoke(model);
-                final String[] partIds = (String[]) parts.getClass()
-                    .getMethod("getIds").invoke(parts);
+                final Object parts = model.getClass().getMethod("getParts").invoke(model);
+                final String[] partIds =
+                        (String[]) parts.getClass().getMethod("getIds").invoke(parts);
                 lines.add("parts.count=" + partIds.length);
                 lines.add("parts.ids=" + String.join(",", partIds));
-                final Object deformers = model.getClass()
-                    .getMethod("getDeformers").invoke(model);
-                final int deformerCount = (Integer) deformers.getClass()
-                    .getMethod("getCount").invoke(deformers);
+                final Object deformers =
+                        model.getClass().getMethod("getDeformers").invoke(model);
+                final int deformerCount =
+                        (Integer) deformers.getClass().getMethod("getCount").invoke(deformers);
                 lines.add("deformers.count=" + deformerCount);
                 try {
-                    final Object glues = model.getClass()
-                        .getMethod("getGlues").invoke(model);
-                    final String[] glueIds = (String[]) glues.getClass()
-                        .getMethod("getIds").invoke(glues);
-                    final int[] drawablesA = (int[]) glues.getClass()
-                        .getMethod("getDrawablesA").invoke(glues);
-                    final int[] drawablesB = (int[]) glues.getClass()
-                        .getMethod("getDrawablesB").invoke(glues);
-                    final int[] glueParameterCounts = (int[]) glues.getClass()
-                        .getMethod("getParameterCounts").invoke(glues);
+                    final Object glues = model.getClass().getMethod("getGlues").invoke(model);
+                    final String[] glueIds =
+                            (String[]) glues.getClass().getMethod("getIds").invoke(glues);
+                    final int[] drawablesA =
+                            (int[]) glues.getClass().getMethod("getDrawablesA").invoke(glues);
+                    final int[] drawablesB =
+                            (int[]) glues.getClass().getMethod("getDrawablesB").invoke(glues);
+                    final int[] glueParameterCounts = (int[])
+                            glues.getClass().getMethod("getParameterCounts").invoke(glues);
                     boolean glueRefsValid = true;
                     lines.add("glues.count=" + glueIds.length);
                     lines.add("glues.ids=" + String.join(",", glueIds));
                     for (int i = 0; i < glueIds.length; i++) {
                         glueRefsValid &= drawablesA[i] >= 0
-                            && drawablesA[i] < drawableIds.length
-                            && drawablesB[i] >= 0
-                            && drawablesB[i] < drawableIds.length;
-                        lines.add("glue." + glueIds[i] + ".drawableA="
-                            + drawablesA[i]);
-                        lines.add("glue." + glueIds[i] + ".drawableB="
-                            + drawablesB[i]);
-                        lines.add("glue." + glueIds[i] + ".parameterCount="
-                            + glueParameterCounts[i]);
+                                && drawablesA[i] < drawableIds.length
+                                && drawablesB[i] >= 0
+                                && drawablesB[i] < drawableIds.length;
+                        lines.add("glue." + glueIds[i] + ".drawableA=" + drawablesA[i]);
+                        lines.add("glue." + glueIds[i] + ".drawableB=" + drawablesB[i]);
+                        lines.add("glue." + glueIds[i] + ".parameterCount=" + glueParameterCounts[i]);
                     }
-                    evidence.put(prefix + "moc3GlueIds",
-                        String.join(",", glueIds));
-                    evidence.put(prefix + "moc3GlueRefsValid",
-                        Boolean.toString(glueRefsValid));
+                    evidence.put(prefix + "moc3GlueIds", String.join(",", glueIds));
+                    evidence.put(prefix + "moc3GlueRefsValid", Boolean.toString(glueRefsValid));
                 } catch (NoSuchMethodException unsupported) {
                     lines.add("glues.unsupported=true");
                 }
@@ -2863,23 +2517,20 @@ public final class ProtectedExportHostProbeAgent {
         try (var walk = Files.walk(runtimeDir, 2)) {
             for (Path candidate : walk.toList()) {
                 final String name = candidate.getFileName() == null
-                    ? "" : candidate.getFileName().toString();
-                if (!Files.isRegularFile(candidate)
-                    || !name.startsWith("turboism-") || !name.endsWith(".log")) {
+                        ? ""
+                        : candidate.getFileName().toString();
+                if (!Files.isRegularFile(candidate) || !name.startsWith("turboism-") || !name.endsWith(".log")) {
                     continue;
                 }
                 if (newest == null
-                    || Files.getLastModifiedTime(candidate)
-                        .compareTo(Files.getLastModifiedTime(newest)) > 0) {
+                        || Files.getLastModifiedTime(candidate).compareTo(Files.getLastModifiedTime(newest)) > 0) {
                     newest = candidate;
                 }
             }
         } catch (IOException unavailable) {
             // Fall through to the legacy flat path.
         }
-        return newest != null
-            ? newest
-            : home.resolve("logs").resolve("turboism.log");
+        return newest != null ? newest : home.resolve("logs").resolve("turboism.log");
     }
 
     /**
@@ -2894,15 +2545,12 @@ public final class ProtectedExportHostProbeAgent {
             final String appended;
             try (var channel = Files.newByteChannel(log)) {
                 channel.position(mark);
-                final var buffer = java.nio.ByteBuffer.allocate(
-                    (int) Math.min(Files.size(log) - mark, 1 << 20));
+                final var buffer = java.nio.ByteBuffer.allocate((int) Math.min(Files.size(log) - mark, 1 << 20));
                 channel.read(buffer);
-                appended = new String(
-                    buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
+                appended = new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
             }
             for (String line : appended.split("\\R")) {
-                if (line.contains("protected-export")
-                    && line.contains("session=") && line.contains("reached=")) {
+                if (line.contains("protected-export") && line.contains("session=") && line.contains("reached=")) {
                     return line.strip();
                 }
             }
@@ -2919,9 +2567,7 @@ public final class ProtectedExportHostProbeAgent {
             return null;
         }
         final int end = line.indexOf(' ', start + key.length());
-        return end < 0
-            ? line.substring(start + key.length())
-            : line.substring(start + key.length(), end);
+        return end < 0 ? line.substring(start + key.length()) : line.substring(start + key.length(), end);
     }
 
     /**
@@ -2932,11 +2578,10 @@ public final class ProtectedExportHostProbeAgent {
      * copy document and file always runs.
      */
     private static void copySession(
-        final Object controller,
-        final Evidence evidence,
-        final String prefix,
-        final java.util.function.Consumer<CopyScope> mutation
-    ) {
+            final Object controller,
+            final Evidence evidence,
+            final String prefix,
+            final java.util.function.Consumer<CopyScope> mutation) {
         File copyFile = null;
         Object copyDoc = null;
         try {
@@ -2946,8 +2591,7 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             final Object originalContent = readNoArg(original, "getFileContent");
-            final Object originalFileObj =
-                originalContent == null ? null : readNoArg(originalContent, "getFile");
+            final Object originalFileObj = originalContent == null ? null : readNoArg(originalContent, "getFile");
             if (!(originalFileObj instanceof File originalFile) || !originalFile.isFile()) {
                 evidence.fail(prefix.toUpperCase() + "ORIGINAL_FILE_MISSING");
                 return;
@@ -2957,24 +2601,18 @@ public final class ProtectedExportHostProbeAgent {
             evidence.put(prefix + "origFile", originalFile.getAbsolutePath());
             evidence.put(prefix + "origFileSha256", sha256(originalFile));
 
-            copyFile = new File(
-                originalFile.getParentFile(),
-                "pe-copy-" + runToken() + originalFile.getName()
-            );
+            copyFile = new File(originalFile.getParentFile(), "pe-copy-" + runToken() + originalFile.getName());
             evidence.put(prefix + "file", copyFile.getAbsolutePath());
             Files.copy(originalFile.toPath(), copyFile.toPath());
             evidence.put(prefix + "fileCreated", "true");
 
-            copyDoc = openAndAwaitBoundDocument(
-                controller, copyFile, evidence, prefix
-            );
+            copyDoc = openAndAwaitBoundDocument(controller, copyFile, evidence, prefix);
             if (copyDoc == null) {
                 evidence.fail(prefix.toUpperCase() + "OPEN_NOT_BOUND");
                 return;
             }
             evidence.put(prefix + "bound", "true");
-            evidence.put(prefix + "docId",
-                Integer.toHexString(System.identityHashCode(copyDoc)));
+            evidence.put(prefix + "docId", Integer.toHexString(System.identityHashCode(copyDoc)));
 
             if (mutation != null) {
                 final Object copyContent = readNoArg(copyDoc, "getFileContent");
@@ -2984,33 +2622,27 @@ public final class ProtectedExportHostProbeAgent {
 
             // Restore: reopening the original file must reactivate the SAME live
             // document (identity), not a fresh instance.
-            final Object restored = openAndAwaitBoundDocument(
-                controller, originalFile, evidence, prefix
-            );
+            final Object restored = openAndAwaitBoundDocument(controller, originalFile, evidence, prefix);
             if (restored == null) {
                 evidence.fail(prefix.toUpperCase() + "RESTORE_NOT_BOUND");
                 return;
             }
             evidence.put(prefix + "restored", "true");
             evidence.put(
-                prefix + "sameLiveDocument",
-                Boolean.toString(System.identityHashCode(restored) == before.docId)
-            );
+                    prefix + "sameLiveDocument", Boolean.toString(System.identityHashCode(restored) == before.docId));
 
-            final DocumentState after =
-                snapshotDocument(restored, evidence, prefix + "restored");
-            evidence.put(prefix + "fileSha256Preserved",
-                Boolean.toString(sha256(originalFile)
-                    .equals(evidence.values.get(prefix + "origFileSha256"))));
-            evidence.put(prefix + "modifiedPreserved",
-                Boolean.toString(after.modified == before.modified));
-            evidence.put(prefix + "undoPreserved",
-                Boolean.toString(after.undoSignature.equals(before.undoSignature)));
-            evidence.put(prefix + "selectionPreserved",
-                Boolean.toString(after.selectionSignature.equals(before.selectionSignature)));
+            final DocumentState after = snapshotDocument(restored, evidence, prefix + "restored");
+            evidence.put(
+                    prefix + "fileSha256Preserved",
+                    Boolean.toString(sha256(originalFile).equals(evidence.values.get(prefix + "origFileSha256"))));
+            evidence.put(prefix + "modifiedPreserved", Boolean.toString(after.modified == before.modified));
+            evidence.put(prefix + "undoPreserved", Boolean.toString(after.undoSignature.equals(before.undoSignature)));
+            evidence.put(
+                    prefix + "selectionPreserved",
+                    Boolean.toString(after.selectionSignature.equals(before.selectionSignature)));
         } catch (Throwable failure) {
-            evidence.fail(prefix.toUpperCase() + "PHASE_FAILURE:"
-                + failure.getClass().getName() + ":" + text(failure));
+            evidence.fail(
+                    prefix.toUpperCase() + "PHASE_FAILURE:" + failure.getClass().getName() + ":" + text(failure));
         } finally {
             if (copyDoc != null) {
                 try {
@@ -3045,9 +2677,9 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 if (copyFile.isFile()) {
                     dumpFileCache(copyFile, evidence, prefix + "cacheAfter.");
-                    evidence.put(prefix + "fileRemoveFailure",
-                        last == null ? "still present"
-                            : last.getClass().getName() + ":" + text(last));
+                    evidence.put(
+                            prefix + "fileRemoveFailure",
+                            last == null ? "still present" : last.getClass().getName() + ":" + text(last));
                 } else {
                     evidence.put(prefix + "fileRemoved", "true");
                     evidence.put(prefix + "fileRemoveAttempts", Integer.toString(attempts));
@@ -3067,10 +2699,7 @@ public final class ProtectedExportHostProbeAgent {
      * be absent after the native command.
      */
     private static void flattenSupportedDeformers(
-        final Object controller,
-        final CopyScope scope,
-        final Evidence evidence
-    ) {
+            final Object controller, final CopyScope scope, final Evidence evidence) {
         if (scope.modelSource == null) {
             evidence.fail("FLAT_NO_MODEL_SOURCE");
             return;
@@ -3080,8 +2709,7 @@ public final class ProtectedExportHostProbeAgent {
         // Unsupported families reject before any mutation: Glue, ArtPath and
         // Affecter sources are not flattenable by this feature. Aliases are ID
         // aliases only — recorded as census evidence, not a reject condition.
-        for (String probe : List.of("getAllGlues", "getAllArtPaths",
-            "getAllAffecters")) {
+        for (String probe : List.of("getAllGlues", "getAllArtPaths", "getAllAffecters")) {
             final int count = countOf(scope.modelSource, probe);
             evidence.put("flat.census." + probe, Integer.toString(count));
             if (count != 0) {
@@ -3089,14 +2717,11 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
         }
-        evidence.put("flat.census.getAllAliases",
-            Integer.toString(countOf(scope.modelSource, "getAllAliases")));
+        evidence.put("flat.census.getAllAliases", Integer.toString(countOf(scope.modelSource, "getAllAliases")));
 
         evidence.put("flat.partsBefore", structureSignature(scope.modelSource, "getAllParts"));
-        evidence.put("flat.paramsBefore",
-            structureSignature(scope.modelSource, "getAllParameters"));
-        evidence.put("flat.artMeshesBefore",
-            structureSignature(scope.modelSource, "getAllArtMeshes"));
+        evidence.put("flat.paramsBefore", structureSignature(scope.modelSource, "getAllParameters"));
+        evidence.put("flat.artMeshesBefore", structureSignature(scope.modelSource, "getAllArtMeshes"));
 
         final List<DeformerRef> plan = planDeformers(scope.modelSource, evidence);
         if (plan == null) {
@@ -3119,15 +2744,18 @@ public final class ProtectedExportHostProbeAgent {
         final int remaining = countOf(scope.modelSource, "getAllDeformers");
         evidence.put("flat.deformersAfter", Integer.toString(remaining));
         evidence.put("flat.zeroDeformers", Boolean.toString(remaining == 0));
-        evidence.put("flat.partsPreserved", Boolean.toString(
-            structureSignature(scope.modelSource, "getAllParts")
-                .equals(evidence.values.get("flat.partsBefore"))));
-        evidence.put("flat.paramsPreserved", Boolean.toString(
-            structureSignature(scope.modelSource, "getAllParameters")
-                .equals(evidence.values.get("flat.paramsBefore"))));
-        evidence.put("flat.artMeshesPreserved", Boolean.toString(
-            structureSignature(scope.modelSource, "getAllArtMeshes")
-                .equals(evidence.values.get("flat.artMeshesBefore"))));
+        evidence.put(
+                "flat.partsPreserved",
+                Boolean.toString(structureSignature(scope.modelSource, "getAllParts")
+                        .equals(evidence.values.get("flat.partsBefore"))));
+        evidence.put(
+                "flat.paramsPreserved",
+                Boolean.toString(structureSignature(scope.modelSource, "getAllParameters")
+                        .equals(evidence.values.get("flat.paramsBefore"))));
+        evidence.put(
+                "flat.artMeshesPreserved",
+                Boolean.toString(structureSignature(scope.modelSource, "getAllArtMeshes")
+                        .equals(evidence.values.get("flat.artMeshesBefore"))));
     }
 
     /** One deformer in the deterministic leaf-to-root plan. */
@@ -3146,19 +2774,15 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     private static final Set<String> SUPPORTED_DEFORMER_SOURCES = Set.of(
-        "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerSource",
-        "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource"
-    );
+            "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerSource",
+            "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource");
 
     /**
      * Builds the deterministic leaf-to-root order over stable GUIDs. Duplicate
      * GUIDs, a target-deformer GUID absent from the source set, a parent cycle,
      * or an unsupported deformer family all reject before any mutation (AC03).
      */
-    private static List<DeformerRef> planDeformers(
-        final Object modelSource,
-        final Evidence evidence
-    ) {
+    private static List<DeformerRef> planDeformers(final Object modelSource, final Evidence evidence) {
         final List<?> all = asList(readNoArg(modelSource, "getAllDeformers"));
         final Map<String, Object> byGuid = new LinkedHashMap<>();
         final Map<String, String> parentOf = new LinkedHashMap<>();
@@ -3211,10 +2835,10 @@ public final class ProtectedExportHostProbeAgent {
                 if (!byGuid.containsKey(parent)) {
                     final Object resolved = objectByGuid.get(parent);
                     final String kind = parent.equals(modelGuid)
-                        ? "model-root"
-                        : resolved == null
-                            ? "dangling-root"
-                            : resolved.getClass().getName();
+                            ? "model-root"
+                            : resolved == null
+                                    ? "dangling-root"
+                                    : resolved.getClass().getName();
                     evidence.put("flat.parentAnchor." + cursor, parent + "=" + kind);
                     if (resolved instanceof Object && isDeformerSource(resolved)) {
                         evidence.fail("FLAT_MISSING_PARENT:" + cursor + "->" + parent);
@@ -3232,19 +2856,17 @@ public final class ProtectedExportHostProbeAgent {
         for (String guid : byGuid.keySet()) {
             plan.add(new DeformerRef(guid, kindOf.get(guid), nameOf.get(guid), depthOf.get(guid)));
         }
-        plan.sort((a, b) -> a.depth != b.depth
-            ? Integer.compare(b.depth, a.depth) : a.guid.compareTo(b.guid));
+        plan.sort((a, b) -> a.depth != b.depth ? Integer.compare(b.depth, a.depth) : a.guid.compareTo(b.guid));
         return plan;
     }
 
     private static void applyOneDeformer(
-        final Object controller,
-        final CopyScope scope,
-        final Object modelInstance,
-        final DeformerRef target,
-        final Evidence evidence,
-        final int step
-    ) {
+            final Object controller,
+            final CopyScope scope,
+            final Object modelInstance,
+            final DeformerRef target,
+            final Evidence evidence,
+            final int step) {
         final String key = "flat.step" + step;
         evidence.put(key + ".guid", target.guid);
         evidence.put(key + ".kind", target.kind);
@@ -3288,8 +2910,7 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 if (!landed) {
                     throw new IllegalStateException(
-                        "deformer selection did not land in getSelectedDeformers: "
-                            + selectedBefore.size());
+                            "deformer selection did not land in getSelectedDeformers: " + selectedBefore.size());
                 }
 
                 // Invoke on the edit-mode instance: the command body only needs the
@@ -3298,12 +2919,11 @@ public final class ProtectedExportHostProbeAgent {
                 invoke(editMode, "command_deleteDeformerAndSetParam", new Class<?>[0]);
 
                 if (resolveDeformer(scope.modelSource, target.guid) != null) {
-                    final List<?> selectedAfter =
-                        asList(readNoArg(selector, "getSelectedDeformers"));
+                    final List<?> selectedAfter = asList(readNoArg(selector, "getSelectedDeformers"));
                     throw new IllegalStateException("target deformer GUID still present after apply"
-                        + " (editMode=" + editMode.getClass().getName()
-                        + ",selectedDeformers=" + selectedBefore.size() + "->" + selectedAfter.size()
-                        + ")");
+                            + " (editMode=" + editMode.getClass().getName()
+                            + ",selectedDeformers=" + selectedBefore.size() + "->" + selectedAfter.size()
+                            + ")");
                 }
                 return null;
             });
@@ -3341,8 +2961,7 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     private static boolean isDeformerSource(final Object object) {
-        return object != null && isA(
-            object.getClass(), "com.live2d.cubism.doc.model.deformer.ACDeformerSource");
+        return object != null && isA(object.getClass(), "com.live2d.cubism.doc.model.deformer.ACDeformerSource");
     }
 
     private static String guidString(final Object parameterControllableSource) {
@@ -3407,8 +3026,7 @@ public final class ProtectedExportHostProbeAgent {
         final Object modelSource;
         final File file;
 
-        CopyScope(final Object document, final Object content,
-            final Object modelSource, final File file) {
+        CopyScope(final Object document, final Object content, final Object modelSource, final File file) {
             this.document = document;
             this.content = content;
             this.modelSource = modelSource;
@@ -3423,8 +3041,8 @@ public final class ProtectedExportHostProbeAgent {
         final String undoSignature;
         final String selectionSignature;
 
-        DocumentState(final int docId, final boolean modified,
-            final String undoSignature, final String selectionSignature) {
+        DocumentState(
+                final int docId, final boolean modified, final String undoSignature, final String selectionSignature) {
             this.docId = docId;
             this.modified = modified;
             this.undoSignature = undoSignature;
@@ -3432,15 +3050,10 @@ public final class ProtectedExportHostProbeAgent {
         }
     }
 
-    private static DocumentState snapshotDocument(
-        final Object document,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static DocumentState snapshotDocument(final Object document, final Evidence evidence, final String prefix) {
         final int docId = System.identityHashCode(document);
         final Object content = readNoArg(document, "getFileContent");
-        final Object modifiedObj =
-            content == null ? null : readNoArg(content, "isModifiedAfterSaving");
+        final Object modifiedObj = content == null ? null : readNoArg(content, "isModifiedAfterSaving");
         final boolean modified = Boolean.TRUE.equals(modifiedObj);
         final String undo = undoSignature(document);
         final String selection = selectionSignature(document);
@@ -3453,12 +3066,12 @@ public final class ProtectedExportHostProbeAgent {
         // them on every snapshot distinguishes genuine document content from
         // anything a copy/open round-trip might synthesize.
         final Object modelSource = readNoArg(document, "getModelSource");
-        evidence.put(prefix + ".physicsSettings",
-            modelSource == null ? "none"
-                : Integer.toString(countOf(modelSource, "getAllPhysicsSettings")));
-        evidence.put(prefix + ".motionSyncSettings",
-            modelSource == null ? "none"
-                : Integer.toString(countOf(modelSource, "getAllMotionSyncSettings")));
+        evidence.put(
+                prefix + ".physicsSettings",
+                modelSource == null ? "none" : Integer.toString(countOf(modelSource, "getAllPhysicsSettings")));
+        evidence.put(
+                prefix + ".motionSyncSettings",
+                modelSource == null ? "none" : Integer.toString(countOf(modelSource, "getAllMotionSyncSettings")));
         return new DocumentState(docId, modified, undo, selection);
     }
 
@@ -3485,8 +3098,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             final Object count = readNoArg(selector, "getSelectedCount");
             final Object selected = readNoArg(selector, "getSelected");
-            final int identities =
-                selected instanceof List<?> list ? listIdentityHash(list) : -1;
+            final int identities = selected instanceof List<?> list ? listIdentityHash(list) : -1;
             return "count=" + count + ",ids=" + Integer.toHexString(identities);
         } catch (Throwable failure) {
             return "unavailable:" + text(failure);
@@ -3509,19 +3121,13 @@ public final class ProtectedExportHostProbeAgent {
      * if the host never bound it.
      */
     private static Object openAndAwaitBoundDocument(
-        final Object controller,
-        final File file,
-        final Evidence evidence,
-        final String prefix
-    ) {
+            final Object controller, final File file, final Evidence evidence, final String prefix) {
         try {
             SwingUtilities.invokeLater(() -> {
                 try {
-                    invoke(controller, "command_open",
-                        new Class<?>[] {File.class, boolean.class}, file, Boolean.FALSE);
+                    invoke(controller, "command_open", new Class<?>[] {File.class, boolean.class}, file, Boolean.FALSE);
                 } catch (Throwable failure) {
-                    System.out.println(
-                        "PROTECTED_EXPORT_OPEN_FAILURE " + text(failure));
+                    System.out.println("PROTECTED_EXPORT_OPEN_FAILURE " + text(failure));
                 }
             });
         } catch (Throwable failure) {
@@ -3535,8 +3141,7 @@ public final class ProtectedExportHostProbeAgent {
             lastDoc = readNoArg(controller, "getCurrentDoc");
             if (lastDoc != null) {
                 final Object content = readNoArg(lastDoc, "getFileContent");
-                final Object bound =
-                    content == null ? null : readNoArg(content, "getFile");
+                final Object bound = content == null ? null : readNoArg(content, "getFile");
                 if (bound instanceof File boundFile && wanted.equals(canonical(boundFile))) {
                     evidence.put(prefix + ".boundPath", boundFile.getAbsolutePath());
                     return lastDoc;
@@ -3553,11 +3158,8 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     private static void closeDocument(
-        final Object controller,
-        final Object document,
-        final Evidence evidence,
-        final String prefix
-    ) throws Exception {
+            final Object controller, final Object document, final Evidence evidence, final String prefix)
+            throws Exception {
         final Object content = readNoArg(document, "getFileContent");
         if (content == null) {
             return;
@@ -3568,12 +3170,10 @@ public final class ProtectedExportHostProbeAgent {
                 // show a modal UUOption prompt inside command_closeFileContent,
                 // blocking this runnable so the document never detaches. The
                 // copy is disposable — marking it saved takes the discard path.
-                invoke(document, "setLastSavedTime",
-                    new Class<?>[] {long.class}, Long.MAX_VALUE);
+                invoke(document, "setLastSavedTime", new Class<?>[] {long.class}, Long.MAX_VALUE);
                 invokeByName(controller, "command_closeFileContent", content);
             } catch (Throwable failure) {
-                System.out.println(
-                    "PROTECTED_EXPORT_CLOSE_FAILURE " + text(failure));
+                System.out.println("PROTECTED_EXPORT_CLOSE_FAILURE " + text(failure));
             }
         });
         // Close completion is observed through the project: IFileContent.closeFile
@@ -3585,12 +3185,11 @@ public final class ProtectedExportHostProbeAgent {
         while (System.currentTimeMillis() < deadline) {
             final boolean detached = !projectContains(controller, document);
             final Object current = readNoArg(controller, "getCurrentDoc");
-            final boolean unfocused = current == null
-                || System.identityHashCode(current) != System.identityHashCode(document);
+            final boolean unfocused =
+                    current == null || System.identityHashCode(current) != System.identityHashCode(document);
             if (detached) {
                 evidence.put(prefix + "closed", "true");
-                evidence.put(prefix + "closeState",
-                    "projectDetached=" + detached + ",unfocused=" + unfocused);
+                evidence.put(prefix + "closeState", "projectDetached=" + detached + ",unfocused=" + unfocused);
                 return;
             }
             sleep(POLL_MILLIS);
@@ -3604,11 +3203,7 @@ public final class ProtectedExportHostProbeAgent {
      * including its class, loader-null state, and listener count — the guarded
      * {@code b.b.a(true)} release refuses to run while listeners remain.
      */
-    private static void dumpFileCache(
-        final File file,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void dumpFileCache(final File file, final Evidence evidence, final String prefix) {
         try {
             final Object cache = fileCache();
             final Object handles = cache == null ? null : readNoArg(cache, "a");
@@ -3624,10 +3219,12 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 final Object loader = readNoArg(handle, "b");
                 final Object listeners = readNoArg(handle, "d");
-                evidence.put(prefix + index,
-                    handle.getClass().getName()
-                        + "|loader=" + (loader == null ? "null" : loader.getClass().getName())
-                        + "|listeners=" + (listeners instanceof List<?> l ? l.size() : "?"));
+                evidence.put(
+                        prefix + index,
+                        handle.getClass().getName()
+                                + "|loader="
+                                + (loader == null ? "null" : loader.getClass().getName())
+                                + "|listeners=" + (listeners instanceof List<?> l ? l.size() : "?"));
                 index++;
             }
             evidence.put(prefix + "count", Integer.toString(index));
@@ -3641,11 +3238,7 @@ public final class ProtectedExportHostProbeAgent {
      * loader, runs the guarded {@code a(true)} release, and removes it from the
      * cache when the guard still refuses (lingering listeners).
      */
-    private static void releaseFileCache(
-        final File file,
-        final Evidence evidence,
-        final String prefix
-    ) {
+    private static void releaseFileCache(final File file, final Evidence evidence, final String prefix) {
         try {
             final Object cache = fileCache();
             if (cache == null) {
@@ -3670,9 +3263,7 @@ public final class ProtectedExportHostProbeAgent {
                 } catch (Throwable ignored) {
                 }
                 try {
-                    invoke(cache, "b", new Class<?>[] {
-                        Class.forName("com.live2d.cubism.doc.a.b.a")
-                    }, handle);
+                    invoke(cache, "b", new Class<?>[] {Class.forName("com.live2d.cubism.doc.a.b.a")}, handle);
                     released++;
                 } catch (Throwable ignored) {
                 }
@@ -3698,8 +3289,7 @@ public final class ProtectedExportHostProbeAgent {
     /** True while {@code document} is still a child of the current project. */
     private static boolean projectContains(final Object controller, final Object document) {
         final Object project = readNoArg(controller, "getCurrentProject");
-        final Object children =
-            project == null ? null : readNoArg(project, "getChildren");
+        final Object children = project == null ? null : readNoArg(project, "getChildren");
         if (!(children instanceof List<?> list)) {
             return true;
         }
@@ -3715,10 +3305,7 @@ public final class ProtectedExportHostProbeAgent {
      * After a decision the native flow is finished: any new window inside the quiescence window
      * is unexpected and recorded. Nothing here is dismissed — a leftover window is evidence.
      */
-    private static List<String> awaitQuiescence(
-        final Set<Window> before,
-        final JDialog settings
-    ) {
+    private static List<String> awaitQuiescence(final Set<Window> before, final JDialog settings) {
         final Set<Window> seen = new LinkedHashSet<>(before);
         seen.add(settings);
         final List<String> unexpected = new ArrayList<>();
@@ -3744,14 +3331,13 @@ public final class ProtectedExportHostProbeAgent {
      * unexpected windows.
      */
     private static void awaitVetoDialog(
-        final Set<Window> before,
-        final JDialog settings,
-        final List<String> unexpected,
-        final Path stateDir,
-        final Evidence evidence,
-        final String keyPrefix,
-        final String dumpTag
-    ) {
+            final Set<Window> before,
+            final JDialog settings,
+            final List<String> unexpected,
+            final Path stateDir,
+            final Evidence evidence,
+            final String keyPrefix,
+            final String dumpTag) {
         final Set<Window> seen = new LinkedHashSet<>(before);
         seen.add(settings);
         long deadline = System.currentTimeMillis() + VETO_TIMEOUT_MILLIS;
@@ -3762,17 +3348,15 @@ public final class ProtectedExportHostProbeAgent {
                 }
                 seen.add(window);
                 if (isVetoDialog(window)) {
-                    recordVetoDialog((java.awt.Dialog) window, stateDir, evidence,
-                        keyPrefix, dumpTag);
+                    recordVetoDialog((java.awt.Dialog) window, stateDir, evidence, keyPrefix, dumpTag);
                     dismiss((java.awt.Dialog) window);
-                    deadline = Math.min(
-                        deadline, System.currentTimeMillis() + QUIESCENCE_MILLIS);
+                    deadline = Math.min(deadline, System.currentTimeMillis() + QUIESCENCE_MILLIS);
                     continue;
                 }
                 unexpected.add(describe(window));
-                dumpTree(stateDir.resolve(
-                    "dialog-tree-" + dumpTag + "-unexpected-" + unexpected.size() + ".txt"),
-                    window);
+                dumpTree(
+                        stateDir.resolve("dialog-tree-" + dumpTag + "-unexpected-" + unexpected.size() + ".txt"),
+                        window);
             }
             sleep(POLL_MILLIS);
         }
@@ -3784,8 +3368,7 @@ public final class ProtectedExportHostProbeAgent {
      * rejection visible instead of silent.
      */
     static boolean isVetoDialog(final Window window) {
-        return window instanceof JDialog dialog
-            && VETO_DIALOG_NAME.equals(dialog.getName());
+        return window instanceof JDialog dialog && VETO_DIALOG_NAME.equals(dialog.getName());
     }
 
     /**
@@ -3794,24 +3377,21 @@ public final class ProtectedExportHostProbeAgent {
      * veto key itself.
      */
     private static void recordVetoDialog(
-        final java.awt.Dialog dialog,
-        final Path stateDir,
-        final Evidence evidence,
-        final String keyPrefix,
-        final String dumpTag
-    ) {
+            final java.awt.Dialog dialog,
+            final Path stateDir,
+            final Evidence evidence,
+            final String keyPrefix,
+            final String dumpTag) {
         String message = "";
         for (Component component : allComponents(dialog)) {
-            if (component instanceof javax.swing.JOptionPane pane
-                && pane.getMessage() != null) {
+            if (component instanceof javax.swing.JOptionPane pane && pane.getMessage() != null) {
                 message = String.valueOf(pane.getMessage());
                 break;
             }
         }
         evidence.put(keyPrefix + "Dialog", "true");
         evidence.put(keyPrefix + "Key", vetoKeyFromMessage(message));
-        evidence.put(keyPrefix + "Message",
-            message.replace('\r', ' ').replace('\n', '|'));
+        evidence.put(keyPrefix + "Message", message.replace('\r', ' ').replace('\n', '|'));
         dumpTree(stateDir.resolve("dialog-tree-veto-" + dumpTag + ".txt"), dialog);
     }
 
@@ -3865,26 +3445,27 @@ public final class ProtectedExportHostProbeAgent {
             if (attach instanceof java.util.function.BiFunction<?, ?, ?> original) {
                 @SuppressWarnings("unchecked")
                 final java.util.function.BiFunction<Object, Object, Object> delegate =
-                    (java.util.function.BiFunction<Object, Object, Object>) original;
+                        (java.util.function.BiFunction<Object, Object, Object>) original;
                 properties.put(ATTACH_KEY, (java.util.function.BiFunction<Object, Object, Object>)
-                    (owner, container) -> {
-                        observation.attachCalls++;
-                        observation.attachOwnerClass =
-                            owner == null ? "<null>" : owner.getClass().getName();
-                        observation.attachContainerClass =
-                            container == null ? "<null>" : container.getClass().getName();
-                        final Object result = delegate.apply(owner, container);
-                        if (container instanceof Container target) {
-                            observation.attachProducedBoxes = injectedCheckBoxes(target).size();
-                        }
-                        return result;
-                    });
+                        (owner, container) -> {
+                            observation.attachCalls++;
+                            observation.attachOwnerClass =
+                                    owner == null ? "<null>" : owner.getClass().getName();
+                            observation.attachContainerClass = container == null
+                                    ? "<null>"
+                                    : container.getClass().getName();
+                            final Object result = delegate.apply(owner, container);
+                            if (container instanceof Container target) {
+                                observation.attachProducedBoxes =
+                                        injectedCheckBoxes(target).size();
+                            }
+                            return result;
+                        });
                 observation.attachWrapped = true;
             }
             if (cancel instanceof java.util.function.Consumer<?> original) {
                 @SuppressWarnings("unchecked")
-                final java.util.function.Consumer<Object> delegate =
-                    (java.util.function.Consumer<Object>) original;
+                final java.util.function.Consumer<Object> delegate = (java.util.function.Consumer<Object>) original;
                 properties.put(CANCEL_KEY, (java.util.function.Consumer<Object>) owner -> {
                     observation.cancelCalls++;
                     delegate.accept(owner);
@@ -3894,7 +3475,7 @@ public final class ProtectedExportHostProbeAgent {
             if (decide instanceof java.util.function.Function<?, ?> original) {
                 @SuppressWarnings("unchecked")
                 final java.util.function.Function<Object, Object> delegate =
-                    (java.util.function.Function<Object, Object>) original;
+                        (java.util.function.Function<Object, Object>) original;
                 properties.put(DECIDE_KEY, (java.util.function.Function<Object, Object>) owner -> {
                     observation.decideCalls++;
                     final Object result = delegate.apply(owner);
@@ -3922,8 +3503,7 @@ public final class ProtectedExportHostProbeAgent {
         private boolean decideWrapped;
 
         private String summary() {
-            return "attach=" + attachWrapped + ",cancel=" + cancelWrapped
-                + ",decide=" + decideWrapped;
+            return "attach=" + attachWrapped + ",cancel=" + cancelWrapped + ",decide=" + decideWrapped;
         }
 
         private void report(final Evidence evidence) {
@@ -3948,17 +3528,14 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     private static boolean awaitHostReady(
-        final Instrumentation instrumentation,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+            final Instrumentation instrumentation, final Path stateDir, final Evidence evidence) {
         // stateDir is <home>/state/<pluginId>; the runtime report lives beside it under state/runtime.
         final Path report = stateDir.getParent().resolve("runtime/preview-runtime-report.json");
         final long deadline = System.currentTimeMillis() + READY_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < deadline) {
             final String reportText = readText(report).replaceAll("\\s+", "");
             final boolean reportReady = reportText.contains("\"runtimeState\":\"RUNNING\"")
-                && reportText.contains("\"adapterState\":\"READY\"");
+                    && reportText.contains("\"adapterState\":\"READY\"");
             final boolean hostLoaded = findLoadedClass(instrumentation, APP_CTRL) != null;
             if (reportReady && hostLoaded) {
                 evidence.put("hostReady", "true");
@@ -3978,19 +3555,13 @@ public final class ProtectedExportHostProbeAgent {
      * (empty) {@code CTextureAtlas} on the task-owned session copy — the fixture file itself
      * is never saved. This is probe scaffolding only; production never synthesises atlases.
      */
-    private static void ensureTextureAtlas(
-        final Object controller,
-        final Evidence evidence
-    ) {
+    private static void ensureTextureAtlas(final Object controller, final Evidence evidence) {
         try {
             onEdtBounded(APPLY_STEP_MILLIS, () -> {
                 final Object document = readNoArg(controller, "getCurrentDoc");
-                final Object source =
-                    document == null ? null : readNoArg(document, "getModelSource");
-                final Object manager =
-                    source == null ? null : readNoArg(source, "getTextureManager");
-                final Object atlases =
-                    manager == null ? null : readNoArg(manager, "getTextureAtlases");
+                final Object source = document == null ? null : readNoArg(document, "getModelSource");
+                final Object manager = source == null ? null : readNoArg(source, "getTextureManager");
+                final Object atlases = manager == null ? null : readNoArg(manager, "getTextureAtlases");
                 if (!(atlases instanceof List<?> list)) {
                     evidence.put("dialog.atlasInjected", "unavailable");
                     return null;
@@ -3999,23 +3570,16 @@ public final class ProtectedExportHostProbeAgent {
                     evidence.put("dialog.atlasInjected", "not-needed");
                     return null;
                 }
-                final Class<?> atlasType = Class.forName(
-                    "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas"
-                );
+                final Class<?> atlasType =
+                        Class.forName("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
                 final java.lang.reflect.Constructor<?> ctor = atlasType.getDeclaredConstructor(
-                    Class.forName("com.live2d.cubism.doc.model.CModelSource"),
-                    String.class, int.class, int.class
-                );
+                        Class.forName("com.live2d.cubism.doc.model.CModelSource"), String.class, int.class, int.class);
                 ctor.setAccessible(true);
                 final Object atlas = ctor.newInstance(source, "pe-probe-atlas", 1024, 1024);
-                invoke(manager, "addTextureAtlas",
-                    new Class<?>[] {atlasType, int.class}, atlas, 0);
+                invoke(manager, "addTextureAtlas", new Class<?>[] {atlasType, int.class}, atlas, 0);
                 final Object after = readNoArg(manager, "getTextureAtlases");
                 evidence.put("dialog.atlasInjected", "true");
-                evidence.put(
-                    "dialog.atlasCountAfter",
-                    after instanceof List<?> l ? Integer.toString(l.size()) : "?"
-                );
+                evidence.put("dialog.atlasCountAfter", after instanceof List<?> l ? Integer.toString(l.size()) : "?");
                 return null;
             });
         } catch (Throwable failure) {
@@ -4028,11 +3592,7 @@ public final class ProtectedExportHostProbeAgent {
      * {@code command_exportModelData} silently returns without one. Every poll state is recorded
      * so a missing precondition is evidence rather than a blind failure.
      */
-    private static void awaitModelDocument(
-        final Object controller,
-        final Path stateDir,
-        final Evidence evidence
-    ) {
+    private static void awaitModelDocument(final Object controller, final Path stateDir, final Evidence evidence) {
         final long deadline = System.currentTimeMillis() + DOCUMENT_TIMEOUT_MILLIS;
         String lastClass = "";
         boolean ready = false;
@@ -4045,12 +3605,10 @@ public final class ProtectedExportHostProbeAgent {
                     ready = true;
                     evidence.put("modelSourceClass", source.getClass().getName());
                     final Object textureManager = readNoArg(source, "getTextureManager");
-                    final Object atlases = textureManager == null
-                        ? null : readNoArg(textureManager, "getTextureAtlases");
+                    final Object atlases =
+                            textureManager == null ? null : readNoArg(textureManager, "getTextureAtlases");
                     evidence.put(
-                        "textureAtlasCount",
-                        atlases instanceof List<?> list ? Integer.toString(list.size()) : "?"
-                    );
+                            "textureAtlasCount", atlases instanceof List<?> list ? Integer.toString(list.size()) : "?");
                 }
             }
             if (!ready) {
@@ -4063,8 +3621,7 @@ public final class ProtectedExportHostProbeAgent {
             final Object document = readNoArg(controller, "getCurrentDoc");
             final Object content = document == null ? null : readNoArg(document, "getFileContent");
             final Object file = content == null ? null : readNoArg(content, "getFile");
-            final Object modified = content == null
-                ? null : readNoArg(content, "isModifiedAfterSaving");
+            final Object modified = content == null ? null : readNoArg(content, "isModifiedAfterSaving");
             evidence.put("currentDocFile", file == null ? "" : file.toString());
             evidence.put("currentDocModified", String.valueOf(modified));
         }
@@ -4084,11 +3641,7 @@ public final class ProtectedExportHostProbeAgent {
         return false;
     }
 
-    private static boolean triggerExport(
-        final Object controller,
-        final Class<?> appCtrl,
-        final Evidence evidence
-    ) {
+    private static boolean triggerExport(final Object controller, final Class<?> appCtrl, final Evidence evidence) {
         for (String candidate : List.of("command_exportModelData", "command_exportModelData21")) {
             final Method command = noArgVoidMethod(appCtrl, candidate);
             if (command == null) {
@@ -4126,11 +3679,7 @@ public final class ProtectedExportHostProbeAgent {
      * windows (progress dialogs) are left alone to finish on their own.
      */
     private static JDialog awaitExportSettingsDialog(
-        final Set<Window> alreadyVisible,
-        final Path stateDir,
-        final Evidence evidence,
-        final String tag
-    ) {
+            final Set<Window> alreadyVisible, final Path stateDir, final Evidence evidence, final String tag) {
         final Set<Window> seen = new LinkedHashSet<>(alreadyVisible);
         final List<String> observed = new ArrayList<>();
         final long deadline = System.currentTimeMillis() + DIALOG_TIMEOUT_MILLIS;
@@ -4142,14 +3691,9 @@ public final class ProtectedExportHostProbeAgent {
                 seen.add(window);
                 final String signature = describe(window);
                 observed.add(signature);
-                dumpTree(
-                    stateDir.resolve(
-                        "dialog-tree-" + tag + "-observed-" + observed.size() + ".txt"
-                    ),
-                    window
-                );
+                dumpTree(stateDir.resolve("dialog-tree-" + tag + "-observed-" + observed.size() + ".txt"), window);
                 if (window instanceof JDialog dialog
-                    && !injectedCheckBoxes(dialog).isEmpty()) {
+                        && !injectedCheckBoxes(dialog).isEmpty()) {
                     evidence.put(tag + "ObservedBeforeSettings", String.join(" | ", observed));
                     return dialog;
                 }
@@ -4179,10 +3723,10 @@ public final class ProtectedExportHostProbeAgent {
             }
         }
         return dialog.getClass().getSimpleName()
-            + "(title=" + quote(dialog.getTitle())
-            + ",nativeCBox=" + nativeBoxes
-            + ",plainJBox=" + injectedCheckBoxes(dialog).size()
-            + ",buttons=" + hasButton + ")";
+                + "(title=" + quote(dialog.getTitle())
+                + ",nativeCBox=" + nativeBoxes
+                + ",plainJBox=" + injectedCheckBoxes(dialog).size()
+                + ",buttons=" + hasButton + ")";
     }
 
     /**
@@ -4191,11 +3735,7 @@ public final class ProtectedExportHostProbeAgent {
      * {@code javax.swing.JCheckBox} instances, so an exact-class match isolates the injected option.
      */
     private static void inspectSettingsDialog(
-        final JDialog dialog,
-        final Path stateDir,
-        final Evidence evidence,
-        final String phase
-    ) {
+            final JDialog dialog, final Path stateDir, final Evidence evidence, final String phase) {
         final List<JCheckBox> injected = injectedCheckBoxes(dialog);
         final List<String> nativeBoxes = new ArrayList<>();
         for (Component component : allComponents(dialog)) {
@@ -4210,25 +3750,14 @@ public final class ProtectedExportHostProbeAgent {
             allUnselected = allUnselected && !box.isSelected();
         }
         evidence.put(phase + "SettingsDialogClass", dialog.getClass().getName());
-        evidence.put(
-            phase + "SettingsDialogTitle",
-            dialog.getTitle() == null ? "" : dialog.getTitle()
-        );
+        evidence.put(phase + "SettingsDialogTitle", dialog.getTitle() == null ? "" : dialog.getTitle());
         evidence.put(phase + "InjectedCheckBoxCount", Integer.toString(injected.size()));
         evidence.put(phase + "NativeCheckBoxCount", Integer.toString(nativeBoxes.size()));
         evidence.put(phase + "NativeCheckBoxes", String.join(" | ", nativeBoxes));
         evidence.put(phase + "InjectedCheckBoxLabels", String.join(" | ", injectedLabels));
-        evidence.put(
-            phase + "InjectedCheckBoxesUnselected", Boolean.toString(allUnselected)
-        );
-        evidence.put(
-            phase + "ConfirmButtonPresent",
-            Boolean.toString(confirmButton(dialog) != null)
-        );
-        evidence.put(
-            phase + "CancelButtonPresent",
-            Boolean.toString(cancelButton(dialog) != null)
-        );
+        evidence.put(phase + "InjectedCheckBoxesUnselected", Boolean.toString(allUnselected));
+        evidence.put(phase + "ConfirmButtonPresent", Boolean.toString(confirmButton(dialog) != null));
+        evidence.put(phase + "CancelButtonPresent", Boolean.toString(cancelButton(dialog) != null));
         mountEvidence(dialog, injected, evidence, phase);
         dumpTree(stateDir.resolve("dialog-tree-settings-" + phase + ".txt"), dialog);
     }
@@ -4242,11 +3771,7 @@ public final class ProtectedExportHostProbeAgent {
      * regression signature this evidence exists to catch.
      */
     private static void mountEvidence(
-        final JDialog dialog,
-        final List<JCheckBox> injected,
-        final Evidence evidence,
-        final String phase
-    ) {
+            final JDialog dialog, final List<JCheckBox> injected, final Evidence evidence, final String phase) {
         Container ownedPanel = null;
         for (JCheckBox box : injected) {
             final Container parent = box.getParent();
@@ -4269,10 +3794,10 @@ public final class ProtectedExportHostProbeAgent {
         }
         final String mountClass = mount == null ? "" : mount.getClass().getName();
         final boolean insideOptions = mount != null
-            && mount != dialog.getContentPane()
-            && mountClass.equals(optionsContainerPeer(hostVersion()))
-            && index == childCount - 1
-            && nativeSiblings >= 1;
+                && mount != dialog.getContentPane()
+                && mountClass.equals(optionsContainerPeer(hostVersion()))
+                && index == childCount - 1
+                && nativeSiblings >= 1;
         evidence.put(phase + "MountParentClass", mountClass);
         evidence.put(phase + "MountExpectedParent", optionsContainerPeer(hostVersion()));
         evidence.put(phase + "MountIndex", Integer.toString(index));
@@ -4290,22 +3815,21 @@ public final class ProtectedExportHostProbeAgent {
      * the panel's required height (or was already roomy enough).
      */
     private static void geometryEvidence(
-        final JDialog dialog,
-        final Container ownedPanel,
-        final Container mount,
-        final Evidence evidence,
-        final String phase
-    ) {
+            final JDialog dialog,
+            final Container ownedPanel,
+            final Container mount,
+            final Evidence evidence,
+            final String phase) {
         try {
             final javax.swing.JComponent ownedComponent =
-                ownedPanel instanceof javax.swing.JComponent component
-                    ? component : null;
+                    ownedPanel instanceof javax.swing.JComponent component ? component : null;
             // The backend's grow passes are deferred invokeLaters queued off the
             // panel's SHOWING_CHANGED; wait on the probe thread — sleeping on the
             // EDT would starve the very passes being awaited.
-            for (int wait = 0; wait < 40 && ownedComponent != null
-                    && ownedComponent.getClientProperty(
-                        "turboism.export-settings.dialogBaselineSize") == null;
+            for (int wait = 0;
+                    wait < 40
+                            && ownedComponent != null
+                            && ownedComponent.getClientProperty("turboism.export-settings.dialogBaselineSize") == null;
                     wait++) {
                 sleep(POLL_MILLIS);
             }
@@ -4313,23 +3837,20 @@ public final class ProtectedExportHostProbeAgent {
                 final int dialogHeight = dialog.getHeight();
                 final int dialogPrefHeight = dialog.getPreferredSize().height;
                 evidence.put(phase + "DialogHeight", Integer.toString(dialogHeight));
-                evidence.put(phase + "DialogPrefHeight",
-                    Integer.toString(dialogPrefHeight));
-                evidence.put(phase + "HeightCoversContent",
-                    Boolean.toString(dialogHeight >= dialogPrefHeight));
+                evidence.put(phase + "DialogPrefHeight", Integer.toString(dialogPrefHeight));
+                evidence.put(phase + "HeightCoversContent", Boolean.toString(dialogHeight >= dialogPrefHeight));
                 if (ownedPanel == null || mount == null) {
                     return null;
                 }
                 final int panelPrefHeight = ownedPanel.getPreferredSize().height;
                 final java.awt.Rectangle panelBounds = ownedPanel.getBounds();
-                evidence.put(phase + "PanelPrefHeight",
-                    Integer.toString(panelPrefHeight));
-                evidence.put(phase + "PanelAllocHeight",
-                    Integer.toString(ownedPanel.getHeight()));
-                evidence.put(phase + "PanelFullyVisible", Boolean.toString(
-                    panelBounds.y >= 0
-                        && panelBounds.y + panelBounds.height <= mount.getHeight()
-                        && ownedPanel.getHeight() >= panelPrefHeight));
+                evidence.put(phase + "PanelPrefHeight", Integer.toString(panelPrefHeight));
+                evidence.put(phase + "PanelAllocHeight", Integer.toString(ownedPanel.getHeight()));
+                evidence.put(
+                        phase + "PanelFullyVisible",
+                        Boolean.toString(panelBounds.y >= 0
+                                && panelBounds.y + panelBounds.height <= mount.getHeight()
+                                && ownedPanel.getHeight() >= panelPrefHeight));
                 // The lowest native option in the options container must be
                 // fully inside it — clipped natives are the regression this
                 // evidence catches.
@@ -4338,36 +3859,33 @@ public final class ProtectedExportHostProbeAgent {
                     if (!isNativeCheckBoxLeaf(child) || child.getParent() == null) {
                         continue;
                     }
-                    final java.awt.Point origin = SwingUtilities.convertPoint(
-                        child.getParent(), child.getLocation(), mount);
-                    lastNativeBottom =
-                        Math.max(lastNativeBottom, origin.y + child.getHeight());
+                    final java.awt.Point origin =
+                            SwingUtilities.convertPoint(child.getParent(), child.getLocation(), mount);
+                    lastNativeBottom = Math.max(lastNativeBottom, origin.y + child.getHeight());
                 }
-                evidence.put(phase + "LastNativeBottom",
-                    Integer.toString(lastNativeBottom));
-                evidence.put(phase + "MountHeight",
-                    Integer.toString(mount.getHeight()));
-                evidence.put(phase + "LastNativeFullyVisible", Boolean.toString(
-                    lastNativeBottom >= 0 && lastNativeBottom <= mount.getHeight()));
+                evidence.put(phase + "LastNativeBottom", Integer.toString(lastNativeBottom));
+                evidence.put(phase + "MountHeight", Integer.toString(mount.getHeight()));
+                evidence.put(
+                        phase + "LastNativeFullyVisible",
+                        Boolean.toString(lastNativeBottom >= 0 && lastNativeBottom <= mount.getHeight()));
                 // Grow/restore pair recorded by the attach backend on the owned
                 // panel (DialogGrowth.BASELINE_PROPERTY / GROWN_PROPERTY).
-                final Object baseline = ownedComponent == null ? null
-                    : ownedComponent.getClientProperty(
-                        "turboism.export-settings.dialogBaselineSize");
-                final Object grown = ownedComponent == null ? null
-                    : ownedComponent.getClientProperty(
-                        "turboism.export-settings.dialogGrownSize");
-                final int baselineHeight = baseline instanceof java.awt.Dimension size
-                    ? size.height : -1;
-                final int grownHeight = grown instanceof java.awt.Dimension size
-                    ? size.height : -1;
-                evidence.put(phase + "GrowthBaselineHeight",
-                    Integer.toString(baselineHeight));
+                final Object baseline = ownedComponent == null
+                        ? null
+                        : ownedComponent.getClientProperty("turboism.export-settings.dialogBaselineSize");
+                final Object grown = ownedComponent == null
+                        ? null
+                        : ownedComponent.getClientProperty("turboism.export-settings.dialogGrownSize");
+                final int baselineHeight = baseline instanceof java.awt.Dimension size ? size.height : -1;
+                final int grownHeight = grown instanceof java.awt.Dimension size ? size.height : -1;
+                evidence.put(phase + "GrowthBaselineHeight", Integer.toString(baselineHeight));
                 evidence.put(phase + "GrownHeight", Integer.toString(grownHeight));
-                evidence.put(phase + "GrowthSufficient", Boolean.toString(
-                    baselineHeight >= 0 && grownHeight >= baselineHeight
-                        && (grownHeight - baselineHeight >= panelPrefHeight - 8
-                            || baselineHeight >= dialogPrefHeight)));
+                evidence.put(
+                        phase + "GrowthSufficient",
+                        Boolean.toString(baselineHeight >= 0
+                                && grownHeight >= baselineHeight
+                                && (grownHeight - baselineHeight >= panelPrefHeight - 8
+                                        || baselineHeight >= dialogPrefHeight)));
                 return null;
             });
         } catch (Throwable failure) {
@@ -4419,12 +3937,11 @@ public final class ProtectedExportHostProbeAgent {
      * so no file is written.
      */
     private static void observeContinuation(
-        final Set<Window> before,
-        final JDialog settings,
-        final Path stateDir,
-        final Evidence evidence,
-        final String phase
-    ) {
+            final Set<Window> before,
+            final JDialog settings,
+            final Path stateDir,
+            final Evidence evidence,
+            final String phase) {
         final Set<Window> seen = new LinkedHashSet<>(before);
         seen.add(settings);
         final List<String> sequence = new ArrayList<>();
@@ -4439,11 +3956,7 @@ public final class ProtectedExportHostProbeAgent {
                 seen.add(window);
                 sequence.add(describe(window));
                 dumpTree(
-                    stateDir.resolve(
-                        "dialog-tree-continuation-" + phase + "-" + sequence.size() + ".txt"
-                    ),
-                    window
-                );
+                        stateDir.resolve("dialog-tree-continuation-" + phase + "-" + sequence.size() + ".txt"), window);
                 dismiss((java.awt.Dialog) window);
                 progressed = true;
                 lastChange = System.currentTimeMillis();
@@ -4455,9 +3968,7 @@ public final class ProtectedExportHostProbeAgent {
         }
         evidence.put(phase + "ContinuationDialogCount", Integer.toString(sequence.size()));
         evidence.put(phase + "ContinuationDialogSequence", String.join(" -> ", sequence));
-        evidence.put(
-            phase + "NativeContinuationObserved", Boolean.toString(!sequence.isEmpty())
-        );
+        evidence.put(phase + "NativeContinuationObserved", Boolean.toString(!sequence.isEmpty()));
     }
 
     private static void dismiss(final java.awt.Dialog dialog) {
@@ -4526,29 +4037,34 @@ public final class ProtectedExportHostProbeAgent {
      * a silent timeout.
      */
     private static void startWatchdog(final Path stateDir, final Evidence evidence) {
-        final Thread watchdog = new Thread(() -> {
-            for (int beat = 1; beat <= 60; beat++) {
-                try {
-                    Thread.sleep(30_000L);
-                } catch (InterruptedException stopped) {
-                    return;
-                }
-                evidence.put("watchdog.beat." + beat, Instant.now().toString());
-                dumpAllThreads(stateDir.resolve("thread-dump-" + beat + ".txt"));
-            }
-        }, "protected-export-probe-watchdog");
+        final Thread watchdog = new Thread(
+                () -> {
+                    for (int beat = 1; beat <= 60; beat++) {
+                        try {
+                            Thread.sleep(30_000L);
+                        } catch (InterruptedException stopped) {
+                            return;
+                        }
+                        evidence.put("watchdog.beat." + beat, Instant.now().toString());
+                        dumpAllThreads(stateDir.resolve("thread-dump-" + beat + ".txt"));
+                    }
+                },
+                "protected-export-probe-watchdog");
         watchdog.setDaemon(true);
         watchdog.start();
     }
 
     private static void dumpAllThreads(final Path target) {
         final StringBuilder out = new StringBuilder();
-        for (Map.Entry<Thread, StackTraceElement[]> entry
-                : Thread.getAllStackTraces().entrySet()) {
-            out.append('"').append(entry.getKey().getName())
-                .append("\" state=").append(entry.getKey().getState())
-                .append(" daemon=").append(entry.getKey().isDaemon())
-                .append(System.lineSeparator());
+        for (Map.Entry<Thread, StackTraceElement[]> entry :
+                Thread.getAllStackTraces().entrySet()) {
+            out.append('"')
+                    .append(entry.getKey().getName())
+                    .append("\" state=")
+                    .append(entry.getKey().getState())
+                    .append(" daemon=")
+                    .append(entry.getKey().isDaemon())
+                    .append(System.lineSeparator());
             for (StackTraceElement frame : entry.getValue()) {
                 out.append("    at ").append(frame).append(System.lineSeparator());
             }
@@ -4577,11 +4093,7 @@ public final class ProtectedExportHostProbeAgent {
      * ({@code command_open(File, boolean)}).
      */
     private static Object invoke(
-        final Object target,
-        final String name,
-        final Class<?>[] signature,
-        final Object... args
-    ) throws Exception {
+            final Object target, final String name, final Class<?>[] signature, final Object... args) throws Exception {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             try {
                 final Method method = type.getDeclaredMethod(name, signature);
@@ -4599,16 +4111,13 @@ public final class ProtectedExportHostProbeAgent {
      * {@code argument}. Used for host commands whose parameter is an interface the probe must
      * not import ({@code command_closeFileContent(IFileContent)}).
      */
-    private static Object invokeByName(
-        final Object target,
-        final String name,
-        final Object argument
-    ) throws Exception {
+    private static Object invokeByName(final Object target, final String name, final Object argument) throws Exception {
         Method candidate = null;
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             for (Method method : type.getDeclaredMethods()) {
-                if (!method.getName().equals(name) || method.getParameterCount() != 1
-                    || !method.getParameterTypes()[0].isInstance(argument)) {
+                if (!method.getName().equals(name)
+                        || method.getParameterCount() != 1
+                        || !method.getParameterTypes()[0].isInstance(argument)) {
                     continue;
                 }
                 if (candidate != null) {
@@ -4629,14 +4138,14 @@ public final class ProtectedExportHostProbeAgent {
      * the one whose first parameter accepts a model source object — without importing
      * host types. Exactly one overload must match or this throws.
      */
-    private static Object invokeSelectorAdd(final Object selector, final Object source)
-        throws Exception {
+    private static Object invokeSelectorAdd(final Object selector, final Object source) throws Exception {
         Method candidate = null;
         for (Class<?> type = selector.getClass(); type != null; type = type.getSuperclass()) {
             for (Method method : type.getDeclaredMethods()) {
-                if (!method.getName().equals("addSelected") || method.getParameterCount() != 2
-                    || method.getParameterTypes()[1] != int.class
-                    || !method.getParameterTypes()[0].isInstance(source)) {
+                if (!method.getName().equals("addSelected")
+                        || method.getParameterCount() != 2
+                        || method.getParameterTypes()[1] != int.class
+                        || !method.getParameterTypes()[0].isInstance(source)) {
                     continue;
                 }
                 if (candidate != null) {
@@ -4724,8 +4233,7 @@ public final class ProtectedExportHostProbeAgent {
             }
             final List<AbstractButton> owned = new ArrayList<>();
             for (Component child : container.getComponents()) {
-                if (child instanceof AbstractButton button
-                        && button.isEnabled() && button.getAction() != null) {
+                if (child instanceof AbstractButton button && button.isEnabled() && button.getAction() != null) {
                     owned.add(button);
                 }
             }
@@ -4760,14 +4268,38 @@ public final class ProtectedExportHostProbeAgent {
     static String optionsContainerPeer(final String hostVersion) {
         if (hostVersion == null) return OPTIONS_PEER_5_3;
         return switch (hostVersion) {
-            case "5000", "5001", "5002", "5003", "5004", "5005", "5006",
-                    "5100", "5101", "5102", "5103",
-                    "5200", "5201", "5202", "5203",
-                    "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-                    "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-                    "5.2.00", "5.2.01", "5.2.02", "5.2.03" -> OPTIONS_PEER_5_2;
-            case "5300", "5301", "5302", "5303", "5304",
-                    "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04" -> OPTIONS_PEER_5_3;
+            case "5000",
+                    "5001",
+                    "5002",
+                    "5003",
+                    "5004",
+                    "5005",
+                    "5006",
+                    "5100",
+                    "5101",
+                    "5102",
+                    "5103",
+                    "5200",
+                    "5201",
+                    "5202",
+                    "5203",
+                    "5.0.00",
+                    "5.0.01",
+                    "5.0.02",
+                    "5.0.03",
+                    "5.0.04",
+                    "5.0.05",
+                    "5.0.06",
+                    "5.1.00",
+                    "5.1.01",
+                    "5.1.02",
+                    "5.1.03",
+                    "5.2.00",
+                    "5.2.01",
+                    "5.2.02",
+                    "5.2.03" -> OPTIONS_PEER_5_2;
+            case "5300", "5301", "5302", "5303", "5304", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04" ->
+                OPTIONS_PEER_5_3;
             default -> OPTIONS_PEER_5_3;
         };
     }
@@ -4821,11 +4353,10 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     static void collect(
-        final Component component,
-        final List<Component> collected,
-        final Map<Component, Boolean> visited,
-        final int depth
-    ) {
+            final Component component,
+            final List<Component> collected,
+            final Map<Component, Boolean> visited,
+            final int depth) {
         if (component == null || depth > 40 || visited.put(component, Boolean.TRUE) != null) {
             return;
         }
@@ -4850,11 +4381,14 @@ public final class ProtectedExportHostProbeAgent {
 
     private static void appendTree(final StringBuilder builder, final Component component, final int depth) {
         builder.append("  ".repeat(Math.max(0, depth)))
-            .append(component.getClass().getName());
+                .append(component.getClass().getName());
         if (component instanceof AbstractButton button) {
-            builder.append(" text=").append(quote(button.getText()))
-                .append(" selected=").append(button.isSelected())
-                .append(" enabled=").append(button.isEnabled());
+            builder.append(" text=")
+                    .append(quote(button.getText()))
+                    .append(" selected=")
+                    .append(button.isSelected())
+                    .append(" enabled=")
+                    .append(button.isEnabled());
             if (button.getAction() != null) {
                 builder.append(" action=").append(button.getAction().getClass().getName());
             }
@@ -4866,9 +4400,11 @@ public final class ProtectedExportHostProbeAgent {
                 builder.append(" title=").append(quote(dialog.getTitle()));
             }
         } else if (component instanceof javax.swing.JPanel panel) {
-            builder.append(" layout=").append(
-                panel.getLayout() == null ? "none" : panel.getLayout().getClass().getSimpleName()
-            );
+            builder.append(" layout=")
+                    .append(
+                            panel.getLayout() == null
+                                    ? "none"
+                                    : panel.getLayout().getClass().getSimpleName());
         }
         builder.append(System.lineSeparator());
         if (component instanceof Container container) {
@@ -4908,8 +4444,9 @@ public final class ProtectedExportHostProbeAgent {
             }
         }
         for (Method method : type.getDeclaredMethods()) {
-            if (!Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 0
-                || !type.isAssignableFrom(method.getReturnType())) {
+            if (!Modifier.isStatic(method.getModifiers())
+                    || method.getParameterCount() != 0
+                    || !type.isAssignableFrom(method.getReturnType())) {
                 continue;
             }
             try {
@@ -4929,8 +4466,7 @@ public final class ProtectedExportHostProbeAgent {
     private static Method noArgVoidMethod(final Class<?> type, final String name) {
         try {
             final Method method = type.getMethod(name);
-            return method.getParameterCount() == 0 && method.getReturnType() == void.class
-                ? method : null;
+            return method.getParameterCount() == 0 && method.getReturnType() == void.class ? method : null;
         } catch (Throwable missing) {
             return null;
         }
@@ -4971,10 +4507,7 @@ public final class ProtectedExportHostProbeAgent {
      * the EDT's secondary loop forever, so the probe waits at most {@code timeoutMillis} and
      * reports a step timeout instead of losing the whole run's evidence.
      */
-    private static <T> T onEdtBounded(
-        final long timeoutMillis,
-        final Callable<T> work
-    ) throws Exception {
+    private static <T> T onEdtBounded(final long timeoutMillis, final Callable<T> work) throws Exception {
         if (SwingUtilities.isEventDispatchThread()) {
             return work.call();
         }
@@ -5018,11 +4551,9 @@ public final class ProtectedExportHostProbeAgent {
             builder.append("error=").append(evidence.error).append(System.lineSeparator());
         }
         for (Map.Entry<String, String> entry : sorted.entrySet()) {
-            builder.append(entry.getKey()).append('=').append(entry.getValue())
-                .append(System.lineSeparator());
+            builder.append(entry.getKey()).append('=').append(entry.getValue()).append(System.lineSeparator());
         }
-        builder.append("status=").append(passed ? "PASS" : "FAIL")
-            .append(System.lineSeparator());
+        builder.append("status=").append(passed ? "PASS" : "FAIL").append(System.lineSeparator());
         try {
             Files.createDirectories(stateDir);
             Files.writeString(result, builder.toString(), StandardCharsets.UTF_8);
@@ -5031,9 +4562,7 @@ public final class ProtectedExportHostProbeAgent {
         }
         System.out.println("PROTECTED_EXPORT_RESULT status=" + (passed ? "PASS" : "FAIL"));
         System.out.flush();
-        if (Boolean.parseBoolean(
-            System.getProperty("turboism.validation.protectedExport.exitOnComplete", "true")
-        )) {
+        if (Boolean.parseBoolean(System.getProperty("turboism.validation.protectedExport.exitOnComplete", "true"))) {
             requestNativeHostClose(stateDir, evidence, passed);
         }
     }
@@ -5047,15 +4576,13 @@ public final class ProtectedExportHostProbeAgent {
      * keys on. A wedged quit therefore still terminates the run while leaving
      * honest evidence (no marker) rather than faking a clean exit.
      */
-    private static void requestNativeHostClose(
-        final Path stateDir,
-        final Evidence evidence,
-        final boolean passed
-    ) {
-        final Thread watchdog = new Thread(() -> {
-            sleep(EXIT_GRACE_MILLIS);
-            Runtime.getRuntime().halt(passed ? 0 : 2);
-        }, "protected-export-exit-watchdog");
+    private static void requestNativeHostClose(final Path stateDir, final Evidence evidence, final boolean passed) {
+        final Thread watchdog = new Thread(
+                () -> {
+                    sleep(EXIT_GRACE_MILLIS);
+                    Runtime.getRuntime().halt(passed ? 0 : 2);
+                },
+                "protected-export-exit-watchdog");
         watchdog.setDaemon(true);
         watchdog.start();
         // Dialogs raised during the quit sequence (for example an unsaved-changes
@@ -5065,8 +4592,8 @@ public final class ProtectedExportHostProbeAgent {
         // lets the host quit without writing the fixture copy. Any affirmative
         // answer is never produced: saving would mutate state the probe must not
         // touch.
-        final Thread observer = new Thread(() -> observeExitDialogs(stateDir, evidence),
-            "protected-export-exit-observer");
+        final Thread observer =
+                new Thread(() -> observeExitDialogs(stateDir, evidence), "protected-export-exit-observer");
         observer.setDaemon(true);
         observer.start();
         try {
@@ -5087,18 +4614,15 @@ public final class ProtectedExportHostProbeAgent {
         final long deadline = System.currentTimeMillis() + EXIT_GRACE_MILLIS;
         while (System.currentTimeMillis() < deadline) {
             for (Window window : Window.getWindows()) {
-                if (!(window instanceof java.awt.Dialog) || !window.isVisible()
-                    || seen.contains(window)) {
+                if (!(window instanceof java.awt.Dialog) || !window.isVisible() || seen.contains(window)) {
                     continue;
                 }
                 seen.add(window);
                 sequence.add(describe(window));
-                dumpTree(stateDir.resolve(
-                    "exit-dialog-" + sequence.size() + ".txt"), window);
+                dumpTree(stateDir.resolve("exit-dialog-" + sequence.size() + ".txt"), window);
                 final AbstractButton discard = discardButton((java.awt.Dialog) window);
                 if (discard != null) {
-                    evidence.put("exit.savePromptAnswered",
-                        "no:" + describe(window));
+                    evidence.put("exit.savePromptAnswered", "no:" + describe(window));
                     try {
                         onEdt(() -> {
                             discard.doClick(0);
@@ -5130,8 +4654,9 @@ public final class ProtectedExportHostProbeAgent {
         for (java.awt.Component component : allComponents(dialog)) {
             if (component instanceof javax.swing.JLabel label) {
                 final String text = label.getText();
-                if (text != null && (text.contains("保存")
-                    || text.toLowerCase(java.util.Locale.ROOT).contains("save"))) {
+                if (text != null
+                        && (text.contains("保存")
+                                || text.toLowerCase(java.util.Locale.ROOT).contains("save"))) {
                     asksSave = true;
                 }
             } else if (component instanceof AbstractButton button) {
@@ -5183,8 +4708,7 @@ public final class ProtectedExportHostProbeAgent {
                 cubismFrame = frame;
             }
         }
-        final Frame target = modelFrame != null ? modelFrame
-            : cubismFrame != null ? cubismFrame : fallback;
+        final Frame target = modelFrame != null ? modelFrame : cubismFrame != null ? cubismFrame : fallback;
         if (target == null) {
             return;
         }
@@ -5235,26 +4759,26 @@ public final class ProtectedExportHostProbeAgent {
                 unmet.add("transformed dialog never reached the decision gate");
             }
             if ("true".equals(evidence.values.get("checkedConfirmClicked"))
-                && !evidence.values.getOrDefault("bridgeDecideResults", "").contains("false")) {
+                    && !evidence.values.getOrDefault("bridgeDecideResults", "").contains("false")) {
                 unmet.add("checked confirmation was not rejected by the decision gate");
             }
             if (!"true".equals(evidence.values.get("checkedNoContinuation"))) {
                 unmet.add("a checked rejection still raised a continuation window");
             }
             if ("true".equals(evidence.values.get("checkedConfirmClicked"))
-                && !"true".equals(evidence.values.get("checkedVetoDialog"))) {
+                    && !"true".equals(evidence.values.get("checkedVetoDialog"))) {
                 unmet.add("checked rejection never surfaced the veto diagnostic dialog");
             }
             if ("true".equals(evidence.values.get("checkedVetoDialog"))
-                && evidence.values.getOrDefault("checkedVetoKey", "").isEmpty()) {
+                    && evidence.values.getOrDefault("checkedVetoKey", "").isEmpty()) {
                 unmet.add("veto diagnostic dialog carried no failure key");
             }
             if ("true".equals(evidence.values.get("checkedConfirmClicked"))
-                && !"true".equals(evidence.values.get("checkedUnpinnableInjected"))) {
+                    && !"true".equals(evidence.values.get("checkedUnpinnableInjected"))) {
                 unmet.add("checked veto drive never injected the unpinnable census member");
             }
             if ("true".equals(evidence.values.get("checkedUnpinnableInjected"))
-                && !"true".equals(evidence.values.get("checkedInjectionRestored"))) {
+                    && !"true".equals(evidence.values.get("checkedInjectionRestored"))) {
                 unmet.add("injected unpinnable member was not removed from the authoring document");
             }
             if (intOf(evidence, "bridgeCancelCalls") < 1) {
@@ -5267,25 +4791,17 @@ public final class ProtectedExportHostProbeAgent {
             // and keep both the last native option and the contributed option
             // fully laid out in both observed dialog instances.
             for (String phasePrefix : new String[] {"unchecked", "checked"}) {
-                if (!"true".equals(evidence.values.get(
-                        phasePrefix + "HeightCoversContent"))) {
-                    unmet.add(phasePrefix
-                        + " dialog height does not cover its content");
+                if (!"true".equals(evidence.values.get(phasePrefix + "HeightCoversContent"))) {
+                    unmet.add(phasePrefix + " dialog height does not cover its content");
                 }
-                if (!"true".equals(evidence.values.get(
-                        phasePrefix + "PanelFullyVisible"))) {
-                    unmet.add(phasePrefix
-                        + " contributed option is clipped inside the dialog");
+                if (!"true".equals(evidence.values.get(phasePrefix + "PanelFullyVisible"))) {
+                    unmet.add(phasePrefix + " contributed option is clipped inside the dialog");
                 }
-                if (!"true".equals(evidence.values.get(
-                        phasePrefix + "LastNativeFullyVisible"))) {
-                    unmet.add(phasePrefix
-                        + " native option is clipped inside the dialog");
+                if (!"true".equals(evidence.values.get(phasePrefix + "LastNativeFullyVisible"))) {
+                    unmet.add(phasePrefix + " native option is clipped inside the dialog");
                 }
-                if (!"true".equals(evidence.values.get(
-                        phasePrefix + "GrowthSufficient"))) {
-                    unmet.add(phasePrefix
-                        + " dialog did not grow enough for the contributed option");
+                if (!"true".equals(evidence.values.get(phasePrefix + "GrowthSufficient"))) {
+                    unmet.add(phasePrefix + " dialog did not grow enough for the contributed option");
                 }
             }
         }
@@ -5364,7 +4880,7 @@ public final class ProtectedExportHostProbeAgent {
             // pass-through guarantee itself is the pinned settings census plus
             // a published session, not the artifact.
             if ("true".equals(evidence.values.get("pexp.physics3Published"))
-                && !"true".equals(evidence.values.get("pexp.physics3IdsMatch"))) {
+                    && !"true".equals(evidence.values.get("pexp.physics3IdsMatch"))) {
                 unmet.add("published physics3.json setting IDs diverge from the census");
             }
             if (!"true".equals(evidence.values.get("pexp.undoPreserved"))) {
@@ -5437,10 +4953,7 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     /** Shared expected-rejection verdict gates ({@code rej.} evidence prefix). */
-    private static void requireRejectSession(
-        final Evidence evidence,
-        final List<String> unmet
-    ) {
+    private static void requireRejectSession(final Evidence evidence, final List<String> unmet) {
         if (!"true".equals(evidence.values.get("rej.outerConfirmed"))) {
             unmet.add("expected-rejection drive never confirmed the outer dialog");
         }
@@ -5462,7 +4975,8 @@ public final class ProtectedExportHostProbeAgent {
         if (!"true".equals(evidence.values.get("rej.vetoDialog"))) {
             unmet.add("rejected session never surfaced the veto diagnostic dialog");
         }
-        if (!evidence.values.getOrDefault("rej.expectedFailure", "")
+        if (!evidence.values
+                .getOrDefault("rej.expectedFailure", "")
                 .equals(evidence.values.getOrDefault("rej.vetoKey", ""))) {
             unmet.add("veto diagnostic did not name the session's failure key");
         }
@@ -5489,16 +5003,11 @@ public final class ProtectedExportHostProbeAgent {
      * outputs, live-document restoration and zero staging residue all hold for
      * the clean, dirty and glue export variants alike.
      */
-    private static void requireExportSession(
-        final Evidence evidence,
-        final List<String> unmet,
-        final String prefix
-    ) {
+    private static void requireExportSession(final Evidence evidence, final List<String> unmet, final String prefix) {
         if (intOf(evidence, prefix + "outerInjectedCheckBoxCount") < 1) {
             unmet.add("contributed option missing from the outer dialog");
         }
-        if (!"true".equals(evidence.values.get(
-                prefix.replace(".", "") + "OuterMountedInsideOptions"))) {
+        if (!"true".equals(evidence.values.get(prefix.replace(".", "") + "OuterMountedInsideOptions"))) {
             unmet.add("outer contribution is not inside the native options container");
         }
         if (!"true".equals(evidence.values.get(prefix + "outerConfirmed"))) {
@@ -5537,11 +5046,7 @@ public final class ProtectedExportHostProbeAgent {
     }
 
     /** Shared copy-session verdict gates, keyed by the phase's evidence prefix. */
-    private static void requireCopySession(
-        final Evidence evidence,
-        final List<String> unmet,
-        final String prefix
-    ) {
+    private static void requireCopySession(final Evidence evidence, final List<String> unmet, final String prefix) {
         if (!"true".equals(evidence.values.get(prefix + "bound"))) {
             unmet.add("task-owned copy was not bound as the active document");
         }
@@ -5629,9 +5134,12 @@ public final class ProtectedExportHostProbeAgent {
                 return;
             }
             try {
-                Files.writeString(target, line + System.lineSeparator(),
-                    StandardCharsets.UTF_8, StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
+                Files.writeString(
+                        target,
+                        line + System.lineSeparator(),
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
             } catch (IOException ignored) {
                 // Progress is best-effort; the terminal result stays authoritative.
             }

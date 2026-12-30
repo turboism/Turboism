@@ -28,7 +28,10 @@ final class NarrowUniformTrial implements AutoCloseable {
     private volatile long completedDisplays;
     private volatile boolean ownerLost;
 
-    NarrowUniformTrial() { this(false); }
+    NarrowUniformTrial() {
+        this(false);
+    }
+
     NarrowUniformTrial(boolean matrixComparison) {
         this.matrixComparison = matrixComparison;
         Object gate = System.getProperties().get(MATRIX_ADMISSION);
@@ -48,18 +51,20 @@ final class NarrowUniformTrial implements AutoCloseable {
         Class<?> callback = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
         trial.drawable = canvas;
         trial.removeListener = auto.getMethod("removeGLEventListener", callback);
-        trial.listener = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{callback}, (proxy, method, args) -> {
-            if (method.getDeclaringClass() == Object.class) return switch (method.getName()) {
-                case "equals" -> proxy == args[0];
-                case "hashCode" -> System.identityHashCode(proxy);
-                default -> "TurboismNarrowHookDisplayCounter";
-            };
-            if (method.getName().equals("display")) {
-                if (args == null || args[0] != canvas) trial.ownerLost = true;
-                else trial.completedDisplays++;
-            }
-            return null;
-        });
+        trial.listener =
+                java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] {callback}, (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class)
+                        return switch (method.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            default -> "TurboismNarrowHookDisplayCounter";
+                        };
+                    if (method.getName().equals("display")) {
+                        if (args == null || args[0] != canvas) trial.ownerLost = true;
+                        else trial.completedDisplays++;
+                    }
+                    return null;
+                });
         auto.getMethod("addGLEventListener", callback).invoke(canvas, trial.listener);
         return trial;
     }
@@ -74,12 +79,15 @@ final class NarrowUniformTrial implements AutoCloseable {
             System.setProperty(ENABLE, Boolean.toString(enabled));
         }
     }
+
     private void requireMatrixAdmission() {
-        if (matrixAdmission == null || !matrixAdmission.get()
+        if (matrixAdmission == null
+                || !matrixAdmission.get()
                 || System.getProperties().get(MATRIX_ADMISSION) != matrixAdmission) {
             throw new IllegalStateException("matrix comparison requires the original armed installer gate");
         }
     }
+
     Map<String, Long> snapshot() {
         if (ownerLost) throw new IllegalStateException("display counter drawable identity changed");
         Object callback = System.getProperties().get(STATS);
@@ -93,6 +101,7 @@ final class NarrowUniformTrial implements AutoCloseable {
         result.put("completedDisplayFrames", completedDisplays);
         return Map.copyOf(result);
     }
+
     FrameReadback capture(JComponent canvas) {
         requireEdt();
         boolean enabled = Boolean.getBoolean(matrixComparison ? MATRIX_ENABLE : ENABLE);
@@ -105,7 +114,8 @@ final class NarrowUniformTrial implements AutoCloseable {
         // untimed parity capture needs a second paint to exercise cached pixels.
         // Do not relax requireLeg: timed legs and the final captured paint must
         // still demonstrate hits. Never retry until success.
-        if (uniformEnabled && delta(before, after, "hits") == 0
+        if (uniformEnabled
+                && delta(before, after, "hits") == 0
                 && delta(before, after, "deferredFrames") > 0
                 && after.getOrDefault("retained", 0L) > 0) {
             requireExecution(before, after, 1);
@@ -121,6 +131,7 @@ final class NarrowUniformTrial implements AutoCloseable {
         requireLeg(before, after, enabled, 1);
         return first;
     }
+
     private FrameReadback paint(JComponent canvas) {
         int width = canvas.getWidth(), height = canvas.getHeight();
         if (width <= 0 || height <= 0 || (long) width * height > 16_777_216L) {
@@ -131,22 +142,27 @@ final class NarrowUniformTrial implements AutoCloseable {
         try {
             graphics.setClip(0, 0, width, height);
             canvas.paint(graphics);
-        } finally { graphics.dispose(); }
-        FrameReadback result = FrameReadback.fromArgb(width, height,
-            image.getRGB(0, 0, width, height, null, 0, width));
+        } finally {
+            graphics.dispose();
+        }
+        FrameReadback result = FrameReadback.fromArgb(width, height, image.getRGB(0, 0, width, height, null, 0, width));
         if (result.distinctPixels() < 2) throw new IllegalStateException("blank canvas cannot certify parity");
         return result;
     }
+
     private void requireExecution(Map<String, Long> before, Map<String, Long> after, int samples) {
-        if (after.getOrDefault("active", 0L) != 1L || delta(before, after, "completedFrames") < samples
+        if (after.getOrDefault("active", 0L) != 1L
+                || delta(before, after, "completedFrames") < samples
                 || delta(before, after, "queries") <= 0
-                || after.getOrDefault("failures", 0L) != 0L || after.getOrDefault("glErrors", 0L) != 0L
+                || after.getOrDefault("failures", 0L) != 0L
+                || after.getOrDefault("glErrors", 0L) != 0L
                 || after.getOrDefault("shadowMismatches", 0L) != 0L
                 || after.getOrDefault("deferredErrors", 0L) != 0L
                 || after.getOrDefault("deferredThrows", 0L) != 0L) {
             throw new IllegalStateException("narrow hook capture did not complete cleanly: stats=" + after);
         }
     }
+
     void requireLeg(Map<String, Long> before, Map<String, Long> after, boolean enabled, int samples) {
         if (matrixComparison) {
             requireMatrixAdmission();
@@ -158,21 +174,29 @@ final class NarrowUniformTrial implements AutoCloseable {
         boolean uniformEnabled = matrixComparison || enabled;
         long frames = delta(before, after, "completedFrames");
         long queries = delta(before, after, "queries"), hits = delta(before, after, "hits");
-        if (after.getOrDefault("active", 0L) != 1L || frames < samples || queries <= 0L
-            || after.getOrDefault("failures", 0L) != 0L || after.getOrDefault("glErrors", 0L) != 0L
-            || after.getOrDefault("shadowMismatches", 0L) != 0L || (uniformEnabled ? hits <= 0 : hits != 0)) {
+        if (after.getOrDefault("active", 0L) != 1L
+                || frames < samples
+                || queries <= 0L
+                || after.getOrDefault("failures", 0L) != 0L
+                || after.getOrDefault("glErrors", 0L) != 0L
+                || after.getOrDefault("shadowMismatches", 0L) != 0L
+                || (uniformEnabled ? hits <= 0 : hits != 0)) {
             throw new IllegalStateException("narrow hook not exercised or failed: enabled=" + enabled
-                + " measuredFrames=" + frames + " measuredQueries=" + queries + " measuredHits=" + hits
-                + " stats=" + after);
+                    + " measuredFrames=" + frames + " measuredQueries=" + queries + " measuredHits=" + hits
+                    + " stats=" + after);
         }
     }
+
     static long delta(Map<String, Long> before, Map<String, Long> after, String key) {
         return after.getOrDefault(key, 0L) - before.getOrDefault(key, 0L);
     }
+
     private static void requireEdt() {
         if (!EventQueue.isDispatchThread()) throw new IllegalStateException("canvas control requires EDT");
     }
-    @Override public void close() {
+
+    @Override
+    public void close() {
         requireEdt();
         try {
             if (drawable != null) {
@@ -182,9 +206,11 @@ final class NarrowUniformTrial implements AutoCloseable {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("display counter removal failed", failure);
         } finally {
-            if (previous == null) System.clearProperty(ENABLE); else System.setProperty(ENABLE, previous);
+            if (previous == null) System.clearProperty(ENABLE);
+            else System.setProperty(ENABLE, previous);
             if (matrixComparison) {
-                if (previousMatrix == null) System.clearProperty(MATRIX_ENABLE); else System.setProperty(MATRIX_ENABLE, previousMatrix);
+                if (previousMatrix == null) System.clearProperty(MATRIX_ENABLE);
+                else System.setProperty(MATRIX_ENABLE, previousMatrix);
             }
         }
     }

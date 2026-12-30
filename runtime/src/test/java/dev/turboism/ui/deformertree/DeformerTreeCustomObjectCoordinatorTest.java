@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.customtree.TreeNodeSelectors;
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectBridge;
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectTransformer;
@@ -345,7 +346,7 @@ final class DeformerTreeCustomObjectCoordinatorTest {
                 assertTrue(
                         panel.getOrDefault(profile.buildTreeMethod(), Set.of()).contains(profile.buildTreeDesc()),
                         version + " build-tree method");
-                final DeformerTreeCustomObjectHostProfile.NodeSelectors selectors = profile.nodeSelectors();
+                final TreeNodeSelectors selectors = profile.nodeSelectors();
                 final Map<String, Set<String>> node = methods(jar, profile.treeNodeBaseClass());
                 assertTrue(
                         node.getOrDefault(selectors.getChildrenMethod(), Set.of())

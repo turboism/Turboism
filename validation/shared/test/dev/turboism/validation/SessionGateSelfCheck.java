@@ -24,6 +24,7 @@ public final class SessionGateSelfCheck {
     private static final long TEST_TIMEOUT_MILLIS = 5L;
     /** A session wait has no deadline, so the case itself bounds the polls it tolerates. */
     private static final long MAX_POLLS = 20L;
+
     private static final String STEP_PROPERTY = "turboism.validation.selfcheck.step";
     private static int checked;
 
@@ -58,17 +59,16 @@ public final class SessionGateSelfCheck {
     }
 
     /** A probe without its trigger must publish its timeout action, not wait forever. */
-    private static void standaloneTimeoutFiresTheActionOnce(final Path pluginStateDir)
-            throws Exception {
+    private static void standaloneTimeoutFiresTheActionOnce(final Path pluginStateDir) throws Exception {
         Files.createDirectories(pluginStateDir);
         final AtomicLong clock = new AtomicLong(START_NANOS);
         final AtomicBoolean timedOut = new AtomicBoolean(false);
         final List<String> warnings = new ArrayList<>();
         final boolean entered = standalone(pluginStateDir, clock)
-            .timeoutMarker("SELFCHECK_TIMEOUT")
-            .warn(warnings::add)
-            .onTimeout(() -> timedOut.set(true))
-            .await();
+                .timeoutMarker("SELFCHECK_TIMEOUT")
+                .warn(warnings::add)
+                .onTimeout(() -> timedOut.set(true))
+                .await();
         check("timeout-does-not-enter", !entered);
         check("timeout-action-ran-once", timedOut.get());
         check("timeout-warning-count", warnings.size() == 1);
@@ -76,61 +76,58 @@ public final class SessionGateSelfCheck {
     }
 
     /** The trigger file runs the body once and reports entry. */
-    private static void standaloneTriggerRunsTheBodyOnce(final Path pluginStateDir)
-            throws Exception {
+    private static void standaloneTriggerRunsTheBodyOnce(final Path pluginStateDir) throws Exception {
         Files.createDirectories(pluginStateDir);
         writeQuietly(pluginStateDir.resolve(SessionGate.TRIGGER_FLAG_NAME), "");
         final AtomicLong clock = new AtomicLong(START_NANOS);
         final AtomicBoolean ran = new AtomicBoolean(false);
-        final boolean entered = standalone(pluginStateDir, clock)
-            .onTrigger(() -> ran.set(true))
-            .await();
+        final boolean entered =
+                standalone(pluginStateDir, clock).onTrigger(() -> ran.set(true)).await();
         check("trigger-enters", entered);
         check("trigger-ran-body", ran.get());
     }
 
     /** The per-poll action must run in standalone mode too, not only in a session. */
-    private static void standalonePollActionRunsBeforeEachCheck(final Path pluginStateDir)
-            throws Exception {
+    private static void standalonePollActionRunsBeforeEachCheck(final Path pluginStateDir) throws Exception {
         Files.createDirectories(pluginStateDir);
         final AtomicLong clock = new AtomicLong(START_NANOS);
         final AtomicLong polls = new AtomicLong(0L);
         final Path flag = pluginStateDir.resolve(SessionGate.TRIGGER_FLAG_NAME);
         final boolean entered = standalone(pluginStateDir, clock)
-            .beforePoll(() -> {
-                if (polls.incrementAndGet() == 2L) {
-                    writeQuietly(flag, "");
-                }
-            })
-            .onTrigger(() -> {})
-            .await();
+                .beforePoll(() -> {
+                    if (polls.incrementAndGet() == 2L) {
+                        writeQuietly(flag, "");
+                    }
+                })
+                .onTrigger(() -> {})
+                .await();
         check("before-poll-enters", entered);
         check("before-poll-ran", polls.get() == 2L);
     }
 
     /** A session grants the turn later, so the standalone deadline must not end the wait. */
-    private static void sessionModeIgnoresTheDeadline(final Path pluginStateDir)
-            throws Exception {
+    private static void sessionModeIgnoresTheDeadline(final Path pluginStateDir) throws Exception {
         Files.createDirectories(pluginStateDir);
         final AtomicLong clock = new AtomicLong(START_NANOS);
         final AtomicBoolean timedOut = new AtomicBoolean(false);
         final List<String> logs = new ArrayList<>();
         final boolean entered = session(pluginStateDir, clock)
-            .log(logs::add)
-            .beforePoll(() -> {
-                clock.addAndGet(STEP_NANOS);
-                // The finished flag appears long after the standalone deadline passed.
-                if (clock.get() > START_NANOS + 10L * STEP_NANOS) {
-                    writeQuietly(SessionGate.finishedFlag(pluginStateDir), "");
-                }
-                checkPollBudget("session-finished", logs.size());
-            })
-            .onTimeout(() -> timedOut.set(true))
-            .await();
+                .log(logs::add)
+                .beforePoll(() -> {
+                    clock.addAndGet(STEP_NANOS);
+                    // The finished flag appears long after the standalone deadline passed.
+                    if (clock.get() > START_NANOS + 10L * STEP_NANOS) {
+                        writeQuietly(SessionGate.finishedFlag(pluginStateDir), "");
+                    }
+                    checkPollBudget("session-finished", logs.size());
+                })
+                .onTimeout(() -> timedOut.set(true))
+                .await();
         check("session-finished-does-not-enter", !entered);
         check("session-finished-skips-timeout", !timedOut.get());
-        check("session-finished-marker", logs.stream().anyMatch(
-            line -> line.startsWith("SESSION_GATE_FINISHED_WITHOUT_TRIGGER")));
+        check(
+                "session-finished-marker",
+                logs.stream().anyMatch(line -> line.startsWith("SESSION_GATE_FINISHED_WITHOUT_TRIGGER")));
     }
 
     /** The coordinator's go-flag is a turn: it applies its properties and enters the body. */
@@ -141,29 +138,29 @@ public final class SessionGateSelfCheck {
         final AtomicBoolean ran = new AtomicBoolean(false);
         final Path turn = SessionGate.goFlag(pluginStateDir);
         final boolean entered = session(pluginStateDir, clock)
-            .beforePoll(() -> {
-                clock.addAndGet(STEP_NANOS);
-                if (polls.incrementAndGet() == 3L) {
-                    writeQuietly(turn, STEP_PROPERTY + "=go\n");
-                }
-                checkPollBudget("session-go", polls.get());
-            })
-            .onTrigger(() -> ran.set(true))
-            .await();
+                .beforePoll(() -> {
+                    clock.addAndGet(STEP_NANOS);
+                    if (polls.incrementAndGet() == 3L) {
+                        writeQuietly(turn, STEP_PROPERTY + "=go\n");
+                    }
+                    checkPollBudget("session-go", polls.get());
+                })
+                .onTrigger(() -> ran.set(true))
+                .await();
         check("session-go-enters", entered);
         check("session-go-ran-body", ran.get());
         check("session-go-applies-properties", "go".equals(System.getProperty(STEP_PROPERTY)));
     }
 
     /** {@link SessionGate#awaitTurn} must report the finished flag as "no turn". */
-    private static void awaitTurnReturnsNullWhenTheSessionFinished(final Path pluginStateDir)
-            throws Exception {
+    private static void awaitTurnReturnsNullWhenTheSessionFinished(final Path pluginStateDir) throws Exception {
         Files.createDirectories(pluginStateDir);
         writeQuietly(SessionGate.finishedFlag(pluginStateDir), "");
         final List<String> logs = new ArrayList<>();
         check("await-turn-null", SessionGate.awaitTurn(pluginStateDir, logs::add) == null);
-        check("await-turn-marker", logs.contains(
-            "SESSION_GATE_FINISHED_WITHOUT_TURN flag=" + SessionGate.goFlag(pluginStateDir)));
+        check(
+                "await-turn-marker",
+                logs.contains("SESSION_GATE_FINISHED_WITHOUT_TURN flag=" + SessionGate.goFlag(pluginStateDir)));
     }
 
     /** The step-done marker carries the status the coordinator reads. */
@@ -172,28 +169,29 @@ public final class SessionGateSelfCheck {
         SessionGate.complete(pluginStateDir, "PASS");
         final Path marker = SessionGate.doneMarker(pluginStateDir);
         check("complete-marker-exists", Files.isRegularFile(marker));
-        check("complete-marker-status",
-            "status=PASS".equals(Files.readString(marker, StandardCharsets.UTF_8).strip()));
-        check("complete-leaves-no-pending",
-            !Files.exists(marker.resolveSibling(marker.getFileName() + ".pending")));
+        check(
+                "complete-marker-status",
+                "status=PASS"
+                        .equals(Files.readString(marker, StandardCharsets.UTF_8).strip()));
+        check("complete-leaves-no-pending", !Files.exists(marker.resolveSibling(marker.getFileName() + ".pending")));
     }
 
     /** A standalone wait whose clock advances one step per read, so the deadline is reached. */
     private static SessionGate.Trigger standalone(final Path pluginStateDir, final AtomicLong clock) {
         return SessionGate.trigger(pluginStateDir)
-            .nanoClock(() -> clock.addAndGet(STEP_NANOS))
-            .timeoutMillis(TEST_TIMEOUT_MILLIS)
-            .pollMillis(0L);
+                .nanoClock(() -> clock.addAndGet(STEP_NANOS))
+                .timeoutMillis(TEST_TIMEOUT_MILLIS)
+                .pollMillis(0L);
     }
 
     /** A session-aware wait: the deadline is dropped, so the clock only paces the case. */
     private static SessionGate.Trigger session(final Path pluginStateDir, final AtomicLong clock) {
         System.setProperty(SessionGate.ENABLED_PROPERTY, "true");
         return SessionGate.trigger(pluginStateDir)
-            .sessionAware()
-            .nanoClock(clock::get)
-            .timeoutMillis(TEST_TIMEOUT_MILLIS)
-            .pollMillis(0L);
+                .sessionAware()
+                .nanoClock(clock::get)
+                .timeoutMillis(TEST_TIMEOUT_MILLIS)
+                .pollMillis(0L);
     }
 
     /**
@@ -202,8 +200,7 @@ public final class SessionGateSelfCheck {
      */
     private static void checkPollBudget(final String name, final long polls) {
         if (polls > MAX_POLLS) {
-            throw new AssertionError("FAILED: " + name + " never reached its turn within "
-                + MAX_POLLS + " polls");
+            throw new AssertionError("FAILED: " + name + " never reached its turn within " + MAX_POLLS + " polls");
         }
     }
 

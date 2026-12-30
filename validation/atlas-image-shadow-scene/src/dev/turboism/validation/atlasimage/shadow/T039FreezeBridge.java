@@ -17,31 +17,60 @@ final class T039FreezeBridge {
     }
 
     private static final Set<String> EXPECTED_KEYS = Set.of(
-        "schemaVersion", "runId", "profile", "shadowMode", "state", "removalStatus",
-        "transformerRegistered", "candidateReturnedCount", "frozen", "fullBoundsPreserved",
-        "sampleOutcome", "reason", "helperPrewarmed", "helperHash", "t038HelperPrewarmed",
-        "t038HelperHash",
-        "stats.recorded", "stats.dropped", "stats.admitted", "stats.rejected",
-        "stats.aliased", "stats.potentialTrim", "stats.eventLimit",
-        "stats.lastKx", "stats.lastKy", "stats.lastSourceWidth", "stats.lastSourceHeight",
-        "stats.lastStride", "stats.lastFullWidth", "stats.lastFullHeight", "stats.lastPadding",
-        "stats.lastSourceLength", "stats.lastDestinationLength", "stats.lastAliased",
-        "stats.lastAdmitted", "stats.lastPotentialTrim", "stats.lastOptimizationRequested",
-        "stats.targetEvents", "stats.lateCallbacks", "stats.candidateCount",
-        "stats.candidateReturnedCount", "stats.rejectionCount", "stats.methodExecuted");
-    private static final Set<String> SAMPLE_OUTCOMES = Set.of(
-        "NO_CALLS", "NO_ELIGIBLE_CALLS", "POTENTIAL_TRIM", "TRUNCATED");
+            "schemaVersion",
+            "runId",
+            "profile",
+            "shadowMode",
+            "state",
+            "removalStatus",
+            "transformerRegistered",
+            "candidateReturnedCount",
+            "frozen",
+            "fullBoundsPreserved",
+            "sampleOutcome",
+            "reason",
+            "helperPrewarmed",
+            "helperHash",
+            "t038HelperPrewarmed",
+            "t038HelperHash",
+            "stats.recorded",
+            "stats.dropped",
+            "stats.admitted",
+            "stats.rejected",
+            "stats.aliased",
+            "stats.potentialTrim",
+            "stats.eventLimit",
+            "stats.lastKx",
+            "stats.lastKy",
+            "stats.lastSourceWidth",
+            "stats.lastSourceHeight",
+            "stats.lastStride",
+            "stats.lastFullWidth",
+            "stats.lastFullHeight",
+            "stats.lastPadding",
+            "stats.lastSourceLength",
+            "stats.lastDestinationLength",
+            "stats.lastAliased",
+            "stats.lastAdmitted",
+            "stats.lastPotentialTrim",
+            "stats.lastOptimizationRequested",
+            "stats.targetEvents",
+            "stats.lateCallbacks",
+            "stats.candidateCount",
+            "stats.candidateReturnedCount",
+            "stats.rejectionCount",
+            "stats.methodExecuted");
+    private static final Set<String> SAMPLE_OUTCOMES =
+            Set.of("NO_CALLS", "NO_ELIGIBLE_CALLS", "POTENTIAL_TRIM", "TRUNCATED");
 
     private T039FreezeBridge() {}
 
-    static Map<String, String> invokeReal(final String expectedRunId,
-                                           final String expectedProfile) throws Exception {
-        final Class<?> type = Class.forName(
-            ShadowSceneContract.T039_CLASS, false, T040ShadowSceneDriverAgent.class.getClassLoader());
+    static Map<String, String> invokeReal(final String expectedRunId, final String expectedProfile) throws Exception {
+        final Class<?> type =
+                Class.forName(ShadowSceneContract.T039_CLASS, false, T040ShadowSceneDriverAgent.class.getClassLoader());
         final Method method = type.getMethod("freezeCapture", String.class);
         final int modifiers = method.getModifiers();
-        if (method.getReturnType() != Map.class || !Modifier.isPublic(modifiers)
-                || !Modifier.isStatic(modifiers)) {
+        if (method.getReturnType() != Map.class || !Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)) {
             throw new IllegalStateException("T039 freezeCapture is not public static Map");
         }
         final Object returned;
@@ -59,9 +88,8 @@ final class T039FreezeBridge {
         return validateAndCopy(map, expectedRunId, expectedProfile);
     }
 
-    static Map<String, String> validateAndCopy(final Map<?, ?> raw,
-                                               final String expectedRunId,
-                                               final String expectedProfile) {
+    static Map<String, String> validateAndCopy(
+            final Map<?, ?> raw, final String expectedRunId, final String expectedProfile) {
         if (raw == null || raw.isEmpty()) throw new IllegalStateException("T039 freeze map is empty");
         final Map<String, String> copy = new TreeMap<>();
         final Set<String> seen = new HashSet<>();
@@ -69,8 +97,7 @@ final class T039FreezeBridge {
             if (!(entry.getKey() instanceof String key) || !(entry.getValue() instanceof String value)) {
                 throw new IllegalStateException("T039 freeze map is not a flat string map");
             }
-            if (key.isBlank() || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0
-                    || value.indexOf('\0') >= 0) {
+            if (key.isBlank() || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 || value.indexOf('\0') >= 0) {
                 throw new IllegalStateException("T039 freeze map contains an unsafe scalar");
             }
             if (!seen.add(key)) throw new IllegalStateException("T039 freeze map contains duplicate key");
@@ -101,8 +128,7 @@ final class T039FreezeBridge {
         return Collections.unmodifiableMap(copy);
     }
 
-    private static void requireEqual(final Map<String, String> values,
-                                     final String key, final String expected) {
+    private static void requireEqual(final Map<String, String> values, final String key, final String expected) {
         if (!expected.equals(values.get(key))) {
             throw new IllegalStateException("T039 freeze " + key + " mismatch");
         }

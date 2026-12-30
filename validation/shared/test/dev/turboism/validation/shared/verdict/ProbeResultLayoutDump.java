@@ -12,12 +12,11 @@ public final class ProbeResultLayoutDump {
     private ProbeResultLayoutDump() {}
 
     public static void main(final String[] args) {
-        final ProbeAssertions.Records records = "indexed".equals(args[0])
-            ? ProbeAssertions.Records.INDEXED : ProbeAssertions.Records.NAMED;
+        final ProbeAssertions.Records records =
+                "indexed".equals(args[0]) ? ProbeAssertions.Records.INDEXED : ProbeAssertions.Records.NAMED;
         final ProbeAssertions assertions = new ProbeAssertions();
         for (int index = 2; index < args.length; index++) {
-            assertions.record("check" + index, "expected", "actual",
-                ProbeTerminal.valueOf(args[index]));
+            assertions.record("check" + index, "expected", "actual", ProbeTerminal.valueOf(args[index]));
         }
         final StringBuilder report = new StringBuilder("hostVersion=test\n");
         assertions.appendPublication(report, records, args[1]);

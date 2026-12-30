@@ -20,10 +20,12 @@ public final class TaskConfigFixtureSelfCheck {
         Path config = home.resolve("config.json");
         byte[] content = "{\"meshTriangulationEdgeIndex\":false}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(config, content);
-        String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        String sha =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
         Set<PosixFilePermission> readonly = Set.of(PosixFilePermission.OWNER_READ);
         Files.setPosixFilePermissions(config, readonly);
-        refuse(() -> TaskConfigFixture.prepare(home, "queue-11111111111111111111111111111111", sha, true, false, false));
+        refuse(() ->
+                TaskConfigFixture.prepare(home, "queue-11111111111111111111111111111111", sha, true, false, false));
         refuse(() -> TaskConfigFixture.prepare(home, run, "0".repeat(64), true, false, false));
         refuse(() -> TaskConfigFixture.prepare(home, run, sha, true, false, true));
         refuse(() -> TaskConfigFixture.prepare(home, run, sha, true, true, false));
@@ -32,8 +34,10 @@ public final class TaskConfigFixtureSelfCheck {
         TaskConfigFixture.Prepared result = TaskConfigFixture.prepare(home, run, sha, true, false, false);
         require(result.beforeSha256().equals(sha) && result.afterSha256().equals(sha), "digests differ");
         require(Arrays.equals(content, Files.readAllBytes(config)), "permission change altered config bytes");
-        require(Files.getPosixFilePermissions(config).equals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)),
-            "permission change enabled non-owner writes");
+        require(
+                Files.getPosixFilePermissions(config)
+                        .equals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)),
+                "permission change enabled non-owner writes");
         Files.setPosixFilePermissions(config, readonly);
         require(Arrays.equals(content, Files.readAllBytes(config)), "round-trip altered config bytes");
         Path wrongHome = Files.createDirectories(root.resolve(run).resolve("user-home"));
@@ -49,7 +53,12 @@ public final class TaskConfigFixtureSelfCheck {
     }
 
     private static void refuse(Action action) throws Exception {
-        try { action.run(); } catch (IOException expected) { checks++; return; }
+        try {
+            action.run();
+        } catch (IOException expected) {
+            checks++;
+            return;
+        }
         throw new AssertionError("unsafe permission preparation was accepted");
     }
 
@@ -59,5 +68,7 @@ public final class TaskConfigFixtureSelfCheck {
     }
 
     @FunctionalInterface
-    private interface Action { void run() throws Exception; }
+    private interface Action {
+        void run() throws Exception;
+    }
 }
