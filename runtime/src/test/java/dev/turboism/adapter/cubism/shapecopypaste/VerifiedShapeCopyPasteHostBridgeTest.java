@@ -270,40 +270,17 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
     }
 
     @Test
-    void constraintPasteThrowsAndRollsBackWhenTryAddReturnsFalse() {
-        final FakeHost host = new FakeHost();
-        final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
-        final FakeArtMesh dst1 = new FakeArtMesh("guid-dst1", List.of("v1"), new float[] {1f});
-        final FakeArtMesh dst2 = new FakeArtMesh("guid-dst2", List.of("v1"), new float[] {1f});
-        final FakeConstraintSet srcSet = new FakeConstraintSet(List.of(new FakeConstraint("c1")));
-        final FakeConstraintSet dstSet1 = new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("old1"))));
-        final FakeConstraintSet dstSet2 = new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("old2"))));
-        dstSet2.rejectAdd = true;
-        host.objects.put("src", src);
-        host.objects.put("dst1", dst1);
-        host.objects.put("dst2", dst2);
-        host.constraintSets.put(src, srcSet);
-        host.constraintSets.put(dst1, dstSet1);
-        host.constraintSets.put(dst2, dstSet2);
-        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
-
-        assertThrows(
-                IllegalStateException.class,
-                () -> service.constraintPaste(new ShapeConstraintPasteRequest("src", List.of("dst1", "dst2"), true)));
-        assertTrue(host.rolledBack);
-        assertEquals(1, dstSet1.constraints.size(), "target 1 original constraints must be restored on rollback");
-        assertEquals("old1", dstSet1.constraints.get(0).name);
-        assertEquals(1, dstSet2.constraints.size(), "target 2 original constraints must be restored on rollback");
-        assertEquals("old2", dstSet2.constraints.get(0).name);
-    }
-
-    @Test
-    void constraintPasteSucceedsWhenTryAddReturnsTrueAndRegistersUndoBeforeClear() {
+    void constraintPasteOverwriteReplacesOnlyConflictingKeysWithinToleranceAndPreservesUnrelatedConstraints() {
         final FakeHost host = new FakeHost();
         final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
         final FakeArtMesh dst = new FakeArtMesh("guid-dst", List.of("v1"), new float[] {1f});
-        final FakeConstraintSet srcSet = new FakeConstraintSet(List.of(new FakeConstraint("c1")));
-        final FakeConstraintSet dstSet = new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("old"))));
+        final FakeConstraintSet srcSet = new FakeConstraintSet(List.of(
+                new FakeConstraint("morphA", "paramX", 0.5005f, 0.9f),
+                new FakeConstraint("morphC", "paramZ", 1.0f, 0.8f)));
+        final FakeConstraintSet dstSet = new FakeConstraintSet(new ArrayList<>(List.of(
+                new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f), // conflicts within 0.001f -> replaced
+                new FakeConstraint("morphA", "paramX", 0.5020f, 0.3f), // same pair, outside 0.001f -> preserved
+                new FakeConstraint("morphB", "paramY", 0.5000f, 0.4f)))); // unrelated pair -> preserved
         host.objects.put("src", src);
         host.objects.put("dst", dst);
         host.constraintSets.put(src, srcSet);
@@ -315,18 +292,105 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
         assertEquals(Status.EXECUTED, result.status());
         assertEquals(List.of("dst"), result.affectedObjectIds());
-        assertEquals(1, dstSet.clearCount);
-        assertEquals(1, dstSet.addedCount);
+        assertEquals(0, dstSet.clearCount, "overwrite mode must never call clear() and wipe unrelated constraints");
+        assertEquals(1, dstSet.removeAllCount);
+        assertEquals(2, dstSet.addedCount);
         assertFalse(host.rolledBack);
         assertEquals(1, host.lastCommittedUndoGroup.undoables.size());
+        assertEquals(4, dstSet.constraints.size());
         assertEquals(
-                List.of("morph:c1"),
-                dstSet.constraints.stream().map(FakeConstraint::morphParam).toList());
+                List.of(
+                        new FakeConstraint("morphA", "paramX", 0.5020f, 0.3f),
+                        new FakeConstraint("morphB", "paramY", 0.5000f, 0.4f),
+                        new FakeConstraint("morphA", "paramX", 0.5005f, 0.9f),
+                        new FakeConstraint("morphC", "paramZ", 1.0f, 0.8f)),
+                dstSet.constraints);
 
-        // Ctrl+Z undo restores the pre-clear constraints.
+        // Ctrl+Z undo restores the exact pre-paste constraints.
         host.lastCommittedUndoGroup.undoAll();
-        assertEquals(1, dstSet.constraints.size());
-        assertEquals("old", dstSet.constraints.get(0).name);
+        assertEquals(
+                List.of(
+                        new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f),
+                        new FakeConstraint("morphA", "paramX", 0.5020f, 0.3f),
+                        new FakeConstraint("morphB", "paramY", 0.5000f, 0.4f)),
+                dstSet.constraints);
+    }
+
+    @Test
+    void constraintPasteNonOverwriteSkipsDuplicatesWithinToleranceWithoutRollingBack() {
+        final FakeHost host = new FakeHost();
+        final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dst1 = new FakeArtMesh("guid-dst1", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dst2 = new FakeArtMesh("guid-dst2", List.of("v1"), new float[] {1f});
+        final FakeConstraintSet srcSet = new FakeConstraintSet(List.of(
+                new FakeConstraint("morphA", "paramX", 0.5005f, 0.9f), // within 0.001f of dst1's 0.5000f -> skipped
+                new FakeConstraint("morphA", "paramX", 0.5010f, 0.7f), // boundary 0.001f of dst1's 0.5000f -> skipped
+                new FakeConstraint("morphA", "paramX", 0.5020f, 0.6f), // outside 0.001f -> added
+                new FakeConstraint("morphB", "paramY", 1.0f, 0.8f))); // distinct pair -> added
+        final FakeConstraintSet dstSet1 = new FakeConstraintSet(
+                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f))));
+        final FakeConstraintSet dstSet2 = new FakeConstraintSet(
+                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5005f, 0.1f))));
+        host.objects.put("src", src);
+        host.objects.put("dst1", dst1);
+        host.objects.put("dst2", dst2);
+        host.constraintSets.put(src, srcSet);
+        host.constraintSets.put(dst1, dstSet1);
+        host.constraintSets.put(dst2, dstSet2);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+
+        final ShapeCopyPasteResult result =
+                service.constraintPaste(new ShapeConstraintPasteRequest("src", List.of("dst1", "dst2"), false));
+
+        assertEquals(Status.EXECUTED, result.status());
+        assertEquals(List.of("dst1", "dst2"), result.affectedObjectIds());
+        assertFalse(host.rolledBack, "duplicate key rejection must not roll back non-overwrite paste");
+        assertEquals(0, dstSet1.clearCount);
+        assertEquals(0, dstSet1.removeAllCount);
+        assertEquals(2, dstSet1.rejectedCount);
+        assertEquals(2, dstSet1.addedCount);
+        assertEquals(
+                List.of(
+                        new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f),
+                        new FakeConstraint("morphA", "paramX", 0.5020f, 0.6f),
+                        new FakeConstraint("morphB", "paramY", 1.0f, 0.8f)),
+                dstSet1.constraints);
+        assertEquals(2, dstSet2.rejectedCount);
+        assertEquals(2, dstSet2.addedCount);
+        assertEquals(
+                List.of(
+                        new FakeConstraint("morphA", "paramX", 0.5005f, 0.1f),
+                        new FakeConstraint("morphA", "paramX", 0.5020f, 0.6f),
+                        new FakeConstraint("morphB", "paramY", 1.0f, 0.8f)),
+                dstSet2.constraints);
+
+        // Undo restores both targets cleanly.
+        host.lastCommittedUndoGroup.undoAll();
+        assertEquals(List.of(new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f)), dstSet1.constraints);
+        assertEquals(List.of(new FakeConstraint("morphA", "paramX", 0.5005f, 0.1f)), dstSet2.constraints);
+    }
+
+    @Test
+    void constraintPasteOverwriteWithEmptySourcePreservesTargetConstraints() {
+        final FakeHost host = new FakeHost();
+        final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dst = new FakeArtMesh("guid-dst", List.of("v1"), new float[] {1f});
+        final FakeConstraintSet srcSet = new FakeConstraintSet(List.of());
+        final FakeConstraintSet dstSet = new FakeConstraintSet(
+                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5f, 0.2f))));
+        host.objects.put("src", src);
+        host.objects.put("dst", dst);
+        host.constraintSets.put(src, srcSet);
+        host.constraintSets.put(dst, dstSet);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+
+        final ShapeCopyPasteResult result =
+                service.constraintPaste(new ShapeConstraintPasteRequest("src", List.of("dst"), true));
+
+        assertEquals(Status.EXECUTED, result.status());
+        assertEquals(0, dstSet.clearCount);
+        assertEquals(0, dstSet.removeAllCount);
+        assertEquals(List.of(new FakeConstraint("morphA", "paramX", 0.5f, 0.2f)), dstSet.constraints);
     }
 
     static final class FakeHost {
@@ -557,10 +621,10 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                                 "()Ljava/util/List;",
                                 PUBLIC),
                         StaticSelector.method(
-                                VerifiedShapeCopyPasteHostBridge.ALIAS_V53_CONSTRAINT_CLEAR,
+                                VerifiedShapeCopyPasteHostBridge.ALIAS_V53_CONSTRAINT_REMOVE_ALL,
                                 cset,
-                                "clear",
-                                "()V",
+                                "remove",
+                                "(Ljava/lang/Iterable;)V",
                                 PUBLIC),
                         StaticSelector.method(
                                 VerifiedShapeCopyPasteHostBridge.ALIAS_V53_CONSTRAINT_TRY_ADD,
@@ -872,8 +936,9 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
     public static final class FakeConstraintSet {
         final List<FakeConstraint> constraints;
         int clearCount;
+        int removeAllCount;
         int addedCount;
-        boolean rejectAdd;
+        int rejectedCount;
         boolean returnNullUndo;
 
         FakeConstraintSet(final List<FakeConstraint> constraints) {
@@ -891,18 +956,35 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
             }
         }
 
+        public void remove(final Iterable<?> toRemove) {
+            removeAllCount++;
+            if (constraints == null || toRemove == null) {
+                return;
+            }
+            for (final Object item : toRemove) {
+                constraints.remove(item);
+            }
+        }
+
         public boolean tryAdd(
                 final Object morphParam,
                 final Object constraintParam,
                 final float constraintValue,
                 final float blendWeight) {
-            if (rejectAdd) {
-                return false;
+            if (constraints != null) {
+                for (final FakeConstraint existing : constraints) {
+                    if (existing.morphParam.equals(morphParam)
+                            && existing.constraintParam.equals(constraintParam)
+                            && existing.constraintValue - 0.001f <= constraintValue
+                            && constraintValue <= existing.constraintValue + 0.001f) {
+                        rejectedCount++;
+                        return false;
+                    }
+                }
+                constraints.add(new FakeConstraint(
+                        String.valueOf(morphParam), String.valueOf(constraintParam), constraintValue, blendWeight));
             }
             addedCount++;
-            if (constraints != null) {
-                constraints.add(new FakeConstraint(String.valueOf(morphParam)));
-            }
             return true;
         }
 
@@ -920,27 +1002,11 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         }
     }
 
-    public static final class FakeConstraint {
-        final String name;
+    public record FakeConstraint(
+            Object morphParam, Object constraintParam, float constraintValue, float blendWeight) {
 
         FakeConstraint(final String name) {
-            this.name = name;
-        }
-
-        public Object morphParam() {
-            return name.startsWith("morph:") ? name : "morph:" + name;
-        }
-
-        public Object constraintParam() {
-            return "constraint:" + name;
-        }
-
-        public float constraintValue() {
-            return 1.0f;
-        }
-
-        public float blendWeight() {
-            return 0.5f;
+            this(name.startsWith("morph:") ? name : "morph:" + name, "constraint:" + name, 1.0f, 0.5f);
         }
     }
 }

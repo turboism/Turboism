@@ -1,5 +1,6 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.adapter.cubism.editor.host.EditorSharedModelCallSites;
 import dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
@@ -45,6 +46,8 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private static final String CONTROLLABLE_MORPH_TARGET_SET =
             "cubism.editor-model.parameter-controllable.morph-target-set";
     private static final String MORPH_TARGET_SET_CONSTRAINTS = "cubism.editor-model.morph-target-set.constraints";
+    private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
+    private static final int IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS = 0;
 
     private static final String PASTE_BLEND_V50_SETTING_CLASS =
             "cubism.editor-command.extended.paste-blend.v50.setting-class";
@@ -110,6 +113,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private static final float WEIGHT100_EPSILON = 0.01f;
 
     private final VerifiedMemberResolver editorModelResolver;
+    private final EditorSharedModelCallSites editorSharedModelCallSites;
     private final VerifiedMemberResolver topMenuResolver;
     private final VerifiedMemberResolver extendedCommandResolver;
     private final String cubismVersion;
@@ -121,6 +125,8 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
             final VerifiedMemberResolver extendedCommandResolver,
             final String cubismVersion) {
         this.editorModelResolver = Objects.requireNonNull(editorModelResolver, "editorModelResolver");
+        this.editorSharedModelCallSites = EditorSharedModelCallSites.open(
+                this.editorModelResolver, HostShapeCopyPasteModelingSessionAccess.class.getName());
         this.topMenuResolver = topMenuResolver;
         this.extendedCommandResolver = extendedCommandResolver;
         this.cubismVersion = Objects.requireNonNull(cubismVersion, "cubismVersion");
@@ -174,6 +180,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
             if (groupUndo == null) {
                 throw new IllegalStateException("Active GroupUndo is required for " + undoLabel);
             }
+            registerUndoRefreshListener(groupUndo, ctx.modelSource(), undoLabel);
             final VerifiedShapeCopyPasteHostBridge.UndoRegistrar registrar = undoable -> {
                 if (undoable == null) {
                     throw new IllegalStateException("Undoable must not be null for " + undoLabel);
@@ -188,6 +195,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
             }
             topMenuResolver.invokeStatic(CANVAS_END_EDIT_DEFAULT, ctx.editMode(), false, null, 1, null);
             topMenuResolver.invoke(CANVAS_MARK_DIRTY, ctx.document());
+            refreshHostState(ctx.modelSource());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: roll back partial host edit before rethrowing with fatal prioritized
             try {
@@ -197,6 +205,33 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
                 throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
             }
             throw failure;
+        }
+    }
+
+    private void registerUndoRefreshListener(
+            final Object groupUndo, final Object modelSource, final String undoLabel) {
+        final Object listener = editorModelResolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+            refreshHostState(modelSource);
+            return null;
+        });
+        final Object accepted = editorSharedModelCallSites.undoAddListener().invoke(groupUndo, listener);
+        if (!Boolean.TRUE.equals(accepted)) {
+            throw new IllegalStateException(
+                    "Host rejected Undo/Redo refresh listener registration for '" + undoLabel + "'");
+        }
+    }
+
+    private void refreshHostState(final Object modelSource) {
+        editorSharedModelCallSites.modelSourceUpdateInstances().invoke(modelSource);
+        final Object app = editorSharedModelCallSites.appControllerInstance().invokeStatic();
+        if (app != null) {
+            final Object completePack =
+                    editorSharedModelCallSites.appControllerCompletePack().invoke(app);
+            if (completePack != null) {
+                editorSharedModelCallSites
+                        .completePackUpdateInspector()
+                        .invoke(completePack, Integer.valueOf(IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS));
+            }
         }
     }
 
