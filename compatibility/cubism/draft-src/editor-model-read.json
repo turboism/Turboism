@@ -1825,6 +1825,12 @@
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.property.can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.property.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1850,6 +1856,12 @@
       }
     ],
     "cubism.editor-history.semantic.property.previous": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.property.property": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6

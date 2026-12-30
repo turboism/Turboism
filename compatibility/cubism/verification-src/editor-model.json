@@ -100883,6 +100883,82 @@
           "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.keyform_grid_undo_after_grid"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.property.can-redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/PropertyUndo",
+        "memberName": "getCanRedo",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.property_can_redo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.property_can_redo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.property_can_redo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.property.property",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/PropertyUndo",
+        "memberName": "getProperty",
+        "descriptor": "()Lkotlin/reflect/KMutableProperty1;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.property_property"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.property_property"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.property_property"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -100949,6 +101025,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -103127,6 +103205,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -105307,6 +105387,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -107488,6 +107570,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -109670,6 +109754,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -111948,6 +112034,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -114231,6 +114319,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -116514,6 +116604,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -118950,6 +119042,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         62,
         63,
         64,
@@ -121364,6 +121458,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -123889,6 +123985,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         62,
         63,
         64,
@@ -126534,6 +126632,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         62,
         63,
         64,
@@ -128910,6 +129010,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
@@ -131428,6 +131530,8 @@
         57,
         58,
         59,
+        2735,
+        2736,
         60,
         61,
         62,
