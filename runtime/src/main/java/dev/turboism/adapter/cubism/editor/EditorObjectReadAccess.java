@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.artpath.EditorArtPathReadViews;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -60,6 +61,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             core,
             clipMasks,
             bindingReads,
+            batchRenames,
             ownsObjectCallSites ? objectCallSites : null,
             ownsCoreCallSites ? coreCallSites : null
         }) {
@@ -275,6 +277,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 this.objectCallSites);
         this.clipMasks = new EditorObjectClipMaskAccess(resolver, currentGuard, core, writes, this.objectCallSites);
         this.bindingReads = new EditorObjectBindingReadAccess(resolver, morphTargetAccess, core, this.objectCallSites);
+        this.batchRenames = new EditorObjectBatchRenameAccess(resolver, currentGuard, authoringWriter);
         this.hierarchyEditAccess = hierarchyEditAccess;
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
@@ -515,9 +518,9 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final String identity,
             final Object modelSource,
             final Object model,
-            final List<dev.turboism.sdk.cubism.model.ObjectRename> renames) {
-        final List<dev.turboism.sdk.cubism.model.ObjectRename> batch =
-                dev.turboism.sdk.cubism.model.ObjectRename.requireUnique(renames);
+            final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
+        final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> batch =
+                dev.turboism.sdk.cubism.model.rename.ObjectRename.requireUnique(renames);
         if (batch.isEmpty()) return;
         core.requireAuthorized();
         currentGuard.requireCurrent(identity, model);
@@ -526,7 +529,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         boolean needsDeformers = false;
         boolean needsArtMeshes = false;
         boolean needsParameters = false;
-        for (dev.turboism.sdk.cubism.model.ObjectRename rename : batch) {
+        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
             switch (rename.kind()) {
                 case PART -> needsParts = true;
                 case DEFORMER -> needsDeformers = true;
@@ -588,8 +591,8 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             }
         }
 
-        final ArrayList<EditorObjectHierarchyEditAccess.ObjectRenameTarget> targets = new ArrayList<>(batch.size());
-        for (dev.turboism.sdk.cubism.model.ObjectRename rename : batch) {
+        final ArrayList<EditorObjectBatchRenameAccess.ObjectRenameTarget> targets = new ArrayList<>(batch.size());
+        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
             final Object targetSource =
                     switch (rename.kind()) {
                         case PART -> {
@@ -621,10 +624,10 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                             yield paramSource;
                         }
                     };
-            targets.add(new EditorObjectHierarchyEditAccess.ObjectRenameTarget(
+            targets.add(new EditorObjectBatchRenameAccess.ObjectRenameTarget(
                     rename.kind(), rename.objectId(), targetSource, rename.expectedName(), rename.replacementName()));
         }
-        hierarchyEditAccess.renameObjects(identity, modelSource, model, targets);
+        batchRenames.renameObjects(identity, modelSource, model, targets);
     }
 
     public Deformers deformers(final String identity, final Object source, final Object model) {

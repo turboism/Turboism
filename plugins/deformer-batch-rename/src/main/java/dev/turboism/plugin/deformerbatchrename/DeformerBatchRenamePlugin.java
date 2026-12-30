@@ -7,7 +7,7 @@ import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DeformerRename;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
-import dev.turboism.sdk.cubism.model.ObjectRename;
+import dev.turboism.sdk.cubism.model.rename.ObjectRename;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;

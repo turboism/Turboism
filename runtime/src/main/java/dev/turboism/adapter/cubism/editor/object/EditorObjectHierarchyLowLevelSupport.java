@@ -87,8 +87,6 @@ abstract class EditorObjectHierarchyLowLevelSupport {
 
     volatile EditorObjectHierarchyEditCallSites callSites;
 
-    volatile GeneratedEditorObjectRenameCallSites renameCallSites;
-
     volatile boolean closed;
 
     EditorObjectHierarchyEditCallSites handles() {
@@ -112,27 +110,6 @@ abstract class EditorObjectHierarchyLowLevelSupport {
         }
     }
 
-    GeneratedEditorObjectRenameCallSites renameHandles() {
-        if (closed) {
-            throw new IllegalStateException("EditorObjectHierarchyEditAccess is closed.");
-        }
-        GeneratedEditorObjectRenameCallSites current = renameCallSites;
-        if (current != null) {
-            return current;
-        }
-        synchronized (this) {
-            if (closed) {
-                throw new IllegalStateException("EditorObjectHierarchyEditAccess is closed.");
-            }
-            current = renameCallSites;
-            if (current == null) {
-                current = GeneratedEditorObjectRenameCallSites.bind(resolver);
-                renameCallSites = current;
-            }
-            return current;
-        }
-    }
-
     /** Releases any prebound native call-site handles held by this hierarchy edit adapter. */
     public synchronized void close() {
         closed = true;
@@ -140,11 +117,6 @@ abstract class EditorObjectHierarchyLowLevelSupport {
         callSites = null;
         if (current != null) {
             current.close();
-        }
-        final GeneratedEditorObjectRenameCallSites currentRename = renameCallSites;
-        renameCallSites = null;
-        if (currentRename != null) {
-            currentRename.close();
         }
     }
 

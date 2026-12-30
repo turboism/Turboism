@@ -437,21 +437,21 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
-    public void renameObjects(final List<dev.turboism.sdk.cubism.model.ObjectRename> renames) {
+    public void renameObjects(final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
         facade.requireModelWrite("model.renameObjects");
-        final List<dev.turboism.sdk.cubism.model.ObjectRename> checked =
+        final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> checked =
                 List.copyOf(Objects.requireNonNull(renames, "renames"));
         final CubismOperation operation = selectRenameOperation(checked);
         facade.runSemanticConfirmed(operation, delegate.id().value(), () -> delegate.renameObjects(checked));
     }
 
     private static CubismOperation selectRenameOperation(
-            final List<dev.turboism.sdk.cubism.model.ObjectRename> renames) {
+            final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
         boolean hasPart = false;
         boolean hasDeformer = false;
         boolean hasArtMesh = false;
         boolean hasParameter = false;
-        for (dev.turboism.sdk.cubism.model.ObjectRename rename : renames) {
+        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : renames) {
             switch (rename.kind()) {
                 case PART -> hasPart = true;
                 case DEFORMER -> hasDeformer = true;

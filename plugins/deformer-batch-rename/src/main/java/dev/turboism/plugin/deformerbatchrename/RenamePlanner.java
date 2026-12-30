@@ -5,8 +5,8 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
-import dev.turboism.sdk.cubism.model.ObjectRename;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.rename.ObjectRename;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.ArrayList;
@@ -204,7 +204,7 @@ final class RenamePlanner {
 
         ObjectRename toObjectRename() {
             return switch (kind) {
-                case PART -> ObjectRename.part(new PartId(id), original, target);
+                case PART -> ObjectRename.part(id, original, target);
                 case DEFORMER -> ObjectRename.deformer(new DeformerId(id), original, target);
                 case ART_MESH -> ObjectRename.artMesh(new ArtMeshId(id), original, target);
                 case PARAMETER -> ObjectRename.parameter(new ParameterId(id), original, target);

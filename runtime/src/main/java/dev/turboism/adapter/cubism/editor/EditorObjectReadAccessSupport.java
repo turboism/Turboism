@@ -77,6 +77,7 @@ abstract class EditorObjectReadAccessSupport {
     EditorArtPathReadViews artPathViews;
 
     EditorObjectHierarchyEditAccess hierarchyEditAccess;
+    dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess batchRenames;
     EditorAuthoringTransactionCoordinator authoringCoordinator;
     Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();

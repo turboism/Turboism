@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.model;
+package dev.turboism.sdk.cubism.model.rename;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -25,9 +25,9 @@ import java.util.Objects;
 public record ObjectRename(Kind kind, String objectId, String expectedName, String replacementName) {
 
     /** Longest name this batch accepts, matching the model-object name limit. */
-    public static final int MAX_NAME_LENGTH = DeformerRename.MAX_NAME_LENGTH;
+    public static final int MAX_NAME_LENGTH = 256;
 
-    /** Model object families supported by {@link CubismModel#renameObjects(List)}. */
+    /** Model object families supported by {@code CubismModel.renameObjects(List)}. */
     @CubismEditor(from = "5.0.00")
     public enum Kind {
         /** Part object. */
@@ -72,9 +72,8 @@ public record ObjectRename(Kind kind, String objectId, String expectedName, Stri
      * @param replacementName the replacement name
      * @return the conditional rename
      */
-    public static ObjectRename part(final PartId partId, final String expectedName, final String replacementName) {
-        return new ObjectRename(
-                Kind.PART, Objects.requireNonNull(partId, "partId").value(), expectedName, replacementName);
+    public static ObjectRename part(final String partId, final String expectedName, final String replacementName) {
+        return new ObjectRename(Kind.PART, Objects.requireNonNull(partId, "partId"), expectedName, replacementName);
     }
 
     /**

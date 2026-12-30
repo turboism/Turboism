@@ -585,7 +585,7 @@ final class SessionModel
     }
 
     @Override
-    public void renameObjects(final List<dev.turboism.sdk.cubism.model.ObjectRename> renames) {
+    public void renameObjects(final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
         host.guardedVoid(generation, () -> delegate.renameObjects(renames));
     }
 

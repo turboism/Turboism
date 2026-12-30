@@ -35,11 +35,11 @@ import dev.turboism.sdk.cubism.model.DeformerRename;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
-import dev.turboism.sdk.cubism.model.ObjectRename;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.model.rename.ObjectRename;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import java.util.List;
@@ -1108,7 +1108,7 @@ class EditorObjectHierarchyEditAccessTest {
         final var model = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a").active();
 
         model.renameObjects(List.of(
-                ObjectRename.part(new PartId("Parent"), "Parent", "Parent_R"),
+                ObjectRename.part("Parent", "Parent", "Parent_R"),
                 ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
                 ObjectRename.deformer(new DeformerId("RotationA"), "RotationA", "RotationA_R"),
                 ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
@@ -1153,7 +1153,7 @@ class EditorObjectHierarchyEditAccessTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> model.renameObjects(List.of(
-                        ObjectRename.part(new PartId("Parent"), "Parent", "Parent_R"),
+                        ObjectRename.part("Parent", "Parent", "Parent_R"),
                         ObjectRename.deformer(new DeformerId("WarpA"), "WarpA", "WarpA_R"),
                         ObjectRename.artMesh(new ArtMeshId("MeshA"), "MeshA", "MeshA_R"),
                         ObjectRename.parameter(new ParameterId("ParamAngleX"), "Stale Param", "Angle X_R"))));
@@ -1174,15 +1174,14 @@ class EditorObjectHierarchyEditAccessTest {
         final var model = new EditorBackedCubismModelAccess(resolver(cubismVersion), "session-a").active();
 
         model.renameObjects(List.of(
-                ObjectRename.part(new PartId("Parent"), "Parent", "Parent"),
+                ObjectRename.part("Parent", "Parent", "Parent"),
                 ObjectRename.parameter(new ParameterId("ParamAngleX"), "Angle X", "Angle X")));
         assertEquals(0, fixture.editMode.edits.size());
 
         assertThrows(
                 IllegalArgumentException.class,
                 () -> model.renameObjects(List.of(
-                        ObjectRename.part(new PartId("Parent"), "Parent", "A"),
-                        ObjectRename.part(new PartId("Parent"), "Parent", "B"))));
+                        ObjectRename.part("Parent", "Parent", "A"), ObjectRename.part("Parent", "Parent", "B"))));
         assertEquals(0, fixture.editMode.edits.size());
     }
 
