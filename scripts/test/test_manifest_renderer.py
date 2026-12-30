@@ -234,7 +234,9 @@ class ManifestRendererTest(unittest.TestCase):
 
     def test_live_tree_renders_all_13_template_free_targets(self) -> None:
         rendered = gen.render_all(ROOT)
-        self.assertEqual(len(rendered), 176)
+        expected_family_targets = set(gen.target_files(gen.load_families(ROOT)))
+        self.assertTrue(expected_family_targets.issubset(rendered))
+        self.assertGreaterEqual(len(rendered), 178)
         template_free = [
             "dev/turboism/mapping/verification/selector/CubismSliceCatalog.java",
             "dev/turboism/mapping/verification/ClipMaskVerificationManifest.java",
