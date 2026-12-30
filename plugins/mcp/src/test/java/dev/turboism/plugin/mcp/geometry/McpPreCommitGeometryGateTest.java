@@ -2,7 +2,10 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
+import dev.turboism.plugin.mcp.domain.common.McpTransactionGeometryGateSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -17,6 +20,7 @@ import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.GlueId;
+import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -430,6 +434,330 @@ final class McpPreCommitGeometryGateTest {
     }
 
     @Test
+    void scopedCaptureMatchesFullModelAndSkipsUnrelatedArtMeshesAndDeformers() {
+        final var paramX = mockParameter("X", "guid-x", 0f, 1f, 0f);
+        final var axisX =
+                new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), 0f, 0f, 1f, List.of(0f, 1f));
+        final var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell("f0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 1f))));
+        final var cleanForms = List.of(
+                new ArtMeshAuthoringSnapshot.Form("f0", quad(0f, 0f, 100f, 100f), 500, Optional.of(1f)),
+                new ArtMeshAuthoringSnapshot.Form("f1", quad(10f, 0f, 110f, 100f), 500, Optional.of(1f)));
+        final var flippedForms = List.of(
+                new ArtMeshAuthoringSnapshot.Form("f0", quad(0f, 0f, 100f, 100f), 500, Optional.of(1f)),
+                new ArtMeshAuthoringSnapshot.Form("f1", quad(100f, 0f, 0f, 100f), 500, Optional.of(1f)));
+
+        final var unrelatedMeshHeavyReads = new AtomicInteger();
+        final var unrelatedDeformerHeavyReads = new AtomicInteger();
+
+        final var unrelatedMeshBase =
+                countingMesh("mesh-unrelated", null, List.of(axisX), cells, cleanForms, unrelatedMeshHeavyReads);
+        final var unrelatedMeshCand =
+                countingMesh("mesh-unrelated", null, List.of(axisX), cells, cleanForms, unrelatedMeshHeavyReads);
+        final var unrelatedWarpBase = countingWarp(
+                "warp-unrelated",
+                null,
+                List.of(),
+                List.of(),
+                List.of(new WarpAuthoringSnapshot.Form("w0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f))),
+                unrelatedDeformerHeavyReads);
+        final var unrelatedWarpCand = countingWarp(
+                "warp-unrelated",
+                null,
+                List.of(),
+                List.of(),
+                List.of(new WarpAuthoringSnapshot.Form("w0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f))),
+                unrelatedDeformerHeavyReads);
+
+        final var baseModel = mockModel(
+                List.of(paramX),
+                List.of(unrelatedWarpBase),
+                List.of(mockMesh("mesh-1", null, List.of(axisX), cells, cleanForms), unrelatedMeshBase));
+        final var candModel = mockModel(
+                List.of(paramX),
+                List.of(unrelatedWarpCand),
+                List.of(mockMesh("mesh-1", null, List.of(axisX), cells, flippedForms), unrelatedMeshCand));
+
+        final var gate = new McpPreCommitGeometryGate();
+        final var scope = new McpPreCommitGeometryGate.Scope(
+                Set.of("mesh-1"), Set.of(), Set.of(), List.of(Map.of("X", 1f)), Set.of("X"), false);
+
+        // Scoped baseline + scoped candidate via evaluate(baseline, candidateModel, scope, policy).
+        final var scopedBaseline = McpPreCommitGeometryGate.captureBaseline(baseModel, scope);
+        assertEquals(1, scopedBaseline.drawables().size());
+        assertEquals(2, McpGeometrySnapshotCapture.totalModelDrawables(scopedBaseline));
+        assertEquals(0, unrelatedMeshHeavyReads.get(), "Unrelated ArtMesh must not be deep-read in scoped baseline");
+        assertEquals(
+                0, unrelatedDeformerHeavyReads.get(), "Unrelated Deformer must not be deep-read in scoped baseline");
+
+        final var scopedEnforce =
+                gate.evaluate(scopedBaseline, candModel, scope, McpPreCommitGeometryGate.Policy.ENFORCE);
+        final var scopedWarnOnly =
+                gate.evaluate(scopedBaseline, candModel, scope, McpPreCommitGeometryGate.Policy.WARN_ONLY);
+        assertEquals(0, unrelatedMeshHeavyReads.get(), "Unrelated ArtMesh must not be deep-read in scoped candidate");
+        assertEquals(
+                0, unrelatedDeformerHeavyReads.get(), "Unrelated Deformer must not be deep-read in scoped candidate");
+
+        // Compare against full-model baseline + candidate.
+        final var fullBaseline = McpPreCommitGeometryGate.captureBaseline(baseModel);
+        final var fullCandidate = McpPreCommitGeometryGate.captureBaseline(candModel);
+        final var fullEnforce =
+                gate.evaluate(fullBaseline, fullCandidate, scope, McpPreCommitGeometryGate.Policy.ENFORCE);
+        final var fullWarnOnly =
+                gate.evaluate(fullBaseline, fullCandidate, scope, McpPreCommitGeometryGate.Policy.WARN_ONLY);
+
+        assertEquals(fullEnforce.toMap(), scopedEnforce.toMap());
+        assertEquals(fullWarnOnly.toMap(), scopedWarnOnly.toMap());
+        assertEquals("scoped", scopedEnforce.coverage().mode());
+        assertEquals(1, scopedEnforce.coverage().checkedTargets());
+        assertEquals(1, scopedEnforce.coverage().totalTargets());
+        assertThrows(
+                McpPreCommitGeometryGate.GeometrySafetyRejectedException.class,
+                () -> McpPreCommitGeometryGate.enforceIfNeeded(scopedEnforce, McpPreCommitGeometryGate.Policy.ENFORCE));
+        assertDoesNotThrow(() ->
+                McpPreCommitGeometryGate.enforceIfNeeded(scopedWarnOnly, McpPreCommitGeometryGate.Policy.WARN_ONLY));
+    }
+
+    @Test
+    void scopedCaptureIncludesAncestorDeformersAndDescendantMeshesWhileSkippingUnrelatedSubtree() {
+        final var paramX = mockParameter("X", "guid-x", 0f, 1f, 0f);
+        final var warpAxis =
+                new WarpAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), 0f, 0f, 1f, List.of(0f, 1f));
+        final var warpCells = List.of(
+                new WarpAuthoringSnapshot.Cell("w0", List.of(new WarpAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new WarpAuthoringSnapshot.Cell("w1", List.of(new WarpAuthoringSnapshot.Coordinate("guid-x", 1f))));
+        final var cleanWarpForms = List.of(
+                new WarpAuthoringSnapshot.Form("w0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f)),
+                new WarpAuthoringSnapshot.Form("w1", grid2x2(10f, 0f, 110f, 100f), Optional.of(1f)));
+        final var flippedWarpForms = List.of(
+                new WarpAuthoringSnapshot.Form("w0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f)),
+                new WarpAuthoringSnapshot.Form("w1", grid2x2(100f, 0f, 0f, 100f), Optional.of(1f)));
+
+        final var unrelatedReads = new AtomicInteger();
+        final var ancestorRotReads = new AtomicInteger();
+        final var rotRoot = countingRotation("rot-root", null, 15.0f, ancestorRotReads);
+        final var rotUnrelated = countingRotation("rot-unrelated", null, 0.0f, unrelatedReads);
+        final var warpUnrelated = countingWarp(
+                "warp-unrelated",
+                "rot-unrelated",
+                List.of(),
+                List.of(),
+                List.of(new WarpAuthoringSnapshot.Form("u0", grid2x2(0f, 0f, 50f, 50f), Optional.of(1f))),
+                unrelatedReads);
+        final var childMesh = mockMesh(
+                "child-mesh",
+                "warp-parent",
+                List.of(),
+                List.of(),
+                List.of(new ArtMeshAuthoringSnapshot.Form("m0", quad(20f, 20f, 80f, 80f), 500, Optional.of(1f))));
+        final var unrelatedMesh = countingMesh(
+                "unrelated-mesh",
+                "warp-unrelated",
+                List.of(),
+                List.of(),
+                List.of(new ArtMeshAuthoringSnapshot.Form("um0", quad(0f, 0f, 50f, 50f), 500, Optional.of(1f))),
+                unrelatedReads);
+
+        final var baseModel = mockModel(
+                List.of(paramX),
+                List.of(
+                        rotRoot,
+                        mockWarp("warp-parent", "rot-root", List.of(warpAxis), warpCells, cleanWarpForms),
+                        rotUnrelated,
+                        warpUnrelated),
+                List.of(childMesh, unrelatedMesh));
+        final var candModel = mockModel(
+                List.of(paramX),
+                List.of(
+                        rotRoot,
+                        mockWarp("warp-parent", "rot-root", List.of(warpAxis), warpCells, flippedWarpForms),
+                        rotUnrelated,
+                        warpUnrelated),
+                List.of(childMesh, unrelatedMesh));
+
+        final var scope = McpGeometryScopeResolver.fromManageOperations(List.of(Map.of(
+                "action",
+                "adjust_warp",
+                "objectKind",
+                "warp_deformer",
+                "objectId",
+                "warp-parent",
+                "coordinates",
+                Map.of("X", 1.0))));
+        final var gate = new McpPreCommitGeometryGate();
+
+        final var scopedBaseline = McpPreCommitGeometryGate.captureBaseline(baseModel, scope);
+        assertTrue(
+                scopedBaseline.deformersById().containsKey("rot-root"), "Ancestor RotationDeformer must be captured");
+        assertTrue(scopedBaseline.deformersById().containsKey("warp-parent"), "Target WarpDeformer must be captured");
+        assertFalse(scopedBaseline.deformersById().containsKey("rot-unrelated"));
+        assertFalse(scopedBaseline.deformersById().containsKey("warp-unrelated"));
+        assertTrue(ancestorRotReads.get() > 0);
+        assertEquals(0, unrelatedReads.get(), "Unrelated deformers and meshes must not be deep-read");
+
+        final var scopedReport =
+                gate.evaluate(scopedBaseline, candModel, scope, McpPreCommitGeometryGate.Policy.ENFORCE);
+        assertEquals(0, unrelatedReads.get(), "Unrelated subtree must remain untouched during candidate capture");
+
+        final var fullReport = gate.evaluate(
+                McpPreCommitGeometryGate.captureBaseline(baseModel),
+                McpPreCommitGeometryGate.captureBaseline(candModel),
+                scope,
+                McpPreCommitGeometryGate.Policy.ENFORCE);
+        assertEquals(fullReport.toMap(), scopedReport.toMap());
+        assertFalse(scopedReport.safe());
+        assertEquals(2, scopedReport.newFlipCount());
+    }
+
+    @Test
+    void scopedCaptureFollowsTransitiveGlueClosureIncludingLegacyIndexEndpoints() {
+        final var paramX = mockParameter("X", "guid-x", 0f, 1f, 0f);
+        final var axisX =
+                new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), 0f, 0f, 1f, List.of(0f, 1f));
+        final var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell("f0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 1f))));
+        final var cleanForms = List.of(
+                new ArtMeshAuthoringSnapshot.Form("f0", quad(0f, 0f, 100f, 100f), 500, Optional.of(1f)),
+                new ArtMeshAuthoringSnapshot.Form("f1", quad(0f, 0f, 100f, 100f), 500, Optional.of(1f)));
+
+        final var unrelatedReads = new AtomicInteger();
+        final var meshA = mockMesh("mesh-a", null, List.of(axisX), cells, cleanForms);
+        final var meshB = mockMesh("mesh-b", null, List.of(), List.of(), List.of(cleanForms.get(0)));
+        final var meshC = mockMesh("mesh-c", "warp-c", List.of(), List.of(), List.of(cleanForms.get(0)));
+        final var meshUnrelated =
+                countingMesh("mesh-unrelated", null, List.of(), List.of(), List.of(cleanForms.get(0)), unrelatedReads);
+        final var warpC = mockWarp(
+                "warp-c",
+                null,
+                List.of(),
+                List.of(),
+                List.of(new WarpAuthoringSnapshot.Form("wc0", grid2x2(0f, 0f, 100f, 100f), Optional.of(1f))));
+
+        final var bindings = List.of(new GlueVertexBinding(0, 0, 0.5f, 0.5f));
+        final var glueAB = mockGlue("glue-ab", "mesh-a", "mesh-b", -1, -1, bindings, new AtomicInteger());
+        // Legacy index-only Glue connecting index 1 (mesh-b) and index 2 (mesh-c) with null drawableAId/BId.
+        final var glueBC = mockGlue("glue-bc", null, null, 1, 2, bindings, new AtomicInteger());
+        final var glueUnrelated =
+                mockGlue("glue-unrelated", "mesh-unrelated", "mesh-unrelated", -1, -1, bindings, unrelatedReads);
+
+        final var model = mockModel(
+                List.of(paramX),
+                List.of(warpC),
+                List.of(meshA, meshB, meshC, meshUnrelated),
+                List.of(glueAB, glueBC, glueUnrelated));
+
+        final var scope = new McpPreCommitGeometryGate.Scope(
+                Set.of("mesh-a"), Set.of(), Set.of(), List.of(Map.of("X", 1f)), Set.of("X"), false);
+        final var scoped = McpPreCommitGeometryGate.captureBaseline(model, scope);
+
+        assertEquals(4, McpGeometrySnapshotCapture.totalModelDrawables(scoped));
+        assertEquals(
+                Set.of("mesh-a", "mesh-b", "mesh-c"),
+                Set.copyOf(scoped.drawables().stream()
+                        .map(McpSoftwarePoseEvaluator.DrawableNode::id)
+                        .toList()));
+        assertTrue(scoped.deformersById().containsKey("warp-c"), "Ancestor deformer of glued mesh-c must be captured");
+        assertEquals(
+                Set.of("glue-ab", "glue-bc"),
+                Set.copyOf(scoped.glues().stream()
+                        .map(McpSoftwarePoseEvaluator.GlueNode::id)
+                        .toList()));
+        assertEquals(0, unrelatedReads.get(), "Unrelated mesh and glue must not be deep-read");
+    }
+
+    @Test
+    void fromStepPlansReturnsClosedScopeForStaticWritesAndFallsBackOnDynamicOrStructuralSteps() {
+        final var writeDescriptor =
+                new McpTransactionDomain.ToolDescriptor(McpOperationEffect.UNDOABLE_WRITE, true, Map.of(), Map.of());
+        final var readDescriptor =
+                new McpTransactionDomain.ToolDescriptor(McpOperationEffect.READ, true, Map.of(), Map.of());
+
+        final var readStep =
+                new McpTransactionDomain.StepPlan("s0", "turboism.drawables.read", Map.of(), readDescriptor);
+        final var staticMeshStep = new McpTransactionDomain.StepPlan(
+                "s1",
+                "turboism.authoring.keyforms.manage",
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "adjust_mesh",
+                                "objectKind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh-1",
+                                "coordinates",
+                                Map.of("X", 1.0)))),
+                writeDescriptor);
+        final var createPointsStep = new McpTransactionDomain.StepPlan(
+                "s2",
+                "turboism.authoring.keyforms.manage",
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "create_points",
+                                "objectKind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh-2",
+                                "parameterId",
+                                "X",
+                                "values",
+                                List.of(0.0, 1.0)))),
+                writeDescriptor);
+
+        final var closed =
+                McpTransactionGeometryGateSupport.fromStepPlans(List.of(readStep, staticMeshStep, createPointsStep));
+        assertTrue(closed.hasExplicitTargets());
+        assertFalse(closed.fullScan());
+        assertEquals(Set.of("mesh-1", "mesh-2"), closed.artMeshIds());
+        assertTrue(closed.touchedParameterIds().contains("X"));
+
+        // $ref dynamic argument must fall back to empty scope (full-model snapshot).
+        final var refStep = new McpTransactionDomain.StepPlan(
+                "s3",
+                "turboism.authoring.keyforms.manage",
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "adjust_mesh",
+                                "objectKind",
+                                "art_mesh",
+                                "objectId",
+                                Map.of("$ref", "s0#/artMeshId")))),
+                writeDescriptor);
+        assertFalse(McpTransactionGeometryGateSupport.fromStepPlans(List.of(readStep, refStep))
+                .hasExplicitTargets());
+
+        // Structural parent reassignment must fall back to empty scope.
+        final var reparentStep = new McpTransactionDomain.StepPlan(
+                "s4",
+                "turboism.drawables.write",
+                Map.of("drawableId", "mesh-1", "parentDeformerId", "warp-2"),
+                writeDescriptor);
+        assertFalse(McpTransactionGeometryGateSupport.fromStepPlans(List.of(reparentStep))
+                .hasExplicitTargets());
+
+        // Structural create/delete tool must fall back to empty scope.
+        final var createToolStep = new McpTransactionDomain.StepPlan(
+                "s5", "turboism.deformer.auto_create", Map.of("artMeshId", "mesh-1"), writeDescriptor);
+        assertFalse(McpTransactionGeometryGateSupport.fromStepPlans(List.of(createToolStep))
+                .hasExplicitTargets());
+
+        // Write step without explicit geometry target must fall back to empty scope even alongside static step.
+        final var untargetedWriteStep = new McpTransactionDomain.StepPlan(
+                "s6", "turboism.parameters.write", Map.of("parameterId", "X", "value", 0.5), writeDescriptor);
+        assertFalse(McpTransactionGeometryGateSupport.fromStepPlans(List.of(staticMeshStep, untargetedWriteStep))
+                .hasExplicitTargets());
+    }
+
+    @Test
     void deformerCaptureSharesLogicWhileRespectingAppearanceAndSyntheticAxisRegistration() {
         final var warpAxis = new WarpAuthoringSnapshot.Axis(
                 "guid-warp", new ParameterId("WarpParam"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
@@ -697,6 +1025,135 @@ final class McpPreCommitGeometryGateTest {
             case "isVisible" -> true;
             case "getOpacity" -> 1.0f;
             case "authoringSnapshot" -> snapshot;
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static Drawable countingMesh(
+            final String id,
+            final String parentDeformerId,
+            final List<ArtMeshAuthoringSnapshot.Axis> axes,
+            final List<ArtMeshAuthoringSnapshot.Cell> cells,
+            final List<ArtMeshAuthoringSnapshot.Form> forms,
+            final AtomicInteger heavyReadCounter) {
+        final List<Point2> defaultPts = forms.get(0).positions();
+        final int[] indices = new int[] {0, 1, 2, 0, 2, 3};
+        final List<Integer> idxList = new ArrayList<>(indices.length);
+        for (int idx : indices) {
+            idxList.add(idx);
+        }
+        final var sourceGeometry = new ArtMeshGeometry(defaultPts, defaultPts, idxList);
+        final var snapshot = new ArtMeshAuthoringSnapshot(
+                new ArtMeshId(id), id + "-guid", sourceGeometry, axes, cells, forms, List.of());
+        final float[] flatPos = new float[defaultPts.size() * 2];
+        for (int i = 0; i < defaultPts.size(); i++) {
+            flatPos[i * 2] = defaultPts.get(i).x();
+            flatPos[i * 2 + 1] = defaultPts.get(i).y();
+        }
+        return proxy(Drawable.class, (method, args) -> switch (method) {
+            case "id" -> new ArtMeshId(id);
+            case "name" -> id;
+            case "parentDeformerId" ->
+                parentDeformerId == null ? Optional.empty() : Optional.of(new DeformerId(parentDeformerId));
+            case "parentPartId" -> Optional.empty();
+            case "vertexPositions" -> {
+                heavyReadCounter.incrementAndGet();
+                yield floats(flatPos);
+            }
+            case "indices" -> {
+                heavyReadCounter.incrementAndGet();
+                yield ints(indices);
+            }
+            case "authoringSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield snapshot;
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static WarpDeformer countingWarp(
+            final String id,
+            final String parentDeformerId,
+            final List<WarpAuthoringSnapshot.Axis> axes,
+            final List<WarpAuthoringSnapshot.Cell> cells,
+            final List<WarpAuthoringSnapshot.Form> forms,
+            final AtomicInteger heavyReadCounter) {
+        final var snapshot =
+                new WarpAuthoringSnapshot(new DeformerId(id), id + "-guid", 1, 1, false, axes, cells, forms);
+        return proxy(WarpDeformer.class, (method, args) -> switch (method) {
+            case "id" -> new DeformerId(id);
+            case "name" -> id;
+            case "parentDeformerId" ->
+                parentDeformerId == null ? Optional.empty() : Optional.of(new DeformerId(parentDeformerId));
+            case "parentPartId" -> Optional.empty();
+            case "authoringSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield snapshot;
+            }
+            case "morphSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield null;
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static RotationDeformer countingRotation(
+            final String id,
+            final String parentDeformerId,
+            final float baseAngle,
+            final AtomicInteger heavyReadCounter) {
+        final var form = new RotationDeformerForm(baseAngle, 50.0f, 50.0f, 1.0f, false, false);
+        return proxy(RotationDeformer.class, (method, args) -> switch (method) {
+            case "id" -> new DeformerId(id);
+            case "name" -> id;
+            case "parentDeformerId" ->
+                parentDeformerId == null ? Optional.empty() : Optional.of(new DeformerId(parentDeformerId));
+            case "parentPartId" -> Optional.empty();
+            case "authoringSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield null;
+            }
+            case "morphSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield null;
+            }
+            case "baseAngle" -> {
+                heavyReadCounter.incrementAndGet();
+                yield baseAngle;
+            }
+            case "form" -> {
+                heavyReadCounter.incrementAndGet();
+                yield form;
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static Glue mockGlue(
+            final String id,
+            final String drawableAId,
+            final String drawableBId,
+            final int drawableAIndex,
+            final int drawableBIndex,
+            final List<GlueVertexBinding> bindings,
+            final AtomicInteger heavyReadCounter) {
+        return proxy(Glue.class, (method, args) -> switch (method) {
+            case "id" -> new GlueId(id);
+            case "drawableAId" -> drawableAId == null ? null : new ArtMeshId(drawableAId);
+            case "drawableBId" -> drawableBId == null ? null : new ArtMeshId(drawableBId);
+            case "drawableA" -> drawableAIndex;
+            case "drawableB" -> drawableBIndex;
+            case "intensity" -> 1.0f;
+            case "vertexBindings" -> {
+                heavyReadCounter.incrementAndGet();
+                yield bindings;
+            }
+            case "authoringSnapshot" -> {
+                heavyReadCounter.incrementAndGet();
+                yield null;
+            }
             default -> throw new UnsupportedOperationException(method);
         });
     }

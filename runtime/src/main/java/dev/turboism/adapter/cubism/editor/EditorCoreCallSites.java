@@ -26,7 +26,7 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedMethodCallSite targetVersionNumber() {
-        return table.requireMethod("cubism.editor-model.target-version.number");
+        return shared.targetVersionNumber();
     }
 
     VerifiedMethodCallSite targetVersionValues() {
@@ -38,7 +38,7 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedMethodCallSite textureInputModelImageModelImageGuid() {
-        return table.requireMethod("cubism.editor-model.texture-input-model-image.model-image-guid");
+        return shared.textureInputModelImageModelImageGuid();
     }
 
     VerifiedMethodCallSite textureGuid() {
@@ -58,15 +58,15 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedMethodCallSite undoAdd() {
-        return table.requireMethod("cubism.editor-model.undo.add");
+        return shared.undoAdd();
     }
 
     VerifiedMethodCallSite undoAddListener() {
-        return table.requireMethod("cubism.editor-model.undo.add-listener");
+        return shared.undoAddListener();
     }
 
     VerifiedMethodCallSite updateManagerSelectionGuidList() {
-        return table.requireMethod("cubism.editor-model.update-manager.selection-guid-list");
+        return shared.updateManagerSelectionGuidList();
     }
 
     VerifiedMethodCallSite vector2X() {
@@ -142,11 +142,11 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedConstructorCallSite newParameterRefreshCallbackCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-refresh-callback.create");
+        return shared.newParameterRefreshCallbackCreate();
     }
 
     VerifiedConstructorCallSite newSimpleUndoCreate() {
-        return table.requireConstructor("cubism.editor-model.simple-undo.create");
+        return shared.newSimpleUndoCreate();
     }
 
     VerifiedFieldHandle autoYureConfigRootDirectionBottomField() {
@@ -274,7 +274,7 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedClassCheck artMeshSourceClass() {
-        return table.requireClassCheck("cubism.editor-model.art-mesh-source.class");
+        return shared.artMeshSourceClass();
     }
 
     VerifiedClassCheck autoYureConfigExtensionClass() {
@@ -322,23 +322,23 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedClassCheck parameterControllableClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-controllable.class");
+        return shared.parameterControllableClass();
     }
 
     VerifiedClassCheck parameterGroupClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-group.class");
+        return shared.parameterGroupClass();
     }
 
     VerifiedClassCheck parameterSetClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-set.class");
+        return shared.parameterSetClass();
     }
 
     VerifiedClassCheck parameterClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter.class");
+        return shared.parameterClass();
     }
 
     VerifiedClassCheck partSourceClass() {
-        return table.requireClassCheck("cubism.editor-model.part-source.class");
+        return shared.partSourceClass();
     }
 
     VerifiedClassCheck physicsSettingsSourceSetClass() {
@@ -366,7 +366,7 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedClassCheck textureInputModelImageClass() {
-        return table.requireClassCheck("cubism.editor-model.texture-input-model-image.class");
+        return shared.textureInputModelImageClass();
     }
 
     VerifiedClassCheck trackGroupClass() {
@@ -382,7 +382,7 @@ final class EditorCoreCallSites extends EditorCoreModelCallSites {
     }
 
     VerifiedClassCheck warpSourceClass() {
-        return table.requireClassCheck("cubism.editor-model.warp-source.class");
+        return shared.warpSourceClass();
     }
 
     VerifiedClassCheck writableImageClass() {

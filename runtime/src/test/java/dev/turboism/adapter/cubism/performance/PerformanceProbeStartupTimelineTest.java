@@ -117,4 +117,52 @@ class PerformanceProbeStartupTimelineTest {
                 IllegalArgumentException.class,
                 () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, -1L));
     }
+
+    @Test
+    void recordsExtendedSubPhaseHookMetricsAndRejectsNegativeValues() {
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+
+        timeline.recordHookPhase("HOST_RESOLVED", 120L, 2L, 18L, 1L, 22L, 15L, 40L, 35L, 14L, 27L);
+        // First-write wins for the same phase.
+        timeline.recordHookPhase("HOST_RESOLVED", 999L, 9L, 99L, 9L, 99L, 99L, 99L, 99L, 99L, 99L);
+        // Negative values passed to recordHookPhase are clamped to 0.
+        timeline.recordHookPhase("RUNTIME_STARTED", -5L, -1L, -2L, -3L, -4L, -5L, -6L, -7L, -8L, -9L);
+
+        final PerformanceProbeStartupTimeline.Snapshot snapshot = timeline.snapshot();
+        assertEquals(
+                new PerformanceProbeStartupTimeline.HookPhaseMetrics(120L, 2L, 18L, 1L, 22L, 15L, 40L, 35L, 14L, 27L),
+                snapshot.hookPhases().get("HOST_RESOLVED"));
+        assertEquals(
+                new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+                snapshot.hookPhases().get("RUNTIME_STARTED"));
+
+        // Backward-compatible 4-arg constructor defaults sub-phase fields to 0.
+        final PerformanceProbeStartupTimeline.HookPhaseMetrics legacy =
+                new PerformanceProbeStartupTimeline.HookPhaseMetrics(10L, 1L, 2L, 3L);
+        assertEquals(0L, legacy.precaptureMs());
+        assertEquals(0L, legacy.bindMs());
+        assertEquals(0L, legacy.prepareMs());
+        assertEquals(0L, legacy.retransformMs());
+        assertEquals(0L, legacy.referenceReads());
+        assertEquals(0L, legacy.referenceReadMs());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, -1L, 0L, 0L, 0L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, -1L, 0L, 0L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, 0L, -1L, 0L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, 0L, 0L, -1L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, -1L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, -1L));
+    }
 }

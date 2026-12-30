@@ -513,6 +513,16 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         "getObject",
                         "()Ljava/lang/Object;"),
                 method(
+                        "cubism.editor-history.semantic.property.property",
+                        PropertyUndoDouble.class,
+                        "getProperty",
+                        "()Lkotlin/reflect/KMutableProperty1;"),
+                method(
+                        "cubism.editor-history.semantic.property.can-redo",
+                        PropertyUndoDouble.class,
+                        "getCanRedo",
+                        "()Z"),
+                method(
                         "cubism.editor-history.semantic.property.previous",
                         PropertyUndoDouble.class,
                         "getPrevious",
@@ -885,14 +895,28 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     public static final class PropertyUndoDouble {
         private final String name;
         private final Object object;
+        private final kotlin.reflect.KMutableProperty1<?, ?> property;
         private final Object previous;
         private final Object post;
+        private final boolean canRedo;
 
-        PropertyUndoDouble(final String name, final Object object, final Object previous, final Object post) {
+        PropertyUndoDouble(final String propertyName, final Object object, final Object previous, final Object post) {
+            this("Setting", object, TestKotlinMutableProperty.nameOnly(propertyName), previous, post, true);
+        }
+
+        PropertyUndoDouble(
+                final String name,
+                final Object object,
+                final kotlin.reflect.KMutableProperty1<?, ?> property,
+                final Object previous,
+                final Object post,
+                final boolean canRedo) {
             this.name = name;
             this.object = object;
+            this.property = property;
             this.previous = previous;
             this.post = post;
+            this.canRedo = canRedo;
         }
 
         public String getName() {
@@ -901,6 +925,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         public Object getObject() {
             return object;
+        }
+
+        public kotlin.reflect.KMutableProperty1<?, ?> getProperty() {
+            return property;
+        }
+
+        public boolean getCanRedo() {
+            return canRedo;
         }
 
         public Object getPrevious() {
