@@ -18,14 +18,10 @@ import java.util.Optional;
 final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
 
     private static final String BRUSH_CLASS = "cubism.editor-history.semantic.art-path-brush-add-remove.class";
-    private static final String BRUSH_ITEM = "cubism.editor-history.semantic.art-path-brush-add-remove.brush";
-    private static final String BRUSH_IS_ADD = "cubism.editor-history.semantic.art-path-brush-add-remove.is-add";
     private static final String BRUSH_GUID = "cubism.editor-model.art-path-brush.guid";
     private static final String BRUSH_NAME = "cubism.editor-model.art-path-brush.name";
 
     private static final String EXT_CLASS = "cubism.editor-history.semantic.editor-extension-add-remove.class";
-    private static final String EXT_ITEM = "cubism.editor-history.semantic.editor-extension-add-remove.extension";
-    private static final String EXT_IS_ADD = "cubism.editor-history.semantic.editor-extension-add-remove.is-add";
     private static final String EXT_GUID = "cubism.editor-history.semantic.extension.guid";
 
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";

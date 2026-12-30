@@ -8,6 +8,7 @@ from pathlib import Path
 
 MODULE_PATH = Path(__file__).with_name("build_experiments.py")
 spec = importlib.util.spec_from_file_location("texture_experiment_builder", MODULE_PATH)
+assert spec is not None and spec.loader is not None
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 

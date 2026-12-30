@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.38` |
+| 版本 | `0.68.39` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -160,10 +160,14 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 
 ## 更新日志
 
-### 0.68.38
+### 0.68.39
 
 - 增强行内 `/` 斜杠补全：在统一的 Agent、本地与快捷指令目录上支持不区分大小写的模糊匹配，保留 ACP 指令说明与输入提示，支持草稿中间局部替换及自动选中 `<...>` 占位符。
 - 在快捷指令弹窗中新增实时搜索与 **插入** 按钮，保存或删除后立即刷新行内补全目录，并支持空闲时携带暂存附件发送快捷指令。
+
+### 0.68.38
+
+- 将 `AcpProcessTransport` 中的后台子进程轮询与退出宽限轮询替换为 POSIX 进程组隔离和事件驱动终止。
 
 ### 0.68.37
 

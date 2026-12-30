@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.38` |
+| 버전 | `0.68.39` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -149,10 +149,14 @@ interface: swing
 
 ## 변경 이력
 
-### 0.68.38
+### 0.68.39
 
 - 인라인 `/` 슬래시 자동 완성을 개선하여 Agent·로컬·빠른 명령 통합 카탈로그에서 대소문자 구분 없는 퍼지 매칭, ACP 명령 설명 및 입력 힌트 표시, 초안 중간 토큰 부분 치환, `<...>` 플레이스홀더 자동 선택을 지원합니다.
 - 빠른 명령 대화상자에 실시간 검색과 **삽입** 버튼을 추가하고, 저장/삭제 시 인라인 자동 완성 목록을 즉시 갱신하며, 유휴 상태에서 첨부 파일이 있을 때도 빠른 명령을 전송할 수 있도록 개선했습니다.
+
+### 0.68.38
+
+- `AcpProcessTransport`의 백그라운드 하위 프로세스 폴링 및 종료 유예 폴링을 POSIX 프로세스 그룹 격리와 이벤트 기반 종료 처리로 대체했습니다.
 
 ### 0.68.37
 
