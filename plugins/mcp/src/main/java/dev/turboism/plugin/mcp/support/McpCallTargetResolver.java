@@ -26,32 +26,72 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Instance discovery, loopback endpoint validation, and {@code mcp.token} loading shared by
- * {@link McpCallCli}.
+ * Pure {@code java.base} instance discovery, loopback endpoint validation, and {@code mcp.token}
+ * loading shared by {@link McpCallCli}, {@code TurboismMcpBridge}, and the standalone single-file
+ * bridge assembly.
  *
- * <p>Mirrors the exact discovery, sorting, liveness, and authentication contract of
- * {@code TurboismMcpBridge}, using only {@code java.base} and event-driven {@link WatchService}
- * waits (no polling or timers).</p>
+ * <p>Uses only {@code java.base}, US-ASCII source encoding, symlink-safe file checks
+ * ({@link LinkOption#NOFOLLOW_LINKS}), and event-driven {@link WatchService} waits (no polling or
+ * timers).</p>
  */
-final class McpCallTargetResolver {
+public final class McpCallTargetResolver {
 
-    static final String TOKEN_FILE = "mcp.token";
-    static final String CONNECTION_FILE = "mcp-connection.json";
-    static final String INSTANCES_DIR = "instances";
-    static final String ENV_INSTANCE = "TURBOISM_MCP_INSTANCE";
-    static final String ENV_PROJECT = "TURBOISM_MCP_PROJECT";
-    static final String ENV_ENDPOINT = "TURBOISM_MCP_ENDPOINT";
-    static final String ENV_STATE_DIR = "TURBOISM_MCP_STATE_DIR";
+    /** Access token file name inside the MCP state directory. */
+    public static final String TOKEN_FILE = "mcp.token";
+
+    /** Legacy single-instance connection metadata file name. */
+    public static final String CONNECTION_FILE = "mcp-connection.json";
+
+    /** Subdirectory holding per-instance connection metadata JSON files. */
+    public static final String INSTANCES_DIR = "instances";
+
+    /** Environment variable selecting a specific instance ID or PID. */
+    public static final String ENV_INSTANCE = "TURBOISM_MCP_INSTANCE";
+
+    /** Environment variable selecting an instance by active document/project. */
+    public static final String ENV_PROJECT = "TURBOISM_MCP_PROJECT";
+
+    /** Environment variable specifying an explicit loopback {@code /mcp} endpoint URL. */
+    public static final String ENV_ENDPOINT = "TURBOISM_MCP_ENDPOINT";
+
+    /** Environment variable specifying the MCP state directory path. */
+    public static final String ENV_STATE_DIR = "TURBOISM_MCP_STATE_DIR";
+
+    /** Default prefix used when emitting multi-instance notices to stderr. */
+    public static final String DEFAULT_NOTICE_PREFIX = "turboism-mcp-call";
 
     private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
 
     private McpCallTargetResolver() {}
 
-    record TargetSelector(String endpoint, String instance, String project) {
-        static final TargetSelector NONE = new TargetSelector(null, null, null);
+    /**
+     * Optional target selection criteria for locating a live MCP instance.
+     *
+     * @param endpoint optional explicit loopback {@code /mcp} endpoint URL
+     * @param instance optional instance identifier or PID selector
+     * @param project optional active document id, name, or relative path selector
+     */
+    public record TargetSelector(String endpoint, String instance, String project) {
+        /** Empty selector that routes to the most recently active live instance. */
+        public static final TargetSelector NONE = new TargetSelector(null, null, null);
     }
 
-    record InstanceEntry(
+    /**
+     * Snapshot of a live Turboism MCP instance discovered from connection metadata.
+     *
+     * @param instanceId unique instance identifier, or {@code null} for legacy connection files
+     * @param pid operating system process identifier of the Cubism Editor host
+     * @param processStartInstant ISO-8601 process start timestamp used to detect recycled PIDs
+     * @param endpoint validated loopback HTTP {@code /mcp} endpoint URL
+     * @param preferredPort configured preferred TCP port for this instance
+     * @param portFallback {@code true} when the server bound a fallback port instead of {@code preferredPort}
+     * @param startedAt ISO-8601 timestamp when the MCP server started
+     * @param lastActiveAt ISO-8601 timestamp of the most recent recorded activity
+     * @param docId active document identifier, or {@code null} when none is open
+     * @param docName active document display name, or {@code null} when none is open
+     * @param docRelativePath active document relative path, or {@code null} when none is open
+     */
+    public record InstanceEntry(
             String instanceId,
             long pid,
             String processStartInstant,
@@ -64,7 +104,15 @@ final class McpCallTargetResolver {
             String docName,
             String docRelativePath) {}
 
-    static String readToken(final Path stateDir) throws IOException {
+    /**
+     * Reads and strips the persisted MCP bearer token from {@code stateDir/mcp.token}, rejecting
+     * symlinks and empty files.
+     *
+     * @param stateDir MCP state directory containing {@link #TOKEN_FILE}
+     * @return non-empty stripped bearer token
+     * @throws IOException if the token file is missing, is a symlink, cannot be read, or is empty
+     */
+    public static String readToken(final Path stateDir) throws IOException {
         final Path tokenPath = stateDir.resolve(TOKEN_FILE);
         if (!Files.isRegularFile(tokenPath, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(tokenPath)) {
             throw new IOException("MCP access token file not found at " + tokenPath);
@@ -76,7 +124,14 @@ final class McpCallTargetResolver {
         return token;
     }
 
-    static String validateLoopbackEndpoint(final String raw) {
+    /**
+     * Validates that {@code raw} is an HTTP loopback {@code /mcp} URL.
+     *
+     * @param raw candidate endpoint URL
+     * @return stripped validated endpoint URL
+     * @throws IllegalArgumentException if {@code raw} is blank, malformed, or not a loopback {@code /mcp} URL
+     */
+    public static String validateLoopbackEndpoint(final String raw) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("MCP endpoint must not be blank");
         }
@@ -108,13 +163,46 @@ final class McpCallTargetResolver {
         return candidate;
     }
 
-    static String awaitEndpoint(
+    /**
+     * Waits until an MCP endpoint matching {@code selector} is published under {@code stateDir} or
+     * {@code timeout} elapses, using {@link #DEFAULT_NOTICE_PREFIX} for multi-instance notices.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param selector optional target selector
+     * @param timeout maximum duration to wait for discovery
+     * @param notices optional stream for multi-instance selection notices
+     * @return validated loopback {@code /mcp} endpoint URL
+     * @throws InterruptedException if interrupted while waiting for watch events
+     */
+    public static String awaitEndpoint(
             final Path stateDir, final TargetSelector selector, final Duration timeout, final PrintStream notices)
+            throws InterruptedException {
+        return awaitEndpoint(stateDir, selector, timeout, notices, DEFAULT_NOTICE_PREFIX);
+    }
+
+    /**
+     * Waits until an MCP endpoint matching {@code selector} is published under {@code stateDir} or
+     * {@code timeout} elapses.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param selector optional target selector
+     * @param timeout maximum duration to wait for discovery
+     * @param notices optional stream for multi-instance selection notices
+     * @param noticePrefix prefix prepended to multi-instance selection notices
+     * @return validated loopback {@code /mcp} endpoint URL
+     * @throws InterruptedException if interrupted while waiting for watch events
+     */
+    public static String awaitEndpoint(
+            final Path stateDir,
+            final TargetSelector selector,
+            final Duration timeout,
+            final PrintStream notices,
+            final String noticePrefix)
             throws InterruptedException {
         if (selector != null && selector.endpoint() != null) {
             return validateLoopbackEndpoint(selector.endpoint());
         }
-        final String immediate = resolveEndpoint(stateDir, selector, notices);
+        final String immediate = resolveEndpoint(stateDir, selector, notices, noticePrefix);
         if (immediate != null) {
             return immediate;
         }
@@ -128,7 +216,7 @@ final class McpCallTargetResolver {
                 Files.createDirectories(stateDir);
             }
         } catch (IOException unavailable) {
-            final String found = resolveEndpoint(stateDir, selector, notices);
+            final String found = resolveEndpoint(stateDir, selector, notices, noticePrefix);
             if (found != null) {
                 return found;
             }
@@ -142,14 +230,14 @@ final class McpCallTargetResolver {
                     StandardWatchEventKinds.ENTRY_MODIFY,
                     StandardWatchEventKinds.OVERFLOW);
             WatchKey instancesKey = registerInstancesWatch(watchService, instancesDir);
-            final String initial = resolveEndpoint(stateDir, selector, notices);
+            final String initial = resolveEndpoint(stateDir, selector, notices, noticePrefix);
             if (initial != null) {
                 return initial;
             }
             for (; ; ) {
                 final long remainingNanos = deadline - System.nanoTime();
                 if (remainingNanos <= 0L) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
+                    final String last = resolveEndpoint(stateDir, selector, notices, noticePrefix);
                     if (last != null) {
                         return last;
                     }
@@ -157,7 +245,7 @@ final class McpCallTargetResolver {
                 }
                 final WatchKey key = watchService.poll(remainingNanos, TimeUnit.NANOSECONDS);
                 if (key == null) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
+                    final String last = resolveEndpoint(stateDir, selector, notices, noticePrefix);
                     if (last != null) {
                         return last;
                     }
@@ -193,13 +281,13 @@ final class McpCallTargetResolver {
                     instancesKey = registerInstancesWatch(watchService, instancesDir);
                 }
                 if (relevant) {
-                    final String found = resolveEndpoint(stateDir, selector, notices);
+                    final String found = resolveEndpoint(stateDir, selector, notices, noticePrefix);
                     if (found != null) {
                         return found;
                     }
                 }
                 if (!valid && key.equals(stateKey)) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
+                    final String last = resolveEndpoint(stateDir, selector, notices, noticePrefix);
                     if (last != null) {
                         return last;
                     }
@@ -207,7 +295,7 @@ final class McpCallTargetResolver {
                 }
             }
         } catch (IOException | ClosedWatchServiceException unavailable) {
-            final String found = resolveEndpoint(stateDir, selector, notices);
+            final String found = resolveEndpoint(stateDir, selector, notices, noticePrefix);
             if (found != null) {
                 return found;
             }
@@ -216,7 +304,31 @@ final class McpCallTargetResolver {
         }
     }
 
-    static String resolveEndpoint(final Path stateDir, final TargetSelector selector, final PrintStream notices) {
+    /**
+     * Resolves an MCP endpoint immediately without blocking, using {@link #DEFAULT_NOTICE_PREFIX}
+     * for multi-instance notices.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param selector optional target selector
+     * @param notices optional stream for multi-instance selection notices
+     * @return matching endpoint URL, or {@code null} when none is currently available
+     */
+    public static String resolveEndpoint(
+            final Path stateDir, final TargetSelector selector, final PrintStream notices) {
+        return resolveEndpoint(stateDir, selector, notices, DEFAULT_NOTICE_PREFIX);
+    }
+
+    /**
+     * Resolves an MCP endpoint immediately without blocking.
+     *
+     * @param stateDir MCP state directory containing connection files
+     * @param selector optional target selector
+     * @param notices optional stream for multi-instance selection notices
+     * @param noticePrefix prefix prepended to multi-instance selection notices
+     * @return matching endpoint URL, or {@code null} when none is currently available
+     */
+    public static String resolveEndpoint(
+            final Path stateDir, final TargetSelector selector, final PrintStream notices, final String noticePrefix) {
         final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
         if (effective.endpoint() != null) {
             return validateLoopbackEndpoint(effective.endpoint());
@@ -240,7 +352,7 @@ final class McpCallTargetResolver {
         if (!liveInstances.isEmpty()) {
             final InstanceEntry selected = liveInstances.get(0);
             if (liveInstances.size() > 1 && notices != null) {
-                emitMultiInstanceNotice(notices, selected, liveInstances);
+                emitMultiInstanceNotice(notices, noticePrefix, selected, liveInstances);
             }
             return selected.endpoint();
         }
@@ -248,7 +360,14 @@ final class McpCallTargetResolver {
         return legacy == null ? null : legacy.endpoint();
     }
 
-    static List<InstanceEntry> discoverLiveInstances(final Path stateDir) {
+    /**
+     * Discovers all live MCP instances registered under {@code stateDir/instances}, reclaiming
+     * stale entries whose host process is no longer alive.
+     *
+     * @param stateDir MCP state directory
+     * @return immutable list of live instances ordered by most recent activity
+     */
+    public static List<InstanceEntry> discoverLiveInstances(final Path stateDir) {
         final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
         if (!Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(instancesDir)) {
             return List.of();
@@ -278,7 +397,14 @@ final class McpCallTargetResolver {
         return List.copyOf(live);
     }
 
-    static List<InstanceEntry> discoverLiveInstancesWithFallback(final Path stateDir) {
+    /**
+     * Discovers live MCP instances and falls back to the legacy {@code mcp-connection.json} file
+     * when none exist.
+     *
+     * @param stateDir MCP state directory
+     * @return immutable list of discovered instances
+     */
+    public static List<InstanceEntry> discoverLiveInstancesWithFallback(final Path stateDir) {
         final List<InstanceEntry> live = discoverLiveInstances(stateDir);
         if (!live.isEmpty()) {
             return live;
@@ -287,7 +413,13 @@ final class McpCallTargetResolver {
         return legacy == null ? List.of() : List.of(legacy);
     }
 
-    static String formatInstancesJson(final List<InstanceEntry> instances) {
+    /**
+     * Serializes a list of discovered MCP instances as a JSON array string.
+     *
+     * @param instances discovered instances to format
+     * @return JSON array representation
+     */
+    public static String formatInstancesJson(final List<InstanceEntry> instances) {
         final List<Map<String, Object>> out = new ArrayList<>(instances.size());
         for (final InstanceEntry entry : instances) {
             final LinkedHashMap<String, Object> item = new LinkedHashMap<>();
@@ -332,8 +464,13 @@ final class McpCallTargetResolver {
     }
 
     private static void emitMultiInstanceNotice(
-            final PrintStream notices, final InstanceEntry selected, final List<InstanceEntry> all) {
-        notices.println("turboism-mcp-call: multiple live Cubism MCP instances detected; selecting most recently"
+            final PrintStream notices,
+            final String noticePrefix,
+            final InstanceEntry selected,
+            final List<InstanceEntry> all) {
+        final String prefix =
+                noticePrefix == null || noticePrefix.isBlank() ? DEFAULT_NOTICE_PREFIX : noticePrefix.strip();
+        notices.println(prefix + ": multiple live Cubism MCP instances detected; selecting most recently"
                 + " active instance " + describeInstance(selected)
                 + " (use --instance or --project to target a specific window):");
         for (InstanceEntry entry : all) {

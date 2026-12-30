@@ -51,23 +51,70 @@ final class AcpProcessTransportTest {
     }
 
     @Test
-    void descendantSamplingBacksOffAfterTheLaunchWindow() {
-        // A short-lived helper forked at start-up must be seen, so the launch window samples fast.
-        assertTrue(AcpProcessTransport.sampleIntervalMillis(0L) <= 10L);
-        assertTrue(AcpProcessTransport.sampleIntervalMillis(199L) <= 10L);
-        // A long session must not traverse the process tree at launch rate.
-        final long steady = AcpProcessTransport.sampleIntervalMillis(200L);
-        assertTrue(steady >= 250L && steady <= 500L, "steady sampling period was " + steady + "ms");
-        assertEquals(steady, AcpProcessTransport.sampleIntervalMillis(3_600_000L));
+    void posixProcessGroupLaunchPreservesOpaqueArgvAndFallsBackCleanly() {
+        final java.util.List<String> argv =
+                java.util.List.of("/opt/agent with space", "acp", "--arg", "a;b|$(whoami) 'quoted'");
+
+        final AcpProcessTransport.LaunchCommand setsidLaunch = AcpProcessTransport.posixProcessGroupLaunch(
+                argv, "Linux", AcpProcessTransport.PosixGroupLauncher.SETSID, "/usr/bin/setsid");
+        assertTrue(setsidLaunch.processGroupIsolated());
+        assertEquals(
+                java.util.List.of(
+                        "/usr/bin/setsid", "--", "/opt/agent with space", "acp", "--arg", "a;b|$(whoami) 'quoted'"),
+                setsidLaunch.argv());
+
+        final AcpProcessTransport.LaunchCommand perlLaunch = AcpProcessTransport.posixProcessGroupLaunch(
+                argv, "Mac OS X", AcpProcessTransport.PosixGroupLauncher.PERL, "/usr/bin/perl");
+        assertTrue(perlLaunch.processGroupIsolated());
+        assertEquals("/usr/bin/perl", perlLaunch.argv().get(0));
+        assertEquals("-MPOSIX=setsid", perlLaunch.argv().get(1));
+        assertEquals("--", perlLaunch.argv().get(4));
+        assertEquals(argv, perlLaunch.argv().subList(5, perlLaunch.argv().size()));
+
+        final AcpProcessTransport.LaunchCommand pythonLaunch = AcpProcessTransport.posixProcessGroupLaunch(
+                argv, "Linux", AcpProcessTransport.PosixGroupLauncher.PYTHON3, "/usr/bin/python3");
+        assertTrue(pythonLaunch.processGroupIsolated());
+        assertEquals("/usr/bin/python3", pythonLaunch.argv().get(0));
+        assertEquals("-c", pythonLaunch.argv().get(1));
+        assertEquals(argv, pythonLaunch.argv().subList(3, pythonLaunch.argv().size()));
+
+        final AcpProcessTransport.LaunchCommand fallback = AcpProcessTransport.posixProcessGroupLaunch(
+                argv, "Linux", AcpProcessTransport.PosixGroupLauncher.NONE, null);
+        assertFalse(fallback.processGroupIsolated());
+        assertEquals(argv, fallback.argv());
+
+        final AcpProcessTransport.LaunchCommand windows = AcpProcessTransport.posixProcessGroupLaunch(
+                argv, "Windows 11", AcpProcessTransport.PosixGroupLauncher.SETSID, "/usr/bin/setsid");
+        assertFalse(windows.processGroupIsolated());
+        assertEquals(argv, windows.argv());
     }
 
     @Test
-    void windowsTeardownCapturesTheProcessTreeWithoutABackgroundSampler() {
-        // A cmd.exe shim reparents its child on exit, so sampling cannot be trusted on Windows.
-        assertFalse(AcpProcessTransport.samplesDescendantsInBackground("Windows 11"));
-        assertFalse(AcpProcessTransport.samplesDescendantsInBackground("windows server 2025"));
-        assertTrue(AcpProcessTransport.samplesDescendantsInBackground("Linux"));
-        assertTrue(AcpProcessTransport.samplesDescendantsInBackground(null));
+    void processGroupSignalGuardRejectsInvalidAndHostPgid() {
+        assertFalse(AcpProcessTransport.isSafeTargetProcessGroup(-1L));
+        assertFalse(AcpProcessTransport.isSafeTargetProcessGroup(0L));
+        assertFalse(AcpProcessTransport.isSafeTargetProcessGroup(1L));
+        assertFalse(AcpProcessTransport.isSafeTargetProcessGroup(
+                ProcessHandle.current().pid()));
+    }
+
+    @Test
+    void startDoesNotSpawnBackgroundDescendantSamplerThread() throws Exception {
+        final Path heartbeat = temporaryDirectory.resolve("no-sampler-heartbeat.txt");
+        final Path fixture = shellShimTreeFixture("no-sampler-agent", heartbeat);
+
+        final AcpProcessTransport transport = AcpProcessTransport.start(
+                new AgentLaunchSpec(java.util.List.of(fixture.toString()), temporaryDirectory));
+        try {
+            awaitHeartbeat(heartbeat);
+            final boolean samplerPresent = Thread.getAllStackTraces().keySet().stream()
+                    .map(Thread::getName)
+                    .anyMatch(name -> name != null && name.startsWith("turboism-acp-descendant-sampler-"));
+            assertFalse(samplerPresent, "AcpProcessTransport must not create a background descendant sampler thread");
+        } finally {
+            transport.terminate(Duration.ofMillis(750));
+        }
+        assertHeartbeatFrozen(heartbeat, "descendant survived teardown");
     }
 
     /**
@@ -257,12 +304,12 @@ final class AcpProcessTransportTest {
     /**
      * Verifies that cleanup reaches descendants that outlive the launch process.
      *
-     * <p>On POSIX the launcher exits first and the background sampler must retain the child handle.
-     * Windows cannot sample that way, because a batch shim reparents its child on exit, so the same
-     * contract is asserted through teardown of a fast-exiting shim parent.</p>
+     * <p>On POSIX the launcher runs in an isolated process group so {@link AcpProcessTransport#terminate}
+     * cleans up both child and grandchild even after the launcher exits. Windows uses teardown of a
+     * fast-exiting shim parent.</p>
      */
     @Test
-    void bestEffortCleanupUsesRetainedChildHandleAfterParentExit() throws Exception {
+    void processGroupCleanupTerminatesChildAndGrandchildAfterParentExit() throws Exception {
         if (AgentLocator.isWindows()) {
             assertFastExitingShimParentLeavesNoDescendant();
             return;
@@ -299,26 +346,20 @@ final class AcpProcessTransportTest {
             assertTrue(publishedChild.isPresent(), "fixture child pid was not published");
             child = publishedChild.getAsLong();
             final ProcessHandle childHandle = ProcessHandle.of(child).orElseThrow();
-            for (int attempt = 0; attempt < 200 && !transport.retains(child); attempt++) {
-                Thread.sleep(5L);
-            }
-            assertTrue(transport.retains(child), "fixture child was not sampled for retention");
+            final OptionalLong publishedGrandchild = awaitPid(grandchildPid);
+            assertTrue(publishedGrandchild.isPresent(), "fixture grandchild pid was not published");
+            grandchild = publishedGrandchild.getAsLong();
             for (int attempt = 0; attempt < 400 && transport.isAlive(); attempt++) {
                 Thread.sleep(5L);
             }
             assertFalse(transport.isAlive(), "fixture parent did not exit");
             transport.terminate(Duration.ofMillis(750));
-            final OptionalLong lateGrandchild = awaitPid(grandchildPid);
-            if (lateGrandchild.isPresent()) {
-                grandchild = lateGrandchild.getAsLong();
-            }
             assertTrue(
-                    awaitGone(childHandle, Duration.ofSeconds(5)), "retained child survived after direct process exit");
-            if (grandchild > 0L) {
-                assertTrue(
-                        awaitGone(grandchild, Duration.ofSeconds(3)),
-                        "observed late-spawned grandchild survived best-effort cleanup");
-            }
+                    awaitGone(childHandle, Duration.ofSeconds(5)),
+                    "child survived process-group teardown after parent exit");
+            assertTrue(
+                    awaitGone(grandchild, Duration.ofSeconds(5)),
+                    "grandchild survived process-group teardown after parent exit");
         } finally {
             killFixtureProcess(child);
             killFixtureProcess(grandchild);

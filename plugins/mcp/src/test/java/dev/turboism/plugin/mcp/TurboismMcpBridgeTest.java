@@ -267,4 +267,48 @@ class TurboismMcpBridgeTest {
         assertEquals("http://127.0.0.1:43255/mcp", result.get(4, TimeUnit.SECONDS));
         assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos) < 2_500L);
     }
+
+    @Test
+    void multiInstanceNoticePreservesBridgeAndCliPrefixes(@TempDir final Path stateDir) throws Exception {
+        final Path instancesDir = Files.createDirectory(stateDir.resolve("instances"));
+        final long currentPid = ProcessHandle.current().pid();
+        final String startInstant = ProcessHandle.current()
+                .info()
+                .startInstant()
+                .map(java.time.Instant::toString)
+                .orElse("");
+
+        Files.writeString(
+                instancesDir.resolve("inst-1.json"),
+                "{\"instanceId\":\"inst-1\",\"pid\":" + currentPid + ",\"processStartInstant\":\"" + startInstant
+                        + "\",\"endpoint\":\"http://127.0.0.1:43301/mcp\",\"lastActiveAt\":\"2026-12-27T01:00:00Z\"}",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                instancesDir.resolve("inst-2.json"),
+                "{\"instanceId\":\"inst-2\",\"pid\":" + currentPid + ",\"processStartInstant\":\"" + startInstant
+                        + "\",\"endpoint\":\"http://127.0.0.1:43302/mcp\",\"lastActiveAt\":\"2026-12-27T02:00:00Z\"}",
+                StandardCharsets.UTF_8);
+
+        final var bridgeBytes = new java.io.ByteArrayOutputStream();
+        final String bridgeEndpoint = TurboismMcpBridge.resolveEndpoint(
+                stateDir,
+                TurboismMcpBridge.TargetSelector.NONE,
+                new java.io.PrintStream(bridgeBytes, true, StandardCharsets.UTF_8));
+        assertEquals("http://127.0.0.1:43302/mcp", bridgeEndpoint);
+        final String bridgeNotice = bridgeBytes.toString(StandardCharsets.UTF_8);
+        assertTrue(
+                bridgeNotice.startsWith("turboism-mcp-bridge: multiple live Cubism MCP instances detected;"),
+                "unexpected bridge notice: " + bridgeNotice);
+
+        final var cliBytes = new java.io.ByteArrayOutputStream();
+        final String cliEndpoint = dev.turboism.plugin.mcp.support.McpCallTargetResolver.resolveEndpoint(
+                stateDir,
+                dev.turboism.plugin.mcp.support.McpCallTargetResolver.TargetSelector.NONE,
+                new java.io.PrintStream(cliBytes, true, StandardCharsets.UTF_8));
+        assertEquals("http://127.0.0.1:43302/mcp", cliEndpoint);
+        final String cliNotice = cliBytes.toString(StandardCharsets.UTF_8);
+        assertTrue(
+                cliNotice.startsWith("turboism-mcp-call: multiple live Cubism MCP instances detected;"),
+                "unexpected cli notice: " + cliNotice);
+    }
 }

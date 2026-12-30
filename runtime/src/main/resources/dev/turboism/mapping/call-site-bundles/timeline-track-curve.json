@@ -5,6 +5,9 @@
   "className": "GeneratedTimelineTrackCurveCallSites",
   "description": "Prebound track, attribute, keyframe, Bezier curve, effect, and form call sites for EditorTimelineCallSites.",
   "strictAccessors": true,
+  "subTables": {
+    "attributeProperties": "timeline-attribute-properties.json"
+  },
   "entries": {
     "attrFSetValueCurve": {
       "alias": "cubism.editor-model.attr-f.set-value-curve",
