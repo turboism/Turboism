@@ -76,7 +76,10 @@ public final class CoreAcquisitionProbeAgent {
         try {
             while (System.currentTimeMillis() < deadline) {
                 if (Boolean.getBoolean("turboism.coreAcquisition.startFree")) {
-                    onEdt(() -> { selectFreeStartup(); return null; });
+                    onEdt(() -> {
+                        selectFreeStartup();
+                        return null;
+                    });
                 }
                 final Loaded loaded = Loaded.find(instrumentation.getAllLoadedClasses());
                 final String diagnostic = loaded.diagnostic();
@@ -86,8 +89,7 @@ public final class CoreAcquisitionProbeAgent {
                 }
                 if (loaded.ready()) {
                     final StableCapture capture = onEdt(() -> {
-                        if (observedCoreVersion.isEmpty()
-                                && config.expectedCoreSha256.equals(hash(loaded.coreModel))) {
+                        if (observedCoreVersion.isEmpty() && config.expectedCoreSha256.equals(hash(loaded.coreModel))) {
                             observedCoreVersion = readNativeVersion(loaded.coreModel);
                         }
                         return captureStable(loaded);
@@ -107,16 +109,20 @@ public final class CoreAcquisitionProbeAgent {
         }
 
         if (timedOut) {
-            finish(stateDir, last, "FAIL", "ERROR",
-                "TIMEOUT_NO_USABLE_DOCUMENT_OR_CLASSES", config);
+            finish(stateDir, last, "FAIL", "ERROR", "TIMEOUT_NO_USABLE_DOCUMENT_OR_CLASSES", config);
             return;
         }
         final String error = config.hashesMatch(accepted) ? null : "EDITOR_OR_CORE_HASH_MISMATCH";
         finish(stateDir, accepted, error == null ? "PASS" : "FAIL", accepted.bridgeStatus, error, config);
     }
 
-    private static void finish(final Path stateDir, final Observation observation, final String status,
-                               final String bridgeStatus, final String error, final Config config) {
+    private static void finish(
+            final Path stateDir,
+            final Observation observation,
+            final String status,
+            final String bridgeStatus,
+            final String error,
+            final Config config) {
         final String runId = config == null ? "" : config.runId;
         final String profile = config == null ? "" : config.profile;
         final String expectedEditor = config == null ? "" : config.expectedEditorSha256;
@@ -137,14 +143,19 @@ public final class CoreAcquisitionProbeAgent {
         if (error != null) result.put("error", error);
         try {
             Files.createDirectories(stateDir);
-            writeAtomic(stateDir.resolve("core-acquisition-report.json"),
-                renderJson(status, bridgeStatus, error, config, observation).getBytes(StandardCharsets.UTF_8));
-            writeAtomic(stateDir.resolve("core-acquisition-result.properties"),
-                renderProperties(result).getBytes(StandardCharsets.UTF_8));
+            writeAtomic(
+                    stateDir.resolve("core-acquisition-report.json"),
+                    renderJson(status, bridgeStatus, error, config, observation).getBytes(StandardCharsets.UTF_8));
+            writeAtomic(
+                    stateDir.resolve("core-acquisition-result.properties"),
+                    renderProperties(result).getBytes(StandardCharsets.UTF_8));
             System.out.println("CORE_ACQUISITION_RESULT status=" + status + " bridgeStatus=" + bridgeStatus);
             System.err.println("CORE_ACQUISITION_RESULT status=" + status + " bridgeStatus=" + bridgeStatus);
             if ("true".equalsIgnoreCase(System.getProperty("turboism.coreAcquisition.exitOnComplete"))) {
-                onEdt(() -> { requestHostClose(); return null; });
+                onEdt(() -> {
+                    requestHostClose();
+                    return null;
+                });
             }
         } catch (Throwable failure) {
             System.err.println("CORE_ACQUISITION_RESULT status=FAIL bridgeStatus=ERROR");
@@ -152,21 +163,29 @@ public final class CoreAcquisitionProbeAgent {
     }
 
     private static String readNativeVersion(final Class<?> coreModel) throws Exception {
-        final Class<?> api = Class.forName("com.live2d.sdk.cubism.core.Live2DCubismCore",
-                false, coreModel.getClassLoader());
+        final Class<?> api =
+                Class.forName("com.live2d.sdk.cubism.core.Live2DCubismCore", false, coreModel.getClassLoader());
         if (api.getClassLoader() != coreModel.getClassLoader()
-                || !api.getProtectionDomain().getCodeSource().getLocation().equals(
-                        coreModel.getProtectionDomain().getCodeSource().getLocation())) {
+                || !api.getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .equals(coreModel.getProtectionDomain().getCodeSource().getLocation())) {
             throw new IllegalStateException("Core version probe artifact/classloader mismatch");
         }
         final Object version = api.getMethod("getVersion").invoke(null);
-        return nativeVersionTuple(invokeGetter(version, "getMajor"),
-                invokeGetter(version, "getMinor"), invokeGetter(version, "getPatch"));
+        return nativeVersionTuple(
+                invokeGetter(version, "getMajor"),
+                invokeGetter(version, "getMinor"),
+                invokeGetter(version, "getPatch"));
     }
 
     static String nativeVersionTuple(final Object major, final Object minor, final Object patch) {
-        if (!(major instanceof Integer a) || !(minor instanceof Integer b)
-                || !(patch instanceof Integer c) || a < 0 || b < 0 || c < 0) {
+        if (!(major instanceof Integer a)
+                || !(minor instanceof Integer b)
+                || !(patch instanceof Integer c)
+                || a < 0
+                || b < 0
+                || c < 0) {
             throw new IllegalArgumentException("Invalid native Core version components");
         }
         return a + "." + b + "." + c;
@@ -197,10 +216,14 @@ public final class CoreAcquisitionProbeAgent {
     }
 
     private static boolean usable(final Raw raw, final Loaded loaded) {
-        return raw != null && loaded.document.isInstance(raw.document) && loaded.source.isInstance(raw.source)
-            && loaded.model.isInstance(raw.current) && raw.document == raw.packDocument
-            && raw.document == raw.sourceDocument && containsIdentity(raw.modelInstances, raw.current)
-            && (raw.view == null || loaded.model.isInstance(raw.viewModel));
+        return raw != null
+                && loaded.document.isInstance(raw.document)
+                && loaded.source.isInstance(raw.source)
+                && loaded.model.isInstance(raw.current)
+                && raw.document == raw.packDocument
+                && raw.document == raw.sourceDocument
+                && containsIdentity(raw.modelInstances, raw.current)
+                && (raw.view == null || loaded.model.isInstance(raw.viewModel));
     }
 
     private static Raw captureOnce(final Loaded loaded, final TokenBook tokens) {
@@ -211,7 +234,8 @@ public final class CoreAcquisitionProbeAgent {
         final Object source = loaded.document.isInstance(document) ? invokeGetter(document, "getModelSource") : null;
         final Object sourceDocument = loaded.source.isInstance(source) ? invokeGetter(source, "getDocument") : null;
         final List<Object> modelInstances = objectList(invokeGetter(source, "getModelInstances"));
-        final Object viewContext = loaded.document.isInstance(document) ? invokeGetter(document, "getLastActiveViewContext") : null;
+        final Object viewContext =
+                loaded.document.isInstance(document) ? invokeGetter(document, "getLastActiveViewContext") : null;
         final Object view = loaded.view.isInstance(viewContext) ? viewContext : null;
         final Object current = loaded.source.isInstance(source) ? invokeGetter(source, "getCurrentInstance") : null;
         final Object viewModel = invokeGetter(view, "getModel");
@@ -227,11 +251,21 @@ public final class CoreAcquisitionProbeAgent {
         }
         final List<Bridge> bridges = findBridges(candidates, loaded, tokens);
         final Bridge bridge = bridges.size() == 1 ? bridges.get(0) : null;
-        final String bridgeStatus = bridges.isEmpty() ? "NO_PUBLIC_BRIDGE"
-            : bridges.size() > 1 ? "AMBIGUOUS" : "FOUND";
+        final String bridgeStatus = bridges.isEmpty() ? "NO_PUBLIC_BRIDGE" : bridges.size() > 1 ? "AMBIGUOUS" : "FOUND";
         final Map<String, String> counts = bridge == null ? Map.of() : structuralCounts(bridge.model);
-        return new Raw(document, source, sourceDocument, current, view, viewModel, packDocument, modelInstances,
-            bridgeStatus, bridge, counts, loaded);
+        return new Raw(
+                document,
+                source,
+                sourceDocument,
+                current,
+                view,
+                viewModel,
+                packDocument,
+                modelInstances,
+                bridgeStatus,
+                bridge,
+                counts,
+                loaded);
     }
 
     private static List<Object> objectList(final Object value) {
@@ -257,30 +291,47 @@ public final class CoreAcquisitionProbeAgent {
             addCandidate(candidates, "modelInstance[" + index + "]", raw.modelInstances.get(index), tokens);
         }
         final IdentityFlags identity = new IdentityFlags(
-            raw.document == raw.packDocument,
-            raw.document == raw.sourceDocument,
-            raw.current != null && raw.current == raw.viewModel,
-            containsIdentity(raw.modelInstances, raw.current)
-        );
-        return new Observation(raw.bridgeStatus, raw.bridge == null ? null
-            : new BridgeInfo(raw.bridge.candidate, raw.bridge.method, raw.bridge.token), raw.counts, candidates,
-            identity, hash(raw.loaded.app), hash(raw.loaded.coreModel), codeSource(raw.loaded.app),
-            codeSource(raw.loaded.coreModel), loaderName(raw.loaded.app), loaderName(raw.loaded.coreModel),
-            tokens.loaderToken(raw.loaded.app.getClassLoader()), tokens.loaderToken(raw.loaded.coreModel.getClassLoader()),
-            raw.loaded.app.getClassLoader() == raw.loaded.coreModel.getClassLoader(), raw.modelInstances.size(),
-            Thread.currentThread().getName(), stableSnapshots, SwingUtilities.isEventDispatchThread());
+                raw.document == raw.packDocument,
+                raw.document == raw.sourceDocument,
+                raw.current != null && raw.current == raw.viewModel,
+                containsIdentity(raw.modelInstances, raw.current));
+        return new Observation(
+                raw.bridgeStatus,
+                raw.bridge == null ? null : new BridgeInfo(raw.bridge.candidate, raw.bridge.method, raw.bridge.token),
+                raw.counts,
+                candidates,
+                identity,
+                hash(raw.loaded.app),
+                hash(raw.loaded.coreModel),
+                codeSource(raw.loaded.app),
+                codeSource(raw.loaded.coreModel),
+                loaderName(raw.loaded.app),
+                loaderName(raw.loaded.coreModel),
+                tokens.loaderToken(raw.loaded.app.getClassLoader()),
+                tokens.loaderToken(raw.loaded.coreModel.getClassLoader()),
+                raw.loaded.app.getClassLoader() == raw.loaded.coreModel.getClassLoader(),
+                raw.modelInstances.size(),
+                Thread.currentThread().getName(),
+                stableSnapshots,
+                SwingUtilities.isEventDispatchThread());
     }
 
-    private static void addCandidate(final List<Candidate> candidates, final String name, final Object value,
-                                     final TokenBook tokens) {
+    private static void addCandidate(
+            final List<Candidate> candidates, final String name, final Object value, final TokenBook tokens) {
         if (value == null) return;
         final Class<?> type = value.getClass();
-        candidates.add(new Candidate(name, tokens.token(value), type.getName(), tokens.loaderToken(type.getClassLoader()),
-            loaderName(type), codeSource(type), safeId(value)));
+        candidates.add(new Candidate(
+                name,
+                tokens.token(value),
+                type.getName(),
+                tokens.loaderToken(type.getClassLoader()),
+                loaderName(type),
+                codeSource(type),
+                safeId(value)));
     }
 
-    private static List<Bridge> findBridges(final Map<String, Object> candidates, final Loaded loaded,
-                                            final TokenBook tokens) {
+    private static List<Bridge> findBridges(
+            final Map<String, Object> candidates, final Loaded loaded, final TokenBook tokens) {
         final IdentityHashMap<Object, Bridge> unique = new IdentityHashMap<>();
         for (Map.Entry<String, Object> entry : candidates.entrySet()) {
             final Object candidate = entry.getValue();
@@ -304,13 +355,18 @@ public final class CoreAcquisitionProbeAgent {
         if (method.getParameterCount() != 0 || method.getReturnType() == Void.TYPE) return false;
         final String name = method.getName().toLowerCase(Locale.ROOT);
         if (!(name.startsWith("get") || name.startsWith("is"))) return false;
-        return !name.contains("close") && !name.contains("delete") && !name.contains("update")
-            && !name.contains("reinit") && !name.contains("instantiate") && !name.contains("nativehandle");
+        return !name.contains("close")
+                && !name.contains("delete")
+                && !name.contains("update")
+                && !name.contains("reinit")
+                && !name.contains("instantiate")
+                && !name.contains("nativehandle");
     }
 
     private static boolean isPublicCoreType(final Class<?> type, final Loaded loaded) {
-        return Modifier.isPublic(type.getModifiers()) && type.getName().startsWith("com.live2d.sdk.cubism.core.")
-            && type.getClassLoader() == loaded.loader;
+        return Modifier.isPublic(type.getModifiers())
+                && type.getName().startsWith("com.live2d.sdk.cubism.core.")
+                && type.getClassLoader() == loaded.loader;
     }
 
     private static Map<String, String> structuralCounts(final Object model) {
@@ -322,9 +378,10 @@ public final class CoreAcquisitionProbeAgent {
                 final Method count = collection.getClass().getMethod("getCount");
                 if (!isSafePublicGetter(count)) continue;
                 final Object value = invoke(count, collection);
-                if (value instanceof Number number) counts.put(getter.substring(3).toLowerCase(Locale.ROOT) + "Count",
-                    number.toString());
-            } catch (ReflectiveOperationException ignored) { }
+                if (value instanceof Number number)
+                    counts.put(getter.substring(3).toLowerCase(Locale.ROOT) + "Count", number.toString());
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
         return counts;
     }
@@ -343,8 +400,11 @@ public final class CoreAcquisitionProbeAgent {
         if (type == null) return null;
         try {
             final Method method = type.getMethod(name);
-            return Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers())
-                && method.getParameterCount() == 0 ? invoke(method, null) : null;
+            return Modifier.isPublic(method.getModifiers())
+                            && Modifier.isStatic(method.getModifiers())
+                            && method.getParameterCount() == 0
+                    ? invoke(method, null)
+                    : null;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -366,10 +426,15 @@ public final class CoreAcquisitionProbeAgent {
     }
 
     private static boolean sameIdentity(final Raw left, final Raw right) {
-        return right != null && left.document == right.document && left.source == right.source
-            && left.sourceDocument == right.sourceDocument && left.current == right.current && left.view == right.view
-            && left.viewModel == right.viewModel && left.packDocument == right.packDocument
-            && sameIdentityList(left.modelInstances, right.modelInstances);
+        return right != null
+                && left.document == right.document
+                && left.source == right.source
+                && left.sourceDocument == right.sourceDocument
+                && left.current == right.current
+                && left.view == right.view
+                && left.viewModel == right.viewModel
+                && left.packDocument == right.packDocument
+                && sameIdentityList(left.modelInstances, right.modelInstances);
     }
 
     private static boolean sameIdentityList(final List<Object> left, final List<Object> right) {
@@ -379,7 +444,11 @@ public final class CoreAcquisitionProbeAgent {
     }
 
     private static void sleep(final long millis) {
-        try { Thread.sleep(millis); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void requestHostClose() {
@@ -415,17 +484,27 @@ public final class CoreAcquisitionProbeAgent {
     private static String renderProperties(final Map<String, String> values) {
         final StringBuilder result = new StringBuilder();
         for (Map.Entry<String, String> entry : values.entrySet()) {
-            result.append(entry.getKey()).append('=').append(propertyEscape(entry.getValue())).append('\n');
+            result.append(entry.getKey())
+                    .append('=')
+                    .append(propertyEscape(entry.getValue()))
+                    .append('\n');
         }
         return result.toString();
     }
 
     private static String propertyEscape(final String value) {
-        return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("=", "\\=");
+        return value.replace("\\", "\\\\")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("=", "\\=");
     }
 
-    private static String renderJson(final String status, final String bridgeStatus, final String error,
-                                     final Config config, final Observation observation) {
+    private static String renderJson(
+            final String status,
+            final String bridgeStatus,
+            final String error,
+            final Config config,
+            final Observation observation) {
         final String runId = config == null ? "" : config.runId;
         final String profile = config == null ? "" : config.profile;
         final String expectedEditor = config == null ? "" : config.expectedEditorSha256;
@@ -448,7 +527,12 @@ public final class CoreAcquisitionProbeAgent {
         field(json, "expectedCoreSha256", expectedCore, true, true);
         field(json, "actualEditorSha256", actualEditor, true, true);
         field(json, "actualCoreSha256", actualCore, true, true);
-        field(json, "editorHashMatch", observation != null && expectedEditor.equalsIgnoreCase(actualEditor), false, true);
+        field(
+                json,
+                "editorHashMatch",
+                observation != null && expectedEditor.equalsIgnoreCase(actualEditor),
+                false,
+                true);
         field(json, "coreHashMatch", observation != null && expectedCore.equalsIgnoreCase(actualCore), false, true);
         field(json, "editorCodeSource", observation == null ? "" : observation.editorCodeSource, true, true);
         field(json, "coreCodeSource", observation == null ? "" : observation.coreCodeSource, true, true);
@@ -460,32 +544,48 @@ public final class CoreAcquisitionProbeAgent {
         json.append("  \"candidates\": ");
         appendCandidates(json, observation);
         if (observation != null && observation.bridge != null) {
-            json.append(",\n  \"bridge\": {\"candidate\": \"").append(escape(observation.bridge.candidate))
-                .append("\",\"method\":\"").append(escape(observation.bridge.method))
-                .append("\",\"token\":").append(observation.bridge.token).append('}');
+            json.append(",\n  \"bridge\": {\"candidate\": \"")
+                    .append(escape(observation.bridge.candidate))
+                    .append("\",\"method\":\"")
+                    .append(escape(observation.bridge.method))
+                    .append("\",\"token\":")
+                    .append(observation.bridge.token)
+                    .append('}');
         }
         if (observation != null && !observation.counts.isEmpty()) {
             json.append(",\n  \"coreCounts\": {");
             int index = 0;
             for (Map.Entry<String, String> entry : observation.counts.entrySet()) {
                 if (index++ > 0) json.append(',');
-                json.append("\n    \"").append(escape(entry.getKey())).append("\":").append(entry.getValue());
+                json.append("\n    \"")
+                        .append(escape(entry.getKey()))
+                        .append("\":")
+                        .append(entry.getValue());
             }
             json.append("\n  }");
         }
         json.append(",\n  \"identityEquality\": {");
         final IdentityFlags identity = observation == null ? IdentityFlags.NONE : observation.identity;
-        json.append("\"documentPackDocument\":").append(identity.documentPackDocument)
-            .append(",\"documentSourceDocument\":").append(identity.documentSourceDocument)
-            .append(",\"currentViewModel\":").append(identity.currentViewModel)
-            .append(",\"currentInModelInstances\":").append(identity.currentInModelInstances).append('}');
+        json.append("\"documentPackDocument\":")
+                .append(identity.documentPackDocument)
+                .append(",\"documentSourceDocument\":")
+                .append(identity.documentSourceDocument)
+                .append(",\"currentViewModel\":")
+                .append(identity.currentViewModel)
+                .append(",\"currentInModelInstances\":")
+                .append(identity.currentInModelInstances)
+                .append('}');
         json.append(",\n  \"assertions\": {\"publicReflectionOnly\":true,\"edtHostCalls\":")
-            .append(observation != null && observation.edt)
-            .append(",\"identityStableThreeSnapshots\":").append(observation != null && observation.stableSnapshots == 3)
-            .append(",\"activeBindingCorroborated\":")
-            .append(identity.documentPackDocument && identity.documentSourceDocument && identity.currentInModelInstances)
-            .append(",\"noMutationOperations\":true}");
-        if (error != null) json.append(",\n  \"error\":\"").append(escape(error)).append('"');
+                .append(observation != null && observation.edt)
+                .append(",\"identityStableThreeSnapshots\":")
+                .append(observation != null && observation.stableSnapshots == 3)
+                .append(",\"activeBindingCorroborated\":")
+                .append(identity.documentPackDocument
+                        && identity.documentSourceDocument
+                        && identity.currentInModelInstances)
+                .append(",\"noMutationOperations\":true}");
+        if (error != null)
+            json.append(",\n  \"error\":\"").append(escape(error)).append('"');
         return json.append("\n}\n").toString();
     }
 
@@ -495,56 +595,78 @@ public final class CoreAcquisitionProbeAgent {
             for (int i = 0; i < observation.candidates.size(); i++) {
                 if (i > 0) json.append(',');
                 final Candidate c = observation.candidates.get(i);
-                json.append("{\"name\":\"").append(escape(c.name)).append("\",\"token\":").append(c.token)
-                    .append(",\"class\":\"").append(escape(c.className)).append("\",\"loaderToken\":")
-                    .append(c.loaderToken).append(",\"loader\":\"").append(escape(c.loaderName))
-                    .append("\",\"codeSource\":\"").append(escape(c.codeSource)).append("\",\"publicId\":\"")
-                    .append(escape(c.publicId)).append("\"}");
+                json.append("{\"name\":\"")
+                        .append(escape(c.name))
+                        .append("\",\"token\":")
+                        .append(c.token)
+                        .append(",\"class\":\"")
+                        .append(escape(c.className))
+                        .append("\",\"loaderToken\":")
+                        .append(c.loaderToken)
+                        .append(",\"loader\":\"")
+                        .append(escape(c.loaderName))
+                        .append("\",\"codeSource\":\"")
+                        .append(escape(c.codeSource))
+                        .append("\",\"publicId\":\"")
+                        .append(escape(c.publicId))
+                        .append("\"}");
             }
         }
         json.append(']');
     }
 
-    private static void field(final StringBuilder json, final String key, final Object value,
-                              final boolean string, final boolean comma) {
+    private static void field(
+            final StringBuilder json, final String key, final Object value, final boolean string, final boolean comma) {
         json.append("  \"").append(escape(key)).append("\":");
-        if (string) json.append('"').append(escape(String.valueOf(value))).append('"'); else json.append(value);
+        if (string) json.append('"').append(escape(String.valueOf(value))).append('"');
+        else json.append(value);
         if (comma) json.append(',');
         json.append('\n');
     }
 
     private static String escape(final String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r");
     }
 
     private static String failureText(final Throwable failure) {
         return failure.getClass().getName() + ": " + (failure.getMessage() == null ? "" : failure.getMessage());
     }
 
-    private static boolean blank(final String value) { return value == null || value.trim().isEmpty(); }
+    private static boolean blank(final String value) {
+        return value == null || value.trim().isEmpty();
+    }
 
     private static String hash(final Class<?> type) {
         try {
-            final URL source = type.getProtectionDomain().getCodeSource() == null ? null
-                : type.getProtectionDomain().getCodeSource().getLocation();
+            final URL source = type.getProtectionDomain().getCodeSource() == null
+                    ? null
+                    : type.getProtectionDomain().getCodeSource().getLocation();
             if (source == null || !"file".equalsIgnoreCase(source.getProtocol())) return "";
             final Path path = Path.of(source.toURI());
             if (!Files.isRegularFile(path)) return "";
             final MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream input = Files.newInputStream(path)) {
                 final byte[] buffer = new byte[8192];
-                for (int read; (read = input.read(buffer)) >= 0;) if (read > 0) digest.update(buffer, 0, read);
+                for (int read; (read = input.read(buffer)) >= 0; ) if (read > 0) digest.update(buffer, 0, read);
             }
             return java.util.HexFormat.of().formatHex(digest.digest());
-        } catch (Exception ignored) { return ""; }
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     private static String codeSource(final Class<?> type) {
         try {
-            final URL source = type.getProtectionDomain().getCodeSource() == null ? null
-                : type.getProtectionDomain().getCodeSource().getLocation();
+            final URL source = type.getProtectionDomain().getCodeSource() == null
+                    ? null
+                    : type.getProtectionDomain().getCodeSource().getLocation();
             return source == null ? "" : source.toString();
-        } catch (SecurityException ignored) { return ""; }
+        } catch (SecurityException ignored) {
+            return "";
+        }
     }
 
     private static String loaderName(final Class<?> type) {
@@ -568,45 +690,53 @@ public final class CoreAcquisitionProbeAgent {
 
     private static final class Config {
         final String runId, profile, expectedEditorSha256, expectedCoreSha256;
+
         private Config(String runId, String profile, String expectedEditorSha256, String expectedCoreSha256) {
-            this.runId = runId; this.profile = profile; this.expectedEditorSha256 = expectedEditorSha256;
+            this.runId = runId;
+            this.profile = profile;
+            this.expectedEditorSha256 = expectedEditorSha256;
             this.expectedCoreSha256 = expectedCoreSha256;
         }
+
         static Config read() {
             final String profile = required("turboism.coreAcquisition.profile");
             if (!java.util.Set.of(
-                    "cubism-5.0.00",
-                    "cubism-5.0.01",
-                    "cubism-5.0.02",
-                    "cubism-5.0.03",
-                    "cubism-5.0.04",
-                    "cubism-5.0.05",
-                    "cubism-5.0.06",
-                    "cubism-5.1.00",
-                    "cubism-5.1.01",
-                    "cubism-5.1.02",
-                    "cubism-5.1.03",
-                    "cubism-5.2.00",
-                    "cubism-5.2.01",
-                    "cubism-5.2.02",
-                    "cubism-5.2.03",
-                    "cubism-5.3.00",
-                    "cubism-5.3.01",
-                    "cubism-5.3.02",
-                    "cubism-5.3.03",
-                    "cubism-5.3.04",
-                    "cubism-5.2",
-                    "cubism-5.3.03-distribution").contains(profile)) {
+                            "cubism-5.0.00",
+                            "cubism-5.0.01",
+                            "cubism-5.0.02",
+                            "cubism-5.0.03",
+                            "cubism-5.0.04",
+                            "cubism-5.0.05",
+                            "cubism-5.0.06",
+                            "cubism-5.1.00",
+                            "cubism-5.1.01",
+                            "cubism-5.1.02",
+                            "cubism-5.1.03",
+                            "cubism-5.2.00",
+                            "cubism-5.2.01",
+                            "cubism-5.2.02",
+                            "cubism-5.2.03",
+                            "cubism-5.3.00",
+                            "cubism-5.3.01",
+                            "cubism-5.3.02",
+                            "cubism-5.3.03",
+                            "cubism-5.3.04",
+                            "cubism-5.2",
+                            "cubism-5.3.03-distribution")
+                    .contains(profile)) {
                 throw new IllegalArgumentException("unsupported Core acquisition profile: " + profile);
             }
             final String editor = digest("turboism.coreAcquisition.expectedEditorSha256");
             final String core = digest("turboism.coreAcquisition.expectedCoreSha256");
             return new Config(required("turboism.validation.runId"), profile, editor, core);
         }
+
         boolean hashesMatch(final Observation observation) {
-            return observation != null && expectedEditorSha256.equals(observation.editorSha256)
-                && expectedCoreSha256.equals(observation.coreSha256);
+            return observation != null
+                    && expectedEditorSha256.equals(observation.editorSha256)
+                    && expectedCoreSha256.equals(observation.coreSha256);
         }
+
         private static String digest(final String key) {
             final String value = required(key).toLowerCase(Locale.ROOT);
             if (!value.matches("[0-9a-f]{64}")) {
@@ -625,27 +755,61 @@ public final class CoreAcquisitionProbeAgent {
     private static final class Loaded {
         final Class<?> app, document, source, model, view, coreModel;
         final ClassLoader loader;
-        private Loaded(Class<?> app, Class<?> document, Class<?> source, Class<?> model, Class<?> view,
-                       Class<?> coreModel, ClassLoader loader) {
-            this.app = app; this.document = document; this.source = source; this.model = model; this.view = view;
-            this.coreModel = coreModel; this.loader = loader;
+
+        private Loaded(
+                Class<?> app,
+                Class<?> document,
+                Class<?> source,
+                Class<?> model,
+                Class<?> view,
+                Class<?> coreModel,
+                ClassLoader loader) {
+            this.app = app;
+            this.document = document;
+            this.source = source;
+            this.model = model;
+            this.view = view;
+            this.coreModel = coreModel;
+            this.loader = loader;
         }
-        boolean ready() { return app != null && document != null && source != null && model != null && view != null && coreModel != null; }
+
+        boolean ready() {
+            return app != null
+                    && document != null
+                    && source != null
+                    && model != null
+                    && view != null
+                    && coreModel != null;
+        }
+
         String diagnostic() {
             return "app=" + (app != null) + ",document=" + (document != null)
-                + ",source=" + (source != null) + ",model=" + (model != null)
-                + ",view=" + (view != null) + ",coreModel=" + (coreModel != null);
+                    + ",source=" + (source != null) + ",model=" + (model != null)
+                    + ",view=" + (view != null) + ",coreModel=" + (coreModel != null);
         }
+
         static Loaded find(final Class<?>[] loaded) {
             Class<?> app = null;
-            for (Class<?> type : loaded) if (APP.equals(type.getName())) { app = type; break; }
+            for (Class<?> type : loaded)
+                if (APP.equals(type.getName())) {
+                    app = type;
+                    break;
+                }
             if (app == null) return new Loaded(null, null, null, null, null, null, null);
             final ClassLoader loader = app.getClassLoader();
-            return new Loaded(app, find(loaded, DOCUMENT, loader), find(loaded, SOURCE, loader), find(loaded, MODEL, loader),
-                find(loaded, VIEW, loader), find(loaded, CORE_MODEL, loader), loader);
+            return new Loaded(
+                    app,
+                    find(loaded, DOCUMENT, loader),
+                    find(loaded, SOURCE, loader),
+                    find(loaded, MODEL, loader),
+                    find(loaded, VIEW, loader),
+                    find(loaded, CORE_MODEL, loader),
+                    loader);
         }
+
         private static Class<?> find(final Class<?>[] loaded, final String name, final ClassLoader loader) {
-            for (Class<?> type : loaded) if (name.equals(type.getName()) && type.getClassLoader() == loader) return type;
+            for (Class<?> type : loaded)
+                if (name.equals(type.getName()) && type.getClassLoader() == loader) return type;
             return null;
         }
     }
@@ -654,76 +818,172 @@ public final class CoreAcquisitionProbeAgent {
         private final IdentityHashMap<Object, Integer> objects = new IdentityHashMap<>();
         private final IdentityHashMap<ClassLoader, Integer> loaders = new IdentityHashMap<>();
         private int nextObject = 1, nextLoader = 1;
-        int token(final Object value) { return objects.computeIfAbsent(value, ignored -> nextObject++); }
-        int loaderToken(final ClassLoader value) { return value == null ? 0 : loaders.computeIfAbsent(value, ignored -> nextLoader++); }
-        void clear() { objects.clear(); loaders.clear(); }
+
+        int token(final Object value) {
+            return objects.computeIfAbsent(value, ignored -> nextObject++);
+        }
+
+        int loaderToken(final ClassLoader value) {
+            return value == null ? 0 : loaders.computeIfAbsent(value, ignored -> nextLoader++);
+        }
+
+        void clear() {
+            objects.clear();
+            loaders.clear();
+        }
     }
 
     private static final class Raw {
         final Object document, source, sourceDocument, current, view, viewModel, packDocument;
         final List<Object> modelInstances;
-        final String bridgeStatus; final Bridge bridge; final Map<String, String> counts; final Loaded loaded;
-        Raw(Object document, Object source, Object sourceDocument, Object current, Object view, Object viewModel,
-            Object packDocument, List<Object> modelInstances, String bridgeStatus, Bridge bridge,
-            Map<String, String> counts, Loaded loaded) {
-            this.document = document; this.source = source; this.sourceDocument = sourceDocument; this.current = current;
-            this.view = view; this.viewModel = viewModel; this.packDocument = packDocument;
-            this.modelInstances = modelInstances; this.bridgeStatus = bridgeStatus; this.bridge = bridge;
-            this.counts = counts; this.loaded = loaded;
+        final String bridgeStatus;
+        final Bridge bridge;
+        final Map<String, String> counts;
+        final Loaded loaded;
+
+        Raw(
+                Object document,
+                Object source,
+                Object sourceDocument,
+                Object current,
+                Object view,
+                Object viewModel,
+                Object packDocument,
+                List<Object> modelInstances,
+                String bridgeStatus,
+                Bridge bridge,
+                Map<String, String> counts,
+                Loaded loaded) {
+            this.document = document;
+            this.source = source;
+            this.sourceDocument = sourceDocument;
+            this.current = current;
+            this.view = view;
+            this.viewModel = viewModel;
+            this.packDocument = packDocument;
+            this.modelInstances = modelInstances;
+            this.bridgeStatus = bridgeStatus;
+            this.bridge = bridge;
+            this.counts = counts;
+            this.loaded = loaded;
         }
     }
 
     private static final class StableCapture {
-        final Observation observation; final boolean stable;
-        StableCapture(Observation observation, boolean stable) { this.observation = observation; this.stable = stable; }
+        final Observation observation;
+        final boolean stable;
+
+        StableCapture(Observation observation, boolean stable) {
+            this.observation = observation;
+            this.stable = stable;
+        }
     }
 
     private static final class Bridge {
-        final String candidate, method; final Object model; final int token;
+        final String candidate, method;
+        final Object model;
+        final int token;
+
         Bridge(String candidate, String method, Object model, int token) {
-            this.candidate = candidate; this.method = method; this.model = model; this.token = token;
+            this.candidate = candidate;
+            this.method = method;
+            this.model = model;
+            this.token = token;
         }
     }
 
     private static final class Observation {
         final String bridgeStatus, editorSha256, coreSha256, editorCodeSource, coreCodeSource;
         final String editorLoader, coreLoader, thread;
-        final BridgeInfo bridge; final Map<String, String> counts; final List<Candidate> candidates;
-        final IdentityFlags identity; final int editorLoaderToken, coreLoaderToken, modelInstancesCount, stableSnapshots;
+        final BridgeInfo bridge;
+        final Map<String, String> counts;
+        final List<Candidate> candidates;
+        final IdentityFlags identity;
+        final int editorLoaderToken, coreLoaderToken, modelInstancesCount, stableSnapshots;
         final boolean sameDefiningLoader, edt;
-        Observation(String bridgeStatus, BridgeInfo bridge, Map<String, String> counts, List<Candidate> candidates,
-                    IdentityFlags identity, String editorSha256, String coreSha256, String editorCodeSource,
-                    String coreCodeSource, String editorLoader, String coreLoader, int editorLoaderToken,
-                    int coreLoaderToken, boolean sameDefiningLoader, int modelInstancesCount, String thread,
-                    int stableSnapshots, boolean edt) {
-            this.bridgeStatus = bridgeStatus; this.bridge = bridge; this.counts = Map.copyOf(counts);
-            this.candidates = List.copyOf(candidates); this.identity = identity; this.editorSha256 = editorSha256;
-            this.coreSha256 = coreSha256; this.editorCodeSource = editorCodeSource; this.coreCodeSource = coreCodeSource;
-            this.editorLoader = editorLoader; this.coreLoader = coreLoader; this.editorLoaderToken = editorLoaderToken;
-            this.coreLoaderToken = coreLoaderToken; this.sameDefiningLoader = sameDefiningLoader;
-            this.modelInstancesCount = modelInstancesCount; this.thread = thread;
-            this.stableSnapshots = stableSnapshots; this.edt = edt;
+
+        Observation(
+                String bridgeStatus,
+                BridgeInfo bridge,
+                Map<String, String> counts,
+                List<Candidate> candidates,
+                IdentityFlags identity,
+                String editorSha256,
+                String coreSha256,
+                String editorCodeSource,
+                String coreCodeSource,
+                String editorLoader,
+                String coreLoader,
+                int editorLoaderToken,
+                int coreLoaderToken,
+                boolean sameDefiningLoader,
+                int modelInstancesCount,
+                String thread,
+                int stableSnapshots,
+                boolean edt) {
+            this.bridgeStatus = bridgeStatus;
+            this.bridge = bridge;
+            this.counts = Map.copyOf(counts);
+            this.candidates = List.copyOf(candidates);
+            this.identity = identity;
+            this.editorSha256 = editorSha256;
+            this.coreSha256 = coreSha256;
+            this.editorCodeSource = editorCodeSource;
+            this.coreCodeSource = coreCodeSource;
+            this.editorLoader = editorLoader;
+            this.coreLoader = coreLoader;
+            this.editorLoaderToken = editorLoaderToken;
+            this.coreLoaderToken = coreLoaderToken;
+            this.sameDefiningLoader = sameDefiningLoader;
+            this.modelInstancesCount = modelInstancesCount;
+            this.thread = thread;
+            this.stableSnapshots = stableSnapshots;
+            this.edt = edt;
         }
     }
 
     private static final class BridgeInfo {
-        final String candidate, method; final int token;
-        BridgeInfo(String candidate, String method, int token) { this.candidate = candidate; this.method = method; this.token = token; }
+        final String candidate, method;
+        final int token;
+
+        BridgeInfo(String candidate, String method, int token) {
+            this.candidate = candidate;
+            this.method = method;
+            this.token = token;
+        }
     }
 
     private static final class Candidate {
-        final String name, className, loaderName, codeSource, publicId; final int token, loaderToken;
-        Candidate(String name, int token, String className, int loaderToken, String loaderName, String codeSource, String publicId) {
-            this.name = name; this.token = token; this.className = className; this.loaderToken = loaderToken;
-            this.loaderName = loaderName; this.codeSource = codeSource; this.publicId = publicId;
+        final String name, className, loaderName, codeSource, publicId;
+        final int token, loaderToken;
+
+        Candidate(
+                String name,
+                int token,
+                String className,
+                int loaderToken,
+                String loaderName,
+                String codeSource,
+                String publicId) {
+            this.name = name;
+            this.token = token;
+            this.className = className;
+            this.loaderToken = loaderToken;
+            this.loaderName = loaderName;
+            this.codeSource = codeSource;
+            this.publicId = publicId;
         }
     }
 
     private static final class IdentityFlags {
         static final IdentityFlags NONE = new IdentityFlags(false, false, false, false);
         final boolean documentPackDocument, documentSourceDocument, currentViewModel, currentInModelInstances;
-        IdentityFlags(boolean documentPackDocument, boolean documentSourceDocument, boolean currentViewModel,
-                      boolean currentInModelInstances) {
+
+        IdentityFlags(
+                boolean documentPackDocument,
+                boolean documentSourceDocument,
+                boolean currentViewModel,
+                boolean currentInModelInstances) {
             this.documentPackDocument = documentPackDocument;
             this.documentSourceDocument = documentSourceDocument;
             this.currentViewModel = currentViewModel;

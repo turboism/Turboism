@@ -4,15 +4,10 @@
   "worktreeId": "incremental-undo-native-validation",
   "safeMode": false,
   "logLevel": "INFO",
-  "pluginDirs": [
-    "plugins"
-  ],
+  "pluginDirs": [ "plugins" ],
   "hooks": {
-    "disabledIds": [
-      "cubism.mesh.mirror-axis",
-      "cubism.warp.alt-symmetry"
-    ],
-    "denylistedClasses": [],
+    "disabledIds": [ "cubism.mesh.mirror-axis", "cubism.warp.alt-symmetry" ],
+    "denylistedClasses": [ ],
     "startup": {
       "skipUpdateCheck": true,
       "skipSplash": true,

@@ -1,14 +1,12 @@
 package dev.turboism.validation.acp;
 
 import dev.turboism.sdk.action.ActionCatalogService;
-import dev.turboism.sdk.action.ActionDescriptor;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.mcp.McpHttpConnection;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import dev.turboism.tests.plugin.McpValidationHostClose;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -86,17 +84,20 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     private void runSteps() throws InterruptedException {
         final Ledger ledger = new Ledger();
         final Path agentResult = validationStateRoot().resolve(AGENT_RESULT_RELATIVE);
-        final Path seed = validationStateRoot().getParent().resolve("config/dev.turboism.plugin.acp/settings.properties");
+        final Path seed =
+                validationStateRoot().getParent().resolve("config/dev.turboism.plugin.acp/settings.properties");
         final byte[] seedBefore;
-        try { seedBefore = Files.readAllBytes(seed); }
-        catch (IOException failure) {
+        try {
+            seedBefore = Files.readAllBytes(seed);
+        } catch (IOException failure) {
             ledger.fail("settingsSeedRead", failure.getClass().getSimpleName());
             finish(ledger);
             return;
         }
         try {
             // Queue inputs are immutable; only the copied task settings should be writable.
-            if (!seed.toFile().setWritable(true)) throw new IllegalStateException("Task-local ACP settings could not be made writable");
+            if (!seed.toFile().setWritable(true))
+                throw new IllegalStateException("Task-local ACP settings could not be made writable");
             if (!awaitStdioLaunch()) {
                 ledger.fail("stdioLaunchPublished", "mcp_connection_had_no_stdio_launch_before_timeout");
                 finish(ledger);
@@ -132,18 +133,24 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 final var files = paths.filter(Files::isRegularFile).toList();
                 if (files.size() == 1) {
                     final String index = Files.readString(files.get(0));
-                    if (index.contains("fake-session-1") && !index.contains("foreign-cli-session")) ledger.pass("ownedSessionIndexPersisted");
+                    if (index.contains("fake-session-1") && !index.contains("foreign-cli-session"))
+                        ledger.pass("ownedSessionIndexPersisted");
                     else ledger.fail("ownedSessionIndexPersisted", "local_index_contains_unowned_sessions");
                 } else ledger.fail("ownedSessionIndexPersisted", "unexpected_index_file_count");
-            } catch (IOException failure) { ledger.fail("ownedSessionIndexPersisted", failure.getClass().getSimpleName()); }
+            } catch (IOException failure) {
+                ledger.fail("ownedSessionIndexPersisted", failure.getClass().getSimpleName());
+            }
         } catch (RuntimeException failure) {
             logger.error("ACP host validation probe failed", failure);
             ledger.fail("probeUnexpected", failure.getClass().getSimpleName());
         } finally {
             // The runner verifies seeded home files after exit; retain persistence evidence
             // above, then restore the task copy without touching frozen queue inputs.
-            try { Files.write(seed, seedBefore); }
-            catch (IOException failure) { ledger.fail("settingsSeedRestored", failure.getClass().getSimpleName()); }
+            try {
+                Files.write(seed, seedBefore);
+            } catch (IOException failure) {
+                ledger.fail("settingsSeedRestored", failure.getClass().getSimpleName());
+            }
             seed.toFile().setWritable(false);
         }
         finish(ledger);
@@ -152,9 +159,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     private boolean awaitStdioLaunch() throws InterruptedException {
         final long deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MILLIS;
         while (enabled && System.currentTimeMillis() < deadline) {
-            final McpConnectionService service = context.services()
-                    .find(McpConnectionService.class)
-                    .orElseGet(McpConnectionService::unavailable);
+            final McpConnectionService service =
+                    context.services().find(McpConnectionService.class).orElseGet(McpConnectionService::unavailable);
             final Optional<McpHttpConnection> current = service.current();
             if (current.isPresent() && current.get().stdioLaunch().isPresent()) {
                 return true;
@@ -165,7 +171,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     }
 
     private void captureMcpWindow(final Ledger ledger) throws InterruptedException {
-        context.services().require(ActionCatalogService.class)
+        context.services()
+                .require(ActionCatalogService.class)
                 .invoke("dev.turboism.plugin.mcp", "turboism.mcp.connection.open");
         final long deadline = System.currentTimeMillis() + 15_000L;
         while (enabled && System.currentTimeMillis() < deadline) {
@@ -174,21 +181,36 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 javax.swing.SwingUtilities.invokeAndWait(() -> {
                     for (java.awt.Window window : java.awt.Window.getWindows()) {
                         if (!window.isVisible() || !"turboism-mcp.connection".equals(window.getName())) continue;
-                        final var image = new java.awt.image.BufferedImage(window.getWidth(), window.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+                        final var image = new java.awt.image.BufferedImage(
+                                window.getWidth(), window.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
                         final var graphics = image.createGraphics();
-                        try { window.printAll(graphics); }
-                        finally { graphics.dispose(); }
                         try {
-                            javax.imageio.ImageIO.write(image, "png", validationStateRoot().resolve("mcp-connection-window.png").toFile());
+                            window.printAll(graphics);
+                        } finally {
+                            graphics.dispose();
+                        }
+                        try {
+                            javax.imageio.ImageIO.write(
+                                    image,
+                                    "png",
+                                    validationStateRoot()
+                                            .resolve("mcp-connection-window.png")
+                                            .toFile());
                             ledger.pass("mcpConnectionWindowOpened");
-                        } catch (IOException failure) { ledger.fail("mcpConnectionWindowOpened", failure.getClass().getSimpleName()); }
+                        } catch (IOException failure) {
+                            ledger.fail(
+                                    "mcpConnectionWindowOpened",
+                                    failure.getClass().getSimpleName());
+                        }
                         window.setVisible(false);
                         captured.set(true);
                         return;
                     }
                 });
             } catch (java.lang.reflect.InvocationTargetException failure) {
-                ledger.fail("mcpConnectionWindowOpened", failure.getCause().getClass().getSimpleName());
+                ledger.fail(
+                        "mcpConnectionWindowOpened",
+                        failure.getCause().getClass().getSimpleName());
                 return;
             }
             if (captured.get()) return;
@@ -205,7 +227,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         }
         final Path root = validationStateRoot().resolve("windows harness fixtures");
         final Path jar = validationStateRoot().getParent().resolve("plugins/acp.jar");
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[] { jar.toUri().toURL() }, getClass().getClassLoader())) {
+        try (var loader = new java.net.URLClassLoader(
+                new java.net.URL[] {jar.toUri().toURL()}, getClass().getClassLoader())) {
             Files.createDirectories(root);
             final Class<?> catalog = loader.loadClass("dev.turboism.plugin.acp.AgentCatalog");
             final Class<?> profileType = loader.loadClass("dev.turboism.plugin.acp.AgentProfile");
@@ -213,16 +236,20 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
             final var profile = catalog.getDeclaredMethod("profile", String.class);
             final var available = availability.getDeclaredMethod("available", profileType, Path.class);
             final var version = availability.getDeclaredMethod("version", Path.class);
-            final var discover = availability.getDeclaredMethod("discover", profileType, java.util.List.class, java.util.function.Consumer.class);
+            final var discover = availability.getDeclaredMethod(
+                    "discover", profileType, java.util.List.class, java.util.function.Consumer.class);
             profile.setAccessible(true);
             available.setAccessible(true);
             version.setAccessible(true);
             discover.setAccessible(true);
             for (String id : java.util.List.of("claude", "codex", "pi")) {
                 final Path executable = root.resolve(id + ".cmd");
-                Files.writeString(executable, "@echo off\r\nif \"%~1\"==\"--version\" (\r\n echo harness 1.2.3 1>&2\r\n exit /b 0\r\n)\r\necho stream-json --input-format rpc --extension app-server 1>&2\r\nexit /b 0\r\n");
+                Files.writeString(
+                        executable,
+                        "@echo off\r\nif \"%~1\"==\"--version\" (\r\n echo harness 1.2.3 1>&2\r\n exit /b 0\r\n)\r\necho stream-json --input-format rpc --extension app-server 1>&2\r\nexit /b 0\r\n");
                 final Object descriptor = ((Optional<?>) profile.invoke(null, id)).orElseThrow();
-                discover.invoke(null, descriptor, java.util.List.of(executable), (java.util.function.Consumer<String>) message -> logger.info("ACP_HOST_HARNESS_PROBE " + message));
+                discover.invoke(null, descriptor, java.util.List.of(executable), (java.util.function.Consumer<String>)
+                        message -> logger.info("ACP_HOST_HARNESS_PROBE " + message));
                 if (!Boolean.TRUE.equals(available.invoke(null, descriptor, executable))) {
                     throw new IllegalStateException(id + " batch probe failed");
                 }
@@ -241,9 +268,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     private boolean invokeAgentWindow() throws InterruptedException {
         final long deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MILLIS;
         while (enabled && System.currentTimeMillis() < deadline) {
-            final ActionCatalogService catalog = context.services()
-                    .find(ActionCatalogService.class)
-                    .orElseGet(ActionCatalogService::unavailable);
+            final ActionCatalogService catalog =
+                    context.services().find(ActionCatalogService.class).orElseGet(ActionCatalogService::unavailable);
             final boolean listed = catalog.actions().stream()
                     .anyMatch(action -> AGENT_PLUGIN_ID.equals(action.pluginId())
                             && AGENT_OPEN_ACTION_ID.equals(action.actionId()));
@@ -269,7 +295,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
 
     private static boolean terminal(final Map<String, String> document) {
         final String runId = System.getProperty("turboism.validation.runId");
-        return runId != null && runId.equals(document.get("runId"))
+        return runId != null
+                && runId.equals(document.get("runId"))
                 && ("PASS".equals(document.get("status")) || "FAIL".equals(document.get("status")));
     }
 
@@ -294,9 +321,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         }
         ledger.pass("crossRenameCleanedUp");
         ledger.data("assertion.persistence.status", "NOT_APPLICABLE");
-        ledger.data(
-                "assertion.persistence.reason",
-                "covered_by_existing_mcp_evidence_textureSaveReopen");
+        ledger.data("assertion.persistence.reason", "covered_by_existing_mcp_evidence_textureSaveReopen");
     }
 
     /** Captures only the task's Agent window and verifies its actual Swing controls. */
@@ -308,10 +333,17 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         try {
             final Path root = validationStateRoot().resolve(AGENT_PLUGIN_ID);
             renderPng = renderRequired ? Files.readAllBytes(root.resolve("agent-native-render.png")) : null;
-            renderMetadata = renderRequired ? dev.turboism.sdk.json.Json.parseObject(Files.readString(root.resolve("agent-native-render.json"))) : null;
-            expectedRender = renderRequired ? javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(renderPng)) : null;
-            if (renderRequired && (!"cubism.native.renderPixels".equals(renderMetadata.get("renderer"))
-                    || !java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(renderPng)).equals(renderMetadata.get("sha256"))))
+            renderMetadata = renderRequired
+                    ? dev.turboism.sdk.json.Json.parseObject(Files.readString(root.resolve("agent-native-render.json")))
+                    : null;
+            expectedRender =
+                    renderRequired ? javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(renderPng)) : null;
+            if (renderRequired
+                    && (!"cubism.native.renderPixels".equals(renderMetadata.get("renderer"))
+                            || !java.util.HexFormat.of()
+                                    .formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(renderPng))
+                                    .equals(renderMetadata.get("sha256"))))
                 throw new IllegalStateException("Render evidence identity/hash mismatch");
         } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException failure) {
             ledger.fail("nativeRenderSwing", failure.getClass().getSimpleName());
@@ -327,53 +359,99 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                         final java.awt.Component component = findComponent(window, "turboism-acp.composer-agent");
                         if (!(component instanceof javax.swing.JButton button) || !button.isEnabled()) continue;
                         final java.awt.Component sessionList = findComponent(window, "turboism-acp.sessions");
-                        if (sessionList instanceof javax.swing.JList<?> list && list.getModel().getSize() == 0) continue;
+                        if (sessionList instanceof javax.swing.JList<?> list
+                                && list.getModel().getSize() == 0) continue;
                         if (renderRequired) {
                             final var transcript = findComponent(window, "turboism-acp.transcript");
                             if (!(transcript instanceof javax.swing.JTextPane pane)) continue;
-                            final var inspection = AcpRenderUiEvidence.inspect(pane, renderMetadata, renderPng, expectedRender);
-                            ledger.data("ui.nativeRenderInspection", dev.turboism.sdk.json.Json.stringify(inspection.details()));
+                            final var inspection =
+                                    AcpRenderUiEvidence.inspect(pane, renderMetadata, renderPng, expectedRender);
+                            ledger.data(
+                                    "ui.nativeRenderInspection",
+                                    dev.turboism.sdk.json.Json.stringify(inspection.details()));
                             final var displayed = inspection.image();
                             if (displayed == null) {
                                 if (System.currentTimeMillis() >= deadline - 750L) {
-                                    final var diagnostic = new java.awt.image.BufferedImage(window.getWidth(), window.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+                                    final var diagnostic = new java.awt.image.BufferedImage(
+                                            window.getWidth(),
+                                            window.getHeight(),
+                                            java.awt.image.BufferedImage.TYPE_INT_RGB);
                                     final var graphics = diagnostic.createGraphics();
-                                    try { window.printAll(graphics); } finally { graphics.dispose(); }
-                                    try { javax.imageio.ImageIO.write(diagnostic, "png", validationStateRoot().resolve("acp-agent-window-failure.png").toFile()); }
-                                    catch (IOException failure) { ledger.data("ui.failureCaptureError", failure.getClass().getSimpleName()); }
+                                    try {
+                                        window.printAll(graphics);
+                                    } finally {
+                                        graphics.dispose();
+                                    }
+                                    try {
+                                        javax.imageio.ImageIO.write(
+                                                diagnostic,
+                                                "png",
+                                                validationStateRoot()
+                                                        .resolve("acp-agent-window-failure.png")
+                                                        .toFile());
+                                    } catch (IOException failure) {
+                                        ledger.data(
+                                                "ui.failureCaptureError",
+                                                failure.getClass().getSimpleName());
+                                    }
                                 }
                                 continue; // Wait for the production preview SwingWorker.
                             }
                             try {
-                                javax.imageio.ImageIO.write(displayed, "png", validationStateRoot().resolve("acp-transcript-render.png").toFile());
+                                javax.imageio.ImageIO.write(
+                                        displayed,
+                                        "png",
+                                        validationStateRoot()
+                                                .resolve("acp-transcript-render.png")
+                                                .toFile());
                                 ledger.pass("nativeRenderSwing");
                                 ledger.data("ui.nativeRenderSha256", String.valueOf(renderMetadata.get("sha256")));
                                 ledger.data("ui.nativeRenderPixels", "256x256_exact_argb");
-                                ledger.data("ui.nativeRenderProvenance", "tool_capture_document_model_revision_dimensions");
+                                ledger.data(
+                                        "ui.nativeRenderProvenance", "tool_capture_document_model_revision_dimensions");
                                 ledger.pass("nativeRenderNoBase64Text");
-                            } catch (IOException failure) { ledger.fail("nativeRenderSwing", failure.getClass().getSimpleName()); }
+                            } catch (IOException failure) {
+                                ledger.fail(
+                                        "nativeRenderSwing", failure.getClass().getSimpleName());
+                            }
                         }
                         final java.awt.Color foreground = button.getForeground();
                         ledger.data("ui.harnessForeground", String.format("#%06x", foreground.getRGB() & 0xffffff));
-                        if (Math.max(foreground.getRed(), Math.max(foreground.getGreen(), foreground.getBlue())) < 128) ledger.pass("harnessForeground");
+                        if (Math.max(foreground.getRed(), Math.max(foreground.getGreen(), foreground.getBlue())) < 128)
+                            ledger.pass("harnessForeground");
                         else ledger.fail("harnessForeground", "enabled_harness_has_a_muted_foreground");
                         final java.awt.Component sessions = findComponent(window, "turboism-acp.sessions");
-                        if (sessions instanceof javax.swing.JList<?> list && list.getModel().getSize() == 1) ledger.pass("onlyOwnedSessionVisible");
-                        else ledger.fail("onlyOwnedSessionVisible", "foreign_cli_session_was_imported_or_owned_session_missing");
+                        if (sessions instanceof javax.swing.JList<?> list
+                                && list.getModel().getSize() == 1) ledger.pass("onlyOwnedSessionVisible");
+                        else
+                            ledger.fail(
+                                    "onlyOwnedSessionVisible",
+                                    "foreign_cli_session_was_imported_or_owned_session_missing");
                         final java.awt.Container optionBar = button.getParent();
                         final boolean onlyMinimalControls = optionBar.getComponentCount() == 3
                                 && findComponent(optionBar, "turboism-acp.composer-permission-mode") != null;
                         if (onlyMinimalControls) ledger.pass("unsupportedOptionsHidden");
-                        else ledger.fail("unsupportedOptionsHidden", "minimal_agent_still_has_unsupported_option_controls_" + optionBar.getComponentCount());
-                        final java.awt.image.BufferedImage screenshot = new java.awt.image.BufferedImage(window.getWidth(), window.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+                        else
+                            ledger.fail(
+                                    "unsupportedOptionsHidden",
+                                    "minimal_agent_still_has_unsupported_option_controls_"
+                                            + optionBar.getComponentCount());
+                        final java.awt.image.BufferedImage screenshot = new java.awt.image.BufferedImage(
+                                window.getWidth(), window.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
                         final java.awt.Graphics2D graphics = screenshot.createGraphics();
-                        try { window.printAll(graphics); }
-                        finally { graphics.dispose(); }
+                        try {
+                            window.printAll(graphics);
+                        } finally {
+                            graphics.dispose();
+                        }
                         try {
                             final Path image = validationStateRoot().resolve("acp-agent-window.png");
                             javax.imageio.ImageIO.write(screenshot, "png", image.toFile());
                             ledger.pass("agentWindowScreenshot");
-                        } catch (IOException failure) { ledger.fail("agentWindowScreenshot", failure.getClass().getSimpleName()); }
+                        } catch (IOException failure) {
+                            ledger.fail(
+                                    "agentWindowScreenshot", failure.getClass().getSimpleName());
+                        }
                         captured.set(true);
                         return;
                     }
@@ -388,7 +466,11 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
             }
             Thread.sleep(200L);
         }
-        ledger.fail("agentUi", renderRequired ? "native_render_pixels_or_provenance_not_displayed_before_timeout" : "connected_agent_window_not_visible_before_timeout");
+        ledger.fail(
+                "agentUi",
+                renderRequired
+                        ? "native_render_pixels_or_provenance_not_displayed_before_timeout"
+                        : "connected_agent_window_not_visible_before_timeout");
     }
 
     private void captureInteractiveShowcase(final Ledger ledger) throws InterruptedException {
@@ -440,7 +522,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                     }
                 });
             } catch (java.lang.reflect.InvocationTargetException failure) {
-                ledger.fail("uiShowcasePermission", failure.getCause().getClass().getSimpleName());
+                ledger.fail(
+                        "uiShowcasePermission", failure.getCause().getClass().getSimpleName());
                 return;
             }
             if (done.get()) permCaptured = true;
@@ -517,7 +600,8 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                     }
                     final java.awt.Component scrollComp = findComponent(window, "turboism-acp.transcript-scroll");
                     if (scrollComp instanceof javax.swing.JScrollPane sp) {
-                        sp.getVerticalScrollBar().setValue(sp.getVerticalScrollBar().getMaximum());
+                        sp.getVerticalScrollBar()
+                                .setValue(sp.getVerticalScrollBar().getMaximum());
                     }
                 }
                 window.validate();
@@ -540,14 +624,16 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                     }
                     final java.awt.Component scrollComp = findComponent(window, "turboism-acp.transcript-scroll");
                     if (scrollComp instanceof javax.swing.JScrollPane sp) {
-                        sp.getVerticalScrollBar().setValue(sp.getVerticalScrollBar().getMaximum());
+                        sp.getVerticalScrollBar()
+                                .setValue(sp.getVerticalScrollBar().getMaximum());
                     }
                 }
                 window.validate();
                 captureWindowImage(window, validationStateRoot().resolve("acp-showcase-expanded-thinking.png"));
             });
 
-            // 7. Simulate dark theme semantic defaults in-place inside the host to capture dark theme following, then restore.
+            // 7. Simulate dark theme semantic defaults in-place inside the host to capture dark theme following, then
+            // restore.
             javax.swing.SwingUtilities.invokeAndWait(() -> {
                 final java.util.Map<String, Object> saved = new java.util.LinkedHashMap<>();
                 final java.util.Map<String, java.awt.Color> dark = java.util.Map.ofEntries(
@@ -567,7 +653,9 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 try {
                     javax.swing.SwingUtilities.updateComponentTreeUI(window);
                     // Flush queued refreshTheme invokeLater tasks synchronously.
-                    for (java.awt.Component child : ((javax.swing.RootPaneContainer) window).getContentPane().getComponents()) {
+                    for (java.awt.Component child : ((javax.swing.RootPaneContainer) window)
+                            .getContentPane()
+                            .getComponents()) {
                         child.validate();
                     }
                     window.validate();
@@ -575,11 +663,10 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                     // Schedule capture after invokeLater(refreshTheme) runs, so keep dark values briefly.
                 }
                 // Save restoration map on client property for next invokeAndWait step.
-                ((javax.swing.RootPaneContainer) window)
-                        .getRootPane()
-                        .putClientProperty("acp.probe.savedTheme", saved);
+                ((javax.swing.RootPaneContainer) window).getRootPane().putClientProperty("acp.probe.savedTheme", saved);
             });
-            // Let invokeLater(this::refreshTheme) run on EDT, capture dark window + model menu, then restore original theme.
+            // Let invokeLater(this::refreshTheme) run on EDT, capture dark window + model menu, then restore original
+            // theme.
             Thread.sleep(250L);
             captureButtonPopup(window, "turboism-acp.composer-option.model", "acp-showcase-dark-theme.png");
             javax.swing.SwingUtilities.invokeAndWait(() -> {
@@ -604,8 +691,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         }
     }
 
-    private void captureButtonPopup(
-            final java.awt.Window window, final String buttonName, final String outputFileName)
+    private void captureButtonPopup(final java.awt.Window window, final String buttonName, final String outputFileName)
             throws InterruptedException, java.lang.reflect.InvocationTargetException {
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             final java.awt.Component comp = findComponent(window, buttonName);
@@ -741,8 +827,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         }
     }
 
-    private static java.awt.Point safeScreenLocation(
-            final java.awt.Component comp, final java.awt.Point zeroFallback) {
+    private static java.awt.Point safeScreenLocation(final java.awt.Component comp, final java.awt.Point zeroFallback) {
         try {
             final java.awt.Point loc = comp.getLocationOnScreen();
             if (zeroFallback != null && loc.x == 0 && loc.y == 0 && (zeroFallback.x != 0 || zeroFallback.y != 0)) {
@@ -818,9 +903,11 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 for (java.awt.Window window : java.awt.Window.getWindows()) {
                     if (window instanceof javax.swing.JDialog dialog && dialog.isVisible()) {
                         final String title = dialog.getTitle();
-                        if (title != null && title.contains("Turboism") && !"turboism-acp.permission".equals(dialog.getName())) {
-                            dialog.dispatchEvent(new java.awt.event.WindowEvent(
-                                    dialog, java.awt.event.WindowEvent.WINDOW_CLOSING));
+                        if (title != null
+                                && title.contains("Turboism")
+                                && !"turboism-acp.permission".equals(dialog.getName())) {
+                            dialog.dispatchEvent(
+                                    new java.awt.event.WindowEvent(dialog, java.awt.event.WindowEvent.WINDOW_CLOSING));
                             if (dialog.isVisible()) dialog.setVisible(false);
                         }
                     }
@@ -834,7 +921,9 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     private void appendWindowDump(final Path resultFile, final Exception failure) {
         try {
             final StringBuilder dump = new StringBuilder();
-            dump.append("closeFailure=").append(sanitize(String.valueOf(failure))).append('\n');
+            dump.append("closeFailure=")
+                    .append(sanitize(String.valueOf(failure)))
+                    .append('\n');
             for (java.awt.Window window : java.awt.Window.getWindows()) {
                 if (!window.isVisible()) continue;
                 final java.awt.Window ownedBy = window.getOwner();
@@ -848,12 +937,13 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                         .append('=')
                         .append(sanitize(String.valueOf(title)))
                         .append(" owner=")
-                        .append(ownedBy == null
-                                ? "none"
-                                : sanitize(String.valueOf(ownedBy.getName())))
+                        .append(ownedBy == null ? "none" : sanitize(String.valueOf(ownedBy.getName())))
                         .append('\n');
             }
-            Files.writeString(resultFile, dump.toString(), java.nio.charset.StandardCharsets.UTF_8,
+            Files.writeString(
+                    resultFile,
+                    dump.toString(),
+                    java.nio.charset.StandardCharsets.UTF_8,
                     java.nio.file.StandardOpenOption.APPEND);
         } catch (IOException dumpFailure) {
             logger.error("ACP host validation probe could not append the window dump", dumpFailure);
@@ -914,15 +1004,15 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
             document.put("status", passed() ? "PASS" : "FAIL");
             if (file.getParent() != null) Files.createDirectories(file.getParent());
             final StringBuilder out = new StringBuilder();
-            document.forEach((key, value) -> out.append(key).append('=').append(value).append('\n'));
+            document.forEach(
+                    (key, value) -> out.append(key).append('=').append(value).append('\n'));
             Files.writeString(file, out.toString());
         }
 
         private boolean passed() {
             return rows.entrySet().stream()
                     .filter(entry -> entry.getKey().endsWith(".status"))
-                    .allMatch(entry -> "PASS".equals(entry.getValue())
-                            || "NOT_APPLICABLE".equals(entry.getValue()));
+                    .allMatch(entry -> "PASS".equals(entry.getValue()) || "NOT_APPLICABLE".equals(entry.getValue()));
         }
     }
 }

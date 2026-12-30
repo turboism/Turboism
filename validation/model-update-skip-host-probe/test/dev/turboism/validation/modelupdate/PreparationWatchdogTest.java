@@ -31,14 +31,15 @@ public final class PreparationWatchdogTest {
             if (Files.exists(root.resolve("preparation-threads.txt"))) {
                 throw new AssertionError("closed preparation watcher wrote during measurement");
             }
-            if (Thread.getAllStackTraces().keySet().stream().anyMatch(t -> t.isAlive()
-                    && t.getName().equals("turboism-preparation-watchdog"))) {
+            if (Thread.getAllStackTraces().keySet().stream()
+                    .anyMatch(t -> t.isAlive() && t.getName().equals("turboism-preparation-watchdog"))) {
                 throw new AssertionError("watcher thread survived close");
             }
             System.out.println("PreparationWatchdogTest PASS (stage, thread dump, stop before timing)");
         } finally {
             try (var files = Files.walk(root)) {
-                for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
+                for (Path file :
+                        files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
             }
         }
     }

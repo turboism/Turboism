@@ -17,16 +17,19 @@ public final class BenchmarkResourcesTest {
         byte[] heapFixture = new byte[8 * 1024 * 1024];
         heapFixture[0] = 1;
         System.gc();
-        try (var sample = new BenchmarkResources(BenchmarkResourcesTest.class.getClassLoader(),
+        try (var sample = new BenchmarkResources(
+                BenchmarkResourcesTest.class.getClassLoader(),
                 Thread.currentThread().getId())) {
             sample.start();
             Thread.sleep(300L);
             sample.stop();
             var result = sample.snapshot();
             check(((Number) result.get("samples")).longValue() >= 2, "actual samples");
-            check(((Number) result.get("heapUsedSamplePeakBytes")).longValue() >= heapFixture.length,
-                "heap observed: " + result + "; directMXBean="
-                    + java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage());
+            check(
+                    ((Number) result.get("heapUsedSamplePeakBytes")).longValue() >= heapFixture.length,
+                    "heap observed: " + result + "; directMXBean="
+                            + java.lang.management.ManagementFactory.getMemoryMXBean()
+                                    .getHeapMemoryUsage());
             check(((Number) result.get("wallNanos")).longValue() > 0, "monotonic window");
             if (!System.getProperty("os.name").startsWith("Windows")) {
                 check(((Number) result.get("workingSetMeanBytes")).longValue() == -1, "no fake RSS from heap");
@@ -39,5 +42,8 @@ public final class BenchmarkResourcesTest {
         }
         System.out.println("BenchmarkResourcesTest PASS (denominators, unknowns, memory, stop, PSAPI layout)");
     }
-    private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
 }
