@@ -9,17 +9,25 @@ Linux behaviour it had before.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import os
 import sqlite3
 import stat
-import uuid
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from hvq.hostos import HostOs
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[2]
+if (_SCRIPTS_DIR / "turboism_dev").is_dir() and str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from turboism_dev.hashing import sha256_bytes  # noqa: E402
+from turboism_dev.hashing import sha256_file as sha256_file  # noqa: E402
+from turboism_dev.json_io import atomic_write_json as _shared_atomic_write_json  # noqa: E402
+from turboism_dev.json_io import read_json as read_json  # noqa: E402
 
 # Re-exported for callers and tests that inspect the available lock backends.
 fcntl = HostOs.fcntl
@@ -85,22 +93,6 @@ def canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def sha256_bytes(data: bytes | bytearray | memoryview) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def sha256_file(path: Path | str, *, chunk_size: int = 1024 * 1024) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(chunk_size), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def read_json(path: Path | str, *, encoding: str = "utf-8") -> Any:
-    return json.loads(Path(path).read_text(encoding=encoding))
-
-
 def digest_json(value: Any) -> str:
     return sha256_bytes(canonical_json(value).encode("utf-8"))
 
@@ -155,40 +147,35 @@ def atomic_write_json(
     sort_keys: bool = True,
     mode: int = 0o600,
 ) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    cloexec = getattr(os, "O_CLOEXEC", 0)
-    directory_flag = getattr(os, "O_DIRECTORY", 0)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:12]}.tmp")
-    fd = os.open(
-        str(temporary),
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | cloexec,
-        mode,
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            fd = -1
-            if indent is None:
-                stream.write(canonical_json(value) + "\n")
-            else:
-                json.dump(value, stream, ensure_ascii=False, sort_keys=sort_keys, indent=indent)
-                stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        if directory_flag and os.name != "nt":
-            directory_fd = os.open(str(path.parent), os.O_RDONLY | directory_flag | cloexec)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        temporary.unlink(missing_ok=True)
+    _shared_atomic_write_json(path, value, indent=indent, sort_keys=sort_keys, mode=mode)
 
 
 def atomic_json(path: Path, value: Any) -> None:
     atomic_write_json(path, value, indent=None)
+
+
+def stage_support_packages(
+    source_root: Path, stage: Path, tool_dir: Path, copy_verified: Any
+) -> None:
+    """Copy ``scripts/preview/hvq`` and ``scripts/turboism_dev`` into a prepared snapshot."""
+    hvq_source = source_root / "scripts/preview/hvq"
+    if not (hvq_source / "__init__.py").is_file():
+        raise QueueError("missing canonical runner/helper: hvq")
+    hvq_tool = tool_dir / "hvq"
+    tdev_src = source_root / "scripts/turboism_dev"
+    if not (tdev_src / "__init__.py").is_file():
+        tdev_src = Path(__file__).resolve().parents[2] / "turboism_dev"
+    for src_dir, dst_dir in (
+        (hvq_source, hvq_tool),
+        (tdev_src, stage / "tool/scripts/turboism_dev"),
+    ):
+        if (src_dir / "__init__.py").is_file():
+            dst_dir.mkdir(mode=0o700, parents=True)
+            for path in sorted(src_dir.iterdir()):
+                if path.suffix == ".py" and path.is_file():
+                    copy_verified(path, dst_dir / path.name)
+    if not (hvq_tool / "__init__.py").is_file():
+        raise QueueError("missing canonical runner/helper: hvq")
 
 
 def process_identity(pid: int) -> dict[str, Any] | None:
