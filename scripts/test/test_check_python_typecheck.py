@@ -28,7 +28,7 @@ def _write_baseline(root: Path, entries: dict[str, dict[str, int]]) -> Path:
         json.dumps(
             {
                 "description": "Test ratchet baseline",
-                "allowedPrefixes": ["scripts/dev/", "scripts/preview/"],
+                "allowedPrefixes": ["scripts/preview/"],
                 "entries": entries,
             },
             indent=2,
@@ -76,10 +76,10 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             )
             _write(
                 root,
-                "scripts/dev/legacy_tool.py",
+                "scripts/preview/legacy_tool.py",
                 '"""Legacy."""\n\ndef broken(x: int) -> int:\n    return "not-an-int"\n',
             )
-            _write_baseline(root, {"scripts/dev/legacy_tool.py": {"maxErrors": 1}})
+            _write_baseline(root, {"scripts/preview/legacy_tool.py": {"maxErrors": 1}})
 
             exact = _run_checker(root)
             self.assertEqual(
@@ -91,7 +91,7 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             # Overflow: introduce a second error -> must fail closed.
             _write(
                 root,
-                "scripts/dev/legacy_tool.py",
+                "scripts/preview/legacy_tool.py",
                 '"""Legacy."""\n\n'
                 'def broken(x: int) -> int:\n    return "not-an-int"\n\n'
                 "def broken2(y: str) -> int:\n    return y\n",
@@ -103,14 +103,14 @@ class CheckPythonTypecheckTests(unittest.TestCase):
                 f"expected failure on overflow:\n{overflow.stdout}\n{overflow.stderr}",
             )
             self.assertIn(
-                "mypy error count regressed in scripts/dev/legacy_tool.py: 2 > allowed 1",
+                "mypy error count regressed in scripts/preview/legacy_tool.py: 2 > allowed 1",
                 overflow.stderr,
             )
 
             # Stale ceiling: fix the error without lowering baseline -> must fail closed.
             _write(
                 root,
-                "scripts/dev/legacy_tool.py",
+                "scripts/preview/legacy_tool.py",
                 '"""Legacy."""\n\ndef broken(x: int) -> int:\n    return x\n',
             )
             stale = _run_checker(root)
@@ -119,7 +119,7 @@ class CheckPythonTypecheckTests(unittest.TestCase):
                 1,
                 f"expected failure on stale ceiling:\n{stale.stdout}\n{stale.stderr}",
             )
-            self.assertIn("stale ratchet ceiling for scripts/dev/legacy_tool.py", stale.stderr)
+            self.assertIn("stale ratchet ceiling for scripts/preview/legacy_tool.py", stale.stderr)
 
             # --tighten-ratchet removes zeroed entry and subsequent run passes.
             tightened = _run_checker(root, "--tighten-ratchet")
@@ -165,18 +165,23 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             self.assertEqual(baseline.read_text(encoding="utf-8"), before_text)
 
     def test_forbidden_directory_and_corrupt_baseline_fail_closed(self) -> None:
-        """Baseline entries outside scripts/dev/ and scripts/preview/ or invalid JSON fail closed."""
+        """Baseline entries outside scripts/preview/ or invalid JSON fail closed."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(
-                root,
+            for rel_path in (
                 "scripts/release/clean.py",
-                '"""Clean."""\n\ndef ok() -> int:\n    return 1\n',
-            )
-            _write_baseline(root, {"scripts/release/clean.py": {"maxErrors": 1}})
-            forbidden = _run_checker(root)
-            self.assertEqual(forbidden.returncode, 1)
-            self.assertIn("outside allowed legacy directories", forbidden.stderr)
+                "scripts/dev/clean.py",
+                "packaging/clean.py",
+            ):
+                _write(
+                    root,
+                    rel_path,
+                    '"""Clean."""\n\ndef ok() -> int:\n    return 1\n',
+                )
+                _write_baseline(root, {rel_path: {"maxErrors": 1}})
+                forbidden = _run_checker(root)
+                self.assertEqual(forbidden.returncode, 1)
+                self.assertIn("outside allowed legacy directories", forbidden.stderr)
 
             _write(root, "scripts/test/python-typecheck-ratchet-allowlist.json", "{not-json")
             corrupt = _run_checker(root)
@@ -194,6 +199,53 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             res = _run_checker(root)
             self.assertEqual(res.returncode, 0, f"expected pass:\n{res.stdout}\n{res.stderr}")
             self.assertIn("checked 1 source files", res.stdout)
+
+    def test_discovers_active_dirs_handles_duplicate_stems_and_excludes_validation(self) -> None:
+        """Active dirs (scripts, packaging, plugins, testing) are checked while validation is excluded."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "scripts/clean.py", '"""Clean."""\n\ndef ok() -> int:\n    return 1\n')
+            _write(
+                root,
+                "packaging/windows-installer/check.py",
+                '"""Check."""\n\ndef ok() -> int:\n    return 1\n',
+            )
+            _write(
+                root,
+                "plugins/alpha-plugin/artwork/generate_icons.py",
+                '"""Icons."""\n\ndef ok() -> int:\n    return 1\n',
+            )
+            _write(
+                root,
+                "plugins/beta-plugin/artwork/generate_icons.py",
+                '"""Icons."""\n\ndef ok() -> int:\n    return 1\n',
+            )
+            _write(
+                root,
+                "testing/host-validation/sample.py",
+                '"""Sample."""\n\ndef ok() -> int:\n    return 1\n',
+            )
+            _write(
+                root,
+                "validation/historical_probe.py",
+                'def ignored_bad() -> int:\n    return "x"\n',
+            )
+            _write_baseline(root, {})
+            res = _run_checker(root)
+            self.assertEqual(res.returncode, 0, f"expected pass:\n{res.stdout}\n{res.stderr}")
+            self.assertIn("checked 5 source files", res.stdout)
+
+            # A type error in packaging/ must fail closed immediately.
+            _write(
+                root,
+                "packaging/windows-installer/check.py",
+                '"""Check."""\n\ndef bad() -> int:\n    return "bad"\n',
+            )
+            bad = _run_checker(root)
+            self.assertEqual(bad.returncode, 1, f"expected failure:\n{bad.stdout}\n{bad.stderr}")
+            self.assertIn(
+                "unexempted mypy error(s) in packaging/windows-installer/check.py", bad.stderr
+            )
 
 
 if __name__ == "__main__":

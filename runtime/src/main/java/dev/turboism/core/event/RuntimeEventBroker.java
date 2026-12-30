@@ -388,7 +388,7 @@ public final class RuntimeEventBroker {
 
     private Owner admit(final String id, final PluginDescriptor descriptor) {
         final PluginEventOwnerKey key = generations.nextGeneration(id);
-        final EventOwnerGenerations.OwnerMailbox mailbox = generations.register(key);
+        final EventOwnerMailbox mailbox = generations.register(key);
         try {
             if (descriptor != null) {
                 publicRoutes.admit(key, descriptor);
@@ -696,7 +696,7 @@ public final class RuntimeEventBroker {
             final String operationId,
             final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
-        final EventOwnerGenerations.OwnerMailbox mailbox = generations.require(key);
+        final EventOwnerMailbox mailbox = generations.require(key);
         final EventSubscription<T> subscription;
         final OwnerLifecycle lifecycleAtRegistration;
         // The owner monitor is held across registration and lifecycle snapshot so a lifecycle
@@ -903,7 +903,7 @@ public final class RuntimeEventBroker {
                 if (!subscription.active()) {
                     continue;
                 }
-                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                final EventOwnerMailbox owner = generations.find(subscription.owner());
                 if (owner == null
                         || !pipeline.mayDeliver(subscription, eventType)
                         || !owner.beginSynchronousDeliverySnapshot(subscription)) {
@@ -1038,7 +1038,7 @@ public final class RuntimeEventBroker {
                 if (!subscription.active()) {
                     continue;
                 }
-                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                final EventOwnerMailbox owner = generations.find(subscription.owner());
                 if (owner == null
                         || !pipeline.mayDeliver(subscription, eventType)
                         || !owner.beginSynchronousDeliverySnapshot(subscription)) {
@@ -1470,7 +1470,7 @@ public final class RuntimeEventBroker {
             if (!subscription.active()) {
                 continue;
             }
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            final EventOwnerMailbox owner = generations.find(subscription.owner());
             if (owner != null) {
                 owner.evictRetained(subscription, key, maxEvictedSequence);
             }
@@ -1478,7 +1478,7 @@ public final class RuntimeEventBroker {
     }
 
     int retainedSequenceCount(final PluginEventOwnerKey owner) {
-        final EventOwnerGenerations.OwnerMailbox mailbox = generations.find(owner);
+        final EventOwnerMailbox mailbox = generations.find(owner);
         if (mailbox == null) {
             return 0;
         }

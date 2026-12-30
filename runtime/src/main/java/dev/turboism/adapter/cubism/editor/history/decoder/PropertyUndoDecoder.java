@@ -1,7 +1,11 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.awt.Color;
@@ -20,10 +24,7 @@ import java.util.Set;
  */
 final class PropertyUndoDecoder implements NativeHistoryDecoder {
 
-    private static final String NAME = "cubism.editor-history.semantic.property.name";
-    private static final String OBJECT = "cubism.editor-history.semantic.property.object";
-    private static final String PREVIOUS = "cubism.editor-history.semantic.property.previous";
-    private static final String POST = "cubism.editor-history.semantic.property.post";
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private static final String PARAMETER_CLASS = "cubism.editor-model.parameter-source.class";
     private static final String PARAMETER_ID = "cubism.editor-model.parameter-source.id";
@@ -176,8 +177,10 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object rawName = handles.propertyName().invoke(entry);
-        final String property = normalizeProperty(rawName);
+        final Object propertyRef = handles.propertyProperty().invoke(entry);
+        final String property = HostKotlinInterop.propertyName(resolver.hostClassLoader(), propertyRef)
+                .map(PropertyUndoDecoder::normalizeProperty)
+                .orElse(null);
         if (property == null) {
             return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
         }
@@ -198,15 +201,29 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
         }
         final Object previous = handles.propertyPrevious().invoke(entry);
-        final Object post = handles.propertyPost().invoke(entry);
         final Optional<String> encodedBefore = encodeValue(trustedDescriptor.valueKind(), previous);
+        if (previous != null
+                && encodedBefore.isEmpty()
+                && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), previous)) {
+            return NativeHistoryDecodeResult.unsupported("history.value-codec-unavailable");
+        }
+        final Object post;
+        if (Boolean.TRUE.equals(handles.propertyCanRedo().invoke(entry))) {
+            post = handles.propertyPost().invoke(entry);
+        } else if (context.mayReadLiveTarget(entry)) {
+            final HostKotlinInterop.PropertyRead liveRead =
+                    HostKotlinInterop.readProperty(resolver.hostClassLoader(), propertyRef, targetObject);
+            if (!liveRead.succeeded()) {
+                return postStateUnavailable(label, trustedTarget, property, encodedBefore, editContext);
+            }
+            post = liveRead.value();
+        } else {
+            return postStateUnavailable(label, trustedTarget, property, encodedBefore, editContext);
+        }
         final Optional<String> encodedAfter = encodeValue(trustedDescriptor.valueKind(), post);
-        if ((previous != null
-                        && encodedBefore.isEmpty()
-                        && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), previous))
-                || (post != null
-                        && encodedAfter.isEmpty()
-                        && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), post))) {
+        if (post != null
+                && encodedAfter.isEmpty()
+                && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), post)) {
             return NativeHistoryDecodeResult.unsupported("history.value-codec-unavailable");
         }
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
@@ -217,6 +234,29 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
                 encodedBefore,
                 encodedAfter,
                 editContext));
+    }
+
+    private static NativeHistoryDecodeResult postStateUnavailable(
+            final String label,
+            final HistoryTarget target,
+            final String property,
+            final Optional<String> encodedBefore,
+            final HistoryEditContext editContext) {
+        final HistoryChange change = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                encodedBefore,
+                Optional.empty(),
+                editContext);
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                Optional.of(POST_STATE_UNAVAILABLE)));
     }
 
     private static String normalizeProperty(final Object rawName) {
