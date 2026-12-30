@@ -104,6 +104,7 @@ interface: swing
 ### 0.68.10
 
 - 通过共享设置绑定暴露类型化配置键的默认值，使行内重置和页面重置控件可以恢复插件默认设置。
+- 将插件内部重构为 `service/` 和 `ui/` 子包，并更新内置 `:plugins:shared:settings-binding` 辅助组件。
 
 ### 0.68.9
 

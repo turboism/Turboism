@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.47` |
+| 버전 | `0.68.48` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 238 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 239 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -330,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | 네이티브 Cubism MotionSync 프리셋을 조회, 읽기, 적용 및 관리합니다. |
 | `turboism.motion_sync.io` | 사용자 승인 파일 권한을 통해 `.motionsync3.json` 구성을 가져오거나 내보냅니다. |
 | `turboism.motion_sync.ow_preview` | OWViewer에서 실시간 MotionSync 미리보기 재생과 진단을 제어합니다. |
+| `turboism.motion_sync.analyze_headless` | 네이티브 CRI MotionSync 엔진 정보를 조회하고, OWViewer를 열지 않고 WAV 권한 또는 모노 PCM 샘플로부터 EDT 외부에서 무상태 헤드리스 오디오 분석을 실행합니다. |
 | `turboism.auto_yure.read` | 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩 및 변형 구성을 읽습니다(Cubism `5.1.00+`). |
 | `turboism.auto_yure.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩을 적용하거나 제거합니다(Cubism `5.1.00+`). |
 | `turboism.deformer.auto_create` | 선택한 객체 또는 지정된 자식 객체 크기에 맞춰 Warp 또는 Rotation 디포머를 단일 네이티브 Undo 단계로 생성합니다. |
@@ -535,7 +536,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 238개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 239개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -618,6 +619,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.48
+
+- OWViewer를 열지 않고 네이티브 CRI MotionSync 엔진 정보를 조회하며, WAV 파일 권한 또는 모노 PCM 샘플로부터 EDT 외부에서 무상태 헤드리스 오디오 분석을 실행하는 도구(`turboism.motion_sync.analyze_headless`)를 추가했습니다.
 
 ### 0.68.47
 

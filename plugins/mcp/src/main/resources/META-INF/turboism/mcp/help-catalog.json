@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 238,
+  "operationCount": 239,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -142,8 +142,8 @@
     "scopes": [ "all", "read_only", "modeling" ]
   }, {
     "domain": "motion_sync",
-    "toolCount": 5,
-    "readCount": 1,
+    "toolCount": 6,
+    "readCount": 2,
     "writeCount": 4,
     "scopes": [ "all", "read_only", "animation" ]
   }, {
@@ -40332,11 +40332,16 @@
     "op": "original_shape",
     "familyTool": "turboism.family.deformer",
     "title": "Inspect or Manage Deformer Original Shape",
-    "description": "Inspects, restores, updates, or deletes a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
+    "description": "Inspects, restores, updates, deletes, or configures auto-refresh on a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "autoRefreshAvailable",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "deformerId",
       "type": "string",
       "required": true,
@@ -40413,6 +40418,96 @@
       "required": false,
       "description": ""
     }, {
+      "name": "originalShape",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.autoRefreshAvailable",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.baseAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.circleRadiusTimesScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.col",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.creationMethod",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.globalAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.globalScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.handleLength",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.kind",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.lastUpdatedTime",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.positions",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.x",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.y",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectX",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectY",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.row",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "readbackUnavailable",
       "type": "boolean",
       "required": false,
@@ -40461,6 +40556,9 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "autoRefreshAvailable": {
+          "type": "boolean"
+        },
         "deformerId": {
           "maxLength": 256,
           "minLength": 1,
@@ -40502,7 +40600,7 @@
           "type": "object"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
         }
       },
@@ -40530,8 +40628,77 @@
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
+        },
+        "originalShape": {
+          "additionalProperties": false,
+          "properties": {
+            "autoRefreshAvailable": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "baseAngle": {
+              "type": "number"
+            },
+            "circleRadiusTimesScale": {
+              "type": "number"
+            },
+            "col": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "creationMethod": {
+              "enum": [ "NOT_INITIALIZED", "DEFORMER_CREATED", "AFTER_KEY_ADDED", "MANUAL" ],
+              "type": "string"
+            },
+            "globalAngle": {
+              "type": "number"
+            },
+            "globalScale": {
+              "type": "number"
+            },
+            "handleLength": {
+              "type": "number"
+            },
+            "kind": {
+              "enum": [ "warp", "rotation" ],
+              "type": "string"
+            },
+            "lastUpdatedTime": {
+              "type": "string"
+            },
+            "positions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "x", "y" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "reflectX": {
+              "type": "boolean"
+            },
+            "reflectY": {
+              "type": "boolean"
+            },
+            "row": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "autoRefreshAvailable", "available", "creationMethod", "kind", "positions" ],
+          "type": "object"
         },
         "readbackUnavailable": {
           "type": "boolean"
@@ -47578,6 +47745,369 @@
         },
         "viewerOpen": {
           "type": "boolean"
+        }
+      },
+      "required": [ "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.motion_sync.analyze_headless",
+    "portableName": "turboism_motion_sync_analyze_headless",
+    "domain": "motion_sync",
+    "op": "analyze_headless",
+    "familyTool": "turboism.family.motion_sync",
+    "title": "Headless Native MotionSync Audio Analysis",
+    "description": "Queries native CRI MotionSync engine metadata (operation='engine_info') or performs stateless headless audio analysis off-EDT (operation='analyze') from an authorized WAV grant or mono PCM samples on Cubism 5.0.00–5.3.05 without opening OWViewer.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "animation" ],
+    "inputFields": [ {
+      "name": "audioGrantId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "audioLevelEffectRatio",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "endFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frameStep",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "framesPerSecond",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mapping",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "pcmSamples",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sampleRate",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "setting",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "settingId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "startFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "bitDepth",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "capabilityNote",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineLoaded",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineName",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineType",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineVersion",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineVersion.displayString",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.major",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.minor",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.patch",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.versionNumber",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frameStep",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frames",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frames.frameIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "frames.parameterValues",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "framesPerSecond",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operation",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "parameterIds",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sampleRate",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "startFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "totalFrameCount",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audioGrantId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "audioLevelEffectRatio": {
+          "type": "number"
+        },
+        "endFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frameStep": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "framesPerSecond": {
+          "type": "number"
+        },
+        "mapping": {
+          "type": "object"
+        },
+        "operation": {
+          "enum": [ "engine_info", "analyze" ],
+          "type": "string"
+        },
+        "pcmSamples": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "sampleRate": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "setting": {
+          "type": "object"
+        },
+        "settingId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [ "operation" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "bitDepth": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capabilityNote": {
+          "type": "string"
+        },
+        "engineLoaded": {
+          "type": "boolean"
+        },
+        "engineName": {
+          "type": "string"
+        },
+        "engineType": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "displayString": {
+              "type": "string"
+            },
+            "major": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minor": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "patch": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "versionNumber": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "displayString", "major", "minor", "patch", "versionNumber" ],
+          "type": "object"
+        },
+        "error": {
+          "type": "string"
+        },
+        "frameStep": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "frames": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "frameIndex": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parameterValues": {
+                "type": "object"
+              }
+            },
+            "required": [ "frameIndex", "parameterValues" ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "framesPerSecond": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "operation": {
+          "enum": [ "engine_info", "analyze" ],
+          "type": "string"
+        },
+        "parameterIds": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sampleRate": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "totalFrameCount": {
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [ "ok" ],

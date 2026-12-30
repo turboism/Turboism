@@ -121,10 +121,10 @@ Plugin lifecycle and diagnostic records appear in Turboism's local session log w
 
 ## Changelog
 
+
 ### 0.68.10
 
-- Align localized plugin README documentation with the current plugin descriptor.
-
+- Sync localized documentation packaged in the plugin release.
 ### 0.68.9
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.

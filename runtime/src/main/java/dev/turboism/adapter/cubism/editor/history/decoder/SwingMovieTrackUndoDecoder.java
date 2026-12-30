@@ -139,8 +139,8 @@ final class SwingMovieTrackUndoDecoder {
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS,
-                        EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
-                        TRACK_DURATION_LIVE_ALIASES,
+                        EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
+                        TRACK_START_LIVE_ALIASES,
                         "trackStart",
                         HistoryChange.Operation.MOVE,
                         "history.swing.movie.start-partial")));
@@ -155,8 +155,8 @@ final class SwingMovieTrackUndoDecoder {
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS,
-                        EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
-                        TRACK_START_LIVE_ALIASES,
+                        EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
+                        TRACK_DURATION_LIVE_ALIASES,
                         "trackDuration",
                         HistoryChange.Operation.SET,
                         "history.swing.movie.duration-partial")));
@@ -211,8 +211,8 @@ final class SwingMovieTrackUndoDecoder {
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS,
-                    EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
-                    TRACK_DURATION_LIVE_ALIASES,
+                    EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
+                    TRACK_START_LIVE_ALIASES,
                     "trackStart",
                     HistoryChange.Operation.MOVE,
                     "history.swing.movie.start-partial"));
@@ -227,8 +227,8 @@ final class SwingMovieTrackUndoDecoder {
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS,
-                    EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
-                    TRACK_START_LIVE_ALIASES,
+                    EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
+                    TRACK_DURATION_LIVE_ALIASES,
                     "trackDuration",
                     HistoryChange.Operation.SET,
                     "history.swing.movie.duration-partial"));

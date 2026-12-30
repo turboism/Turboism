@@ -162,6 +162,66 @@
         "template": 0
       }
     ],
+    "cubism.deformer-lifecycle.original-shape.base.auto-refresh": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.creation-method": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.is-available": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.last-updated-time": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.extension.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.extension.get-original-shape": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.deformer-lifecycle.original-shape.helper.class": [
       {
         "versions": "5.2.00-5.3.05",
@@ -193,6 +253,84 @@
       }
     ],
     "cubism.deformer-lifecycle.original-shape.helper.update": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.base-angle": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.global-angle": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.global-scale": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.handle-length": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.reflect-x": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.rotation.reflect-y": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.undo.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.undo.init": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.warp.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.warp.col": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.original-shape.warp.row": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 1
