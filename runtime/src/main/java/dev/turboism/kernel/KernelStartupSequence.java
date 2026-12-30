@@ -356,6 +356,18 @@ final class KernelStartupSequence {
                         hostResolution,
                         dev.turboism.mapping.verification.CompatibilityResolution.CANVAS_OVERLAY_SLICE));
             }
+            if (editorCommandSliceRecords.deformBrush().isPresent()) {
+                evidence = evidence.addingDeformBrush(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .deformBrush()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        dev.turboism.mapping.verification.CompatibilityResolution.DEFORM_BRUSH_SLICE));
+            }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord
                     .map(record -> record.toAbsolutePath().normalize())

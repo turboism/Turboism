@@ -767,10 +767,9 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 core.handles().animation().movieInfoDuration().invoke(movieInfo), "Editor animation scene duration");
         final double framesPerSecond = core.doubleValue(
                 core.handles().animation().movieInfoFps().invoke(movieInfo), "Editor animation scene fps");
-        final int width = core.intValue(
-                core.handles().animation().movieInfoWidth().invoke(movieInfo), "Editor animation scene width");
-        final int height = core.intValue(
-                core.handles().animation().movieInfoHeight().invoke(movieInfo), "Editor animation scene height");
+        final Object sceneDocument = SceneDocumentAuthoringWriter.findSceneDocument(core, fileContent, sceneSource);
+        final int width = SceneDocumentAuthoringWriter.resolveSceneWidth(core, sceneDocument, movieInfo);
+        final int height = SceneDocumentAuthoringWriter.resolveSceneHeight(core, sceneDocument, movieInfo);
         final boolean loopMotion = core.flag(
                 core.handles().animation().movieInfoLoopMotion().invoke(movieInfo), "Editor animation scene loop flag");
         final int workspaceStart = core.intValue(

@@ -21,6 +21,7 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
+      - "buildSrc/**"
       - "gradle/**"
       - "sdk/**"
   workflow_dispatch:
@@ -102,6 +103,11 @@ jobs:
         if: steps.policy.outputs.eligible != '0'
         id: market
         run: |
+          set -euo pipefail
+          baseline_args=()
+          if [ -f packaging/market-release-baseline.json ]; then
+            baseline_args=(--baseline-manifest packaging/market-release-baseline.json)
+          fi
           OUTPUT="$(python3 scripts/release/prepare-market-release.py \
             --repo-root "$GITHUB_WORKSPACE" \
             --manifest packaging/market-plugins.json \
@@ -109,10 +115,39 @@ jobs:
             --output build/market-release \
             --source-revision "$GITHUB_SHA" \
             --project "$PLUGIN_PROJECT" \
-            --catalog https://plugin.turboism.dev/api/v2/catalog.json)"
+            --catalog https://plugin.turboism.dev/api/v2/catalog.json \
+            --allow-partial \
+            --report-json build/market-release-report.json \
+            "${baseline_args[@]}")"
           printf '%s\n' "$OUTPUT"
           STAGED="$(printf '%s\n' "$OUTPUT" | sed -n 's/^selected=//p')"
+          SKIPPED="$(printf '%s\n' "$OUTPUT" | sed -n 's/^skipped=//p')"
           echo "staged=${STAGED:-0}" >> "$GITHUB_OUTPUT"
+          echo "skipped=${SKIPPED:-0}" >> "$GITHUB_OUTPUT"
+          if [ -f build/market-release-report.json ]; then
+            python3 - build/market-release-report.json <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          doc = json.loads(open(sys.argv[1], encoding="utf-8").read())
+          selected = doc.get("selected", [])
+          skipped = doc.get("skipped", [])
+          if skipped:
+              print(f"### Plugin Release Candidate Partial Staging Summary\n")
+              print(f"- Staged healthy plugins: **{len(selected)}**")
+              print(f"- Skipped damaged/dependent plugins: **{len(skipped)}**\n")
+              print("| Project | Plugin ID | Version | Category | Reason |")
+              print("| --- | --- | --- | --- | --- |")
+              for item in skipped:
+                  reason = str(item.get("reason", "")).replace("|", "\\|")
+                  print(
+                      f"| `{item.get('project', '')}` | `{item.get('plugin_id', '')}` "
+                      f"| `{item.get('version', '')}` | `{item.get('category', '')}` | {reason} |"
+                  )
+              print(
+                  "\n> **Remediation:** Bump `version` in each skipped plugin's "
+                  "`src/main/resources/META-INF/turboism/plugin.json` above the catalog/baseline version."
+              )
+          PY
+          fi
 
       - name: Attest staged plugin JARs
         if: steps.market.outputs.staged != '0' && steps.market.outputs.staged != ''

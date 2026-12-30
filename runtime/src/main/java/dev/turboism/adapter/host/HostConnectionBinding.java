@@ -138,6 +138,7 @@ final class HostConnectionBinding {
         bindExpressionPose(candidate);
         bindExternalAppLink(candidate);
         bindShapeCopyPaste(candidate);
+        bindDeformBrush(candidate);
     }
 
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
@@ -236,6 +237,17 @@ final class HostConnectionBinding {
                 coordinators.shapeCopyPasteLifecycleEvents(),
                 transactionLifecyclePort(coordinators.authoringTransactionLifecycleEvents()));
         coordinators.dynamicShapeCopyPaste().connect(service);
+    }
+
+    private void bindDeformBrush(final HostAdapterConnection candidate) {
+        final Optional<VerifiedMemberResolver> deformBrushResolverOpt = candidate.deformBrushResolver();
+        if (deformBrushResolverOpt.isEmpty()) {
+            coordinators.dynamicDeformBrush().deactivate();
+            return;
+        }
+        final var service = new dev.turboism.adapter.cubism.deformbrush.RuntimeDeformBrushService(
+                deformBrushResolverOpt.orElseThrow());
+        coordinators.dynamicDeformBrush().connect(service);
     }
 
     private static dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort
@@ -943,7 +955,8 @@ final class HostConnectionBinding {
                         evidence.editorCommandAnimation(),
                         evidence.editorCommandExport(),
                         evidence.editorCommandExtended(),
-                        evidence.shapeCopyPaste())
+                        evidence.shapeCopyPaste(),
+                        evidence.deformBrush())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

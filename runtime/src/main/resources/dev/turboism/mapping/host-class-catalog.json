@@ -2833,6 +2833,9 @@
         "5.0.00..5.1.03": "com/live2d/cubism/view/palette/timeline/Utils/s"
       }
     },
+    "cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting": {
+      "default": "com/live2d/cubism/view/palette/tool/toolMode/deformBrush/DeformBrushSetting"
+    },
     "cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a": {
       "default": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a"
     },

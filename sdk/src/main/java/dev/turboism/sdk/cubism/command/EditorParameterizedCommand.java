@@ -141,7 +141,9 @@ public enum EditorParameterizedCommand {
     /** Validate parameter mapping dialog option. */
     VALIDATE_PARAMETER_MAPPING_DIALOG(ReviewedVersions.since("5.0.00")),
     /** Workspace setting option. */
-    WORKSPACE_SETTING(ReviewedVersions.since("5.0.00"));
+    WORKSPACE_SETTING(ReviewedVersions.since("5.0.00")),
+    /** Open random pose setting option. */
+    OPEN_RANDOM_POSE_SETTING(ReviewedVersions.since("5.3.03"));
 
     private final Set<String> supportedVersions;
 
