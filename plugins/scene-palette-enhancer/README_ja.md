@@ -1,15 +1,15 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
-tags: scene, palette, enhancement
-turboismApi: "[0.67.0,)"
+tags: scene, palette, enhancement, animation, loop
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # シーンパレット拡張
@@ -20,12 +20,12 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | カテゴリー | `appearance` |
-| タグ | scene, palette, enhancement |
+| タグ | scene, palette, enhancement, animation, loop |
 | Cubism が必要 | はい |
-| インターフェース | `none` |
+| インターフェース | `swing` |
 | ライセンス | プロジェクトライセンス |
 
 ## 機能概要
@@ -36,10 +36,10 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.67.0,)`。
+- **SDK API 範囲:** `[0.70.20,)`。
 - **Cubism:** Cubism が必要です。Scene パレットブリッジは、下記の互換性ブロックに記載されたレビュー済みの Editor アーティファクトをすべて受け入れます。その他のアーティファクトはフェイルクローズします。Scene 専用の 23 個のプライベート UI セレクターは、すべての正確なレビュー済みアーティファクトで構造検証済み（各 jar でメンバー名・descriptor・access flag が一致）であり、バインド時にロード済みホストへ再検証も行います。
 
-- **インターフェースモード:** `none`。
+- **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。
 
 <!-- compatibility:begin -->
@@ -68,6 +68,10 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 |---|---|---|
 | `turboism.event.subscribe` | `application` | 生成されたアノテーションのサブスクライバーを登録します。 |
 | `turboism.ui.scene-table.observe` | `application` | Runtime 所有の Scene パレットスナップショット、ヘッダークリック、および並べ替えの変更を監視します。 |
+| `turboism.action.register` | `application` | サイクリックループ位相オフセットアクションを登録します。 |
+| `turboism.ui.menu.contribute` | `application` | Turboism メニューにサイクリックループ位相オフセット項目を追加します。 |
+| `turboism.cubism.model.read` | `application` | アクティブなアニメーションシーンを読み取り、ドライランプレビューを実行します。 |
+| `turboism.cubism.model.write` | `application` | アクティブなアニメーションシーンに単一の Undo ステップでサイクリックループ位相オフセットを適用します。 |
 
 ## プライバシーとデータ
 
@@ -100,6 +104,10 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 | 新しい行が末尾に表示される | 保存された手動順が新規作成されたシーン項目と統合される場合、これは想定された動作です。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- 解析的ベジェ分割、複数属性カスケードオフセット、ドライランプレビュー、単一 Undo コミットを備えた対話型サイクリックループ位相オフセットダイアログを追加しました。
 
 ### 0.68.6
 
