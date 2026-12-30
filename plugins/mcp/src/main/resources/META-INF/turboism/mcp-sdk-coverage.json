@@ -7702,6 +7702,26 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeLipSyncKeyframes(Ljava/lang/String;)I",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle convenience overload on AnimationTrack that bakes LipSync audio keyframes inside a single native Undo step; accessed via EditorCommandService / AnimationTrack handle rather than a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeLipSyncKeyframes(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationLipSyncEffect$VolumeType;Ljava/util/OptionalInt;Ljava/util/OptionalInt;I)I",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack that bakes LipSync audio keyframes with explicit VolumeType, range, and frame step inside a single native Undo step; accessed via EditorCommandService / AnimationTrack handle rather than a dedicated MCP tool."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$TrackBakeRequest;)Ljava/util/concurrent/CompletionStage;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

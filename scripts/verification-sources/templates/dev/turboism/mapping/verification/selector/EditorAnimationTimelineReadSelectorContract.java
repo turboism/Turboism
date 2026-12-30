@@ -226,7 +226,18 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.mv-parameter-group.freeze-mode",
             "cubism.editor-model.mv-parameter-group.expanded",
             "cubism.editor-model.mv-parameter-group.attr-frame-step",
-            "cubism.editor-model.effect-visual-default.attr-frame-step");
+            "cubism.editor-model.effect-visual-default.attr-frame-step",
+            "cubism.editor-model.effect.get-attr",
+            "cubism.editor-model.effect-lip-sync.attr-sound-level",
+            "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+            "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+            "cubism.editor-model.sound-track.get-start-frame",
+            "cubism.editor-model.track-sound.get-sound-level",
+            "cubism.editor-model.track-scene.get-sound-level",
+            "cubism.editor-model.track-source.end",
+            "cubism.editor-model.effect-sound-default.attr-volume",
+            "cubism.editor-model.movie-sound-level.get-level01",
+            "cubism.editor-model.progress.class");
 
     /** Aliases already carried by earlier Editor-model read contracts. */
     private static final Set<String> SHARED_ALIASES = Set.of(
