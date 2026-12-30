@@ -169,6 +169,39 @@ final class AcpConfigCatalog {
                 AcpClient.redactedUi(AcpClient.display(choice.get(DESCRIPTION_KEY)), AcpClient.MAX_UI_METADATA_CHARS)));
     }
 
+    static void dispatchAgentChunk(
+            final AcpClient client,
+            final AcpListener listener,
+            final String sessionId,
+            final Map<String, Object> content) {
+        if (isThoughtContentBlock(content)) {
+            final String thought = thoughtBlockText(content);
+            if (thought != null) {
+                listener.agentThought(client, sessionId, AcpClient.redactedUi(thought, AcpClient.MAX_UI_CONTENT_CHARS));
+            }
+            return;
+        }
+        final String text = AcpClient.string(content.get("text"));
+        if (text != null) {
+            listener.agentText(client, sessionId, AcpClient.redactedUi(text, AcpClient.MAX_UI_CONTENT_CHARS));
+        }
+    }
+
+    static boolean isThoughtContentBlock(final Map<String, Object> content) {
+        final String type = AcpClient.string(content.get(TYPE_KEY));
+        return "thinking".equalsIgnoreCase(type)
+                || "thought".equalsIgnoreCase(type)
+                || "reasoning".equalsIgnoreCase(type);
+    }
+
+    static String thoughtBlockText(final Map<String, Object> content) {
+        for (String key : List.of("text", "thinking", "thought", "reasoning_content", "reasoning")) {
+            final String value = AcpClient.string(content.get(key));
+            if (value != null && !value.isEmpty()) return value;
+        }
+        return null;
+    }
+
     private static String configId(final Map<String, Object> option) {
         // The ACP v1 schema used "id" while later revisions renamed the field to "configId".
         final String renamed = AcpClient.string(option.get(CONFIG_ID_KEY));

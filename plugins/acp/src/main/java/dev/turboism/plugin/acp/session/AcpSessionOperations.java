@@ -635,6 +635,8 @@ final class AcpSessionOperations {
         });
         prompt.whenComplete((stopReason, failure) -> controller.submit(() -> {
             if (controller.client.get() != active) return;
+            controller.streamDispatch.flushThoughtSplitter(active, current.sessionId());
+            controller.streamDispatch.resetThoughtSplitter();
             final CubismHistory cubismHistory = controller.checkpoints.historyProvider();
             final HistorySnapshot after = controller.checkpoints.captureHistorySnapshotSafely();
             final TurnCheckpoint checkpoint =

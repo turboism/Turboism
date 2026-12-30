@@ -73,7 +73,7 @@ public final class AcpClient implements AutoCloseable {
     private static final int MAX_STDERR_LINE_CHARS = 16 * 1024;
     private static final int MAX_PERMISSION_DETAILS_CHARS = 32 * 1024;
     static final int MAX_UI_METADATA_CHARS = 8 * 1024;
-    private static final int MAX_UI_CONTENT_CHARS = 256 * 1024;
+    static final int MAX_UI_CONTENT_CHARS = 256 * 1024;
     private static final int MAX_PENDING_REQUESTS = 64;
     private static final int MAX_SESSION_ID_CHARS = 512;
     private static final String SET_MODEL = "session/set_model";
@@ -735,10 +735,7 @@ public final class AcpClient implements AutoCloseable {
             dispatchImage(sessionId, content, null, true);
         } else if ("agent_message_chunk".equals(kind)) {
             final Map<String, Object> content = objectOrEmpty(update.get("content"));
-            final String text = string(content.get("text"));
-            if (text != null) {
-                listener.agentText(this, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
-            }
+            AcpConfigCatalog.dispatchAgentChunk(this, listener, sessionId, content);
             dispatchImage(sessionId, content);
         } else if ("agent_thought_chunk".equals(kind)) {
             final Map<String, Object> content = objectOrEmpty(update.get("content"));

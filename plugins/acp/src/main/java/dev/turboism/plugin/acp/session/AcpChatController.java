@@ -552,7 +552,7 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
 
     @Override
     public void agentText(final AcpClient source, final String sessionId, final String text) {
-        streamDispatch.sourceEvent(source, sessionId, new AcpStreamDispatch.AgentTextEvent(text));
+        streamDispatch.agentText(source, sessionId, text);
     }
 
     @Override
