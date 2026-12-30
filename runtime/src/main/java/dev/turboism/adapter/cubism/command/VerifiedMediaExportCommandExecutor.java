@@ -53,6 +53,9 @@ final class VerifiedMediaExportCommandExecutor {
         if (!hasAllRenderAliases(false)) return unavailable(command);
         final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
         if (mediaProfile == null) return unavailable(command);
+        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
+            return unavailable(command);
+        }
         final Path target = command.file();
         final Path outputDir;
         final String baseName;
@@ -76,6 +79,7 @@ final class VerifiedMediaExportCommandExecutor {
                         options.startFrame(),
                         options.endFrame(),
                         options.transparentBackground(),
+                        options.applyPhysicsAndMotionSync(),
                         false,
                         mediaProfile));
         if (session.immediateResult() != null) return session.immediateResult();
@@ -124,6 +128,9 @@ final class VerifiedMediaExportCommandExecutor {
         }
         final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
         if (mediaProfile == null) return unavailable(command);
+        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
+            return unavailable(command);
+        }
         return EdtDispatch.call("Cubism PNG sequence batch export", () -> {
             final BatchSceneExportPlanner.PlanOutcome plan =
                     VerifiedMotionCommandExecutor.planBatchSceneExport(ops, command, options.sceneScope(), null);
@@ -259,6 +266,9 @@ final class VerifiedMediaExportCommandExecutor {
         }
         final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
         if (mediaProfile == null) return VideoRenderStaging.immediate(unavailable(command));
+        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
+            return VideoRenderStaging.immediate(unavailable(command));
+        }
         if (options.includeAudio() && !hasAllAudioExportAliases()) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
@@ -272,6 +282,7 @@ final class VerifiedMediaExportCommandExecutor {
                         options.startFrame(),
                         options.endFrame(),
                         options.transparentBackground(),
+                        options.applyPhysicsAndMotionSync(),
                         options.includeAudio(),
                         mediaProfile));
         if (session.immediateResult() != null) return VideoRenderStaging.immediate(session.immediateResult());
@@ -338,6 +349,7 @@ final class VerifiedMediaExportCommandExecutor {
             final int requestedStartFrame,
             final int requestedEndFrame,
             final boolean transparentBackground,
+            final boolean applyPhysicsAndMotionSync,
             final boolean includeAudio,
             final MediaExportContractCatalog.MediaExportProfile mediaProfile) {
         final Object sceneDoc = ops.activeSceneDocument();
@@ -359,7 +371,12 @@ final class VerifiedMediaExportCommandExecutor {
             audioTracks = List.of();
         }
         final Object renderCtx = createRenderContext(
-                sceneDoc, bounds.width(), bounds.height(), transparentBackground, mediaProfile.renderContext());
+                sceneDoc,
+                bounds.width(),
+                bounds.height(),
+                transparentBackground,
+                applyPhysicsAndMotionSync,
+                mediaProfile.renderContext());
         if (renderCtx == null) return RenderSession.immediate(failed(command));
         try {
             final Object frameTime =
@@ -434,6 +451,9 @@ final class VerifiedMediaExportCommandExecutor {
         }
         final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
         if (mediaProfile == null || (options.includeAudio() && !hasAllAudioExportAliases())) {
+            return VideoRenderStaging.immediate(unavailable(command));
+        }
+        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
         final String containerExt =
@@ -766,9 +786,10 @@ final class VerifiedMediaExportCommandExecutor {
             }
 
             @Override
-            public Object createRenderContext(Object doc, int w, int h, boolean transparent) {
+            public Object createRenderContext(
+                    Object doc, int w, int h, boolean transparent, boolean applyPhysicsAndMotionSync) {
                 return VerifiedMediaExportCommandExecutor.this.createRenderContext(
-                        doc, w, h, transparent, mediaProfile.renderContext());
+                        doc, w, h, transparent, applyPhysicsAndMotionSync, mediaProfile.renderContext());
             }
 
             @Override
@@ -944,15 +965,11 @@ final class VerifiedMediaExportCommandExecutor {
             final int width,
             final int height,
             final boolean transparent,
+            final boolean applyPhysicsAndMotionSync,
             final MediaExportContractCatalog.RenderContextContract renderContextContract) {
-        if (renderContextContract.hasExtraBooleanArg()) {
-            return ops.callSites(ops.resolver)
-                    .newFileMediaRenderCtxCreate()
-                    .construct(sceneDoc, width, height, transparent, Boolean.FALSE, Boolean.FALSE);
-        }
-        return ops.callSites(ops.resolver)
-                .newFileMediaRenderCtxCreate()
-                .construct(sceneDoc, width, height, transparent, Boolean.FALSE);
+        final Object[] args = renderContextContract.buildArguments(
+                sceneDoc, width, height, transparent, applyPhysicsAndMotionSync, false);
+        return ops.callSites(ops.resolver).newFileMediaRenderCtxCreate().construct(args);
     }
 
     private MediaFrameExportPipeline.FrameSnapshot renderAndCaptureFrameOnEdt(
