@@ -13,5 +13,13 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "arm",
+    "className": "ControlAppearanceVerificationManifest",
+    "recordSlug": "ui-control-appearance",
+    "label": "control-appearance",
+    "javadoc": "Static trust roots for exact-version Cubism control-appearance selectors.",
+    "withSlice": false
   }
 }
