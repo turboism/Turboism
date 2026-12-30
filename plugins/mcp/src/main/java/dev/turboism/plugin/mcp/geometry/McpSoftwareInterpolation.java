@@ -211,36 +211,6 @@ public final class McpSoftwareInterpolation {
     }
 
     /**
-     * Evaluates N-D grid weights for scalar attributes (or linear/SNS-curve geometry).
-     * When {@code samples} contains {@code SNS_CURVE} axes, weights may include negative cubic
-     * spline coefficients whose sum is 1.0.
-     */
-    static <F> List<WeightedForm<F>> interpolateGridWeights(
-            final List<AxisSpec> axes,
-            final Map<List<Float>, String> cellToForm,
-            final Map<String, F> formByGuid,
-            final Map<String, McpSoftwarePoseEvaluator.ParameterSpec> parametersById,
-            final Map<String, String> guidToId,
-            final Map<String, Float> params) {
-        final int dim = axes.size();
-        final AxisSample[] samples = new AxisSample[dim];
-        for (int d = 0; d < dim; d++) {
-            final AxisSpec axis = axes.get(d);
-            final float value = resolveParameterValue(
-                    axis.guid(),
-                    axis.parameterId(),
-                    axis.minimum(),
-                    axis.defaultValue(),
-                    axis.maximum(),
-                    parametersById,
-                    guidToId,
-                    params);
-            samples[d] = sampleAxis(axis.keys(), value, axis.interpolation());
-        }
-        return collectWeightedForms(samples, cellToForm, formByGuid);
-    }
-
-    /**
      * Evaluates 2D point positions across an N-D keyform grid, honoring {@code ELLIPSE} circular-arc
      * interpolation on any axis configured with {@link ParameterInterpolation.Method#ELLIPSE} and
      * {@code SNS_CURVE} / {@code LINEAR} on all other axes.
