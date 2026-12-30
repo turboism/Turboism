@@ -8,8 +8,10 @@ import dev.turboism.sdk.cubism.core.OwnedDrawable;
 import dev.turboism.sdk.cubism.core.OwnedGlue;
 import dev.turboism.sdk.cubism.core.OwnedMoc;
 import dev.turboism.sdk.cubism.core.OwnedModel;
+import dev.turboism.sdk.cubism.core.OwnedOffscreenRendering;
 import dev.turboism.sdk.cubism.core.OwnedParameter;
 import dev.turboism.sdk.cubism.core.OwnedPart;
+import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
 import java.util.List;
 
 /** Retained owned handles recheck the plugin scope before native reads or evaluation. */
@@ -100,9 +102,21 @@ final class PermissionCheckedOwnedMoc implements OwnedMoc {
         }
 
         @Override
+        public List<OwnedOffscreenRendering> offscreenRenderings() {
+            check("offscreenRenderings");
+            return delegate.offscreenRenderings();
+        }
+
+        @Override
         public void update() {
             check("update");
             delegate.update();
+        }
+
+        @Override
+        public void partialUpdate(final OwnedPartialUpdateRequest request) {
+            check("partialUpdate");
+            delegate.partialUpdate(request);
         }
 
         @Override

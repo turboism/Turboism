@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.47` |
+| バージョン | `0.68.48` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 238 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 239 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -330,6 +330,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.presets` | ネイティブ Cubism MotionSync プリセットの一覧取得・読み取り・適用・管理を行います。 |
 | `turboism.motion_sync.io` | ユーザー承認済みファイルグラント経由で `.motionsync3.json` 設定をインポートおよびエクスポートします。 |
 | `turboism.motion_sync.ow_preview` | OWViewer でのライブ MotionSync プレビュー再生および診断を制御します。 |
+| `turboism.motion_sync.analyze_headless` | ネイティブ CRI MotionSync エンジンの情報を取得し、OWViewer を開かずに WAV 許可またはモノラル PCM サンプルから EDT 外でステートレスなヘッドレス音声解析を実行します。 |
 | `turboism.auto_yure.read` | ネイティブ Cubism 自動揺れ（`AutoYure`）バインディングと変形設定を読み取ります（Cubism `5.1.00+`）。 |
 | `turboism.auto_yure.apply` | `expectedState` CAS 検証と独立ネイティブ Undo で自動揺れ（`AutoYure`）バインディングを適用または削除します（Cubism `5.1.00+`）。 |
 | `turboism.deformer.auto_create` | 1 つのネイティブ Undo ステップで選択または指定された子オブジェクトを囲むサイズの Warp または Rotation デフォーマを作成します。 |
@@ -570,7 +571,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 238 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 239 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -655,6 +656,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.48
+
+- OWViewer を開かずにネイティブ CRI MotionSync エンジンの情報を取得し、WAV ファイル許可またはモノラル PCM サンプルから EDT 外でステートレスなヘッドレス音声解析を実行するツール（`turboism.motion_sync.analyze_headless`）を追加しました。
 
 ### 0.68.47
 

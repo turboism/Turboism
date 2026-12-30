@@ -304,7 +304,7 @@
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1365,
-        "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1182,
+        "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
@@ -325,7 +325,7 @@
         "cubism/editor/timeline/ProjectedScene.java": 1110,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1744,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1743,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
@@ -411,7 +411,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1852
+        "event/RuntimeEventBroker.java": 1788
       }
     },
     "diagnostics": { },
@@ -441,7 +441,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1188
+        "LocalPluginRuntime.java": 1187
       }
     },
     "keybinding": {

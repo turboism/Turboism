@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
+import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.ANALYZE_HEADLESS;
 import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.APPLY;
+import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.HEADLESS_OPERATIONS;
 import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.IO;
 import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.IO_OPERATIONS;
 import static dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.MAX_ID_LENGTH;
@@ -271,6 +273,64 @@ final class McpMotionSyncSchemas {
                 "Original Workflow Viewer MotionSync Audio Preview",
                 "Inspects and controls event-driven OWViewer OWData_MotionSync audio playback and analysis "
                         + "(state, load_audio via authorized WAV grant, control, and 5.2.00+ analyzed_result).",
+                inputSchema,
+                outputSchema);
+    }
+
+    static Map<String, Object> analyzeHeadlessDefinition() {
+        final Map<String, Object> inputSchema = object(
+                linked(
+                        entry("operation", Map.of("type", "string", "enum", HEADLESS_OPERATIONS)),
+                        entry("audioGrantId", text(MAX_ID_LENGTH)),
+                        entry("pcmSamples", Map.of("type", "array", "items", Map.of("type", "number"))),
+                        entry("sampleRate", Map.of("type", "integer", "minimum", 1)),
+                        entry("settingId", text(MAX_ID_LENGTH)),
+                        entry("setting", Map.of("type", "object")),
+                        entry("mapping", Map.of("type", "object")),
+                        entry("framesPerSecond", Map.of("type", "number")),
+                        entry("startFrame", nonNegativeInteger()),
+                        entry("endFrame", nonNegativeInteger()),
+                        entry("frameStep", Map.of("type", "integer", "minimum", 1)),
+                        entry("audioLevelEffectRatio", Map.of("type", "number"))),
+                List.of("operation"));
+        final Map<String, Object> engineVersionSchema = object(
+                linked(
+                        entry("major", nonNegativeInteger()),
+                        entry("minor", nonNegativeInteger()),
+                        entry("patch", nonNegativeInteger()),
+                        entry("versionNumber", nonNegativeInteger()),
+                        entry("displayString", Map.of("type", "string"))),
+                List.of("major", "minor", "patch", "versionNumber", "displayString"));
+        final Map<String, Object> analyzedFrameSchema = object(
+                linked(entry("frameIndex", nonNegativeInteger()), entry("parameterValues", Map.of("type", "object"))),
+                List.of("frameIndex", "parameterValues"));
+        final Map<String, Object> outputSchema = object(
+                linked(
+                        entry("ok", Map.of("type", "boolean")),
+                        entry("operation", Map.of("type", "string", "enum", HEADLESS_OPERATIONS)),
+                        entry("available", Map.of("type", "boolean")),
+                        entry("engineName", Map.of("type", "string")),
+                        entry("engineType", Map.of("type", "string")),
+                        entry("engineVersion", engineVersionSchema),
+                        entry("engineLoaded", Map.of("type", "boolean")),
+                        entry("sampleRate", nonNegativeInteger()),
+                        entry("bitDepth", nonNegativeInteger()),
+                        entry("framesPerSecond", Map.of("type", "number")),
+                        entry("totalFrameCount", nonNegativeInteger()),
+                        entry("startFrame", nonNegativeInteger()),
+                        entry("frameStep", Map.of("type", "integer", "minimum", 1)),
+                        entry("parameterIds", Map.of("type", "array", "items", text(MAX_ID_LENGTH))),
+                        entry("frames", Map.of("type", "array", "items", analyzedFrameSchema)),
+                        entry("capabilityNote", Map.of("type", "string")),
+                        entry("error", Map.of("type", "string")),
+                        entry("message", Map.of("type", "string"))),
+                List.of("ok"));
+        return readToolDefinition(
+                ANALYZE_HEADLESS,
+                "Headless Native MotionSync Audio Analysis",
+                "Queries native CRI MotionSync engine metadata (operation='engine_info') or performs "
+                        + "stateless headless audio analysis off-EDT (operation='analyze') from an authorized "
+                        + "WAV grant or mono PCM samples on Cubism 5.0.00–5.3.05 without opening OWViewer.",
                 inputSchema,
                 outputSchema);
     }
