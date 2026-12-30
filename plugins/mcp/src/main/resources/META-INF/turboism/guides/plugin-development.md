@@ -101,10 +101,13 @@ if parameter is not None:
 - Keep callbacks short. Use supported immutable snapshots and shared-memory arrays for bulk numerical data.
 - Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `83` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
 
-### 2.4 Async futures (`SdkFuture`) and host streams (`SdkInputStream`)
+### 2.4 Async futures (`SdkFuture`), host streams, closable proxies, and `Charset` mapping
 
 - **`SdkFuture`**: Asynchronous SDK methods such as `bake_physics_async` (`CubismModel.bakePhysicsAsync`) and `bake_motion_sync_async` (`CubismModel.bakeMotionSyncAsync`) return an `SdkFuture` so heavy simulation runs off the Swing EDT before committing keyframes in one native Undo step (calling synchronous `bake_physics` or `bake_motion_sync` on the Swing EDT throws `IllegalStateException`). `SdkFuture` supports `done()`, `cancelled()`, `result(timeout)`, `exception(timeout)`, `cancel()`, `add_done_callback(...)`, and `await`.
-- **`SdkInputStream`**: Host `java.io.InputStream` handles are exposed through `turboism._runtime.SdkInputStream`, a chunked, lifecycle-managed proxy supporting context-manager cleanup (`with stream:`), `read(size)`, `read_all_bytes()`, `close()`, and `closed`. Always close streams via `with stream:` or `close()` to release host handles.
+- **`SdkInputStream`**: Import from the root package (`from turboism import SdkInputStream`); do **not** import from the private internal module `turboism._runtime`. Host `java.io.InputStream` handles are exposed through `SdkInputStream`, a chunked, lifecycle-managed proxy supporting context-manager cleanup (`with stream:`), `read(size)`, `read_all_bytes()`, `close()`, and `closed`. Always close streams via `with stream:` or `close()` to release host handles.
+- **`SdkWritableStream`**: Import from the root package (`from turboism import SdkWritableStream`). Host `java.io.OutputStream` parameters map to the `SdkWritableStream` protocol, which defines `write(data: bytes, /)` so Python sinks (such as `io.BytesIO`, binary file objects, or custom writable objects implementing `write(data: bytes, /)`) receive streamed chunks directly from the host.
+- **`ClosableSdkObject`**: Import from the root package (`from turboism import ClosableSdkObject`). Remote host SDK handles implementing `AutoCloseable` / `Closeable` inherit from `ClosableSdkObject`, which provides `close()` and Python `with` context-manager cleanup (`__enter__` / `__exit__`).
+- **`java.nio.charset.Charset` mapping**: Java `java.nio.charset.Charset` parameters and return values map directly to Python `str` charset names (for example, `"UTF-8"`), encoded and decoded automatically by the gateway wire codec (`Charset.forName(...)` / `charset.name()`).
 
 ## 3. Write a Python plugin
 
@@ -327,6 +330,7 @@ class AngleToolsPlugin:
   - Python static SDK method calls are permission-checked by the gateway against the declarative manifest `scripts/python-sdk-static-permission-manifest.json` (`requiredAllPermissions`, `requiredAnyPermissions`, and `denyInNarrowed` rules; for example, `RuntimeAnimationExporter.*`, `RuntimeExportPreflightEngine.evaluate`, `DeformerContainmentValidator.*`, `ParameterMappingValidator.validateAll`, `ConditionalCanvasHint.whileTrue`, and blocking `PluginServices.of` in narrowed sessions).
   - `PluginContext.cubism()` and returned `CubismFacade` handles are permission-narrowed per session so undeclared model, project, export, or atlas calls fail closed with `CubismPermissionException`.
   - Host UI surface events (`HostTableEvent`, `HostPanelSurfaceEvent`) and their delivered surface handles (`HostTableSurface`, `HostPanelSurface`) enforce narrowed session surface permissions, separating read-only observation from write or mutation calls.
+  - **CSV model ID / parameter import permissions and `IMPORT_MODEL_IDS` lifecycle**: Executing `EditorFileCommand.CSV_IMPORT_MODEL_IDS` or `EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER` requires the `turboism.cubism.model.write` permission (in addition to file read permissions). `EditorFileCommand.CSV_IMPORT_MODEL_IDS` publishes `CubismOperation.IMPORT_MODEL_IDS` `Before`/`On`/`After` lifecycle events exclusively under `CubismOperationOrigin.TURBOISM_API` (via `RuntimeEditorCommandService`).
 
 ### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries
 

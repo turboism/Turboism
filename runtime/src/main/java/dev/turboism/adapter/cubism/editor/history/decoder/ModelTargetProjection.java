@@ -24,9 +24,6 @@ public final class ModelTargetProjection {
     private static final String ID_VALUE = "cubism.editor-model.id.value";
     private static final String PART_ID_VALUE = "cubism.editor-model.part-id.value";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
-    private static final String BRUSH_ID = "cubism.editor-model.art-path-brush.id";
-    private static final String BRUSH_GUID = "cubism.editor-model.art-path-brush.guid";
-    private static final String BRUSH_NAME = "cubism.editor-model.art-path-brush.name";
     private static final String SCENE_GUID = "cubism.editor-model.scene-source.guid";
     private static final String SCENE_NAME = "cubism.editor-model.scene-source.scene-name";
     private static final String TRACK_GUID = "cubism.editor-model.track-source.guid";

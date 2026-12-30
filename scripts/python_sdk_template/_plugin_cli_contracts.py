@@ -146,8 +146,12 @@ _REQUIRED_AST_RULE_KEYS = (
     "processModules",
     "osLikeModules",
     "ioLikeModules",
+    "partialSensitiveModules",
     "ioOpenAttrs",
     "asyncioProcessAttrs",
+    "asyncioNetworkAttrs",
+    "sysDynamicAttrs",
+    "operatorDynamicAttrs",
     "tempfileWriteAttrs",
     "osProcessAttrs",
     "filesystemModules",
@@ -635,8 +639,12 @@ _RECOMMENDED_PERMS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
 _PROCESS_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["processModules"])
 _OS_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["osLikeModules"])
 _IO_LIKE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["ioLikeModules"])
+_PARTIAL_SENSITIVE_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["partialSensitiveModules"])
 _IO_OPEN_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["ioOpenAttrs"])
 _ASYNCIO_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioProcessAttrs"])
+_ASYNCIO_NETWORK_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["asyncioNetworkAttrs"])
+_SYS_DYNAMIC_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["sysDynamicAttrs"])
+_OPERATOR_DYNAMIC_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["operatorDynamicAttrs"])
 _TEMPFILE_WRITE_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["tempfileWriteAttrs"])
 _OS_PROCESS_ATTRS: frozenset[str] = frozenset(_AST_RULE_SETS["osProcessAttrs"])
 _FILESYSTEM_MODULES: frozenset[str] = frozenset(_AST_RULE_SETS["filesystemModules"])
