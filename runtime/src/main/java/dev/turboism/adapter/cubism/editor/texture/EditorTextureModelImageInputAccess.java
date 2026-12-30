@@ -48,53 +48,14 @@ final class EditorTextureModelImageInputAccess {
     private static final String UNDO_LABEL_UPDATE_LAYER_INPUTS = "Turboism: Update Model Image Layer Inputs";
     private static final String UNDO_LABEL_SET_MEMO = "Turboism: Set Model Image Memo";
 
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String RAW_IMAGES = "cubism.editor-model.texture-manager.raw-images";
-    private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
-
     private static final String LAYERED_IMAGE_CLASS = "cubism.editor-model.layered-image.class";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
-    private static final String LAYERED_IMAGE_CHILDREN = "cubism.editor-model.layered-image.children";
     private static final String LAYER_ENTRY_CLASS = "cubism.editor-model.layer-entry.class";
-    private static final String LAYER_ENTRY_GUID = "cubism.editor-model.layer-entry.guid";
-    private static final String LAYER_GROUP_CLASS = "cubism.editor-model.layer-group.class";
-    private static final String LAYER_GROUP_CHILDREN = "cubism.editor-model.layer-group.children";
-    private static final String LAYER_CLASS = "cubism.editor-model.layer.class";
-
-    private static final String MODEL_IMAGE_NAME = "cubism.editor-model.model-image.name";
-    private static final String MODEL_IMAGE_WIDTH = "cubism.editor-model.model-image.width";
-    private static final String MODEL_IMAGE_HEIGHT = "cubism.editor-model.model-image.height";
-    private static final String MODEL_IMAGE_MEMO = "cubism.editor-model.model-image.memo";
-    private static final String MODEL_IMAGE_SET_MEMO = "cubism.editor-model.model-image.set-memo";
-    private static final String MODEL_IMAGE_RESET = "cubism.editor-model.model-image.reset";
-    private static final String MODEL_IMAGE_LINKED_RAW = "cubism.editor-model.model-image.linked-raw-image-guids";
-    private static final String MODEL_IMAGE_INPUT_FILTER_ENV = "cubism.editor-model.model-image.input-filter-env";
 
     private static final String FILTER_ENV_CLASS = "cubism.editor-model.model-image-filter-env.class";
-    private static final String FILTER_ENV_HAS_CURRENT =
-            "cubism.editor-model.model-image-filter-env.has-current-image-guid";
-    private static final String FILTER_ENV_CURRENT = "cubism.editor-model.model-image-filter-env.current-image-guid";
-    private static final String FILTER_ENV_SET_CURRENT =
-            "cubism.editor-model.model-image-filter-env.set-current-image-guid";
-    private static final String FILTER_ENV_HAS_LAYER_INPUT =
-            "cubism.editor-model.model-image-filter-env.has-layer-input-data";
-    private static final String FILTER_ENV_LAYER_INPUT = "cubism.editor-model.model-image-filter-env.layer-input-data";
 
     private static final String SELECTOR_MAP_CLASS = "cubism.editor-model.layer-selector-map.class";
-    private static final String SELECTOR_MAP_GET = "cubism.editor-model.layer-selector-map.get";
-    private static final String SELECTOR_MAP_IMAGE_INPUTS =
-            "cubism.editor-model.layer-selector-map.image-to-layer-input";
     private static final String LAYER_INPUT_CLASS = "cubism.editor-model.layer-input-data.class";
-    private static final String LAYER_INPUT_CREATE = "cubism.editor-model.layer-input-data.create";
-    private static final String LAYER_INPUT_LAYER = "cubism.editor-model.layer-input-data.layer";
-    private static final String LAYER_INPUT_AFFINE = "cubism.editor-model.layer-input-data.affine";
-    private static final String LAYER_INPUT_CLIPPING = "cubism.editor-model.layer-input-data.clipping-on-texture-px";
-    private static final String CAFFINE_CREATE = "cubism.editor-model.caffine.create";
 
-    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String UNDO_FORCE_REDO = "cubism.editor-model.texture-undo.force-redo";
-    private static final String LAYER_INPUT_UNDO_CREATE = "cubism.editor-model.texture-undo.layer-input.create";
-    private static final String UU_UNDO_INSTANCE = "cubism.editor-model.uu-undo.instance";
     private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
 
     private final VerifiedMemberResolver resolver;

@@ -1,8 +1,8 @@
 package dev.turboism.plugin.mcp;
 
-import dev.turboism.plugin.mcp.support.McpBridgeDiscovery;
 import dev.turboism.plugin.mcp.support.McpBridgeHelp;
 import dev.turboism.plugin.mcp.support.McpBridgeJson;
+import dev.turboism.plugin.mcp.support.McpCallTargetResolver;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,10 +52,7 @@ public final class TurboismMcpBridge {
 
     private static final Path EMBEDDED_STATE_DIR = Path.of("__TURBOISM_STATE_DIR__");
     private static final Duration ENDPOINT_WAIT = Duration.ofSeconds(30);
-    private static final String TOKEN_FILE = "mcp.token";
-    private static final String CONNECTION_FILE = "mcp-connection.json";
-    private static final String INSTANCES_DIR = "instances";
-    private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
+    private static final String BRIDGE_NOTICE_PREFIX = "turboism-mcp-bridge";
     private static final String INSTANCE_FLAG = "--instance";
     private static final String PROJECT_FLAG = "--project";
     private static final String ENDPOINT_FLAG = "--endpoint";
@@ -678,8 +675,7 @@ public final class TurboismMcpBridge {
     }
 
     private String readToken() throws IOException {
-        return Files.readString(stateDir.resolve(TOKEN_FILE), StandardCharsets.UTF_8)
-                .strip();
+        return McpCallTargetResolver.readToken(stateDir);
     }
 
     private boolean refreshToken() {
@@ -709,9 +705,8 @@ public final class TurboismMcpBridge {
     static String awaitEndpoint(
             final Path stateDir, final TargetSelector selector, final Duration timeout, final PrintStream notices)
             throws InterruptedException {
-        final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
-        return McpBridgeDiscovery.awaitEndpoint(
-                stateDir, effective.endpoint, effective.instance, effective.project, timeout, notices);
+        return McpCallTargetResolver.awaitEndpoint(
+                stateDir, toResolverSelector(selector), timeout, notices, BRIDGE_NOTICE_PREFIX);
     }
 
     private void refreshEndpoint() {
@@ -720,30 +715,36 @@ public final class TurboismMcpBridge {
     }
 
     static String validateLoopbackEndpoint(final String raw) {
-        return McpBridgeDiscovery.validateLoopbackEndpoint(raw);
+        return McpCallTargetResolver.validateLoopbackEndpoint(raw);
     }
 
     static String resolveEndpoint(final Path stateDir, final TargetSelector selector, final PrintStream notices) {
-        final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
-        return McpBridgeDiscovery.resolveEndpoint(
-                stateDir, effective.endpoint, effective.instance, effective.project, notices);
+        return McpCallTargetResolver.resolveEndpoint(
+                stateDir, toResolverSelector(selector), notices, BRIDGE_NOTICE_PREFIX);
     }
 
     static List<InstanceEntry> discoverLiveInstances(final Path stateDir) {
-        return McpBridgeDiscovery.discoverLiveInstances(stateDir).stream()
+        return McpCallTargetResolver.discoverLiveInstances(stateDir).stream()
                 .map(InstanceEntry::from)
                 .toList();
     }
 
     static List<InstanceEntry> discoverLiveInstancesWithFallback(final Path stateDir) {
-        return McpBridgeDiscovery.discoverLiveInstancesWithFallback(stateDir).stream()
+        return McpCallTargetResolver.discoverLiveInstancesWithFallback(stateDir).stream()
                 .map(InstanceEntry::from)
                 .toList();
     }
 
     static String formatInstancesJson(final List<InstanceEntry> instances) {
-        return McpBridgeDiscovery.formatInstancesJson(
-                instances.stream().map(InstanceEntry::toDiscovered).toList());
+        return McpCallTargetResolver.formatInstancesJson(
+                instances.stream().map(InstanceEntry::toResolverEntry).toList());
+    }
+
+    private static McpCallTargetResolver.TargetSelector toResolverSelector(final TargetSelector selector) {
+        if (selector == null) {
+            return McpCallTargetResolver.TargetSelector.NONE;
+        }
+        return new McpCallTargetResolver.TargetSelector(selector.endpoint, selector.instance, selector.project);
     }
 
     static final class TargetSelector {
@@ -831,23 +832,23 @@ public final class TurboismMcpBridge {
             this.docRelativePath = docRelativePath;
         }
 
-        static InstanceEntry from(final McpBridgeDiscovery.DiscoveredInstance d) {
+        static InstanceEntry from(final McpCallTargetResolver.InstanceEntry d) {
             return new InstanceEntry(
-                    d.instanceId,
-                    d.pid,
-                    d.processStartInstant,
-                    d.endpoint,
-                    d.preferredPort,
-                    d.portFallback,
-                    d.startedAt,
-                    d.lastActiveAt,
-                    d.docId,
-                    d.docName,
-                    d.docRelativePath);
+                    d.instanceId(),
+                    d.pid(),
+                    d.processStartInstant(),
+                    d.endpoint(),
+                    d.preferredPort(),
+                    d.portFallback(),
+                    d.startedAt(),
+                    d.lastActiveAt(),
+                    d.docId(),
+                    d.docName(),
+                    d.docRelativePath());
         }
 
-        McpBridgeDiscovery.DiscoveredInstance toDiscovered() {
-            return new McpBridgeDiscovery.DiscoveredInstance(
+        McpCallTargetResolver.InstanceEntry toResolverEntry() {
+            return new McpCallTargetResolver.InstanceEntry(
                     instanceId,
                     pid,
                     processStartInstant,
