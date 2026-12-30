@@ -1014,6 +1014,7 @@ def _parse_class_method_code(
         i += 1
 
     def utf8(idx: int) -> str:
+        """Return the UTF-8 string entry at constant-pool index ``idx``."""
         return cp[idx][1]
 
     pos += 6  # access, this, super
@@ -1055,9 +1056,11 @@ def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[
     """Decode JVM bytecode into (opcode, resolved_operand) tuples."""
 
     def utf8(idx: int) -> str:
+        """Return the UTF-8 string entry at constant-pool index ``idx``."""
         return cp[idx][1]
 
     def member_ref(idx: int) -> tuple[str, str, str]:
+        """Resolve a Fieldref/Methodref/InterfaceMethodref constant-pool entry to (owner, name, desc)."""
         _, c_idx, nt_idx = cp[idx]
         _, n_idx, d_idx = cp[nt_idx]
         return utf8(cp[c_idx][1]), utf8(n_idx), utf8(d_idx)
@@ -1214,6 +1217,7 @@ def _verify_editor_swing_history_undo_semantics(
         class_alias: str,
         field_specs: tuple[tuple[str, str, str, str], ...],
     ) -> None:
+        """Verify that a movie-track undo edit's <init>, redo(), and undo() bytecode matches its selectors."""
         cls_sel = by_alias.get(class_alias)
         if cls_sel is None:
             failures.append(f"{filename}: missing required selector {class_alias!r} on {version}")
