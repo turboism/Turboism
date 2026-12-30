@@ -58,7 +58,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -785,17 +784,6 @@ final class NativePhysicsPresetStore {
             float angleMin,
             float angleDefault,
             float angleMax) {}
-
-    private static void deleteQuietly(final Path tempFile) {
-        if (tempFile == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(tempFile);
-        } catch (IOException ignored) {
-            // Temp preset cleanup is best-effort; the store already holds the merged state.
-        }
-    }
 
     /** Live preset store plus the factory snapshot that marks built-in entries. */
     record Catalog(
