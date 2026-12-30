@@ -1,0 +1,45 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.object",
+  "className": "GeneratedEditorObjectRenameCallSites",
+  "description": "Prebound verified call-site handle table for EditorObjectHierarchyEditAccess multi-object rename.",
+  "strictAccessors": true,
+  "entries": {
+    "completePackUpdateParameterPalette": {
+      "alias": "cubism.editor-model.complete-pack.update-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateVisibleLockHierarchy": {
+      "alias": "cubism.editor-model.model-source.update-visible-lock-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceName": {
+      "alias": "cubism.editor-model.parameter-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceSetName": {
+      "alias": "cubism.editor-model.parameter-source.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceCreateUndoForBasicSettings": {
+      "alias": "cubism.editor-model.part-source.create-undo-for-basic-settings",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceLocalName": {
+      "alias": "cubism.editor-model.part-source.local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetLocalName": {
+      "alias": "cubism.editor-model.part-source.set-local-name",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

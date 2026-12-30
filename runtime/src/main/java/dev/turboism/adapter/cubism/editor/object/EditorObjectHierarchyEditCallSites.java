@@ -157,13 +157,6 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     final VerifiedMethodCallSite drawableSourceSetId;
     final VerifiedMethodCallSite deformerSourceSetId;
     final VerifiedMethodCallSite glueSourceSetId;
-    final VerifiedMethodCallSite partSourceLocalName;
-    final VerifiedMethodCallSite partSourceSetLocalName;
-    final VerifiedMethodCallSite partSourceCreateUndoForBasicSettings;
-    final VerifiedMethodCallSite modelSourceUpdateVisibleLockHierarchy;
-    final VerifiedMethodCallSite parameterSourceName;
-    final VerifiedMethodCallSite parameterSourceSetName;
-    final VerifiedMethodCallSite completePackUpdateParameterPalette;
 
     private EditorObjectHierarchyEditCallSites(
             final VerifiedCallSiteBundle bundle, final EditorObjectCallSites constructors) {
@@ -344,16 +337,6 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.drawableSourceSetId = bundle.bindOptional("cubism.editor-model.drawable-source.set-id");
         this.deformerSourceSetId = bundle.bindOptional("cubism.editor-model.deformer-source.set-id");
         this.glueSourceSetId = bundle.bindOptional("cubism.editor-model.glue-source.set-id");
-        this.partSourceLocalName = bundle.bindOptional("cubism.editor-model.part-source.local-name");
-        this.partSourceSetLocalName = bundle.bindOptional("cubism.editor-model.part-source.set-local-name");
-        this.partSourceCreateUndoForBasicSettings =
-                bundle.bindOptional("cubism.editor-model.part-source.create-undo-for-basic-settings");
-        this.modelSourceUpdateVisibleLockHierarchy =
-                bundle.bindOptional("cubism.editor-model.model-source.update-visible-lock-hierarchy");
-        this.parameterSourceName = bundle.bindOptional("cubism.editor-model.parameter-source.name");
-        this.parameterSourceSetName = bundle.bindOptional("cubism.editor-model.parameter-source.set-name");
-        this.completePackUpdateParameterPalette =
-                bundle.bindOptional("cubism.editor-model.complete-pack.update-parameter");
     }
 
     static EditorObjectHierarchyEditCallSites bind(final VerifiedMemberResolver resolver) {
@@ -1034,37 +1017,6 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
 
     private static VerifiedAccessException resolutionError(final String alias, final String message) {
         return new VerifiedAccessException(alias, VerifiedAccessException.FailureKind.RESOLUTION, message, null);
-    }
-
-    VerifiedMethodCallSite partSourceLocalName() {
-        return require(partSourceLocalName, "cubism.editor-model.part-source.local-name");
-    }
-
-    VerifiedMethodCallSite partSourceSetLocalName() {
-        return require(partSourceSetLocalName, "cubism.editor-model.part-source.set-local-name");
-    }
-
-    VerifiedMethodCallSite partSourceCreateUndoForBasicSettings() {
-        return require(
-                partSourceCreateUndoForBasicSettings, "cubism.editor-model.part-source.create-undo-for-basic-settings");
-    }
-
-    VerifiedMethodCallSite modelSourceUpdateVisibleLockHierarchy() {
-        return require(
-                modelSourceUpdateVisibleLockHierarchy,
-                "cubism.editor-model.model-source.update-visible-lock-hierarchy");
-    }
-
-    VerifiedMethodCallSite parameterSourceName() {
-        return require(parameterSourceName, "cubism.editor-model.parameter-source.name");
-    }
-
-    VerifiedMethodCallSite parameterSourceSetName() {
-        return require(parameterSourceSetName, "cubism.editor-model.parameter-source.set-name");
-    }
-
-    VerifiedMethodCallSite completePackUpdateParameterPalette() {
-        return require(completePackUpdateParameterPalette, "cubism.editor-model.complete-pack.update-parameter");
     }
 
     EditorObjectCallSites constructors() {

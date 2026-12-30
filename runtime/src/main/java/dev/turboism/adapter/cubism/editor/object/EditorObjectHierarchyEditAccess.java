@@ -1123,14 +1123,14 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             requireRenameAuthorized();
         }
         if (hasPart) {
-            handles().partSourceLocalName();
-            handles().partSourceSetLocalName();
-            handles().partSourceCreateUndoForBasicSettings();
-            handles().modelSourceUpdateVisibleLockHierarchy();
+            renameHandles().partSourceLocalName();
+            renameHandles().partSourceSetLocalName();
+            renameHandles().partSourceCreateUndoForBasicSettings();
+            renameHandles().modelSourceUpdateVisibleLockHierarchy();
         }
         if (hasParameter) {
-            handles().parameterSourceName();
-            handles().parameterSourceSetName();
+            renameHandles().parameterSourceName();
+            renameHandles().parameterSourceSetName();
             handles().constructors().newSimpleUndoCreate();
         }
         currentGuard.requireCurrent(identity, model);
@@ -1196,7 +1196,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                                         "cubism.editor-model.complete-pack.update-part-palette",
                                         kindLabel(target.kind()));
                             case PART -> {
-                                final Object partUndo = handles()
+                                final Object partUndo = renameHandles()
                                         .partSourceCreateUndoForBasicSettings()
                                         .invoke(target.source(), action);
                                 requireUndoAccepted(edit, partUndo, "Part");
@@ -1216,7 +1216,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                 if (updateVisibleLock) {
-                                    handles()
+                                    renameHandles()
                                             .modelSourceUpdateVisibleLockHierarchy()
                                             .invoke(modelSource);
                                 }
@@ -1229,7 +1229,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                                             .appControllerCompletePack()
                                             .invoke(app);
                                     if (completePack != null) {
-                                        handles()
+                                        renameHandles()
                                                 .completePackUpdateParameterPalette()
                                                 .invoke(completePack, Boolean.TRUE);
                                         if (!refreshPartsPalette) {
@@ -1251,13 +1251,17 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                                         .parameterControllableSourceSetLocalName()
                                         .invoke(target.source(), target.replacementName());
                             case PART ->
-                                handles().partSourceSetLocalName().invoke(target.source(), target.replacementName());
+                                renameHandles()
+                                        .partSourceSetLocalName()
+                                        .invoke(target.source(), target.replacementName());
                             case PARAMETER ->
-                                handles().parameterSourceSetName().invoke(target.source(), target.replacementName());
+                                renameHandles()
+                                        .parameterSourceSetName()
+                                        .invoke(target.source(), target.replacementName());
                         }
                     }
                     if (updateVisibleLock) {
-                        handles().modelSourceUpdateVisibleLockHierarchy().invoke(modelSource);
+                        renameHandles().modelSourceUpdateVisibleLockHierarchy().invoke(modelSource);
                     }
                 })
                 .verifyApplied(() -> {
@@ -1278,8 +1282,8 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                 switch (target.kind()) {
                     case DEFORMER, ART_MESH ->
                         handles().parameterControllableSourceLocalName().invoke(target.source());
-                    case PART -> handles().partSourceLocalName().invoke(target.source());
-                    case PARAMETER -> handles().parameterSourceName().invoke(target.source());
+                    case PART -> renameHandles().partSourceLocalName().invoke(target.source());
+                    case PARAMETER -> renameHandles().parameterSourceName().invoke(target.source());
                 };
         if (raw == null) {
             return target.id();
