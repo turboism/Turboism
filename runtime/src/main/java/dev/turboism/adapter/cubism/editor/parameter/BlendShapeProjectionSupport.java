@@ -107,8 +107,16 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
     }
 
     Object currentEditBaseMap(TargetKeyContext ctx, Object targetSet) {
-        return call(
-                MORPH_TARGET_EDIT_BASE_MAP, nativeMorphTarget(targetSet, ctx.paramGuid(), ctx.targetGuid(), ctx.key()));
+        Object morphTarget = nativeMorphTarget(targetSet, ctx.paramGuid(), ctx.targetGuid(), ctx.key());
+        var selector = resolver.verifiedSelector(MORPH_TARGET_EDIT_BASE_MAP);
+        if (selector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD) {
+            try (var handle = resolver.bindField(MORPH_TARGET_EDIT_BASE_MAP)) {
+                return handle.read(morphTarget);
+            }
+        }
+        try (var handle = resolver.bind(MORPH_TARGET_EDIT_BASE_MAP)) {
+            return handle.invoke(morphTarget);
+        }
     }
 
     Map<ParameterId, Float> readEditBaseParametersOrEmpty(Object baseMap, ParameterIndex parameterIndex) {

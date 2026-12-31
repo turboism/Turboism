@@ -161,7 +161,8 @@ public final class EditorArtPathPointBindingAccess {
 
         final Object targetMeshSource = findArtMeshSource(modelSource, targetArtMeshId);
         validateSurfacePointOnArtMesh(targetMeshSource, targetArtMeshId, surfacePoint);
-        final Object targetMeshGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", targetMeshSource);
+        final Object targetMeshGuid = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artMeshSourceGuid, targetMeshSource);
         if (targetMeshGuid == null) {
             throw unavailable("Target ArtMesh has no native GUID: " + targetArtMeshId.value());
         }
@@ -187,16 +188,20 @@ public final class EditorArtPathPointBindingAccess {
                 .refusalLabel(action)
                 .admit((edit, transactionLabel) -> admitExtensionUndo(edit, extension, action))
                 .mutate(() -> {
-                    final Object pit = resolver.construct(
-                            "cubism.editor-model.art-mesh-point-in-triangle.create",
+                    final Object pit = EditorArtPathReadViews.CALL_SITES.instantiate(
+                            resolver,
+                            GeneratedEditorArtPathCallSites::artMeshPointInTriangleCreate,
                             Integer.valueOf(surfacePoint.vertexIndex1()),
                             Float.valueOf(surfacePoint.weight1()),
                             Integer.valueOf(surfacePoint.vertexIndex2()),
                             Float.valueOf(surfacePoint.weight2()),
                             Integer.valueOf(surfacePoint.vertexIndex3()),
                             Float.valueOf(surfacePoint.weight3()));
-                    final Object bindingData = resolver.construct(
-                            "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create", targetMeshGuid, pit);
+                    final Object bindingData = EditorArtPathReadViews.CALL_SITES.instantiate(
+                            resolver,
+                            GeneratedEditorArtPathCallSites::artPathPointToArtMeshBindingDataCreate,
+                            targetMeshGuid,
+                            pit);
                     putBindingEntry(bindingMap, pointGuid, bindingData);
                 })
                 .verifyApplied(() -> readBindings(modelSource, current.source()).stream()
@@ -358,7 +363,8 @@ public final class EditorArtPathPointBindingAccess {
         final Map<String, ArtMeshId> artMeshByGuid = artMeshIdsByGuid(modelSource);
         final List<ArtPathPointBinding> result = new ArrayList<>();
         for (int index = 0; index < points.size(); index++) {
-            final Object pointGuid = resolver.invoke("cubism.editor-model.art-path-point.id", points.get(index));
+            final Object pointGuid = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointId, points.get(index));
             if (pointGuid == null) {
                 continue;
             }
@@ -366,12 +372,12 @@ public final class EditorArtPathPointBindingAccess {
             if (bindingData == null) {
                 continue;
             }
-            if (!resolver.isInstance(
-                    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.class", bindingData)) {
+            if (!EditorArtPathReadViews.CALL_SITES.matchesType(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointToArtMeshBindingDataClass, bindingData)) {
                 throw unavailable("Editor ArtPath point-binding entry type is invalid.");
             }
-            final Object meshGuid =
-                    resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-binding-data.guid", bindingData);
+            final Object meshGuid = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointToArtMeshBindingDataGuid, bindingData);
             final Optional<String> meshGuidText = guidText(meshGuid);
             if (meshGuidText.isEmpty()) {
                 continue;
@@ -380,28 +386,38 @@ public final class EditorArtPathPointBindingAccess {
             if (targetMeshId == null) {
                 continue;
             }
-            final Object pit = resolver.invoke(
-                    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.point-in-triangle", bindingData);
-            if (pit == null || !resolver.isInstance("cubism.editor-model.art-mesh-point-in-triangle.class", pit)) {
+            final Object pit = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver,
+                    GeneratedEditorArtPathCallSites::artPathPointToArtMeshBindingDataPointInTriangle,
+                    bindingData);
+            if (pit == null
+                    || !EditorArtPathReadViews.CALL_SITES.matchesType(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTriangleClass, pit)) {
                 throw unavailable("Editor ArtPath point-binding PointInTriangle is invalid.");
             }
             final int v1 = integer(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-1", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTrianglePtIndex1, pit),
                     "PointInTriangle ptIndex1");
             final float w1 = number(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-1", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTriangleWeight1, pit),
                     "PointInTriangle weight1");
             final int v2 = integer(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-2", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTrianglePtIndex2, pit),
                     "PointInTriangle ptIndex2");
             final float w2 = number(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-2", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTriangleWeight2, pit),
                     "PointInTriangle weight2");
             final int v3 = integer(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-3", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTrianglePtIndex3, pit),
                     "PointInTriangle ptIndex3");
             final float w3 = number(
-                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-3", pit),
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::artMeshPointInTriangleWeight3, pit),
                     "PointInTriangle weight3");
             result.add(new ArtPathPointBinding(
                     index, guidText(pointGuid), targetMeshId, new TriangleSurfacePoint(v1, w1, v2, w2, v3, w3)));
@@ -410,14 +426,18 @@ public final class EditorArtPathPointBindingAccess {
     }
 
     private List<?> defaultFormPoints(final Object artPathSource) {
-        final Object form = resolver.invoke("cubism.editor-model.art-path-source.default-key-form", artPathSource);
+        final Object form = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artPathSourceDefaultKeyForm, artPathSource);
         if (form == null) {
             throw unavailable("Editor ArtPath default keyform is unavailable.");
         }
         final List<?> points = list(
-                resolver.invoke("cubism.editor-model.art-path-form.positions", form), "Editor ArtPath control points");
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver, GeneratedEditorArtPathCallSites::artPathFormPositions, form),
+                "Editor ArtPath control points");
         for (Object point : points) {
-            if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+            if (!EditorArtPathReadViews.CALL_SITES.matchesType(
+                    resolver, GeneratedEditorArtPathCallSites::artPathPointClass, point)) {
                 throw unavailable("Editor ArtPath control point type is invalid.");
             }
         }
@@ -426,12 +446,17 @@ public final class EditorArtPathPointBindingAccess {
 
     private Object findExtension(final Object artPathSource) {
         final List<?> extensions = list(
-                resolver.invoke("cubism.editor-model.parameter-controllable-source.extensions", artPathSource),
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver,
+                        GeneratedEditorArtPathCallSites::parameterControllableSourceExtensions,
+                        artPathSource),
                 "Editor ArtPath extensions");
         for (Object extension : extensions) {
             if (extension != null
-                    && resolver.isInstance(
-                            "cubism.editor-model.art-path-point-to-art-mesh-extension.class", extension)) {
+                    && EditorArtPathReadViews.CALL_SITES.matchesType(
+                            resolver,
+                            GeneratedEditorArtPathCallSites::artPathPointToArtMeshExtensionClass,
+                            extension)) {
                 return extension;
             }
         }
@@ -443,10 +468,11 @@ public final class EditorArtPathPointBindingAccess {
         if (existing != null) {
             return existing;
         }
-        final Object created =
-                resolver.construct("cubism.editor-model.art-path-point-to-art-mesh-extension.create", artPathSource);
-        resolver.invoke(
-                "cubism.editor-model.parameter-controllable-source.add-extension",
+        final Object created = EditorArtPathReadViews.CALL_SITES.instantiate(
+                resolver, GeneratedEditorArtPathCallSites::artPathPointToArtMeshExtensionCreate, artPathSource);
+        EditorArtPathReadViews.CALL_SITES.call(
+                resolver,
+                GeneratedEditorArtPathCallSites::parameterControllableSourceAddExtension,
                 artPathSource,
                 created,
                 Integer.valueOf(-1));
@@ -454,8 +480,8 @@ public final class EditorArtPathPointBindingAccess {
     }
 
     private Map<?, ?> bindingMap(final Object extension) {
-        final Object raw =
-                resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-extension.bindings", extension);
+        final Object raw = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artPathPointToArtMeshExtensionBindings, extension);
         if (!(raw instanceof Map<?, ?> map)) {
             throw unavailable("Editor ArtPath point-binding map is unavailable.");
         }
@@ -490,35 +516,45 @@ public final class EditorArtPathPointBindingAccess {
     }
 
     private void admitExtensionUndo(final Object edit, final Object extension, final String action) {
-        final Object handler =
-                resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-extension.handler", extension);
+        final Object handler = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artPathPointToArtMeshExtensionHandler, extension);
         if (handler == null) {
             throw unavailable("Editor ArtPath point-binding Undo handler is unavailable.");
         }
-        final Object undoable = resolver.invoke(
-                "cubism.editor-model.art-path-point-to-art-mesh-extension-handler.create-undo", handler, action);
+        final Object undoable = EditorArtPathReadViews.CALL_SITES.call(
+                resolver,
+                GeneratedEditorArtPathCallSites::artPathPointToArtMeshExtensionHandlerCreateUndo,
+                handler,
+                action);
         if (undoable == null) {
             throw unavailable("Editor ArtPath point-binding Undo entry could not be constructed.");
         }
-        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undoable);
+        final Object accepted = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::undoAdd, edit, undoable);
         EditorAuthoringWrite.requireUndoAccepted(accepted, action);
     }
 
     private Map<String, ArtMeshId> artMeshIdsByGuid(final Object modelSource) {
         final List<?> meshes = list(
-                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource),
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver, GeneratedEditorArtPathCallSites::modelSourceAllArtMeshes, modelSource),
                 "Editor ArtMesh source collection");
         final Map<String, ArtMeshId> byGuid = new HashMap<>(meshes.size());
         for (Object mesh : meshes) {
-            if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", mesh)) {
+            if (!EditorArtPathReadViews.CALL_SITES.matchesType(
+                    resolver, GeneratedEditorArtPathCallSites::artMeshSourceClass, mesh)) {
                 throw unavailable("Editor ArtMesh source type is invalid.");
             }
-            final Optional<String> guid = guidText(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mesh));
+            final Optional<String> guid = guidText(EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::artMeshSourceGuid, mesh));
             if (guid.isEmpty()) {
                 continue;
             }
-            final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", mesh);
-            final Object rawId = idObj == null ? null : resolver.invoke("cubism.editor-model.id.value", idObj);
+            final Object idObj = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::parameterControllableSourceId, mesh);
+            final Object rawId = idObj == null
+                    ? null
+                    : EditorArtPathReadViews.CALL_SITES.call(resolver, GeneratedEditorArtPathCallSites::idValue, idObj);
             if (rawId instanceof String idText && !idText.isBlank()) {
                 byGuid.put(guid.orElseThrow(), new ArtMeshId(idText));
             }
@@ -528,14 +564,19 @@ public final class EditorArtPathPointBindingAccess {
 
     private Object findArtMeshSource(final Object modelSource, final ArtMeshId targetArtMeshId) {
         final List<?> meshes = list(
-                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource),
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver, GeneratedEditorArtPathCallSites::modelSourceAllArtMeshes, modelSource),
                 "Editor ArtMesh source collection");
         for (Object mesh : meshes) {
-            if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", mesh)) {
+            if (!EditorArtPathReadViews.CALL_SITES.matchesType(
+                    resolver, GeneratedEditorArtPathCallSites::artMeshSourceClass, mesh)) {
                 throw unavailable("Editor ArtMesh source type is invalid.");
             }
-            final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", mesh);
-            final Object rawId = idObj == null ? null : resolver.invoke("cubism.editor-model.id.value", idObj);
+            final Object idObj = EditorArtPathReadViews.CALL_SITES.call(
+                    resolver, GeneratedEditorArtPathCallSites::parameterControllableSourceId, mesh);
+            final Object rawId = idObj == null
+                    ? null
+                    : EditorArtPathReadViews.CALL_SITES.call(resolver, GeneratedEditorArtPathCallSites::idValue, idObj);
             if (rawId instanceof String idText && idText.equals(targetArtMeshId.value())) {
                 return mesh;
             }
@@ -546,7 +587,8 @@ public final class EditorArtPathPointBindingAccess {
     private void validateSurfacePointOnArtMesh(
             final Object meshSource, final ArtMeshId meshId, final TriangleSurfacePoint surfacePoint) {
         final float[] positions = floats(
-                resolver.invoke("cubism.editor-model.art-mesh-source.positions", meshSource),
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver, GeneratedEditorArtPathCallSites::artMeshSourcePositions, meshSource),
                 "Editor ArtMesh positions");
         final int vertexCount = positions.length / 2;
         final int v1 = surfacePoint.vertexIndex1();
@@ -565,7 +607,9 @@ public final class EditorArtPathPointBindingAccess {
                     + vertexCount);
         }
         final int[] indices = ints(
-                resolver.invoke("cubism.editor-model.art-mesh-source.indices", meshSource), "Editor ArtMesh indices");
+                EditorArtPathReadViews.CALL_SITES.call(
+                        resolver, GeneratedEditorArtPathCallSites::artMeshSourceIndices, meshSource),
+                "Editor ArtMesh indices");
         if (indices.length < 3 || indices.length % 3 != 0) {
             throw new IllegalArgumentException("Target ArtMesh " + meshId.value() + " has no valid triangles.");
         }
@@ -599,7 +643,8 @@ public final class EditorArtPathPointBindingAccess {
     }
 
     private Object requirePointGuid(final Object point, final int pointIndex) {
-        final Object guid = resolver.invoke("cubism.editor-model.art-path-point.id", point);
+        final Object guid = EditorArtPathReadViews.CALL_SITES.call(
+                resolver, GeneratedEditorArtPathCallSites::artPathPointId, point);
         if (guid == null) {
             throw new IllegalStateException("ArtPath control point at index " + pointIndex + " has no native GUID.");
         }
@@ -614,7 +659,8 @@ public final class EditorArtPathPointBindingAccess {
             final String trimmed = text.trim();
             return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
         }
-        final Object raw = resolver.invoke("cubism.editor-model.guid.value", guid);
+        final Object raw =
+                EditorArtPathReadViews.CALL_SITES.call(resolver, GeneratedEditorArtPathCallSites::guidValue, guid);
         if (raw instanceof String text) {
             final String trimmed = text.trim();
             return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);

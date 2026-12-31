@@ -56,7 +56,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
             EditorAuthoringWriter writer,
             EditorAuthoringTransactionCoordinator coordinator,
             Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
-            EditorParameterCallSites sharedCallSites) {
+            GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
         this.paramCallSites = sharedCallSites;
         this.target = target;

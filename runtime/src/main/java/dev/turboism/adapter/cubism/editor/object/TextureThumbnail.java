@@ -74,7 +74,10 @@ final class TextureThumbnail {
     }
 
     static double[] uvToPixelAffine(
-            final EditorObjectReadCallSites handles, final Object cached, final int rawWidth, final int rawHeight) {
+            final GeneratedEditorObjectReadCallSites handles,
+            final Object cached,
+            final int rawWidth,
+            final int rawHeight) {
         try {
             final Object affine = handles.cachedImageRaw01ToCached01().invoke(cached);
             if (affine == null) return null;

@@ -21,7 +21,7 @@ import java.util.Optional;
 /** Read-only decoder for stored Cubism 5.0+ ArtPath authoring snapshots. Caller must validate on the Editor thread. */
 public final class EditorArtPathAuthoringReadAccess {
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final EditorAuthoringGridReader gridReader;
 
     /**
@@ -31,7 +31,7 @@ public final class EditorArtPathAuthoringReadAccess {
      */
     public EditorArtPathAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 

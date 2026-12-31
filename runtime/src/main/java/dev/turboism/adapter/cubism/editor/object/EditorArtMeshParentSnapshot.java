@@ -12,7 +12,7 @@ import java.util.Map;
 /** Before image for the native reparent handler, which eagerly transforms every stored form. */
 final class EditorArtMeshParentSnapshot {
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final Object source;
     private final ArtMeshId id;
     private final ArtMeshAuthoringSnapshot before;
@@ -22,7 +22,7 @@ final class EditorArtMeshParentSnapshot {
 
     public EditorArtMeshParentSnapshot(final VerifiedMemberResolver resolver, final ArtMeshId id, final Object source) {
         this.resolver = resolver;
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.source = source;
         this.id = id;
         if (!available(resolver))

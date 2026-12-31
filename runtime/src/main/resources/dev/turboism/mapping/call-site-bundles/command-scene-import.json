@@ -1,0 +1,160 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedSceneImportCallSites",
+  "description": "Prebound host call sites, field handles, constructors, and class checks for scene import.",
+  "strictAccessors": true,
+  "entries": {
+    "animationClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.animation.class",
+      "optional": true
+    },
+    "animationContentAddScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.add-scene",
+      "optional": true
+    },
+    "animationContentCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.complete-pack",
+      "optional": true
+    },
+    "animationContentDeleteScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.delete-scene",
+      "optional": true
+    },
+    "animationContentSceneDocs": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.scene-docs",
+      "optional": true
+    },
+    "animationContentUpdateLastModified": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation-content.update-last-modified",
+      "optional": true
+    },
+    "animationScenes": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.scenes",
+      "optional": true
+    },
+    "completePackUpdateManager": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.complete-pack.update-manager",
+      "optional": true
+    },
+    "copyParamCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.copy-param.create",
+      "optional": true
+    },
+    "copyParamDrive": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.copy-param.drive",
+      "optional": true
+    },
+    "copyParamModeNewGuid": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.copy-param.mode-new-guid",
+      "optional": true
+    },
+    "groupUndoAddEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.group-undo.add-edit",
+      "optional": true
+    },
+    "guidValue": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.guid.value",
+      "optional": true
+    },
+    "importSceneInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.import-scene.instance",
+      "optional": true
+    },
+    "importSceneRebindResources": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.import-scene.rebind-resources",
+      "optional": true
+    },
+    "sceneDocEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-doc.edit-mode",
+      "optional": true
+    },
+    "sceneEditModeBeginEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.begin-edit",
+      "optional": true
+    },
+    "sceneEditModeEndEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.end-edit",
+      "optional": true
+    },
+    "sceneEditModeIsEditing": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-edit-mode.is-editing",
+      "optional": true
+    },
+    "sceneSourceDeepCopy": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.deep-copy",
+      "optional": true
+    },
+    "sceneSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.guid",
+      "optional": true
+    },
+    "sceneSourceSceneName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.scene-name",
+      "optional": true
+    },
+    "sceneSourceSetTag": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.set-tag",
+      "optional": true
+    },
+    "sceneSourceTag": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.scene-source.tag",
+      "optional": true
+    },
+    "serializeGetXmlFromFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.serialize.get-xml-from-file",
+      "optional": true
+    },
+    "serializeInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.serialize.instance",
+      "optional": true
+    },
+    "serializeReadXml": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.serialize.read-xml",
+      "optional": true
+    },
+    "undoFactoryCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.undo-factory.create",
+      "optional": true
+    },
+    "undoFactoryInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.undo-factory.instance",
+      "optional": true
+    },
+    "updateManagerUpdateScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.update-manager.update-scene",
+      "optional": true
+    }
+  }
+}

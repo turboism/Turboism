@@ -19,141 +19,164 @@ final class EditorObjectSharedCallSitesTest {
     private static final String OWNER = SampleHost.class.getName().replace('.', '/');
 
     @Test
-    void objectSubCallSitesReuseSharedObjectCallSitesWithoutClosingIt() {
+    void objectSubCallSitesCloseIndependentlyWithoutClosingSharedObjectCallSites() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
-            assertEquals(0, shared.boundHandleCount());
+        try (GeneratedEditorObjectCallSites shared = GeneratedEditorObjectCallSites.bind(resolver)) {
+            assertFalse(shared.isClosed());
 
-            final EditorObjectReadCallSites readSites = EditorObjectReadCallSites.bind(resolver, shared);
-            assertSame(shared, readSites.constructors());
+            final GeneratedEditorObjectReadCallSites readSites = GeneratedEditorObjectReadCallSites.bind(resolver);
             readSites.close();
+            assertTrue(readSites.isClosed());
             assertFalse(
-                    shared.isClosed(), "Closing EditorObjectReadCallSites must not close shared EditorObjectCallSites");
+                    shared.isClosed(),
+                    "Closing GeneratedEditorObjectReadCallSites must not close shared GeneratedEditorObjectCallSites");
 
-            final EditorObjectWriteCallSites writeSites = EditorObjectWriteCallSites.bind(resolver, shared);
-            assertSame(shared, writeSites.constructors());
+            final GeneratedEditorObjectWriteCallSites writeSites = GeneratedEditorObjectWriteCallSites.bind(resolver);
             writeSites.close();
+            assertTrue(writeSites.isClosed());
             assertFalse(
                     shared.isClosed(),
-                    "Closing EditorObjectWriteCallSites must not close shared EditorObjectCallSites");
+                    "Closing GeneratedEditorObjectWriteCallSites must not close shared GeneratedEditorObjectCallSites");
 
-            final EditorObjectHierarchyEditCallSites hierarchySites =
-                    EditorObjectHierarchyEditCallSites.bind(resolver, shared);
-            assertSame(shared, hierarchySites.constructors());
+            final GeneratedEditorObjectHierarchyEditCallSites hierarchySites =
+                    GeneratedEditorObjectHierarchyEditCallSites.bind(resolver);
             hierarchySites.close();
+            assertTrue(hierarchySites.isClosed());
             assertFalse(
                     shared.isClosed(),
-                    "Closing EditorObjectHierarchyEditCallSites must not close shared EditorObjectCallSites");
+                    "Closing GeneratedEditorObjectHierarchyEditCallSites must not close shared GeneratedEditorObjectCallSites");
 
             assertEquals("app", shared.appControllerInstanceStatic().invokeStatic());
-            assertEquals(1, shared.boundHandleCount());
         }
     }
 
     @Test
-    void standaloneObjectSubCallSitesCloseTheirOwnedObjectCallSites() {
+    void standaloneObjectSubCallSitesCloseTheirOwnedConstructors() {
         final VerifiedMemberResolver resolver = createResolver();
 
-        final EditorObjectReadCallSites readSites = EditorObjectReadCallSites.bind(resolver);
-        final EditorObjectCallSites ownedRead = readSites.constructors();
+        final GeneratedEditorObjectReadCallSites readSites = GeneratedEditorObjectReadCallSites.bind(resolver);
+        final var ownedRead = readSites.constructors().appControllerInstanceStatic();
         readSites.close();
-        assertTrue(ownedRead.isClosed());
+        assertTrue(readSites.isClosed());
+        assertThrows(VerifiedAccessException.class, ownedRead::invokeStatic);
 
-        final EditorObjectWriteCallSites writeSites = EditorObjectWriteCallSites.bind(resolver);
-        final EditorObjectCallSites ownedWrite = writeSites.constructors();
+        final GeneratedEditorObjectWriteCallSites writeSites = GeneratedEditorObjectWriteCallSites.bind(resolver);
+        final var ownedWrite = writeSites.constructors().appControllerInstanceStatic();
         writeSites.close();
-        assertTrue(ownedWrite.isClosed());
+        assertTrue(writeSites.isClosed());
+        assertThrows(VerifiedAccessException.class, ownedWrite::invokeStatic);
 
-        final EditorObjectHierarchyEditCallSites hierarchySites = EditorObjectHierarchyEditCallSites.bind(resolver);
-        final EditorObjectCallSites ownedHierarchy = hierarchySites.constructors();
+        final GeneratedEditorObjectHierarchyEditCallSites hierarchySites =
+                GeneratedEditorObjectHierarchyEditCallSites.bind(resolver);
+        final var ownedHierarchy = hierarchySites.constructors().appControllerInstanceStatic();
         hierarchySites.close();
-        assertTrue(ownedHierarchy.isClosed());
+        assertTrue(hierarchySites.isClosed());
+        assertThrows(VerifiedAccessException.class, ownedHierarchy::invokeStatic);
     }
 
     @Test
     void objectSubmodulesLeaveSharedObjectCallSitesOpenWhenClosed() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
+        try (GeneratedEditorObjectCallSites shared = GeneratedEditorObjectCallSites.bind(resolver)) {
             final EditorObjectReadCore core =
                     new EditorObjectReadCore(resolver, (id, model) -> {}, null, null, null, shared);
-            assertSame(shared, core.handles().constructors());
+            core.handles();
             core.close();
             assertFalse(shared.isClosed());
 
             final EditorObjectWriteAccess writeAccess =
                     new EditorObjectWriteAccess(resolver, null, null, null, null, null, shared);
-            assertSame(shared, writeAccess.handles().constructors());
+            writeAccess.handles();
             writeAccess.close();
             assertFalse(shared.isClosed());
 
             final EditorObjectHierarchyEditAccess hierarchyAccess =
                     new EditorObjectHierarchyEditAccess(resolver, (id, model) -> {}, null, null, shared);
-            assertSame(shared, hierarchyAccess.handles().constructors());
+            hierarchyAccess.handles();
             hierarchyAccess.close();
             assertFalse(shared.isClosed());
         }
     }
 
     @Test
-    void readCallSitesDelegatesSharedSelectorsLazilyAndRejectsAfterClose() {
+    void readCallSitesPrebindsSharedSelectorsAndRejectsAfterClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        final EditorObjectReadCallSites readSites = EditorObjectReadCallSites.bind(resolver);
-        assertEquals("app", readSites.appControllerInstance().invokeStatic());
-        assertSame(readSites.appControllerInstance(), readSites.appControllerInstance());
+        final GeneratedEditorObjectReadCallSites readSites = GeneratedEditorObjectReadCallSites.bind(resolver);
+        final var appInstance = readSites.appControllerInstance();
+        assertEquals("app", appInstance.invokeStatic());
+        assertSame(appInstance, readSites.appControllerInstance());
         assertThrows(VerifiedAccessException.class, readSites::floatColorAlpha);
-        assertThrows(VerifiedAccessException.class, () -> readSites.sourceFlagSite("cubism.editor-model.unknown"));
-        assertThrows(VerifiedAccessException.class, () -> readSites.glueTargetSite("cubism.editor-model.unknown"));
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> EditorObjectCallSiteRouting.sourceFlagSite(readSites, "cubism.editor-model.unknown"));
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> EditorObjectCallSiteRouting.glueTargetSite(readSites, "cubism.editor-model.unknown"));
 
         readSites.close();
-        assertThrows(VerifiedAccessException.class, readSites::appControllerInstance);
+        assertTrue(readSites.isClosed());
+        assertThrows(VerifiedAccessException.class, appInstance::invokeStatic);
     }
 
     @Test
-    void writeCallSitesDelegatesSharedAndConstructorsLazilyAndRejectsAfterClose() {
+    void writeCallSitesPrebindsSharedAndConstructorsAndRejectsAfterClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
-            final EditorObjectWriteCallSites writeSites = EditorObjectWriteCallSites.bind(resolver, shared);
-            assertEquals("app", writeSites.appControllerInstance().invokeStatic());
-            assertSame(writeSites.appControllerInstance(), writeSites.appControllerInstance());
-            assertEquals("positions", writeSites.artMeshSourcePositions().invoke(new SampleHost()));
-            assertSame(writeSites.artMeshSourcePositions(), shared.artMeshSourcePositions());
+        try (GeneratedEditorObjectCallSites shared = GeneratedEditorObjectCallSites.bind(resolver)) {
+            final GeneratedEditorObjectWriteCallSites writeSites = GeneratedEditorObjectWriteCallSites.bind(resolver);
+            final var appInstance = writeSites.appControllerInstance();
+            final var positions = writeSites.artMeshSourcePositions();
+            assertEquals("app", appInstance.invokeStatic());
+            assertSame(appInstance, writeSites.appControllerInstance());
+            assertEquals("positions", positions.invoke(new SampleHost()));
             assertThrows(VerifiedAccessException.class, writeSites::artMeshSourceSetPositions);
             assertThrows(
-                    VerifiedAccessException.class, () -> writeSites.sourceFlagWriteSite("cubism.editor-model.unknown"));
-            assertThrows(VerifiedAccessException.class, () -> writeSites.opacitySite("cubism.editor-model.unknown"));
-            assertThrows(VerifiedAccessException.class, () -> writeSites.colorSite("cubism.editor-model.unknown"));
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.sourceFlagWriteSite(writeSites, "cubism.editor-model.unknown"));
+            assertThrows(
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.opacitySite(writeSites, "cubism.editor-model.unknown"));
+            assertThrows(
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.colorSite(writeSites, "cubism.editor-model.unknown"));
 
             writeSites.close();
             assertFalse(shared.isClosed());
-            assertThrows(VerifiedAccessException.class, writeSites::appControllerInstance);
-            assertThrows(VerifiedAccessException.class, writeSites::artMeshSourcePositions);
+            assertTrue(writeSites.isClosed());
+            assertThrows(VerifiedAccessException.class, appInstance::invokeStatic);
+            assertThrows(VerifiedAccessException.class, () -> positions.invoke(new SampleHost()));
         }
     }
 
     @Test
-    void hierarchyEditCallSitesDelegatesSharedAndConstructorsLazilyAndRejectsAfterClose() {
+    void hierarchyEditCallSitesPrebindsSharedAndConstructorsAndRejectsAfterClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
-            final EditorObjectHierarchyEditCallSites hierarchySites =
-                    EditorObjectHierarchyEditCallSites.bind(resolver, shared);
-            assertEquals("app", hierarchySites.appControllerInstance().invokeStatic());
-            assertSame(hierarchySites.appControllerInstance(), hierarchySites.appControllerInstance());
-            assertEquals("canvas", hierarchySites.coordTypeCanvas().invokeStatic());
-            assertSame(hierarchySites.coordTypeCanvas(), shared.coordTypeCanvasStatic());
+        try (GeneratedEditorObjectCallSites shared = GeneratedEditorObjectCallSites.bind(resolver)) {
+            final GeneratedEditorObjectHierarchyEditCallSites hierarchySites =
+                    GeneratedEditorObjectHierarchyEditCallSites.bind(resolver);
+            final var appInstance = hierarchySites.appControllerInstance();
+            final var coordCanvas = hierarchySites.coordTypeCanvas();
+            assertEquals("app", appInstance.invokeStatic());
+            assertSame(appInstance, hierarchySites.appControllerInstance());
+            assertEquals("canvas", coordCanvas.invokeStatic());
             assertThrows(VerifiedAccessException.class, hierarchySites::modelSourceRootPart);
             assertThrows(
-                    VerifiedAccessException.class, () -> hierarchySites.keyformsSite("cubism.editor-model.unknown"));
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.keyformsSite(hierarchySites, "cubism.editor-model.unknown"));
             assertThrows(
-                    VerifiedAccessException.class, () -> hierarchySites.registeredSite("cubism.editor-model.unknown"));
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.registeredSite(hierarchySites, "cubism.editor-model.unknown"));
             assertThrows(
-                    VerifiedAccessException.class, () -> hierarchySites.paletteSite("cubism.editor-model.unknown"));
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.paletteSite(hierarchySites, "cubism.editor-model.unknown"));
             assertThrows(
-                    VerifiedAccessException.class, () -> hierarchySites.idSetterSite("cubism.editor-model.unknown"));
+                    VerifiedAccessException.class,
+                    () -> EditorObjectCallSiteRouting.idSetterSite(hierarchySites, "cubism.editor-model.unknown"));
 
             hierarchySites.close();
             assertFalse(shared.isClosed());
-            assertThrows(VerifiedAccessException.class, hierarchySites::appControllerInstance);
-            assertThrows(VerifiedAccessException.class, hierarchySites::coordTypeCanvas);
+            assertTrue(hierarchySites.isClosed());
+            assertThrows(VerifiedAccessException.class, appInstance::invokeStatic);
+            assertThrows(VerifiedAccessException.class, coordCanvas::invokeStatic);
         }
     }
 

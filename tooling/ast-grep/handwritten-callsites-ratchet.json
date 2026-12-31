@@ -1,32 +1,7 @@
 {
   "schemaVersion": 1,
   "description": "Strictly non-increasing ratchet locking legacy handwritten *CallSites.java and *CallSiteTable.java files and line counts in runtime/src/main/java. New handwritten *CallSites.java or *CallSiteTable.java files are forbidden; declare JSON manifests under runtime/src/main/resources/dev/turboism/mapping/call-site-bundles/ instead.",
-  "maxFileCount": 24,
-  "maxTotalLines": 14854,
-  "files": {
-    "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandBaseCallSites.java": 900,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandCallSites.java": 907,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCsvEngineCallSites.java": 207,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedSceneImportCallSites.java": 89,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/command/modeling/VerifiedModelingScaleCallSites.java": 319,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreCallSiteTable.java": 674,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorCoreCallSites.java": 395,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorCoreDocumentCallSites.java": 415,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorCoreModelCallSites.java": 387,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/host/EditorDynamicCallSiteTable.java": 567,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectCallSites.java": 992,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectHierarchyEditCallSites.java": 703,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectReadCallSites.java": 790,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/EditorObjectWriteCallSites.java": 470,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/parameter/EditorParameterCallSites.java": 1196,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/texture/EditorTextureCallSites.java": 1210,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/EditorTimelineCallSites.java": 196,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineEditLifecycleCallSites.java": 397,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineParameterGroupCallSites.java": 168,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelinePasteParameterCallSites.java": 62,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelinePointCurveCallSites.java": 61,
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline/TimelineSceneMovieCallSites.java": 785
-  }
+  "maxFileCount": 0,
+  "maxTotalLines": 0,
+  "files": { }
 }

@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -55,6 +56,11 @@ import java.util.function.Supplier;
  * active model generation on every access so stale handles fail closed.</p>
  */
 public final class EditorArtPathReadViews {
+
+    static final CallSiteScope<GeneratedEditorArtPathCallSites> CALL_SITES = new CallSiteScope<>(
+            GeneratedEditorArtPathCallSites::bind,
+            GeneratedEditorArtPathCallSites::isClosed,
+            GeneratedEditorArtPathCallSites::close);
 
     private final VerifiedMemberResolver resolver;
     private final EditorCurrentGuard currentGuard;
@@ -223,13 +229,19 @@ public final class EditorArtPathReadViews {
         @Override
         public float getOpacity() {
             final Object form = core.artPathForm(model, current().source());
-            return number(resolver.invoke("cubism.editor-model.drawable-form.opacity", form), "ArtPath opacity");
+            return number(
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::drawableFormOpacity, form),
+                    "ArtPath opacity");
         }
 
         @Override
         public int drawOrder() {
             final Object form = core.artPathForm(model, current().source());
-            return integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtPath draw order");
+            return integer(
+                    EditorArtPathReadViews.CALL_SITES.call(
+                            resolver, GeneratedEditorArtPathCallSites::drawableFormDrawOrder, form),
+                    "ArtPath draw order");
         }
 
         @Override
@@ -639,7 +651,8 @@ public final class EditorArtPathReadViews {
                             final ModelObjectReference parentRef = parent.orElseThrow();
                             if (parentRef.kind() == ModelObjectKind.PART) {
                                 final List<?> parts = EditorObjectReadCore.list(
-                                        resolver.invoke("cubism.editor-model.model-source.parts", source),
+                                        EditorArtPathReadViews.CALL_SITES.call(
+                                                resolver, GeneratedEditorArtPathCallSites::modelSourceParts, source),
                                         "Editor Part collection");
                                 Object foundPart = null;
                                 for (Object part : parts) {

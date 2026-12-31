@@ -67,7 +67,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
     private static final int MAX_HIT_AREAS = 256;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final Function<Path, byte[]> nizimaCmo3Reader;
@@ -94,18 +94,18 @@ public final class EditorMocExportAccess implements AutoCloseable {
     EditorMocExportAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this(resolver, modelGuard, sharedCallSites, EditorMocExportAccess::readNizimaSourceCmo3Bytes);
     }
 
     EditorMocExportAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
-            final EditorCoreCallSites sharedCallSites,
+            final GeneratedEditorCoreCallSites sharedCallSites,
             final Function<Path, byte[]> nizimaCmo3Reader) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.nizimaCmo3Reader = Objects.requireNonNull(nizimaCmo3Reader, "nizimaCmo3Reader");
     }
@@ -316,10 +316,16 @@ public final class EditorMocExportAccess implements AutoCloseable {
         }
         // The exporter copy supplies the IDs and names that match the exported MOC.
         final var exportedModelSelector = resolver.verifiedSelector(EXPORTED_MODEL);
-        final Object exportedModel =
-                exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD
-                        ? callSites.officialExportExportedModelField().read(result)
-                        : callSites.officialExportExportedModel().invoke(result);
+        final Object exportedModel;
+        if (exportedModelSelector.kind() == dev.turboism.mapping.verification.StaticSelector.Kind.FIELD) {
+            try (var handle = resolver.bindField(EXPORTED_MODEL)) {
+                exportedModel = handle.read(result);
+            }
+        } else {
+            try (var handle = resolver.bind(EXPORTED_MODEL)) {
+                exportedModel = handle.invoke(result);
+            }
+        }
         final Object formatter = callSites.newOfficialExportDisplayInfoCreate().construct();
         final Object value = supportsArtMeshNameToggle()
                 ? callSites
@@ -854,14 +860,12 @@ public final class EditorMocExportAccess implements AutoCloseable {
     }
 
     private NizimaSourceHandle resolveNizimaSourceHandle(final Object source) {
-        final Object document =
-                callSites.shared.officialExportModelSourceDocument().invoke(source);
+        final Object document = callSites.officialExportModelSourceDocument().invoke(source);
         if (document == null) {
             throw new IllegalStateException(
                     "Official NIZIMA export requires an active modeling document with a saved .cmo3 file.");
         }
-        final Object rawFile =
-                callSites.shared.officialExportModelingDocumentFile().invoke(document);
+        final Object rawFile = callSites.officialExportModelingDocumentFile().invoke(document);
         if (!(rawFile instanceof File file)) {
             throw new IllegalStateException("Official NIZIMA export requires a saved .cmo3 document on disk.");
         }

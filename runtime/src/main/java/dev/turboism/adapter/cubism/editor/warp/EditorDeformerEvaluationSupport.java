@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -17,7 +17,7 @@ import javax.swing.SwingUtilities;
 /** Shared EDT checks, read authorization diagnostics, and evaluation metadata readers for deformers. */
 final class EditorDeformerEvaluationSupport {
 
-    static final EditorCallSiteScope<GeneratedEditorWarpCallSites> WARP_CALL_SITES = new EditorCallSiteScope<>(
+    static final CallSiteScope<GeneratedEditorWarpCallSites> WARP_CALL_SITES = new CallSiteScope<>(
             GeneratedEditorWarpCallSites::bind,
             GeneratedEditorWarpCallSites::isClosed,
             GeneratedEditorWarpCallSites::close);

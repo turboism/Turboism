@@ -78,7 +78,7 @@ public final class ExtendedInterpolationSync {
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .CAPABILITY_ID,
                         VERIFIED_REBUILD_ALIASES)) {
-            EditorObjectCallSites.withHandles(resolver, handles -> {
+            EditorObjectCallSiteScope.withHandles(resolver, handles -> {
                 handles.extendedInterpolationSetupForms().invoke(extension, Boolean.FALSE, Boolean.FALSE);
                 handles.extendedInterpolationUpdateForms().invoke(extension, Boolean.TRUE);
                 return null;
@@ -112,7 +112,7 @@ public final class ExtendedInterpolationSync {
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .CAPABILITY_ID,
                         VERIFIED_UNDO_ALIASES)) {
-            EditorObjectCallSites.withHandles(resolver, handles -> {
+            EditorObjectCallSiteScope.withHandles(resolver, handles -> {
                 final Object extUndo = handles.newSimpleUndoCreate().construct(label, extension, null);
                 handles.undoAdd().invoke(groupUndo, extUndo, Boolean.TRUE);
                 return null;
@@ -210,7 +210,7 @@ public final class ExtendedInterpolationSync {
             return direct;
         }
         try {
-            return EditorObjectCallSites.withHandles(resolver, handles -> {
+            return EditorObjectCallSiteScope.withHandles(resolver, handles -> {
                 final Object result =
                         handles.parameterControllableSourceExtensions().invoke(controllableSource);
                 if (!(result instanceof List<?> extensions)) {

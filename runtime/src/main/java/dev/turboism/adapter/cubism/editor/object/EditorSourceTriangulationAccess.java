@@ -12,7 +12,7 @@ import java.util.Objects;
 /** No source, document, selection, evaluator or Undo object is passed to this engine. */
 public final class EditorSourceTriangulationAccess {
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
 
     /**
      * Creates a new editor source triangulation access instance.
@@ -21,7 +21,7 @@ public final class EditorSourceTriangulationAccess {
      */
     public EditorSourceTriangulationAccess(VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver);
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
     }
 
     /**

@@ -1,0 +1,95 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.core",
+  "className": "GeneratedCoreProviderCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Core version probe, MOC metadata, and owned-MOC lifecycle operations.",
+  "strictAccessors": true,
+  "entries": {
+    "coreVersionClass": {
+      "alias": "cubism.core.version.class",
+      "kind": "class",
+      "optional": true
+    },
+    "getLatestMocVersion": {
+      "alias": "cubism.core.live2d.get-latest-moc-version",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "getMajor": {
+      "alias": "cubism.core.version.major",
+      "kind": "method",
+      "optional": true
+    },
+    "getMinor": {
+      "alias": "cubism.core.version.minor",
+      "kind": "method",
+      "optional": true
+    },
+    "getMocVersion": {
+      "alias": "cubism.core.live2d.get-moc-version",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "getPatch": {
+      "alias": "cubism.core.version.patch",
+      "kind": "method",
+      "optional": true
+    },
+    "getVersion": {
+      "alias": "cubism.core.live2d.get-version",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "hasMocConsistency": {
+      "alias": "cubism.core.live2d.has-moc-consistency",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "mocClass": {
+      "alias": "cubism.core.moc.class",
+      "kind": "class",
+      "optional": true
+    },
+    "mocClose": {
+      "alias": "cubism.core.moc.close",
+      "kind": "method",
+      "optional": true
+    },
+    "mocGetNativeHandle": {
+      "alias": "cubism.core.moc.get-native-handle",
+      "kind": "method",
+      "optional": true
+    },
+    "mocInstantiate": {
+      "alias": "cubism.core.moc.instantiate",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "mocInstantiateModel": {
+      "alias": "cubism.core.moc.instantiate-model",
+      "kind": "method",
+      "optional": true
+    },
+    "modelClass": {
+      "alias": "cubism.core.model.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelClose": {
+      "alias": "cubism.core.model.close",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetNativeHandle": {
+      "alias": "cubism.core.model.get-native-handle",
+      "kind": "method",
+      "optional": true
+    },
+    "modelUpdate": {
+      "alias": "cubism.core.model.update",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

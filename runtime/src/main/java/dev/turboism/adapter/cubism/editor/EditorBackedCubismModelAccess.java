@@ -16,17 +16,17 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.model.RuntimeModelTemplateProvider;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
-import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
+import dev.turboism.adapter.cubism.editor.parameter.GeneratedEditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess;
 import dev.turboism.adapter.cubism.editor.part.EditorPartStructureAccess;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
-import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
+import dev.turboism.adapter.cubism.editor.texture.GeneratedEditorTextureCallSites;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -115,10 +115,10 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             final String sessionIdentity,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.parameterCallSites = EditorParameterCallSites.open(this.resolver);
-        this.objectCallSites = EditorObjectCallSites.open(this.resolver);
-        this.textureCallSites = EditorTextureCallSites.open(this.resolver);
-        this.coreCallSites = EditorCoreCallSites.open(this.resolver);
+        this.parameterCallSites = GeneratedEditorParameterCallSites.bind(this.resolver);
+        this.objectCallSites = GeneratedEditorObjectCallSites.bind(this.resolver);
+        this.textureCallSites = GeneratedEditorTextureCallSites.bind(this.resolver);
+        this.coreCallSites = GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGeneration = new EditorModelGeneration(
                 resolver,
                 Requirements.text(sessionIdentity, "sessionIdentity"),

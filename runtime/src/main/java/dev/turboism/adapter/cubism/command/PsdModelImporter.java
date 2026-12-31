@@ -657,8 +657,10 @@ final class PsdModelImporter {
             if (postParseFailure != null) {
                 return postParseFailure;
             }
-            final Object editMode =
-                    ops.callSites(txResolver).methodByAlias(editModeAlias).invoke(document);
+            final Object editMode = (MODEL_DOC_EDIT_MODE.equals(editModeAlias)
+                            ? ops.callSites(txResolver).modelingDocumentEditMode()
+                            : ops.callSites(txResolver).canvasEditMode())
+                    .invoke(document);
             final UndoPositionReader undoPosReader = resolveUndoPositionReader(ops, useEditorModelTx);
             final Integer undoPosBefore = undoPosReader == null ? null : undoPosReader.read(document, editMode);
             final Object groupUndo = useEditorModelTx
@@ -948,8 +950,10 @@ final class PsdModelImporter {
         if (currentModelSource != expectedModelSource) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
-        final Object editMode =
-                ops.callSites(txResolver).methodByAlias(editModeAlias).invoke(expectedDocument);
+        final Object editMode = (MODEL_DOC_EDIT_MODE.equals(editModeAlias)
+                        ? ops.callSites(txResolver).modelingDocumentEditMode()
+                        : ops.callSites(txResolver).canvasEditMode())
+                .invoke(expectedDocument);
         if (editMode == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }

@@ -90,7 +90,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.core = core;

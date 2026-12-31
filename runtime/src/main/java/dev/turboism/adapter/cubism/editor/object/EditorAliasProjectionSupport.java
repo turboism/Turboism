@@ -55,18 +55,18 @@ abstract class EditorAliasProjectionSupport {
     static final int MAX_BATCH_TARGETS = 4096;
 
     VerifiedMemberResolver resolver;
-    volatile EditorObjectCallSites callSites;
+    volatile GeneratedEditorObjectCallSites callSites;
     boolean ownsCallSites = true;
 
-    EditorObjectCallSites handles() {
-        EditorObjectCallSites current = callSites;
+    GeneratedEditorObjectCallSites handles() {
+        GeneratedEditorObjectCallSites current = callSites;
         if (current != null && !current.isClosed()) {
             return current;
         }
         synchronized (this) {
             current = callSites;
             if (current == null || current.isClosed()) {
-                current = EditorObjectCallSites.open(resolver);
+                current = GeneratedEditorObjectCallSites.bind(resolver);
                 callSites = current;
                 ownsCallSites = true;
             }
@@ -75,7 +75,7 @@ abstract class EditorAliasProjectionSupport {
     }
 
     void closeCallSites() {
-        final EditorObjectCallSites current = callSites;
+        final GeneratedEditorObjectCallSites current = callSites;
         callSites = null;
         if (ownsCallSites && current != null) {
             current.close();
