@@ -84,11 +84,11 @@ public final class VerifiedReinitPairElisionInstaller implements VerifiedHookIns
 
     private static List<WeaveTarget> targets(
             final ReviewedHostContract.Bound<String> contract, final WeaveSource source) throws Exception {
-        final Class<?> target = source.load(ReinitPairElisionTransformer.OWNER);
-        final var transformer =
-                new ReinitPairElisionTransformer(source.loader(), source.artifact(), source.referenceBytes(target));
+        final var transformer = new ReinitPairElisionTransformer(
+                source.loader(), source.artifact(), source.referenceBytes(ReinitPairElisionTransformer.OWNER));
         contract.requireUnchanged(source.artifact());
-        return List.of(WeaveTarget.single(target, transformer, 1, transformer::matches, transformer::failure));
+        return List.of(source.target(
+                ReinitPairElisionTransformer.OWNER, transformer, 1, transformer::matches, transformer::failure));
     }
 
     @Override

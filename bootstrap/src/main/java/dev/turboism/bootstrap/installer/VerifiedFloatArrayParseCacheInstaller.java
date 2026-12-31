@@ -92,12 +92,12 @@ public final class VerifiedFloatArrayParseCacheInstaller implements VerifiedHook
 
     private static List<WeaveTarget> targets(
             final ReviewedHostContract.Bound<String> contract, final WeaveSource source) throws Exception {
-        final Class<?> target = source.load(FloatArrayParseTransformer.TARGET);
+        final String target = FloatArrayParseTransformer.TARGET;
         final FloatArrayParseTransformer transformer =
                 new FloatArrayParseTransformer(source.loader(), source.artifact(), source.referenceBytes(target));
         contract.requireUnchanged(source.artifact());
         return List.of(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.target(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     @Override

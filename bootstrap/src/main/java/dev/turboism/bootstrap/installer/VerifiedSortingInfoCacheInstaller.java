@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.sorting.MeshContainerLookupTransformer;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
@@ -140,23 +139,23 @@ public final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
 
     private static List<WeaveTarget> targets(final SortingInfoCacheTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> sortingOwner = source.load(SortingInfoCacheTarget.SORTING_OWNER);
-        final Class<?> meshRendererOwner = source.load(SortingInfoCacheTarget.MESH_RENDERER_OWNER);
+        final String sortingOwner = SortingInfoCacheTarget.SORTING_OWNER;
+        final String meshRendererOwner = SortingInfoCacheTarget.MESH_RENDERER_OWNER;
         for (final SortingInfoCacheTarget.Dep dep : target.dependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final SortingInfoCacheTransformer sortingTransformer = new SortingInfoCacheTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(sortingOwner), target);
         final MeshContainerLookupTransformer containerTransformer = new MeshContainerLookupTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(meshRendererOwner));
         return List.of(
-                WeaveTarget.single(
+                source.target(
                         sortingOwner,
                         sortingTransformer,
                         EXPECTED_MATCHES,
                         sortingTransformer::matches,
                         sortingTransformer::failure),
-                WeaveTarget.single(
+                source.target(
                         meshRendererOwner,
                         containerTransformer,
                         EXPECTED_MATCHES,
