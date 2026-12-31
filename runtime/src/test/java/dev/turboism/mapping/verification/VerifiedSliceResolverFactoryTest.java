@@ -44,6 +44,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.PROTECTED_EXPORT, "protected-export"),
             Map.entry(SliceRegistry.SHAPE_COPY_PASTE, "shape-copy-paste"),
             Map.entry(SliceRegistry.STATUS_BAR, "ui-status-bar"),
+            Map.entry(SliceRegistry.TEMP_SNAPSHOT, "temp-snapshot"),
             Map.entry(SliceRegistry.TOP_MENU, "ui-top-menu"),
             Map.entry(SliceRegistry.WORKSPACE_CONTROL, "workspace-control"));
 

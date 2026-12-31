@@ -6107,6 +6107,14 @@
                 "return_annotation": "_sdk_cubism_skinning.SkinningWeightTransferService"
               }
             ],
+            "temp_snapshots": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_tempsnapshot.ModelingTempSnapshotService"
+              }
+            ],
             "templates": [
               {
                 "is_async": false,
@@ -7549,6 +7557,7 @@
         "skinning",
         "template",
         "temporarydeform",
+        "tempsnapshot",
         "textureatlas",
         "transaction",
         "warp",
@@ -12968,6 +12977,42 @@
                 "SAVE"
               ]
             },
+            "SAVE_TEMP_SNAP_SHOT_0": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 222,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SAVE_TEMP_SNAP_SHOT_0"
+              ]
+            },
+            "SAVE_TEMP_SNAP_SHOT_1": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 223,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SAVE_TEMP_SNAP_SHOT_1"
+              ]
+            },
+            "SAVE_TEMP_SNAP_SHOT_2": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 224,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SAVE_TEMP_SNAP_SHOT_2"
+              ]
+            },
+            "SAVE_TEMP_SNAP_SHOT_3": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 225,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SAVE_TEMP_SNAP_SHOT_3"
+              ]
+            },
             "SELECTED_OBJECT_UNLOCK": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -13335,6 +13380,42 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "SHOW_TEMPLATE_PALETTE"
+              ]
+            },
+            "SHOW_TEMP_SNAP_SHOT_0": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 226,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SHOW_TEMP_SNAP_SHOT_0"
+              ]
+            },
+            "SHOW_TEMP_SNAP_SHOT_1": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 227,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SHOW_TEMP_SNAP_SHOT_1"
+              ]
+            },
+            "SHOW_TEMP_SNAP_SHOT_2": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 228,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SHOW_TEMP_SNAP_SHOT_2"
+              ]
+            },
+            "SHOW_TEMP_SNAP_SHOT_3": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 229,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SHOW_TEMP_SNAP_SHOT_3"
               ]
             },
             "SHOW_TIMELINE_PALETTE": {
@@ -107278,6 +107359,335 @@
         "TemporaryDeformToolRegistry",
         "Toggle",
         "WarpDeformerTarget"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.tempsnapshot": {
+      "classes": {
+        "ModelingTempSnapshotService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "SLOT_COUNT": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0,
+              "value": 4
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "hide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TempSnapshotOperationResult"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "save": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "TempSnapshotOperationResult"
+              }
+            ],
+            "show": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "TempSnapshotOperationResult"
+              }
+            ],
+            "state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TempSnapshotState"
+              }
+            ],
+            "toggle": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "TempSnapshotOperationResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelingTempSnapshotService"
+              }
+            ]
+          }
+        },
+        "TempSnapshotOperationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "state": {
+              "annotation": "TempSnapshotState",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "status": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "succeeded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "TempSnapshotOperationStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLIED": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "APPLIED"
+              ]
+            },
+            "INVALID_SLOT": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "INVALID_SLOT"
+              ]
+            },
+            "NOT_MODELING_VIEW": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "NOT_MODELING_VIEW"
+              ]
+            },
+            "NO_OP": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "NO_OP"
+              ]
+            },
+            "SLOT_EMPTY": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "SLOT_EMPTY"
+              ]
+            },
+            "UNAVAILABLE": {
+              "annotation": "TempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus",
+                "UNAVAILABLE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "TempSnapshotSlotState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "save_pending": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "saved": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TempSnapshotState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "modeling_view_active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "pending_save_slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "slots": {
+              "annotation": "list[TempSnapshotSlotState]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "visible_slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "not_modeling_view": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "TempSnapshotState"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "TempSnapshotState"
+              }
+            ]
+          }
+        }
+      },
+      "constants": {},
+      "exports": [
+        "ClosableSdkObject",
+        "ModelingTempSnapshotService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "TempSnapshotOperationResult",
+        "TempSnapshotOperationStatus",
+        "TempSnapshotSlotState",
+        "TempSnapshotState"
       ],
       "functions": {}
     },

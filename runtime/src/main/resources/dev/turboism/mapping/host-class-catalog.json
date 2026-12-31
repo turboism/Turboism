@@ -66,6 +66,24 @@
     "cubism.appCtrlImpl.ui.physicsPreset.d": {
       "default": "com/live2d/cubism/appCtrlImpl/ui/physicsPreset/d"
     },
+    "cubism.appCtrlImpl.ui.tempSnapshot.controller": {
+      "default": "com/live2d/cubism/appCtrlImpl/ui/h/a",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/appCtrlImpl/ui/g/a"
+      }
+    },
+    "cubism.appCtrlImpl.ui.tempSnapshot.data": {
+      "default": "com/live2d/cubism/appCtrlImpl/ui/h/e",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/appCtrlImpl/ui/g/e"
+      }
+    },
+    "cubism.appCtrlImpl.ui.tempSnapshot.slotEntry": {
+      "default": "com/live2d/cubism/appCtrlImpl/ui/h/a$a",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/appCtrlImpl/ui/g/a$a"
+      }
+    },
     "cubism.doc.ACEditMode": {
       "default": "com/live2d/cubism/doc/ACEditMode"
     },

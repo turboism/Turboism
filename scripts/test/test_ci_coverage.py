@@ -1333,6 +1333,90 @@ def check_main_ruleset_merge_queue_contract(
                 )
 
 
+def check_audit_rulesets_workflow_contract(
+    root: Path,
+    workflow: dict | None = None,
+) -> None:
+    """Enforce read-only, least-privilege drift audit invariants on audit-rulesets.yml."""
+    wf_name = "audit-rulesets.yml"
+    wf_doc = workflow_document(root, wf_name) if workflow is None else workflow
+    assert wf_doc.get("permissions") == {"contents": "read"}, (
+        f"{wf_name} must fix top-level permissions to contents: read"
+    )
+    triggers = wf_doc.get("on", wf_doc.get(True)) or {}
+    for required_trigger in ("schedule", "workflow_dispatch", "push", "pull_request"):
+        assert required_trigger in triggers, f"{wf_name} must declare '{required_trigger}' trigger"
+    assert "merge_group" not in triggers, (
+        f"{wf_name} is non-required and must not declare a merge_group trigger"
+    )
+    expected_paths = {
+        "tooling/rulesets/**",
+        "scripts/sync_downstream_rulesets.py",
+        ".github/workflows/audit-rulesets.yml",
+    }
+    push_trigger = triggers["push"] or {}
+    assert push_trigger.get("branches") == ["main"], (
+        f"{wf_name} push trigger must target branches: [main]"
+    )
+    assert expected_paths <= set(push_trigger.get("paths") or ()), (
+        f"{wf_name} push paths must include {sorted(expected_paths)}"
+    )
+    pr_trigger = triggers["pull_request"] or {}
+    assert expected_paths <= set(pr_trigger.get("paths") or ()), (
+        f"{wf_name} pull_request paths must include {sorted(expected_paths)}"
+    )
+
+    jobs = wf_doc.get("jobs") or {}
+    assert jobs, f"{wf_name} must declare at least one job"
+    all_steps: list[dict] = []
+    for job_id, job_doc in jobs.items():
+        assert isinstance(job_doc, dict), f"{wf_name} job {job_id} must be a mapping"
+        assert "permissions" not in job_doc, (
+            f"{wf_name} job {job_id} must not override top-level read-only permissions"
+        )
+        assert job_doc.get("runs-on") == "ubuntu-24.04", (
+            f"{wf_name} job {job_id} must pin runs-on: ubuntu-24.04"
+        )
+        assert "secrets." not in str(job_doc), f"{wf_name} job {job_id} must not reference secrets"
+        for step in job_doc.get("steps") or []:
+            assert isinstance(step, dict)
+            run_cmd = str(step.get("run") or "")
+            assert "--mode apply" not in run_cmd, (
+                f"{wf_name} must stay read-only and never invoke --mode apply"
+            )
+            if str(step.get("uses") or "").startswith("actions/checkout@"):
+                assert (step.get("with") or {}).get("persist-credentials") is False, (
+                    f"{wf_name} checkout step must set persist-credentials: false"
+                )
+            all_steps.append(step)
+
+    run_commands = [str(step.get("run") or "") for step in all_steps]
+    assert any(
+        "scripts/sync_downstream_rulesets.py --main --validate-config" in cmd
+        for cmd in run_commands
+    ), f"{wf_name} must run --main --validate-config"
+    assert any("scripts/test/test_sync_downstream_rulesets.py" in cmd for cmd in run_commands), (
+        f"{wf_name} must run scripts/test/test_sync_downstream_rulesets.py"
+    )
+
+    audit_steps = [
+        step
+        for step in all_steps
+        if "scripts/sync_downstream_rulesets.py --main --mode audit" in str(step.get("run") or "")
+    ]
+    assert len(audit_steps) == 1, f"{wf_name} must run --main --mode audit in one step"
+    audit_if = str(audit_steps[0].get("if") or "")
+    assert (
+        "refs/heads/main" in audit_if
+        and "schedule" in audit_if
+        and "workflow_dispatch" in audit_if
+        and "push" in audit_if
+    ), f"{wf_name} live audit step must be gated to main schedule/workflow_dispatch/push events"
+    assert (audit_steps[0].get("env") or {}).get("GITHUB_TOKEN") == "${{ github.token }}", (
+        f"{wf_name} live audit step must pass GITHUB_TOKEN: ${{{{ github.token }}}}"
+    )
+
+
 def build_script_bodies(root: Path) -> dict[str, list[str]]:
     """Every declared task body in the build scripts, keyed by task name.
 
@@ -3729,6 +3813,7 @@ def contract(root: Path) -> None:
     gates = workflow_gates(root, gate_options(manifest))
     check_workflow(root, gates)
     check_main_ruleset_merge_queue_contract(root)
+    check_audit_rulesets_workflow_contract(root)
     check_declarations(root, manifest)
     check_gate_ownership(root, manifest, gates)
     check_via_owners(manifest)
