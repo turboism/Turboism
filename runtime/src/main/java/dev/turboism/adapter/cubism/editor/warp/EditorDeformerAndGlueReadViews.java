@@ -52,16 +52,16 @@ import java.util.function.Supplier;
  * closed instead of reading another generation.</p>
  */
 public final class EditorDeformerAndGlueReadViews {
-    private final VerifiedMemberResolver resolver;
-    private final EditorCurrentGuard currentGuard;
-    private final EditorObjectReadCore core;
+    final VerifiedMemberResolver resolver;
+    final EditorCurrentGuard currentGuard;
+    final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
     private final EditorObjectBindingReadAccess bindingReads;
     private final EditorObjectInspectorAccess inspector;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
-    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
@@ -129,7 +129,7 @@ public final class EditorDeformerAndGlueReadViews {
      */
     public WarpDeformers warpDeformers(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
-        return new EditorWarpDeformers(identity, source, model);
+        return new EditorDeformerAndGlueCollections.EditorWarpDeformers(this, identity, source, model);
     }
 
     /**
@@ -142,7 +142,7 @@ public final class EditorDeformerAndGlueReadViews {
      */
     public RotationDeformers rotationDeformers(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
-        return new EditorRotationDeformers(identity, source, model);
+        return new EditorDeformerAndGlueCollections.EditorRotationDeformers(this, identity, source, model);
     }
 
     /**
@@ -155,7 +155,7 @@ public final class EditorDeformerAndGlueReadViews {
      */
     public Glues glues(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
-        return new EditorGlues(identity, source, model);
+        return new EditorDeformerAndGlueCollections.EditorGlues(this, identity, source, model);
     }
 
     private abstract class DeformerView
@@ -629,7 +629,8 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public dev.turboism.sdk.cubism.model.DeformerContainmentReport validateContainment() {
-            return EditorDeformerAndGlueReadViews.this.validateWarpContainment(identity, modelSource, model, this);
+            return EditorDeformerAndGlueCollections.validateWarpContainment(
+                    EditorDeformerAndGlueReadViews.this, identity, modelSource, model, this);
         }
 
         @Override
@@ -1451,285 +1452,34 @@ public final class EditorDeformerAndGlueReadViews {
         public List<dev.turboism.sdk.cubism.model.DeformerContainmentReport> validateContainment() {
             return core.deformerRefs(identity, source, model).stream()
                     .filter(ref -> ref.kind() == Kind.WARP)
-                    .map(ref -> validateWarpContainment(
-                            identity, source, model, new EditorWarp(identity, source, model, ref)))
+                    .map(ref -> EditorDeformerAndGlueCollections.validateWarpContainment(
+                            EditorDeformerAndGlueReadViews.this,
+                            identity,
+                            source,
+                            model,
+                            new EditorWarp(identity, source, model, ref)))
                     .toList();
         }
     }
 
-    private dev.turboism.sdk.cubism.model.DeformerContainmentReport validateWarpContainment(
-            final String identity, final Object modelSource, final Object model, final EditorWarp parentWarp) {
-        return EditorHostThread.dispatch("Validate deformer containment", () -> {
-            final dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot parentSnap = parentWarp.evaluationSnapshot();
-            final DeformerId parentId = parentSnap.deformerId();
-            int checkedChildren = 0;
-            int checkedVertices = 0;
-            int outOfBounds = 0;
-            final java.util.List<dev.turboism.sdk.cubism.model.DeformerContainmentViolation> violations =
-                    new java.util.ArrayList<>();
-            final int maxViolations = dev.turboism.sdk.cubism.model.DeformerContainmentValidator.DEFAULT_MAX_VIOLATIONS;
-
-            for (final ObjectRef drawableRef : core.artMeshes(identity, modelSource, model)) {
-                final Optional<DeformerId> childParent =
-                        core.parentDeformerId(identity, modelSource, model, drawableRef.source());
-                if (childParent.isEmpty() || !childParent.get().equals(parentId)) {
-                    continue;
-                }
-                final dev.turboism.sdk.cubism.model.ArtMeshEvaluationSnapshot eval =
-                        new EditorArtMeshEvaluationReadAccess(resolver)
-                                .read(
-                                        new ArtMeshId(drawableRef.id()),
-                                        drawableRef.source(),
-                                        drawableRef.instance(),
-                                        model);
-                if (eval.calculatedForm().isEmpty()) {
-                    continue;
-                }
-                final List<Point2> positions = eval.calculatedForm().get().positions();
-                checkedChildren++;
-                checkedVertices += positions.size();
-                final dev.turboism.sdk.cubism.model.DeformerContainmentReport childReport =
-                        dev.turboism.sdk.cubism.model.DeformerContainmentValidator.validateChildPoints(
-                                parentSnap, "art_mesh", drawableRef.id(), positions, maxViolations);
-                outOfBounds += childReport.outOfBoundsVertexCount();
-                for (final var v : childReport.violations()) {
-                    if (violations.size() < maxViolations) {
-                        violations.add(v);
-                    }
-                }
-            }
-
-            for (final DeformerRef childRef : core.deformerRefs(identity, modelSource, model)) {
-                if (childRef.id().equals(parentId.value())) {
-                    continue;
-                }
-                final Optional<DeformerId> childParent =
-                        core.parentDeformerId(identity, modelSource, model, childRef.source());
-                if (childParent.isEmpty() || !childParent.get().equals(parentId)) {
-                    continue;
-                }
-                final String childKind;
-                final List<Point2> points;
-                if (childRef.kind() == Kind.WARP) {
-                    childKind = "warp_deformer";
-                    points = new EditorWarp(identity, modelSource, model, childRef)
-                            .evaluationSnapshot()
-                            .canvasControlPoints();
-                } else {
-                    childKind = "rotation_deformer";
-                    points = List.of(new EditorRotation(identity, modelSource, model, childRef)
-                            .evaluationSnapshot()
-                            .calculatedForm()
-                            .origin());
-                }
-                checkedChildren++;
-                checkedVertices += points.size();
-                final dev.turboism.sdk.cubism.model.DeformerContainmentReport childReport =
-                        dev.turboism.sdk.cubism.model.DeformerContainmentValidator.validateChildPoints(
-                                parentSnap, childKind, childRef.id(), points, maxViolations);
-                outOfBounds += childReport.outOfBoundsVertexCount();
-                for (final var v : childReport.violations()) {
-                    if (violations.size() < maxViolations) {
-                        violations.add(v);
-                    }
-                }
-            }
-
-            return new dev.turboism.sdk.cubism.model.DeformerContainmentReport(
-                    parentId, checkedChildren, checkedVertices, outOfBounds, List.copyOf(violations));
-        });
+    WarpDeformer newWarp(final String identity, final Object source, final Object model, final DeformerRef ref) {
+        return new EditorWarp(identity, source, model, ref);
     }
 
-    private final class EditorWarpDeformers implements WarpDeformers {
-        final String identity;
-        final Object source;
-        final Object model;
-
-        EditorWarpDeformers(final String identity, final Object source, final Object model) {
-            this.identity = identity;
-            this.source = source;
-            this.model = model;
-        }
-
-        @Override
-        public List<WarpDeformer> all() {
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.kind() == Kind.WARP)
-                    .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
-                    .toList();
-        }
-
-        @Override
-        public WarpDeformer find(final DeformerId id) {
-            Objects.requireNonNull(id, "id");
-            return core.findDeformerRefById(identity, source, model, id.value())
-                    .filter(ref -> ref.kind() == Kind.WARP)
-                    .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
-                    .orElseThrow(() -> new NoSuchElementException("Cubism Warp Deformer is absent: " + id.value()));
-        }
+    RotationDeformer newRotation(
+            final String identity, final Object source, final Object model, final DeformerRef ref) {
+        return new EditorRotation(identity, source, model, ref);
     }
 
-    private final class EditorRotationDeformers implements RotationDeformers {
-        final String identity;
-        final Object source;
-        final Object model;
-
-        EditorRotationDeformers(final String identity, final Object source, final Object model) {
-            this.identity = identity;
-            this.source = source;
-            this.model = model;
-        }
-
-        @Override
-        public List<RotationDeformer> all() {
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.kind() == Kind.ROTATION)
-                    .map(ref -> (RotationDeformer) new EditorRotation(identity, source, model, ref))
-                    .toList();
-        }
-
-        @Override
-        public RotationDeformer find(final DeformerId id) {
-            Objects.requireNonNull(id, "id");
-            return core.findDeformerRefById(identity, source, model, id.value())
-                    .filter(ref -> ref.kind() == Kind.ROTATION)
-                    .map(ref -> (RotationDeformer) new EditorRotation(identity, source, model, ref))
-                    .orElseThrow(() -> new NoSuchElementException("Cubism Rotation Deformer is absent: " + id.value()));
-        }
+    Glue newGlue(final String identity, final Object source, final Object model, final GlueRef ref) {
+        return new EditorGlue(identity, source, model, ref);
     }
 
-    private final class EditorGlues implements Glues {
-        final String identity;
-        final Object source;
-        final Object model;
-
-        EditorGlues(final String identity, final Object source, final Object model) {
-            this.identity = identity;
-            this.source = source;
-            this.model = model;
-        }
-
-        @Override
-        public List<Glue> all() {
-            return core.glueRefs(identity, source, model).stream()
-                    .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
-                    .toList();
-        }
-
-        @Override
-        public Glue find(final GlueId id) {
-            Objects.requireNonNull(id, "id");
-            return core.glueRefs(identity, source, model).stream()
-                    .filter(ref -> ref.id().equals(id.value()))
-                    .findFirst()
-                    .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
-                    .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
-        }
-
-        @Override
-        public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
-            return create(name, drawableA, drawableB, List.of());
-        }
-
-        @Override
-        public Glue create(
-                final String name,
-                final ArtMeshId drawableA,
-                final ArtMeshId drawableB,
-                final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> vertexBindings) {
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(drawableA, "drawableA");
-            Objects.requireNonNull(drawableB, "drawableB");
-            final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings =
-                    List.copyOf(Objects.requireNonNull(vertexBindings, "vertexBindings"));
-            if (drawableA.equals(drawableB)) {
-                throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
-            }
-            return EditorModelObjectLifecycleSupport.runCreate(
-                    modelObjectLifecycleEvents,
-                    ModelObjectKind.GLUE,
-                    Optional.empty(),
-                    EditorModelObjectLifecycleSupport.nonBlankName(name),
-                    () -> EditorHostThread.dispatch("Cubism Glue creation", () -> {
-                        requireHierarchyEditAccess();
-                        final List<ObjectRef> meshes = core.artMeshes(identity, source, model);
-                        final Object drawableASource = meshes.stream()
-                                .filter(ref -> ref.id().equals(drawableA.value()))
-                                .findFirst()
-                                .orElseThrow(() ->
-                                        new NoSuchElementException("Cubism ArtMesh is absent: " + drawableA.value()))
-                                .source();
-                        final Object drawableBSource = meshes.stream()
-                                .filter(ref -> ref.id().equals(drawableB.value()))
-                                .findFirst()
-                                .orElseThrow(() ->
-                                        new NoSuchElementException("Cubism ArtMesh is absent: " + drawableB.value()))
-                                .source();
-                        final EditorObjectHierarchyEditAccess.CreatedSource created =
-                                hierarchyEditAccess.createGlueSource(
-                                        identity, source, model, name, drawableASource, drawableBSource, bindings);
-                        return core.glueRefs(identity, source, model).stream()
-                                .filter(ref -> ref.source() == created.source())
-                                .findFirst()
-                                .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
-                                .orElseThrow(
-                                        () -> unavailable("Created Glue is absent after the Editor instance update."));
-                    }),
-                    created -> new ModelObjectReference(
-                            ModelObjectKind.GLUE, created.id().value()),
-                    Glue::name);
-        }
-
-        @Override
-        public void remove(final Glue glue) {
-            Objects.requireNonNull(glue, "glue");
-            EditorModelObjectLifecycleSupport.runDelete(
-                    modelObjectLifecycleEvents,
-                    ModelObjectKind.GLUE,
-                    EditorModelObjectLifecycleSupport.objectRef(
-                            glue, ModelObjectKind.GLUE, () -> glue.id().value()),
-                    () -> EditorHostThread.dispatch("Cubism Glue deletion", () -> {
-                        final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
-                        final boolean present = core.glueRefs(identity, source, model).stream()
-                                .anyMatch(ref -> ref.source() == nodeSource);
-                        if (!present) {
-                            throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
-                        }
-                        requireHierarchyEditAccess();
-                        hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
-                        return null;
-                    }));
-        }
-
-        @Override
-        public void remove(final GlueId id) {
-            Objects.requireNonNull(id, "id");
-            EditorModelObjectLifecycleSupport.runDelete(
-                    modelObjectLifecycleEvents,
-                    ModelObjectKind.GLUE,
-                    new ModelObjectReference(ModelObjectKind.GLUE, id.value()),
-                    () -> EditorHostThread.dispatch("Cubism Glue deletion", () -> {
-                        final GlueRef target = core.glueRefs(identity, source, model).stream()
-                                .filter(ref -> ref.id().equals(id.value()))
-                                .findFirst()
-                                .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
-                        requireHierarchyEditAccess();
-                        hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
-                        return null;
-                    }));
-        }
-
-        @Override
-        public Optional<String> providerVersion() {
-            currentGuard.requireCurrent(identity, model);
-            return Optional.of(resolver.cubismVersion());
-        }
-    }
-
-    private void requireHierarchyEditAccess() {
+    EditorObjectHierarchyEditAccess requireHierarchyEditAccess() {
         if (hierarchyEditAccess == null) {
             throw new UnsupportedOperationException(
                     "Object-hierarchy editing is unavailable without the verified Editor hierarchy access.");
         }
+        return hierarchyEditAccess;
     }
 }
