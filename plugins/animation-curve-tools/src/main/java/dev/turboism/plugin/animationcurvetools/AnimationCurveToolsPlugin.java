@@ -18,7 +18,15 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.GraphicsEnvironment;
+import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +34,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import javax.swing.JOptionPane;
+import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JPanel;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.WindowConstants;
 
 /**
  * First-party Animation Curve Tools &amp; Retime Workbench plugin.
@@ -52,6 +68,7 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
     private static final int MENU_ORDER_WORKBENCH = 146;
     private static final int MENU_ORDER_PASTE = 147;
     private static final int MENU_ORDER_RETIME = 148;
+    private static final String NO_SCENE_ESCAPE_ACTION_KEY = "closeNoActiveSceneDialog";
     private static final Duration TEARDOWN_TIMEOUT = Duration.ofSeconds(2);
 
     private final Object windowLock = new Object();
@@ -62,6 +79,9 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
     private FavoriteEasingPresetStore favoriteStore;
     private final List<Registration> registrations = new ArrayList<>();
     private AnimationCurveWorkbenchDialog activeDialog;
+
+    /** Creates the Animation Curve Tools plugin instance. */
+    public AnimationCurveToolsPlugin() {}
 
     @Override
     public void init(final PluginContext context) {
@@ -274,11 +294,7 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
         final Optional<AnimationScene> sceneOpt = resolveActiveAnimationScene();
         if (existing != null && existing.isDisplayable()) {
             if (sceneOpt.isEmpty()) {
-                JOptionPane.showMessageDialog(
-                        existing,
-                        text("error.noActiveScene"),
-                        text("workbench.dialog.title"),
-                        JOptionPane.INFORMATION_MESSAGE);
+                showNoActiveSceneDialog(existing);
                 synchronized (windowLock) {
                     if (activeDialog == existing) {
                         activeDialog = null;
@@ -288,7 +304,7 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
                 return;
             }
             final AnimationScene activeScene = sceneOpt.get();
-            if (!Objects.equals(existing.boundSceneGuid(), activeScene.guid())) {
+            if (existing.isSceneUnavailable() || !Objects.equals(existing.boundSceneGuid(), activeScene.guid())) {
                 existing.rebindScene(activeScene);
             }
             existing.selectTab(initialTab);
@@ -300,8 +316,7 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
             return;
         }
         if (sceneOpt.isEmpty()) {
-            JOptionPane.showMessageDialog(
-                    null, text("error.noActiveScene"), text("workbench.dialog.title"), JOptionPane.INFORMATION_MESSAGE);
+            showNoActiveSceneDialog(null);
             return;
         }
         final FavoriteEasingPresetStore store =
@@ -326,6 +341,72 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
             activeDialog = dialog;
         }
         dialog.setVisible(true);
+    }
+
+    private void showNoActiveSceneDialog(final Window owner) {
+        final JDialog dialog = createNoActiveSceneDialog(owner);
+        if (dialog != null) {
+            dialog.setVisible(true);
+        }
+    }
+
+    /**
+     * Builds the themed modal notice dialog shown when no active animation scene is open.
+     * Package-private for lifecycle and owner-binding verification tests.
+     *
+     * @param owner explicit owner window, or {@code null} to resolve via {@link TurboismWindowFactory#editorOwner()}
+     * @return configured modal dialog, or {@code null} in a headless JVM
+     */
+    JDialog createNoActiveSceneDialog(final Window owner) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        final Window resolvedOwner = owner != null ? owner : TurboismWindowFactory.editorOwner();
+        final JDialog dialog = TurboismWindowFactory.dialog(resolvedOwner, text("workbench.dialog.title"), true);
+        if (dialog == null) {
+            return null;
+        }
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+        final JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(TurboismThemeTokens.surfaceBackground());
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+
+        final TurboismThemeTokens.BannerColors warn = TurboismThemeTokens.warningBanner();
+        final JTextArea messageArea = new JTextArea(text("error.noActiveScene"));
+        messageArea.setEditable(false);
+        messageArea.setFocusable(false);
+        messageArea.setLineWrap(true);
+        messageArea.setWrapStyleWord(true);
+        messageArea.setBackground(warn.background());
+        messageArea.setForeground(warn.foreground());
+        messageArea.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(warn.border()), BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        messageArea.setPreferredSize(new Dimension(380, 64));
+        root.add(messageArea, BorderLayout.CENTER);
+
+        final JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        buttonRow.setOpaque(false);
+        final JButton okButton = new JButton(text("button.ok"));
+        okButton.addActionListener(e -> dialog.dispose());
+        buttonRow.add(okButton);
+        root.add(buttonRow, BorderLayout.SOUTH);
+
+        dialog.setContentPane(root);
+        dialog.getRootPane().setDefaultButton(okButton);
+        dialog.getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), NO_SCENE_ESCAPE_ACTION_KEY);
+        dialog.getRootPane().getActionMap().put(NO_SCENE_ESCAPE_ACTION_KEY, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                dialog.dispose();
+            }
+        });
+        dialog.pack();
+        dialog.setResizable(false);
+        dialog.setLocationRelativeTo(resolvedOwner);
+        return dialog;
     }
 
     private void scheduleSceneSync(final boolean rebindIfSwitched) {
@@ -353,7 +434,9 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
             if (rebindIfSwitched) {
                 final Optional<AnimationScene> latest = resolveActiveAnimationScene();
                 if (latest.isPresent()
-                        && !Objects.equals(dialog.boundSceneGuid(), latest.get().guid())) {
+                        && (dialog.isSceneUnavailable()
+                                || !Objects.equals(
+                                        dialog.boundSceneGuid(), latest.get().guid()))) {
                     dialog.rebindScene(latest.get());
                     return;
                 }
