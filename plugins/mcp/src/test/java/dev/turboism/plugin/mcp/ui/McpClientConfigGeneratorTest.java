@@ -110,7 +110,10 @@ final class McpClientConfigGeneratorTest {
         assertTrue(vibe.contains("[[mcp_servers]]"));
         assertTrue(vibe.contains("transport = \"stdio\""));
         assertTrue(vibe.endsWith(Json.stringify(List.of(
-                posixDir.resolve("TurboismMcpBridge.java").toAbsolutePath().normalize().toString(),
+                posixDir.resolve("TurboismMcpBridge.java")
+                        .toAbsolutePath()
+                        .normalize()
+                        .toString(),
                 "--tool-shape=minimal",
                 "--tool-scope=read_only",
                 "--strict-scope"))));
