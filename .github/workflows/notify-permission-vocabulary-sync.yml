@@ -97,16 +97,16 @@ jobs:
             else
               missing_desc="GitHub App installation token"
             fi
-            echo "::warning::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); safely skipping repository_dispatch to ${TARGET_REPO}."
+            echo "::error::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); cannot dispatch upstream-permissions-updated to ${TARGET_REPO}."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
-                echo "## Permission Vocabulary Sync Dispatch Skipped"
+                echo "## Permission Vocabulary Sync Dispatch Failed (Missing Credentials)"
                 echo "- Target: \`${TARGET_REPO}\`"
                 echo "- Reason: Missing ${missing_desc}."
                 echo "- Setup: Configure repository variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
-            exit 0
+            exit 1
           fi
 
           if DISPATCH_OUT="$(gh api \
