@@ -28,6 +28,7 @@ import java.util.OptionalInt;
  * @param bakeEndFrame optional inclusive end frame for audio keyframe baking (empty uses the sound track's end frame)
  * @param bakeFrameStep positive frame interval between baked audio keyframes (defaults to native {@code 2})
  * @param volumeType optional audio volume sampling mode ({@link AnimationLipSyncEffect.VolumeType}; empty leaves existing mode unchanged)
+ * @param fitCurve whether to apply native Cubism Bezier curve fitting after sampling audio keyframes (defaults to {@code true})
  */
 @CubismEditor
 public record EditorLipSyncRequest(
@@ -45,7 +46,8 @@ public record EditorLipSyncRequest(
         OptionalInt bakeStartFrame,
         OptionalInt bakeEndFrame,
         int bakeFrameStep,
-        Optional<AnimationLipSyncEffect.VolumeType> volumeType)
+        Optional<AnimationLipSyncEffect.VolumeType> volumeType,
+        boolean fitCurve)
         implements EditorParameterizedRequest {
 
     /** Native Cubism Editor default frame step interval for LipSync audio keyframe baking. */
@@ -70,6 +72,7 @@ public record EditorLipSyncRequest(
      * @param bakeEndFrame optional inclusive end frame for audio keyframe baking
      * @param bakeFrameStep positive frame interval between baked audio keyframes
      * @param volumeType optional audio volume sampling mode
+     * @param fitCurve whether to apply native Cubism Bezier curve fitting after sampling audio keyframes
      */
     public EditorLipSyncRequest {
         Objects.requireNonNull(modelTrackName, "modelTrackName");
@@ -107,6 +110,60 @@ public record EditorLipSyncRequest(
             throw new IllegalArgumentException("bakeFrameStep must be >= 1");
         }
         volumeType = volumeType == null ? Optional.empty() : volumeType;
+    }
+
+    /**
+     * Backward-compatible constructor enabling native Cubism Bezier curve fitting by default.
+     *
+     * @param modelTrackName non-blank target Live2D model or MOC3 track name
+     * @param invert whether to invert lip-sync output values
+     * @param relative whether to apply lip-sync values relatively
+     * @param parameterIds optional list of Live2D parameter IDs to bind (empty or null leaves existing bindings unchanged)
+     * @param soundTrackName optional target sound or nested scene track name to bind (empty or null leaves existing binding unchanged)
+     * @param effectLevel optional lip-sync effect level in {@code [0.0, 100.0]}
+     * @param lipSyncBase optional lip-sync base threshold in {@code [0.0, 1.0]}
+     * @param lipSyncScale optional lip-sync scale multiplier in {@code [-4.0, 4.0]}
+     * @param soundLevel optional lip-sync sound level in {@code [0.0, 1.0]}
+     * @param targetFrame frame index used for static lip-sync attribute writes
+     * @param bakeAudioKeyframes whether to sample the synchronized sound track and bake {@code ATTR_SOUND_LEVEL} keyframes
+     * @param bakeStartFrame optional inclusive start frame for audio keyframe baking
+     * @param bakeEndFrame optional inclusive end frame for audio keyframe baking
+     * @param bakeFrameStep positive frame interval between baked audio keyframes
+     * @param volumeType optional audio volume sampling mode
+     */
+    public EditorLipSyncRequest(
+            final String modelTrackName,
+            final boolean invert,
+            final boolean relative,
+            final List<String> parameterIds,
+            final Optional<String> soundTrackName,
+            final Optional<Double> effectLevel,
+            final Optional<Double> lipSyncBase,
+            final Optional<Double> lipSyncScale,
+            final Optional<Double> soundLevel,
+            final int targetFrame,
+            final boolean bakeAudioKeyframes,
+            final OptionalInt bakeStartFrame,
+            final OptionalInt bakeEndFrame,
+            final int bakeFrameStep,
+            final Optional<AnimationLipSyncEffect.VolumeType> volumeType) {
+        this(
+                modelTrackName,
+                invert,
+                relative,
+                parameterIds,
+                soundTrackName,
+                effectLevel,
+                lipSyncBase,
+                lipSyncScale,
+                soundLevel,
+                targetFrame,
+                bakeAudioKeyframes,
+                bakeStartFrame,
+                bakeEndFrame,
+                bakeFrameStep,
+                volumeType,
+                true);
     }
 
     /**

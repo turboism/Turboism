@@ -611,7 +611,8 @@ public interface AnimationTrack {
      * @param startFrame optional inclusive start frame (empty uses the sound track's start frame)
      * @param endFrame optional inclusive end frame (empty uses the sound track's end frame)
      * @param frameStep positive frame interval between baked keyframes (native Cubism default is {@code 2})
-     * @return number of keyframes written to {@code ATTR_SOUND_LEVEL}
+     * @param fitCurve whether to apply native Cubism Bezier curve fitting after sampling audio keyframes
+     * @return number of persisted keyframes in the baked range on {@code ATTR_SOUND_LEVEL}
      * @throws NullPointerException when {@code volumeType}, {@code startFrame}, or {@code endFrame} is {@code null}
      * @throws IllegalArgumentException when {@code soundTrackGuid} is null/blank, {@code frameStep < 1},
      *     or {@code startFrame > endFrame}
@@ -624,7 +625,8 @@ public interface AnimationTrack {
             final AnimationLipSyncEffect.VolumeType volumeType,
             final OptionalInt startFrame,
             final OptionalInt endFrame,
-            final int frameStep) {
+            final int frameStep,
+            final boolean fitCurve) {
         if (soundTrackGuid == null || soundTrackGuid.isBlank()) {
             throw new IllegalArgumentException("soundTrackGuid must be non-blank");
         }
@@ -639,6 +641,26 @@ public interface AnimationTrack {
         }
         throw new UnsupportedOperationException(
                 "Animation track LipSync audio keyframe baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Delegates to {@link #bakeLipSyncKeyframes(String, AnimationLipSyncEffect.VolumeType, OptionalInt, OptionalInt, int, boolean)}
+     * with native Cubism Bezier curve fitting enabled ({@code fitCurve = true}).
+     *
+     * @param soundTrackGuid non-blank guid of the sound or nested scene track
+     * @param volumeType non-null audio volume sampling mode
+     * @param startFrame optional inclusive start frame
+     * @param endFrame optional inclusive end frame
+     * @param frameStep positive frame interval between baked keyframes
+     * @return number of persisted keyframes in the baked range on {@code ATTR_SOUND_LEVEL}
+     */
+    default int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        return bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep, true);
     }
 
     /**

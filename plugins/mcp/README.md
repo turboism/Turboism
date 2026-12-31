@@ -725,6 +725,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.52
 
 - Add **Mistral Vibe** TOML configuration output using the token-free stdio bridge with the active tool shape and scope options.
+- Expose the optional `fitCurve` (default `true`) and baking options on the parameterized `lipsync` command contract to support native Bezier curve fitting and raw-frame baking modes.
 
 ### 0.68.51
 

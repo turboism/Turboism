@@ -256,16 +256,17 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             requireActiveHost(expectedGeneration);
             final NativeDock dock = resolveDock();
             final Object workspace = currentWorkspace(dock);
-            final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+            final Object rootContainer =
+                    withHandles(h -> h.workspaceRootContainer().invoke(workspace));
             if (rootContainer == null) {
                 throw new IllegalStateException("Cubism workspace root container is unavailable");
             }
-            final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+            final Object rootComponent = withHandles(h -> h.rootComponent().invoke(rootContainer));
             if (rootComponent == null) {
                 throw new IllegalStateException("Cubism workspace root component is unavailable");
             }
             pruneEmptyBoxes(rootComponent);
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP, dock.paletteManager());
+            withHandles(h -> h.paletteManagerVerifyCleanup().invoke(dock.paletteManager()));
             refresh(dock);
         });
     }
@@ -292,17 +293,19 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             }
             final NativeDock dock = resolveDock();
             final Object workspace = currentWorkspace(dock);
-            final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+            final Object rootContainer =
+                    withHandles(h -> h.workspaceRootContainer().invoke(workspace));
             if (rootContainer == null) {
                 return List.of();
             }
-            final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+            final Object rootComponent = withHandles(h -> h.rootComponent().invoke(rootContainer));
             if (rootComponent == null) {
                 return List.of();
             }
             final Map<String, PaletteTabInfo> discovered = new LinkedHashMap<>();
             traversal.walkComponents(rootComponent, paletteBox -> {
-                final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+                final Object rawPalettes =
+                        withHandles(h -> h.paletteBoxPalettes().invoke(paletteBox));
                 if (!(rawPalettes instanceof List<?> palettes)) {
                     return;
                 }
@@ -310,7 +313,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     if (palette == null) {
                         continue;
                     }
-                    final Object rawId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+                    final Object rawId = withHandles(h -> h.paletteId().invoke(palette));
                     if (rawId == null) {
                         continue;
                     }
@@ -361,9 +364,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             return;
         }
         try {
-            final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
-            final Object palette =
-                    resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+            final Object nativeId = withHandles(h -> h.paletteIdCreate().construct(paletteId));
+            final Object palette = withHandles(h -> h.paletteManagerGet().invoke(dock.paletteManager(), nativeId));
             if (palette != null) {
                 addDiscoveredPalette(discovered, paletteId, palette, custom);
             }
@@ -423,11 +425,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     () -> {
                         final Object workspace = currentWorkspace(dock);
                         final Object sourceBox =
-                                resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, palette);
-                        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+                                withHandles(h -> h.workspacePaletteBoxFor().invoke(workspace, palette));
+                        final Object paletteId = withHandles(h -> h.paletteId().invoke(palette));
                         final Runnable reselectSource = (sourceBox != null && paletteId != null)
-                                ? () -> resolver.invoke(
-                                        UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, sourceBox, paletteId)
+                                ? () -> withHandles(
+                                        h -> h.paletteBoxSetSelected().invoke(sourceBox, paletteId))
                                 : null;
                         final String cardKey = paletteId != null ? String.valueOf(paletteId) : request.paletteId();
                         return new BorrowFallback(cardKey, reselectSource);
@@ -673,18 +675,17 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private Object resolvePaletteById(final NativeDock dock, final String paletteId) {
-        final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
-        final Object direct =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), nativeId);
+        final Object nativeId = withHandles(h -> h.paletteIdCreate().construct(paletteId));
+        final Object direct = withHandles(h -> h.paletteManagerGet().invoke(dock.paletteManager(), nativeId));
         if (direct != null) {
             return direct;
         }
         final Object workspace = currentWorkspace(dock);
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = withHandles(h -> h.workspaceRootContainer().invoke(workspace));
         if (rootContainer == null) {
             return null;
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = withHandles(h -> h.rootComponent().invoke(rootContainer));
         if (rootComponent == null) {
             return null;
         }
@@ -693,7 +694,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             if (found[0] != null) {
                 return;
             }
-            final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
+            final Object rawPalettes = withHandles(h -> h.paletteBoxPalettes().invoke(paletteBox));
             if (!(rawPalettes instanceof List<?> palettes)) {
                 return;
             }
@@ -701,7 +702,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 if (candidate == null) {
                     continue;
                 }
-                final Object id = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, candidate);
+                final Object id = withHandles(h -> h.paletteId().invoke(candidate));
                 if (id != null && paletteId.equals(String.valueOf(id))) {
                     found[0] = candidate;
                     return;
@@ -721,7 +722,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             if (widget instanceof JComponent swing) {
                 return swing;
             }
-            final Object component = resolver.invoke(UiEmbeddedPanelAliases.WIDGET_JCOMPONENT, widget);
+            final Object component = withHandles(h -> h.widgetJcomponent().invoke(widget));
             if (!(component instanceof JComponent swing)) {
                 throw new IllegalStateException("Cubism palette widget JComponent is unavailable");
             }
@@ -861,13 +862,12 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
         final NativeDock dock = resolveDock();
         final String nativeId = "turboism:" + descriptor.pluginId() + ":" + descriptor.contributionId();
-        final Object paletteId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, nativeId);
-        final Object existingPalette =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), paletteId);
+        final Object paletteId = withHandles(h -> h.paletteIdCreate().construct(nativeId));
+        final Object existingPalette = withHandles(h -> h.paletteManagerGet().invoke(dock.paletteManager(), paletteId));
         // Cubism retains palette identity across Window-menu hide/close cycles. Reuse that
         // identity during contribution reconciliation instead of adding a duplicate palette.
         final Object palette = existingPalette == null
-                ? resolver.construct(UiEmbeddedPanelAliases.PALETTE_CREATE, paletteId, descriptor.title())
+                ? withHandles(h -> h.paletteCreate().construct(paletteId, descriptor.title()))
                 : existingPalette;
 
         panels.put(palette, new NativePanel(dock, palette, paletteId));
@@ -906,8 +906,9 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 }
                 stableContentRoots.put(palette, stableContentRoot);
             }
-            final Object content = resolver.construct(UiEmbeddedPanelAliases.SWING_CONTAINER_CREATE, stableContentRoot);
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_SET_PANEL, palette, content, 340, 300);
+            final JComponent capturedContentRoot = stableContentRoot;
+            final Object content = withHandles(h -> h.swingContainerCreate().construct(capturedContentRoot));
+            withHandles(h -> h.paletteSetPanel().invoke(palette, content, 340, 300));
 
             // The Window-menu check item and its paletteMenuMap entry must exist before
             // addPalette/setPaletteVisible: native updateWindowMenuItem runs at the end of
@@ -922,7 +923,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     palette,
                     () -> requestActivation(dock, palette, paletteId, closed));
             if (existingPalette == null) {
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_ADD, dock.paletteManager(), palette);
+                withHandles(h -> h.paletteManagerAdd().invoke(dock.paletteManager(), palette));
             }
             // Dock into the first existing workspace palette box (native getFirstPaletteBox
             // semantics) so a custom tab reuses the current dock column instead of opening a
@@ -959,8 +960,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                         () -> dockFloatingPanel(floating),
                         () -> removeWindowMenuItem(installedItem),
                         () -> removePaletteFromWorkspace(dock, palette),
-                        () -> resolver.invoke(
-                                UiEmbeddedPanelAliases.PALETTE_MANAGER_CLOSE, dock.paletteManager(), paletteId),
+                        () -> withHandles(h -> h.paletteManagerClose().invoke(dock.paletteManager(), paletteId)),
                         () -> refresh(dock));
             } catch (Throwable cleanupFailure) {
                 // @containment-exempt: closePanel failures merged with fatal prioritized
@@ -1021,8 +1021,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     closePanel(
                             () -> dockFloatingPanel(floating),
                             () -> removePaletteFromWorkspace(dock, palette),
-                            () -> resolver.invoke(
-                                    UiEmbeddedPanelAliases.PALETTE_MANAGER_CLOSE, dock.paletteManager(), paletteId),
+                            () -> withHandles(h -> h.paletteManagerClose().invoke(dock.paletteManager(), paletteId)),
                             () -> removeWindowMenuItem(installedWindowMenuItem),
                             () -> refresh(dock));
                 });
@@ -1069,14 +1068,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                                 routePanelTabAction(value, palette);
                                 return kotlinUnit();
                             });
-                    final Object nativeItem = resolver.construct(
-                            UiEmbeddedPanelAliases.MENU_ITEM_CREATE,
-                            value.contribution().label(),
-                            null,
-                            callback);
+                    final Object nativeItem = withHandles(h ->
+                            h.menuItemCreate().construct(value.contribution().label(), null, callback));
                     // The tab popup is a com.live2d.ui.menu.k container, not a CMenu;
                     // items are appended through its k#c(CMenuItem) method.
-                    resolver.invoke(UiEmbeddedPanelAliases.DOCK_TAB_POPUP_MENU_APPEND, menu, nativeItem);
+                    withHandles(h -> h.dockTabPopupMenuAppend().invoke(menu, nativeItem));
                 });
     }
 
@@ -1110,7 +1106,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (existing != null) {
             return existing;
         }
-        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+        final Object paletteId = withHandles(h -> h.paletteId().invoke(palette));
         if (paletteId == null) {
             throw new IllegalStateException("Cubism palette identity is unavailable");
         }
@@ -1174,12 +1170,12 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private void floatPanel(final NativePanel panel) {
-        final Object sourceBox = resolver.invoke(
-                UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, currentWorkspace(panel.dock()), panel.palette());
+        final Object sourceBox =
+                withHandles(h -> h.workspacePaletteBoxFor().invoke(currentWorkspace(panel.dock()), panel.palette()));
         if (sourceBox == null) {
             throw new IllegalStateException("Cubism panel is not docked");
         }
-        final Object rawSourcePalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, sourceBox);
+        final Object rawSourcePalettes = withHandles(h -> h.paletteBoxPalettes().invoke(sourceBox));
         if (!(rawSourcePalettes instanceof List<?> sourcePalettes)) {
             throw new IllegalStateException("Cubism source palette list is unavailable");
         }
@@ -1189,34 +1185,20 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 .orElse(null);
         final Object workspace = currentWorkspace(panel.dock());
         final Object paletteArray = paletteArray(panel.palette());
-        final Object ownerWindow = resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_MAIN_FRAME_WINDOW,
-                panel.dock().paletteManager());
-        final Object floatingBox = resolver.construct(
-                UiEmbeddedPanelAliases.PALETTE_BOX_CREATE, panel.dock().paletteManager(), paletteArray);
-        final Object frame = resolver.construct(
-                UiEmbeddedPanelAliases.PALETTE_FRAME_CREATE, panel.dock().paletteManager(), ownerWindow);
-        resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ADD_PALETTE_FRAME, workspace, frame);
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, sourceBox, panel.palette());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.ROOT_SET_COMPONENT,
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_FRAME_ROOT, frame),
-                floatingBox);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                sourceBox,
-                paletteArray);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP,
-                panel.dock().paletteManager());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_FIRE_STATE, panel.dock().paletteManager(), panel.palette());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.WINDOW_SET_VISIBLE,
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_FRAME_WINDOW, frame),
-                true);
+        final Object ownerWindow = withHandles(
+                h -> h.paletteManagerMainFrameWindow().invoke(panel.dock().paletteManager()));
+        final Object floatingBox =
+                withHandles(h -> h.paletteBoxCreate().construct(panel.dock().paletteManager(), paletteArray));
+        final Object frame =
+                withHandles(h -> h.paletteFrameCreate().construct(panel.dock().paletteManager(), ownerWindow));
+        withHandles(h -> h.workspaceAddPaletteFrame().invoke(workspace, frame));
+        withHandles(h -> h.paletteBoxRemoveTab().invoke(sourceBox, panel.palette()));
+        withHandles(h -> h.rootSetComponent().invoke(h.paletteFrameRoot().invoke(frame), floatingBox));
+        withHandles(h -> h.paletteManagerRemoveUpdate()
+                .invoke(panel.dock().paletteManager(), workspace, sourceBox, paletteArray));
+        withHandles(h -> h.paletteManagerVerifyCleanup().invoke(panel.dock().paletteManager()));
+        withHandles(h -> h.paletteManagerFireState().invoke(panel.dock().paletteManager(), panel.palette()));
+        withHandles(h -> h.windowSetVisible().invoke(h.paletteFrameWindow().invoke(frame), true));
         floatingPanels.put(panel.palette(), new FloatingPanel(panel, siblingAnchor, sourceBox, frame, floatingBox));
         lastFloatMillis.put(panel.palette(), System.currentTimeMillis());
         floatingFrameLifecycle.remember(frame, panel.palette(), siblingAnchor, sourceBox);
@@ -1236,15 +1218,15 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (targetBox == null) {
             throw new IllegalStateException("Cubism dock target is unavailable");
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, floating.floatingBox(), panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, panel.paletteId());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                floating.floatingBox(),
-                paletteArray(panel.palette()));
+        withHandles(h -> h.paletteBoxRemoveTab().invoke(floating.floatingBox(), panel.palette()));
+        withHandles(h -> h.paletteBoxAddTab().invoke(targetBox, panel.palette()));
+        withHandles(h -> h.paletteBoxSetSelected().invoke(targetBox, panel.paletteId()));
+        withHandles(h -> h.paletteManagerRemoveUpdate()
+                .invoke(
+                        panel.dock().paletteManager(),
+                        workspace,
+                        floating.floatingBox(),
+                        paletteArray(panel.palette())));
     }
 
     /**
@@ -1257,12 +1239,12 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
         if (siblingAnchor != null) {
             final Object siblingBox =
-                    resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, siblingAnchor);
+                    withHandles(h -> h.workspacePaletteBoxFor().invoke(workspace, siblingAnchor));
             if (siblingBox != null) {
                 return siblingBox;
             }
         }
-        return resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_FIRST_PALETTE_BOX, workspace);
+        return withHandles(h -> h.workspaceFirstPaletteBox().invoke(workspace));
     }
 
     /** Returns whether the exact box identity is still attached to the current workspace tree. */
@@ -1271,12 +1253,13 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             return false;
         }
         try {
-            final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+            final Object rootContainer =
+                    withHandles(h -> h.workspaceRootContainer().invoke(workspace));
             if (rootContainer == null) {
                 return false;
             }
             return traversal.containsComponent(
-                    resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer), box);
+                    withHandles(h -> h.rootComponent().invoke(rootContainer)), box);
         } catch (RuntimeException failure) {
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "floating-panels", "Original dock box tree validation failed safely", failure);
@@ -1301,28 +1284,20 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     "floating-panels", "Dock entry skipped because the panel is already docked");
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, sourceBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, panel.palette());
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, panel.paletteId());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                panel.dock().paletteManager(),
-                workspace,
-                sourceBox,
-                paletteArray(panel.palette()));
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP,
-                panel.dock().paletteManager());
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_FIRE_STATE, panel.dock().paletteManager(), panel.palette());
+        withHandles(h -> h.paletteBoxRemoveTab().invoke(sourceBox, panel.palette()));
+        withHandles(h -> h.paletteBoxAddTab().invoke(targetBox, panel.palette()));
+        withHandles(h -> h.paletteBoxSetSelected().invoke(targetBox, panel.paletteId()));
+        withHandles(h -> h.paletteManagerRemoveUpdate()
+                .invoke(panel.dock().paletteManager(), workspace, sourceBox, paletteArray(panel.palette())));
+        withHandles(h -> h.paletteManagerVerifyCleanup().invoke(panel.dock().paletteManager()));
+        withHandles(h -> h.paletteManagerFireState().invoke(panel.dock().paletteManager(), panel.palette()));
         // Restore palette visibility in the dock wrapper, matching the legacy merge path.
-        resolver.invoke(
-                UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, panel.dock().dockManager(), panel.palette(), true);
+        withHandles(h -> h.dockSetPaletteVisible().invoke(panel.dock().dockManager(), panel.palette(), true));
     }
 
     private Object currentWorkspace(final NativeDock dock) {
         final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+                withHandles(h -> h.paletteManagerCurrentWorkspace().invoke(dock.paletteManager()));
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable");
         }
@@ -1339,7 +1314,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (box == null || palette == null) {
             return false;
         }
-        final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, box);
+        final Object rawPalettes = withHandles(h -> h.paletteBoxPalettes().invoke(box));
         if (!(rawPalettes instanceof List<?> palettes)) {
             return false;
         }
@@ -1492,11 +1467,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
      * the least-loaded dock column and leftover empty docks get filled.
      */
     private Object findSparsestPaletteBox(final Object workspace) {
-        final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
+        final Object rootContainer = withHandles(h -> h.workspaceRootContainer().invoke(workspace));
         if (rootContainer == null) {
             return null;
         }
-        final Object rootComponent = resolver.invoke(UiEmbeddedPanelAliases.ROOT_COMPONENT, rootContainer);
+        final Object rootComponent = withHandles(h -> h.rootComponent().invoke(rootContainer));
         if (rootComponent == null) {
             return null;
         }
@@ -1538,7 +1513,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
      */
     private void showPaletteInWorkspace(final NativeDock dock, final Object palette, final Object paletteId) {
         final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+                withHandles(h -> h.paletteManagerCurrentWorkspace().invoke(dock.paletteManager()));
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable");
         }
@@ -1546,12 +1521,12 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (targetBox != null) {
             // The palette is now attached to the workspace tree; the following native
             // updateWindowMenuItem visibility derivation checks the menu item.
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_ADD_TAB, targetBox, palette);
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_SET_SELECTED, targetBox, paletteId);
+            withHandles(h -> h.paletteBoxAddTab().invoke(targetBox, palette));
+            withHandles(h -> h.paletteBoxSetSelected().invoke(targetBox, paletteId));
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ACTIVATE, workspace, palette);
-        resolver.invoke(UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, dock.dockManager(), palette, true);
+        withHandles(h -> h.workspaceActivate().invoke(workspace, palette));
+        withHandles(h -> h.dockSetPaletteVisible().invoke(dock.dockManager(), palette, true));
     }
 
     private void requestActivation(
@@ -1567,25 +1542,21 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
 
     private void removePaletteFromWorkspace(final NativeDock dock, final Object palette) {
         final Object workspace =
-                resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
+                withHandles(h -> h.paletteManagerCurrentWorkspace().invoke(dock.paletteManager()));
         if (workspace == null) {
             throw new IllegalStateException("Cubism current workspace is unavailable during cleanup");
         }
-        final Object paletteBox = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR, workspace, palette);
+        final Object paletteBox = withHandles(h -> h.workspacePaletteBoxFor().invoke(workspace, palette));
         if (paletteBox == null) {
             return;
         }
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_REMOVE_TAB, paletteBox, palette);
+        withHandles(h -> h.paletteBoxRemoveTab().invoke(paletteBox, palette));
         final Object paletteArray = java.lang.reflect.Array.newInstance(palette.getClass(), 1);
         java.lang.reflect.Array.set(paletteArray, 0, palette);
-        resolver.invoke(
-                UiEmbeddedPanelAliases.PALETTE_MANAGER_REMOVE_UPDATE,
-                dock.paletteManager(),
-                workspace,
-                paletteBox,
-                paletteArray);
+        withHandles(
+                h -> h.paletteManagerRemoveUpdate().invoke(dock.paletteManager(), workspace, paletteBox, paletteArray));
 
-        resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP, dock.paletteManager());
+        withHandles(h -> h.paletteManagerVerifyCleanup().invoke(dock.paletteManager()));
     }
 
     private WindowMenuItem installWindowMenuItem(
@@ -1595,28 +1566,28 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             final Object paletteId,
             final Object palette,
             final Runnable activate) {
-        final Object window = resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_WINDOW, dock.mainFrame());
-        final Object menuBar = resolver.invoke(UiEmbeddedPanelAliases.WINDOW_MENU_BAR, window);
+        final Object window = withHandles(h -> h.mainFrameWindow().invoke(dock.mainFrame()));
+        final Object menuBar = withHandles(h -> h.windowMenuBar().invoke(window));
         if (menuBar == null) {
             throw new IllegalStateException("Cubism menu bar is unavailable");
         }
-        final Object rawMenus = resolver.invoke(UiEmbeddedPanelAliases.MENU_BAR_MENUS, menuBar);
+        final Object rawMenus = withHandles(h -> h.menuBarMenus().invoke(menuBar));
         if (!(rawMenus instanceof List<?> menus)) {
             throw new IllegalStateException("Cubism top-menu collection is unavailable");
         }
         final Object windowMenu = menus.stream()
                 .filter(menu -> {
-                    final Object peer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, menu);
+                    final Object peer = withHandles(h -> h.menuSwing().invoke(menu));
                     return peer instanceof JMenu swingMenu && WINDOW_MENU_LABELS.contains(swingMenu.getText());
                 })
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Cubism Window menu is unavailable"));
-        final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, windowMenu);
+        final Object menuPeer = withHandles(h -> h.menuSwing().invoke(windowMenu));
         if (menuPeer instanceof JMenu menu && menu.getRootPane() != null) {
             paletteDragGuard.attach(
                     menu.getRootPane().getLayeredPane(), dock.paletteManager().getClass());
         }
-        final Object rawItems = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEMS, windowMenu);
+        final Object rawItems = withHandles(h -> h.menuItems().invoke(windowMenu));
         if (!(rawItems instanceof List<?> items)) {
             throw new IllegalStateException("Cubism Window-menu items are unavailable");
         }
@@ -1625,12 +1596,13 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         // Detach any stale item with the same id instead of failing, so a rebuild
         // after a host-side panel close can always re-install cleanly.
         final List<?> staleItems = items.stream()
-                .filter(item -> nativeItemId.equals(resolver.invoke(UiEmbeddedPanelAliases.WIDGET_NAME, item)))
+                .filter(item ->
+                        nativeItemId.equals(withHandles(h -> h.widgetName().invoke(item))))
                 .toList();
         if (!staleItems.isEmpty()) {
             for (Object stale : staleItems) {
                 items.remove(stale);
-                final Object stalePeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_SWING, stale);
+                final Object stalePeer = withHandles(h -> h.menuItemSwing().invoke(stale));
                 if (stalePeer instanceof JMenuItem staleItem) {
                     if (menuPeer instanceof JMenu menu) {
                         menu.remove(staleItem);
@@ -1653,25 +1625,24 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                     // full route (removeTab/removePaletteUpdate and the trailing updateWindowMenuItem)
                     // through setPaletteVisible(false); the show path keeps the verified activation.
                     final boolean visible =
-                            (Boolean) resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_IS_SELECTED, nativeItemRef[0]);
+                            (Boolean) withHandles(h -> h.menuItemIsSelected().invoke(nativeItemRef[0]));
                     if (visible) {
                         activate.run();
                     } else {
-                        resolver.invoke(
-                                UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, dock.dockManager(), palette, false);
+                        withHandles(h -> h.dockSetPaletteVisible().invoke(dock.dockManager(), palette, false));
                     }
                     return kotlinUnit();
                 });
-        final Object nativeItem = resolver.construct(UiEmbeddedPanelAliases.MENU_ITEM_CHECK_CREATE, label, callback);
+        final Object nativeItem = withHandles(h -> h.menuItemCheckCreate().construct(label, callback));
         nativeItemRef[0] = nativeItem;
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_SET_NAME, nativeItem, nativeItemId);
-        resolver.invoke(UiEmbeddedPanelAliases.MENU_ADD, windowMenu, nativeItem);
+        withHandles(h -> h.widgetSetName().invoke(nativeItem, nativeItemId));
+        withHandles(h -> h.menuAdd().invoke(windowMenu, nativeItem));
         // Register the palette in CEMainFrameCtrl.paletteMenuMap so the native
         // updateWindowMenuItem can maintain the check state (and does not raise
         // "Illegal state :_" in DEVELOPER_MODE builds).
-        final Object mainFrameCtrl = resolver.invoke(UiEmbeddedPanelAliases.DOCK_MAIN_FRAME_CTRL, dock.dockManager());
+        final Object mainFrameCtrl = withHandles(h -> h.dockMainFrameCtrl().invoke(dock.dockManager()));
         final Object paletteMenuMap =
-                resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_PALETTE_MENU_MAP, mainFrameCtrl);
+                withHandles(h -> h.mainFramePaletteMenuMap().invoke(mainFrameCtrl));
         putPaletteMenuEntry(paletteMenuMap, paletteId, nativeItem);
         refreshMenu(menuBar);
         return new WindowMenuItem(menuBar, windowMenu, nativeItem, paletteMenuMap, paletteId);
@@ -1708,7 +1679,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         // Drop the paletteMenuMap entry before detaching the menu item so the host can
         // never observe a map entry without a menu item.
         removePaletteMenuEntry(installed.paletteMenuMap(), installed.paletteId());
-        final Object rawItems = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEMS, installed.menu());
+        final Object rawItems = withHandles(h -> h.menuItems().invoke(installed.menu()));
         if (!(rawItems instanceof List<?>)) {
             throw new IllegalStateException("Cubism Window-menu items are unavailable during cleanup");
         }
@@ -1716,8 +1687,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (!items.remove(installed.item())) {
             throw new IllegalStateException("embedded-panel Window-menu item is no longer host-owned");
         }
-        final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, installed.menu());
-        final Object itemPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_SWING, installed.item());
+        final Object menuPeer = withHandles(h -> h.menuSwing().invoke(installed.menu()));
+        final Object itemPeer = withHandles(h -> h.menuItemSwing().invoke(installed.item()));
         if (!(menuPeer instanceof JMenu menu) || !(itemPeer instanceof JMenuItem item)) {
             throw new IllegalStateException("Cubism Window-menu Swing peers are unavailable");
         }
@@ -1729,8 +1700,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private void refreshMenu(final Object menuBar) {
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_REVALIDATE, menuBar);
-        resolver.invoke(UiEmbeddedPanelAliases.WIDGET_REPAINT, menuBar);
+        withHandles(h -> h.widgetRevalidate().invoke(menuBar));
+        withHandles(h -> h.widgetRepaint().invoke(menuBar));
+    }
+
+    private <T> T withHandles(final java.util.function.Function<GeneratedUiPanelCallSites, T> operation) {
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            return operation.apply(handles);
+        }
     }
 
     private Object kotlinUnit() {
@@ -1738,16 +1715,16 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private NativeDock resolveDock() {
-        final Object app = resolver.invokeStatic(UiEmbeddedPanelAliases.APP_CONTROLLER_INSTANCE);
-        final Object mainFrame = resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_MAIN_FRAME, app);
+        final Object app = withHandles(h -> h.appControllerInstance().invokeStatic());
+        final Object mainFrame = withHandles(h -> h.appControllerMainFrame().invoke(app));
         if (mainFrame == null) {
             throw new IllegalStateException("Cubism main frame is not ready");
         }
-        final Object dockManager = resolver.invoke(UiEmbeddedPanelAliases.MAIN_FRAME_DOCK_MANAGER, mainFrame);
+        final Object dockManager = withHandles(h -> h.mainFrameDockManager().invoke(mainFrame));
         if (dockManager == null) {
             throw new IllegalStateException("Cubism dock manager is not ready");
         }
-        final Object paletteManager = resolver.invoke(UiEmbeddedPanelAliases.DOCK_PALETTE_MANAGER, dockManager);
+        final Object paletteManager = withHandles(h -> h.dockPaletteManager().invoke(dockManager));
         if (paletteManager == null) {
             throw new IllegalStateException("Cubism palette manager is not ready");
         }
@@ -1755,8 +1732,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     }
 
     private void refresh(final NativeDock dock) {
-        resolver.invoke(UiEmbeddedPanelAliases.DOCK_UPDATE_WINDOW_MENU, dock.dockManager());
-        resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_REPAINT, dock.app());
+        withHandles(h -> h.dockUpdateWindowMenu().invoke(dock.dockManager()));
+        withHandles(h -> h.appControllerRepaint().invoke(dock.app()));
     }
 
     static void runOnEdtLater(final Runnable operation) {

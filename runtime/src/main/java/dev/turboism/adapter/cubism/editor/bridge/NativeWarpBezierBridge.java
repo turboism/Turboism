@@ -109,8 +109,14 @@ public final class NativeWarpBezierBridge {
      */
     public static Optional<Object> extension(VerifiedMemberResolver resolver, Object source, int level) {
         Object match = null;
-        for (Object entry : (Iterable<?>) resolver.invoke(EXTENSIONS, source)) {
-            if (resolver.isInstance(TYPE, entry) && Integer.valueOf(level).equals(resolver.invoke(LEVEL, entry))) {
+        for (Object entry : (Iterable<?>) NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterControllableSourceExtensions().invoke(source))) {
+            if (NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.warpBezierExtensionClass().isInstance(entry))
+                    && Integer.valueOf(level)
+                            .equals(NativeExtensionBridgeSupport.withHandles(
+                                    resolver,
+                                    h -> h.warpBezierExtensionEditLevel().invoke(entry)))) {
                 if (match != null) throw new IllegalStateException(INVALID_EXTENSION);
                 match = entry;
             }
@@ -129,7 +135,11 @@ public final class NativeWarpBezierBridge {
     public static Optional<BezierGrid> read(VerifiedMemberResolver resolver, Object source, int level) {
         return extension(resolver, source, level)
                 .map(entry -> new BezierGrid(
-                        level, (int) resolver.invoke(COLUMNS, entry), (int) resolver.invoke(ROWS, entry)));
+                        level,
+                        (int) NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.warpBezierExtensionBezierCol().invoke(entry)),
+                        (int) NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.warpBezierExtensionBezierRow().invoke(entry))));
     }
 
     /**

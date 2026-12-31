@@ -13,11 +13,13 @@ import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -70,9 +72,10 @@ final class ProjectedTrackEffectsSupport {
             final AnimationLipSyncEffect.VolumeType volumeType,
             final OptionalInt startFrame,
             final OptionalInt endFrame,
-            final int frameStep) {
+            final int frameStep,
+            final boolean fitCurve) {
         return new ProjectedTrackEffectsSupport(track)
-                .bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep);
+                .bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep, fitCurve);
     }
 
     static Optional<AnimationFormEditEffect> formEditEffect(final ProjectedTrack track) {
@@ -286,7 +289,8 @@ final class ProjectedTrackEffectsSupport {
             final AnimationLipSyncEffect.VolumeType volumeType,
             final OptionalInt startFrame,
             final OptionalInt endFrame,
-            final int frameStep) {
+            final int frameStep,
+            final boolean fitCurve) {
         if (soundTrackGuid == null || soundTrackGuid.isBlank()) {
             throw new IllegalArgumentException("soundTrackGuid must be non-blank");
         }
@@ -378,6 +382,40 @@ final class ProjectedTrackEffectsSupport {
                         "Resolved LipSync bake range is empty: [" + bakeStart + ", " + bakeEnd + "]");
             }
 
+            boolean hasOutOfRangeBefore = false;
+            boolean hasOutOfRangeAfter = false;
+            final Set<Integer> preservedOutOfRangeFrames = new LinkedHashSet<>();
+            final Object rawExistingFrames =
+                    core.handles().trackCurve().attrKeyFrames().invoke(soundLevelAttr);
+            if (rawExistingFrames instanceof int[] existingFrames) {
+                for (final int frame : existingFrames) {
+                    if (frame < bakeStart) {
+                        hasOutOfRangeBefore = true;
+                        preservedOutOfRangeFrames.add(frame);
+                    } else if (frame > bakeEnd) {
+                        hasOutOfRangeAfter = true;
+                        preservedOutOfRangeFrames.add(frame);
+                    }
+                }
+            }
+            final boolean outOfRangeBefore = hasOutOfRangeBefore;
+            final boolean outOfRangeAfter = hasOutOfRangeAfter;
+            final Set<Integer> preservedFrames = Set.copyOf(preservedOutOfRangeFrames);
+
+            final Object seqCompanion;
+            if (fitCurve) {
+                ProjectedTrackMotionSyncSupport.requireLipSyncCurveFitHandlesOnEdt(
+                        core, outOfRangeBefore || outOfRangeAfter);
+                seqCompanion =
+                        core.handles().trackCurve().mutableSequenceCompanion().readStatic();
+                if (seqCompanion == null) {
+                    throw new IllegalStateException(
+                            "CMutableSequence.Companion is unavailable for LipSync curve fitting.");
+                }
+            } else {
+                seqCompanion = null;
+            }
+
             final boolean muted = core.flag(
                     core.handles().trackCurve().trackSourceMute().invoke(soundTrack),
                     "Editor animation sound track mute flag");
@@ -403,6 +441,7 @@ final class ProjectedTrackEffectsSupport {
             final Object nativeSyncGuid =
                     core.handles().animation().newTrackGuidFromUuid().construct(syncUuid);
             final int nativeVolumeType = resolveNativeVolumeTypeOnEdt(volumeType);
+            final int[] persistedCount = new int[1];
 
             core.write(
                     sceneDocument,
@@ -414,22 +453,37 @@ final class ProjectedTrackEffectsSupport {
                                 .trackCurve()
                                 .attrSetOptionParam()
                                 .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
-                        for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                            core.handles()
-                                    .trackCurve()
-                                    .mutableSequenceRemoveDoubleValueAuto()
-                                    .invoke(valueData, frame);
-                        }
-                        for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
-                            core.handles()
-                                    .trackCurve()
-                                    .mutableSequenceSetDoubleValueAuto()
-                                    .invoke(valueData, entry.getKey(), entry.getValue());
-                        }
-                        core.handles().trackCurve().mutableSequenceForceUpdate().invoke(valueData);
+                        ProjectedTrackMotionSyncSupport.applyBakedLipSyncCurveOnEdt(
+                                core,
+                                soundLevelAttr,
+                                valueData,
+                                bakeStart,
+                                bakeEnd,
+                                bakedKeyframes,
+                                fitCurve,
+                                seqCompanion,
+                                outOfRangeBefore,
+                                outOfRangeAfter);
                     },
-                    () -> verifyBakedLipSyncOnEdt(nativeEffect, soundTrackGuid, volumeType, valueData, bakedKeyframes));
-            return bakedKeyframes.size();
+                    () -> {
+                        final int verifiedCount = verifyBakedLipSyncOnEdt(
+                                nativeEffect,
+                                soundTrackGuid,
+                                volumeType,
+                                soundLevelAttr,
+                                valueData,
+                                bakeStart,
+                                bakeEnd,
+                                bakedKeyframes,
+                                fitCurve,
+                                preservedFrames);
+                        if (verifiedCount <= 0) {
+                            return false;
+                        }
+                        persistedCount[0] = verifiedCount;
+                        return true;
+                    });
+            return persistedCount[0];
         });
     }
 
@@ -550,31 +604,79 @@ final class ProjectedTrackEffectsSupport {
         return clamp01(rawLevel * gain);
     }
 
-    private boolean verifyBakedLipSyncOnEdt(
+    private int verifyBakedLipSyncOnEdt(
             final Object nativeEffect,
             final String expectedSoundTrackGuid,
             final AnimationLipSyncEffect.VolumeType expectedVolumeType,
+            final Object soundLevelAttr,
             final Object valueData,
-            final Map<Integer, Double> expectedKeyframes) {
+            final int bakeStart,
+            final int bakeEnd,
+            final Map<Integer, Double> expectedKeyframes,
+            final boolean fitCurve,
+            final Set<Integer> preservedOutOfRangeFrames) {
         final Object rawGuid =
                 core.handles().trackCurve().effectLipSyncSyncTrackGuid().read(nativeEffect);
         if (rawGuid == null
                 || !expectedSoundTrackGuid.equals(
                         core.guidValue(rawGuid, "Editor animation LipSync sync track guid"))) {
-            return false;
+            return 0;
         }
         if (readLipSyncVolumeTypeOnEdt(nativeEffect) != expectedVolumeType) {
-            return false;
+            return 0;
         }
-        for (final Map.Entry<Integer, Double> entry : expectedKeyframes.entrySet()) {
-            final Object actual =
-                    core.handles().trackCurve().mutableSequenceDoubleValue().invoke(valueData, entry.getKey());
-            if (!(actual instanceof Number number)
-                    || Math.abs(number.doubleValue() - entry.getValue()) > BAKE_VALUE_TOLERANCE) {
-                return false;
+        final Set<Integer> persistedFrames = readPersistedFramesOnEdt(soundLevelAttr);
+        for (final int preservedFrame : preservedOutOfRangeFrames) {
+            if (!persistedFrames.contains(preservedFrame)) {
+                return 0;
             }
         }
-        return true;
+        if (!fitCurve) {
+            for (final Map.Entry<Integer, Double> entry : expectedKeyframes.entrySet()) {
+                final Object actual =
+                        core.handles().trackCurve().mutableSequenceDoubleValue().invoke(valueData, entry.getKey());
+                if (!(actual instanceof Number number)
+                        || !Double.isFinite(number.doubleValue())
+                        || Math.abs(number.doubleValue() - entry.getValue()) > BAKE_VALUE_TOLERANCE) {
+                    return 0;
+                }
+            }
+            return expectedKeyframes.size();
+        }
+        final Object rawPoints =
+                core.handles().trackCurve().mutableSequencePoints().invoke(valueData);
+        if (!(rawPoints instanceof Object[] points) || points.length == 0) {
+            return 0;
+        }
+        int inRangePointCount = 0;
+        for (final Object point : points) {
+            if (point == null) {
+                continue;
+            }
+            final int frame =
+                    core.intValue(core.handles().trackCurve().bezierPointPos().invoke(point), "baked keyframe frame");
+            final double value = core.doubleValue(
+                    core.handles().trackCurve().bezierPointValue().invoke(point), "baked keyframe value");
+            if (!Double.isFinite(value)) {
+                return 0;
+            }
+            if (frame >= bakeStart && frame <= bakeEnd && persistedFrames.contains(frame)) {
+                inRangePointCount++;
+            }
+        }
+        return inRangePointCount;
+    }
+
+    private Set<Integer> readPersistedFramesOnEdt(final Object soundLevelAttr) {
+        final Object rawFrames = core.handles().trackCurve().attrKeyFrames().invoke(soundLevelAttr);
+        if (!(rawFrames instanceof int[] frames) || frames.length == 0) {
+            return Set.of();
+        }
+        final Set<Integer> result = new LinkedHashSet<>(frames.length);
+        for (final int frame : frames) {
+            result.add(frame);
+        }
+        return result;
     }
 
     private static double clamp01(final double value) {

@@ -63,7 +63,7 @@
     "bytecode/externalapp": [ "externalapp" ],
     "bytecode/ow": [ "editor/ow", "optimization" ],
     "bytecode/ui": [ "optimization" ],
-    "command": [ "command/batch", "command/constraint", "command/export", "command/fade", "command/keyform", "command/lipsync", "command/modeling", "command/motion", "command/multikey", "editor", "editor/texture", "editor/timeline", "editor/transaction", "lifecycle", "optimization/interpolation", "textureatlas" ],
+    "command": [ "command/batch", "command/constraint", "command/export", "command/fade", "command/keyform", "command/lipsync", "command/modeling", "command/motion", "command/multikey", "editor", "editor/texture", "editor/timeline", "editor/transaction", "externalapp", "lifecycle", "optimization/interpolation", "textureatlas" ],
     "command/batch": [ ],
     "command/constraint": [ ],
     "command/export": [ "optimization" ],

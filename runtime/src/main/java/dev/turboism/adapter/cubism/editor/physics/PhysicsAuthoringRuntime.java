@@ -144,12 +144,14 @@ public final class PhysicsAuthoringRuntime {
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(undoTarget, "undoTarget");
         Objects.requireNonNull(onUndoReplay, "onUndoReplay");
-        final Object undo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, label, undoTarget, null);
-        EditorAuthoringWrite.requireUndoAccepted(resolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE), label);
-        final Object listener = resolver.createFunctionalProxy(ALIAS_UNDO_LISTENER_CLASS, ignored -> {
-            onUndoReplay.run();
-            return null;
-        });
-        resolver.invoke(ALIAS_UNDO_ADD_LISTENER, undo, listener);
+        try (GeneratedEditorPhysicsCallSites handles = GeneratedEditorPhysicsCallSites.bind(resolver)) {
+            final Object undo = handles.simpleUndoCreate().construct(label, undoTarget, null);
+            EditorAuthoringWrite.requireUndoAccepted(handles.undoAdd().invoke(edit, undo, Boolean.TRUE), label);
+            final Object listener = resolver.createFunctionalProxy(ALIAS_UNDO_LISTENER_CLASS, ignored -> {
+                onUndoReplay.run();
+                return null;
+            });
+            handles.undoAddListener().invoke(undo, listener);
+        }
     }
 }

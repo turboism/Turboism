@@ -599,8 +599,10 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     private boolean isCurrentTip(final Object entry) {
         try {
-            final Object raw = resolver.invoke("cubism.editor-history.manager.entries", manager);
-            final Object positionValue = resolver.invoke("cubism.editor-history.manager.position", manager);
+            final Object raw = EditorHistoryCallSiteHelper.withHandles(
+                    resolver, h -> h.editorHistoryManagerEntries().invoke(manager));
+            final Object positionValue = EditorHistoryCallSiteHelper.withHandles(
+                    resolver, h -> h.editorHistoryManagerPosition().invoke(manager));
             if (!(raw instanceof List<?> values) || !(positionValue instanceof Number number)) {
                 return false;
             }
