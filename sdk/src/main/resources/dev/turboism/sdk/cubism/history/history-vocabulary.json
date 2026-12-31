@@ -725,7 +725,7 @@
   }, {
     "name": "originalShape",
     "category": "CORE",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.property.original-shape"
   }, {
     "name": "keyValue",
@@ -2060,6 +2060,12 @@
     "code": "history.detail.move-delta-unavailable",
     "category": "DETAIL",
     "i18nKey": "history.entry.fallback.move-delta-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.original-shape-no-change",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.unchanged-basic-data",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {
