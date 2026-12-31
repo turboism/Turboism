@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderEntityMaterialTransformer;
@@ -167,53 +166,53 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
 
     private static List<WeaveTarget> targets(final RenderPassTraversalTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> renderSystem = source.load(target.renderSystemOwner());
-        source.load(RenderPassTraversalTarget.GROUP_RENDERER_OWNER);
-        source.load(RenderPassTraversalTarget.CARRAY_LIST_OWNER);
-        source.load(RenderPassTraversalTarget.SORTING_INFO_OWNER);
-        final Class<?> shaderHelper = source.load(target.shaderHelperOwner());
-        HostMemberVerifier.requireMethod(
-                shaderHelper, RenderPassTraversalTarget.SHADER_DEFAULT_METHOD, target.shaderDefaultDescriptor());
+        final String renderSystemOwner = target.renderSystemOwner();
+        source.verifyClass(RenderPassTraversalTarget.GROUP_RENDERER_OWNER);
+        source.verifyClass(RenderPassTraversalTarget.CARRAY_LIST_OWNER);
+        source.verifyClass(RenderPassTraversalTarget.SORTING_INFO_OWNER);
+        source.verifyMethod(
+                target.shaderHelperOwner(),
+                RenderPassTraversalTarget.SHADER_DEFAULT_METHOD,
+                target.shaderDefaultDescriptor());
         for (final RenderPassTraversalTarget.Dep dep : target.dependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final RenderPassTraversalTransformer transformer = new RenderPassTraversalTransformer(
-                source.loader(), source.artifact(), source.referenceBytes(renderSystem), target);
+                source.loader(), source.artifact(), source.referenceBytes(renderSystemOwner), target);
 
-        final Class<?> renderTexture = source.load(RenderTextureColorPoolTransformer.RENDER_TEXTURE_OWNER);
-        source.load(RenderTextureColorPoolTransformer.PRESET_COLOR_TYPE_OWNER);
-        HostMemberVerifier.requireMethod(
-                renderTexture,
+        final String renderTextureOwner = RenderTextureColorPoolTransformer.RENDER_TEXTURE_OWNER;
+        source.verifyClass(RenderTextureColorPoolTransformer.PRESET_COLOR_TYPE_OWNER);
+        source.verifyMethod(
+                renderTextureOwner,
                 RenderTextureColorPoolTransformer.GET_PRESET_COLOR_TYPE_METHOD,
                 RenderTextureColorPoolTransformer.GET_PRESET_COLOR_TYPE_DESCRIPTOR);
 
-        final Class<?> poolLeaseClass = target.hasRecursiveTraverseMethod()
-                ? source.load(RenderTextureColorPoolTransformer.POOL_LEASE_OWNER)
-                : null;
-        if (poolLeaseClass != null) {
-            HostMemberVerifier.requireMethod(
-                    poolLeaseClass,
+        final String poolLeaseOwner =
+                target.hasRecursiveTraverseMethod() ? RenderTextureColorPoolTransformer.POOL_LEASE_OWNER : null;
+        if (poolLeaseOwner != null) {
+            source.verifyMethod(
+                    poolLeaseOwner,
                     RenderTextureColorPoolTransformer.ACQUIRE_LEASE_METHOD,
                     RenderTextureColorPoolTransformer.ACQUIRE_LEASE_DESCRIPTOR);
         }
         final RenderTextureColorPoolTransformer poolTransformer = new RenderTextureColorPoolTransformer(
                 source.loader(),
                 source.artifact(),
-                source.referenceBytes(renderTexture),
-                poolLeaseClass == null ? null : source.referenceBytes(poolLeaseClass));
+                source.referenceBytes(renderTextureOwner),
+                poolLeaseOwner == null ? null : source.referenceBytes(poolLeaseOwner));
         final int expectedPoolMatches = poolTransformer.expectedMatches();
 
-        final Class<?> entityClass = source.load(RenderPassTraversalTarget.ENTITY_OWNER);
-        final Class<?> materialClass = source.load(RenderEntityMaterialTransformer.MATERIAL_OWNER);
-        final byte[] materialReference = source.referenceBytes(materialClass);
+        final String entityOwner = RenderPassTraversalTarget.ENTITY_OWNER;
+        final String materialOwner = RenderEntityMaterialTransformer.MATERIAL_OWNER;
+        final byte[] materialReference = source.referenceBytes(materialOwner);
         final boolean declaresClearValues = ReviewedMethodShape.declaresMethod(
                 materialReference,
-                RenderEntityMaterialTransformer.MATERIAL_OWNER,
+                materialOwner,
                 RenderEntityMaterialTransformer.CLEAR_VALUES_METHOD,
                 RenderEntityMaterialTransformer.CLEAR_VALUES_DESCRIPTOR);
         if (target.hasRecursiveTraverseMethod()) {
-            HostMemberVerifier.requireMethod(
-                    materialClass,
+            source.verifyMethod(
+                    materialOwner,
                     RenderEntityMaterialTransformer.CLEAR_VALUES_METHOD,
                     RenderEntityMaterialTransformer.CLEAR_VALUES_DESCRIPTOR);
         }
@@ -221,17 +220,14 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
         final RenderEntityMaterialTransformer entityMaterialTransformer = new RenderEntityMaterialTransformer(
                 source.loader(),
                 source.artifact(),
-                source.referenceBytes(entityClass),
+                source.referenceBytes(entityOwner),
                 rewriteMaterial ? materialReference : null);
         final int expectedEntityMaterialMatches = entityMaterialTransformer.expectedMatches();
 
-        final Map<String, Class<?>> invalidationClasses = new LinkedHashMap<>();
+        final List<String> invalidationOwners = RenderPassSceneInvalidationTransformer.targetOwners(target);
         final Map<String, byte[]> invalidationReferences = new LinkedHashMap<>();
-        for (final String owner : RenderPassSceneInvalidationTransformer.targetOwners(target)) {
-            final Class<?> loaded =
-                    RenderPassTraversalTarget.ENTITY_OWNER.equals(owner) ? entityClass : source.load(owner);
-            invalidationClasses.put(owner, loaded);
-            invalidationReferences.put(owner, source.referenceBytes(loaded));
+        for (final String owner : invalidationOwners) {
+            invalidationReferences.put(owner, source.referenceBytes(owner));
         }
         final RenderPassSceneInvalidationTransformer invalidationTransformer =
                 new RenderPassSceneInvalidationTransformer(
@@ -239,39 +235,39 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
         final int expectedInvalidationMatches = invalidationTransformer.expectedMatches();
 
         final var targets = new java.util.ArrayList<WeaveTarget>();
-        targets.add(WeaveTarget.single(
-                renderSystem, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
-        targets.add(new WeaveTarget(
-                renderTexture,
+        targets.add(source.target(
+                renderSystemOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        targets.add(source.target(
+                renderTextureOwner,
                 poolTransformer,
                 expectedPoolMatches,
                 poolTransformer::matches,
                 poolTransformer::failure));
-        if (poolLeaseClass != null) {
-            targets.add(new WeaveTarget(
-                    poolLeaseClass,
+        if (poolLeaseOwner != null) {
+            targets.add(source.target(
+                    poolLeaseOwner,
                     poolTransformer,
                     expectedPoolMatches,
                     poolTransformer::matches,
                     poolTransformer::failure));
         }
-        targets.add(new WeaveTarget(
-                entityClass,
+        targets.add(source.target(
+                entityOwner,
                 entityMaterialTransformer,
                 expectedEntityMaterialMatches,
                 entityMaterialTransformer::matches,
                 entityMaterialTransformer::failure));
         if (rewriteMaterial) {
-            targets.add(new WeaveTarget(
-                    materialClass,
+            targets.add(source.target(
+                    materialOwner,
                     entityMaterialTransformer,
                     expectedEntityMaterialMatches,
                     entityMaterialTransformer::matches,
                     entityMaterialTransformer::failure));
         }
-        for (final Class<?> invalidationClass : invalidationClasses.values()) {
-            targets.add(new WeaveTarget(
-                    invalidationClass,
+        for (final String invalidationOwner : invalidationOwners) {
+            targets.add(source.target(
+                    invalidationOwner,
                     invalidationTransformer,
                     expectedInvalidationMatches,
                     invalidationTransformer::matches,

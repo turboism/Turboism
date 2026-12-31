@@ -86,7 +86,8 @@ final class HostVerificationEvidenceSupport {
                 base.editorCommandExtended(),
                 Optional.of(Objects.requireNonNull(slice, "shapeCopyPaste")),
                 base.canvasOverlay(),
-                base.deformBrush());
+                base.deformBrush(),
+                base.tempSnapshot());
     }
 
     static HostVerificationEvidence withCanvasOverlay(
@@ -112,7 +113,8 @@ final class HostVerificationEvidenceSupport {
                 base.editorCommandExtended(),
                 base.shapeCopyPaste(),
                 Optional.of(Objects.requireNonNull(slice, "canvasOverlay")),
-                base.deformBrush());
+                base.deformBrush(),
+                base.tempSnapshot());
     }
 
     static HostVerificationEvidence withDeformBrush(
@@ -138,6 +140,142 @@ final class HostVerificationEvidenceSupport {
                 base.editorCommandExtended(),
                 base.shapeCopyPaste(),
                 base.canvasOverlay(),
-                Optional.of(Objects.requireNonNull(slice, "deformBrush")));
+                Optional.of(Objects.requireNonNull(slice, "deformBrush")),
+                base.tempSnapshot());
+    }
+
+    static HostVerificationEvidence withEditorCommandModeling(
+            final HostVerificationEvidence base, final HostVerificationEvidence.Slice slice) {
+        return new HostVerificationEvidence(
+                base.projectWorkspace(),
+                base.clipMask(),
+                base.editorModel(),
+                base.coreRuntime(),
+                base.mainToolbar(),
+                base.embeddedPanel(),
+                base.topMenu(),
+                base.boundingBoxOverlayButton(),
+                base.workspaceControl(),
+                base.statusBar(),
+                base.autoBackup(),
+                base.editorFileCommands(),
+                base.controlAppearance(),
+                base.externalAppIntegration(),
+                Optional.of(Objects.requireNonNull(slice, "editorCommandModeling")),
+                base.editorCommandAnimation(),
+                base.editorCommandExport(),
+                base.editorCommandExtended(),
+                base.shapeCopyPaste(),
+                base.canvasOverlay(),
+                base.deformBrush(),
+                base.tempSnapshot());
+    }
+
+    static HostVerificationEvidence withEditorCommandAnimation(
+            final HostVerificationEvidence base, final HostVerificationEvidence.Slice slice) {
+        return new HostVerificationEvidence(
+                base.projectWorkspace(),
+                base.clipMask(),
+                base.editorModel(),
+                base.coreRuntime(),
+                base.mainToolbar(),
+                base.embeddedPanel(),
+                base.topMenu(),
+                base.boundingBoxOverlayButton(),
+                base.workspaceControl(),
+                base.statusBar(),
+                base.autoBackup(),
+                base.editorFileCommands(),
+                base.controlAppearance(),
+                base.externalAppIntegration(),
+                base.editorCommandModeling(),
+                Optional.of(Objects.requireNonNull(slice, "editorCommandAnimation")),
+                base.editorCommandExport(),
+                base.editorCommandExtended(),
+                base.shapeCopyPaste(),
+                base.canvasOverlay(),
+                base.deformBrush(),
+                base.tempSnapshot());
+    }
+
+    static HostVerificationEvidence withEditorCommandExport(
+            final HostVerificationEvidence base, final HostVerificationEvidence.Slice slice) {
+        return new HostVerificationEvidence(
+                base.projectWorkspace(),
+                base.clipMask(),
+                base.editorModel(),
+                base.coreRuntime(),
+                base.mainToolbar(),
+                base.embeddedPanel(),
+                base.topMenu(),
+                base.boundingBoxOverlayButton(),
+                base.workspaceControl(),
+                base.statusBar(),
+                base.autoBackup(),
+                base.editorFileCommands(),
+                base.controlAppearance(),
+                base.externalAppIntegration(),
+                base.editorCommandModeling(),
+                base.editorCommandAnimation(),
+                Optional.of(Objects.requireNonNull(slice, "editorCommandExport")),
+                base.editorCommandExtended(),
+                base.shapeCopyPaste(),
+                base.canvasOverlay(),
+                base.deformBrush(),
+                base.tempSnapshot());
+    }
+
+    static HostVerificationEvidence withEditorCommandExtended(
+            final HostVerificationEvidence base, final HostVerificationEvidence.Slice slice) {
+        return new HostVerificationEvidence(
+                base.projectWorkspace(),
+                base.clipMask(),
+                base.editorModel(),
+                base.coreRuntime(),
+                base.mainToolbar(),
+                base.embeddedPanel(),
+                base.topMenu(),
+                base.boundingBoxOverlayButton(),
+                base.workspaceControl(),
+                base.statusBar(),
+                base.autoBackup(),
+                base.editorFileCommands(),
+                base.controlAppearance(),
+                base.externalAppIntegration(),
+                base.editorCommandModeling(),
+                base.editorCommandAnimation(),
+                base.editorCommandExport(),
+                Optional.of(Objects.requireNonNull(slice, "editorCommandExtended")),
+                base.shapeCopyPaste(),
+                base.canvasOverlay(),
+                base.deformBrush(),
+                base.tempSnapshot());
+    }
+
+    static HostVerificationEvidence withTempSnapshot(
+            final HostVerificationEvidence base, final HostVerificationEvidence.Slice slice) {
+        return new HostVerificationEvidence(
+                base.projectWorkspace(),
+                base.clipMask(),
+                base.editorModel(),
+                base.coreRuntime(),
+                base.mainToolbar(),
+                base.embeddedPanel(),
+                base.topMenu(),
+                base.boundingBoxOverlayButton(),
+                base.workspaceControl(),
+                base.statusBar(),
+                base.autoBackup(),
+                base.editorFileCommands(),
+                base.controlAppearance(),
+                base.externalAppIntegration(),
+                base.editorCommandModeling(),
+                base.editorCommandAnimation(),
+                base.editorCommandExport(),
+                base.editorCommandExtended(),
+                base.shapeCopyPaste(),
+                base.canvasOverlay(),
+                base.deformBrush(),
+                Optional.of(Objects.requireNonNull(slice, "tempSnapshot")));
     }
 }
