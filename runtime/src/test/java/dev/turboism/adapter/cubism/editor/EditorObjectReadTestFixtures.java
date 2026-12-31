@@ -834,7 +834,15 @@ public final class EditorObjectReadTestFixtures {
     }
 
     public static final class PartSource {
-        final Id id = new Id("PartFace");
+        final Id id;
+
+        PartSource() {
+            this("PartFace");
+        }
+
+        PartSource(final String id) {
+            this.id = new Id(id);
+        }
 
         public Id id() {
             return id;
@@ -1273,6 +1281,7 @@ public final class EditorObjectReadTestFixtures {
         final TexManager textureManager = new TexManager();
         Model model;
         int updateCount;
+        int allPartsCalls;
         int allArtMeshesCalls;
         int allDeformersCalls;
         int allGluesCalls;
@@ -1288,6 +1297,7 @@ public final class EditorObjectReadTestFixtures {
         }
 
         public List<PartSource> allParts() {
+            allPartsCalls++;
             return partSources;
         }
 
@@ -1502,6 +1512,7 @@ public final class EditorObjectReadTestFixtures {
         }
 
         void resetCollectionCalls() {
+            source.allPartsCalls = 0;
             source.allArtMeshesCalls = 0;
             source.allDeformersCalls = 0;
             source.allGluesCalls = 0;

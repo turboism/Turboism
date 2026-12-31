@@ -546,6 +546,100 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
+     * Finds an ArtMesh reference by its identifier, using the active read-snapshot hash index when
+     * a read scope is open.
+     *
+     * @param identity document identity
+     * @param source model source
+     * @param model live host model
+     * @param artMeshId ArtMesh identifier string
+     * @return matching ArtMesh reference, or empty if absent
+     */
+    public Optional<ObjectRef> findArtMeshRefById(
+            final String identity, final Object source, final Object model, final String artMeshId) {
+        Objects.requireNonNull(artMeshId, "artMeshId");
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null && !sourceBatchActive()) {
+            final List<ObjectRef> refs = artMeshes(identity, source, model);
+            return Optional.ofNullable(scope.artMeshRefById(refs).get(artMeshId));
+        }
+        for (ObjectRef ref : artMeshes(identity, source, model)) {
+            if (ref.id().equals(artMeshId)) {
+                return Optional.of(ref);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean containsArtMeshSource(
+            final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
+        if (artMeshSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null && !sourceBatchActive()) {
+            final List<ObjectRef> refs = artMeshes(identity, modelSource, model);
+            return scope.artMeshRefBySource(refs).containsKey(artMeshSource);
+        }
+        for (ObjectRef ref : artMeshes(identity, modelSource, model)) {
+            if (ref.source() == artMeshSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean containsDeformerSource(
+            final String identity, final Object modelSource, final Object model, final Object deformerSource) {
+        if (deformerSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            final List<DeformerRef> refs = deformerRefs(identity, modelSource, model);
+            return scope.deformerRefBySource(refs).containsKey(deformerSource);
+        }
+        for (DeformerRef ref : deformerRefs(identity, modelSource, model)) {
+            if (ref.source() == deformerSource) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean containsPartSource(
+            final String identity, final Object modelSource, final Object model, final Object partSource) {
+        if (partSource == null) {
+            return false;
+        }
+        final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
+        if (scope != null) {
+            currentGuard.requireCurrent(identity, model);
+            return scope.partRefBySource(() -> enumeratePartSources(modelSource))
+                    .containsKey(partSource);
+        }
+        return containsPartSourceUnscoped(modelSource, partSource);
+    }
+
+    private List<NamedSource> enumeratePartSources(final Object modelSource) {
+        final Object raw = handles().modelSourceParts().invoke(modelSource);
+        if (!(raw instanceof List<?> parts)) {
+            throw unavailable("Editor Part source collection is unavailable.");
+        }
+        final ArrayList<NamedSource> values = new ArrayList<>(parts.size());
+        for (Object partSource : parts) {
+            if (!handles().partSourceClass().isInstance(partSource)) {
+                continue;
+            }
+            values.add(new NamedSource(partId(partSource).value(), partSource));
+        }
+        return List.copyOf(values);
+    }
+
+    /**
      * Performs glue refs on the active editor adapter.
      *
      * @param identity identity
@@ -681,6 +775,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         List<ObjectRef> artMeshes;
         IdentityHashMap<Object, Integer> artMeshIndexBySource;
         IdentityHashMap<Object, ObjectRef> artMeshRefBySource;
+        Map<String, ObjectRef> artMeshRefById;
         Map<String, ArtMeshId> artMeshIdsByGuid;
         IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject;
         Map<String, Object> artMeshSourceById;
@@ -703,6 +798,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
         List<NamedSource> partSources;
         Map<String, Object> partSourceById;
+        IdentityHashMap<Object, NamedSource> partRefBySource;
         final Map<Object, Object> customCache = new HashMap<>();
 
         List<NamedSource> aliasSources;
@@ -746,6 +842,17 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
                 artMeshRefBySource = map;
             }
             return artMeshRefBySource;
+        }
+
+        Map<String, ObjectRef> artMeshRefById(final List<ObjectRef> meshes) {
+            if (artMeshRefById == null) {
+                final HashMap<String, ObjectRef> map = new HashMap<>(Math.max(16, (int) (meshes.size() / 0.75F) + 1));
+                for (ObjectRef mesh : meshes) {
+                    map.putIfAbsent(mesh.id(), mesh);
+                }
+                artMeshRefById = map;
+            }
+            return artMeshRefById;
         }
 
         IdentityHashMap<Object, DeformerRef> deformerRefBySource(final List<DeformerRef> refs) {
@@ -855,6 +962,19 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return partSourceById;
         }
 
+        IdentityHashMap<Object, NamedSource> partRefBySource(
+                final java.util.function.Supplier<List<NamedSource>> supplier) {
+            if (partRefBySource == null) {
+                final List<NamedSource> parts = partSources(supplier);
+                final IdentityHashMap<Object, NamedSource> map = new IdentityHashMap<>(Math.max(16, parts.size()));
+                for (NamedSource part : parts) {
+                    map.putIfAbsent(part.source(), part);
+                }
+                partRefBySource = map;
+            }
+            return partRefBySource;
+        }
+
         List<NamedSource> aliasSources(final java.util.function.Supplier<List<NamedSource>> supplier) {
             if (aliasSources == null) {
                 aliasSources = supplier.get();
@@ -953,6 +1073,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             artMeshes = null;
             artMeshIndexBySource = null;
             artMeshRefBySource = null;
+            artMeshRefById = null;
             artMeshIdsByGuid = null;
             artMeshIdsByGuidObject = null;
             artMeshSourceById = null;
@@ -971,6 +1092,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             artPathSourceById = null;
             partSources = null;
             partSourceById = null;
+            partRefBySource = null;
             customCache.clear();
             aliasSources = null;
             aliasSourceById = null;
