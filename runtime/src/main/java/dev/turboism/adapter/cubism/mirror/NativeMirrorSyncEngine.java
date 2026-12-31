@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,7 +27,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.SwingUtilities;
 
 /**
  * Drives near-real-time (~60 FPS) bidirectional mirror synchronization during native Cubism edits,
@@ -539,7 +539,7 @@ final class NativeMirrorSyncEngine {
         final int remaining = Math.max(0, undoRedoDepth.get() - 1);
         undoRedoDepth.set(remaining);
         if (remaining == 0 && coordinator.hasAnyRelations()) {
-            SwingUtilities.invokeLater(this::refreshAllOpenModelsAndHealth);
+            EdtDispatch.postDeferred("native-mirror-sync-engine", this::refreshAllOpenModelsAndHealth);
         }
     }
 
@@ -1340,7 +1340,7 @@ final class NativeMirrorSyncEngine {
         if (!uiRefreshQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("native-mirror-sync-engine", () -> {
             uiRefreshQueued.set(false);
             handles.refreshEditorUi(parts, deformers, params);
         });

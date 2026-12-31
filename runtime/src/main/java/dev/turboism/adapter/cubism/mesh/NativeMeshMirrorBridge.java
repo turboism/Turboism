@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.mesh.MeshEditTool;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
 import dev.turboism.sdk.cubism.mesh.MeshSnapshot;
 import dev.turboism.sdk.cubism.mesh.MirrorAxisState;
+import dev.turboism.ui.host.EdtDispatch;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +21,6 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /** Fail-closed static entrypoint used only by the exact mesh-mirror transformer. */
 public final class NativeMeshMirrorBridge {
@@ -572,7 +572,7 @@ public final class NativeMeshMirrorBridge {
         if (!binding.axis.observeSelectionAxis(position, vertical, center)) return;
         final Object panel = CURRENT_PANEL.get();
         final float centeredPosition = vertical ? center.x() : center.y();
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("native-mesh-mirror-bridge", () -> {
             if (INSTALLED.get() != binding
                     || CURRENT_PANEL.get() != panel
                     || SELECTED_MESHES.get() != selection

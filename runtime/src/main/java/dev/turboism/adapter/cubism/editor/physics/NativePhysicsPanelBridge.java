@@ -8,6 +8,7 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.ui.context.PhysicsTableContextMenuHook;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Window;
 import java.lang.ref.WeakReference;
@@ -45,12 +46,7 @@ final class NativePhysicsPanelBridge {
     private NativePhysicsPanelBridge() {}
 
     static void attachContextMenusAsync(final Object viewer, final Supplier<String> selectedGroupIdSupplier) {
-        final Runnable attachAction = () -> attachContextMenus(viewer, selectedGroupIdSupplier);
-        if (SwingUtilities.isEventDispatchThread()) {
-            attachAction.run();
-        } else {
-            SwingUtilities.invokeLater(attachAction);
-        }
+        EdtDispatch.post("physics-panel-attach-menus", () -> attachContextMenus(viewer, selectedGroupIdSupplier));
     }
 
     static void attachContextMenus(final Object viewer, final Supplier<String> selectedGroupIdSupplier) {
@@ -108,11 +104,7 @@ final class NativePhysicsPanelBridge {
                         DIAGNOSTIC_COMPONENT, REFRESH_PANEL_FAILED_MESSAGE, failure);
             }
         };
-        if (SwingUtilities.isEventDispatchThread()) {
-            refreshAction.run();
-        } else {
-            SwingUtilities.invokeLater(refreshAction);
-        }
+        EdtDispatch.post("physics-panel-refresh", refreshAction);
     }
 
     static void refreshPhysicsPanel(final Object viewer) {

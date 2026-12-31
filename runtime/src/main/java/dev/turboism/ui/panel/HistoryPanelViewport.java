@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Font;
@@ -10,7 +11,6 @@ import java.util.Optional;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JScrollPane;
-import javax.swing.SwingUtilities;
 
 /** Follows new history entries while retaining the viewport during cursor-only changes. */
 final class HistoryPanelViewport {
@@ -62,7 +62,7 @@ final class HistoryPanelViewport {
                 ? pending.position()
                 : previous != null ? previous.getVerticalScrollBar().getValue() : 0;
         pending = new ScrollRequest(scroll, follow, position);
-        SwingUtilities.invokeLater(() -> apply(scroll));
+        EdtDispatch.postDeferred("history-panel-viewport", () -> apply(scroll));
     }
 
     private void apply(final JScrollPane scroll) {

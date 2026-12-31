@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
 public final class ModelingToolCoordinator implements ModelingToolbarCoordinator, AutoCloseable {
@@ -489,7 +488,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         if (closed || !reconcileQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("modeling-tool-coordinator", () -> {
             reconcileQueued.set(false);
             reconcileLifetimeOnEdt();
         });

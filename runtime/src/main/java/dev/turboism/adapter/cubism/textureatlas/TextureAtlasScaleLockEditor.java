@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.resource.RuntimeUiResourceService;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -235,7 +236,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
     }
 
     void layoutRejected() {
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("texture-atlas-scale-lock-editor", () -> {
             if (closed) return;
             canvases.stream()
                     .filter(JComponent::isShowing)
@@ -256,7 +257,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
     public void close() {
         closed = true;
         handles.close();
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("texture-atlas-scale-lock-editor", () -> {
             for (final JComponent canvas : canvases) {
                 canvas.removeMouseListener(POPUP);
                 canvas.putClientProperty(TextureAtlasScaleLockEditor.class, null);

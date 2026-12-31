@@ -897,6 +897,67 @@ class EdtDispatchTest {
         assertEquals(1, edtScopeClaims.get(), "EDT outer scope must be restored and claimable after nested dispatches");
     }
 
+    @Test
+    void postDeferredAlwaysDefersOnEdtWithCleanEpochAndEmptySemanticScope() throws Exception {
+        final AtomicBoolean ranBeforeReturn = new AtomicBoolean();
+        final AtomicBoolean ranOnEdt = new AtomicBoolean();
+        final AtomicBoolean inEpoch = new AtomicBoolean();
+        final AtomicInteger inheritedScopeClaims = new AtomicInteger();
+        final CountDownLatch deferredDone = new CountDownLatch(1);
+        final java.util.List<String> order = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        SwingUtilities.invokeAndWait(() -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    inheritedScopeClaims.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                () -> {
+                    order.add("before-post");
+                    EdtDispatch.postDeferred("deferred-on-edt", () -> {
+                        order.add("deferred-body");
+                        ranOnEdt.set(SwingUtilities.isEventDispatchThread());
+                        inEpoch.set(HostReadEpoch.current() != 0L);
+                        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
+                        deferredDone.countDown();
+                    });
+                    ranBeforeReturn.set(order.contains("deferred-body"));
+                    order.add("after-post");
+                    return null;
+                }));
+
+        assertTrue(deferredDone.await(5, TimeUnit.SECONDS), "deferred task must run on a subsequent EDT turn");
+        assertFalse(ranBeforeReturn.get(), "postDeferred must never execute inline on the EDT");
+        assertEquals(java.util.List.of("before-post", "after-post", "deferred-body"), order);
+        assertTrue(ranOnEdt.get(), "postDeferred body must execute on the EDT");
+        assertTrue(inEpoch.get(), "postDeferred body must run inside a HostReadEpoch");
+        assertEquals(0, inheritedScopeClaims.get(), "postDeferred must not inherit outer deferred semantic scope");
+
+        final AtomicLong leakedEpoch = new AtomicLong(-1L);
+        SwingUtilities.invokeAndWait(() -> leakedEpoch.set(HostReadEpoch.current()));
+        assertEquals(0L, leakedEpoch.get(), "HostReadEpoch must not leak onto the EDT after postDeferred");
+    }
+
+    @Test
+    void postDeferredRunsOffEdtContainedAndEnqueueScheduledRunsOnEdt() throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final CountDownLatch failingDone = new CountDownLatch(1);
+        final CountDownLatch subsequentDone = new CountDownLatch(1);
+        final AtomicBoolean subsequentRanOnEdt = new AtomicBoolean();
+
+        EdtDispatch.postDeferred("failing-deferred", () -> {
+            failingDone.countDown();
+            throw new IllegalStateException("expected non-fatal test failure");
+        });
+        EdtDispatch.enqueueScheduled(() -> {
+            subsequentRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+            subsequentDone.countDown();
+        });
+
+        assertTrue(failingDone.await(5, TimeUnit.SECONDS));
+        assertTrue(subsequentDone.await(5, TimeUnit.SECONDS));
+        assertTrue(subsequentRanOnEdt.get(), "enqueueScheduled must run on the EDT");
+    }
+
     private static void drainEdt() throws InterruptedException, InvocationTargetException {
         SwingUtilities.invokeAndWait(() -> {});
     }

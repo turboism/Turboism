@@ -2,6 +2,7 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
-import javax.swing.SwingUtilities;
 
 /**
  * Runtime-owned Swing rendering of a {@link PanelView.Chart}: a compact
@@ -91,7 +91,7 @@ final class ChartComponent extends JComponent {
         if (!repaintQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("chart-component", () -> {
             repaintQueued.set(false);
             repaint();
         });
