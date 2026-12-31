@@ -118,7 +118,7 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 |---|---|
 | History button is missing | Confirm the plugin is enabled and the vertical main-toolbar contribution is available. |
 | Pane says history is unavailable | Open an active document and confirm the native history service is available. |
-| Pane does not refresh | Check scheduler availability; without it, the pane displays only its initial snapshot. |
+| Pane does not refresh | Confirm document history and selection lifecycle event subscriptions are active while the pane is open, and check the Turboism and host logs for refresh or event-delivery diagnostics. |
 | Clicking an entry has no effect | The row may lack a stable entry ID, or the generation/revision/binding/entry sequence changed after rendering. Refresh and retry; no index fallback is used. |
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 

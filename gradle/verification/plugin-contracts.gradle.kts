@@ -163,7 +163,9 @@ val checkOfficialPluginReadmesSelfTest by
             "compatibility/cubism/reviewed-releases.json",
             "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt",
             "scripts/test/check_official_plugin_readmes.py",
+            "scripts/test/official_plugin_readme_semantics.py",
             "scripts/test/test_check_official_plugin_readmes.py",
+            "scripts/test/official_plugin_readme_semantic_tests.py",
         )
         commandLine("python3", "-m", "unittest", "scripts.test.test_check_official_plugin_readmes")
         VerificationStamps.apply(this)
@@ -181,6 +183,7 @@ val checkOfficialPluginReadmes by
         inputs.file("packaging/release-plugins.txt")
         inputs.file("packaging/market-plugins.txt")
         inputs.file("scripts/test/check_official_plugin_readmes.py")
+        inputs.file("scripts/test/official_plugin_readme_semantics.py")
         inputs.files(
             fileTree("plugins") {
                 include("*/README.md")

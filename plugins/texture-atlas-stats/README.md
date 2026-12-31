@@ -16,7 +16,7 @@ interface: swing
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Shows total and current-texture model-image counts in Cubism's native texture-atlas editor.
+Shows model-image counts, page occupancy, RGBA VRAM budget alerts, and per-ArtMesh texel density diagnostics with interactive page switching and quick scale controls in Cubism's native texture-atlas editor.
 
 | Detail | Value |
 |---|---|
@@ -56,8 +56,9 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 ## How to use
 
 1. Open a model and launch Cubism's texture-atlas editor.
-2. Locate the statistics line contributed to the native editor window.
-3. Switch the selected texture to update the current-texture count; totals refresh once per second while the panel is on screen.
+2. Locate the statistics line contributed to the native editor window (showing model-image counts, estimated RGBA VRAM, and budget status), or open the standalone texture-atlas statistics window via its registered action.
+3. Configure optional VRAM, page-count, and occupancy budget thresholds (with semantic warning/error highlighting and one-click reset), and use the statistics window to switch atlas pages, focus ArtMesh targets in the modeling viewport, or apply quick atlas item scaling (`0.5x`, `1.0x`, `2.0x`).
+4. Metrics refresh automatically on texture-atlas lifecycle and plugin configuration change events without background polling.
 
 ## Capabilities
 
@@ -107,7 +108,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Symptom | What to check |
 |---|---|
 | Statistics line is missing | Open the native texture-atlas editor and confirm the plugin is enabled on a reviewed host. |
-| Counts remain zero | Confirm a model and texture are active and the panel is visible, then wait for the next one-second refresh. |
+| Counts remain zero | Confirm a model and texture are active and the panel is visible, then trigger an atlas change or reopen the editor and check the Turboism log for texture-atlas lifecycle event delivery. |
 | Unavailable text appears | Check the Turboism log for texture-atlas session read failure. |
 
 ## Changelog

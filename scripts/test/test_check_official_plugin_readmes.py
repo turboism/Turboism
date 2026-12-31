@@ -16,7 +16,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+_TEST_DIR = str(Path(__file__).resolve().parent)
+if _TEST_DIR not in sys.path:
+    sys.path.insert(0, _TEST_DIR)
 sys.path.insert(0, str(ROOT / "scripts"))
+from official_plugin_readme_semantic_tests import (
+    SemanticConsistencyTests as SemanticConsistencyTests,
+)
+
 spec = importlib.util.spec_from_file_location(
     "readme_check", ROOT / "scripts/test/check_official_plugin_readmes.py"
 )
