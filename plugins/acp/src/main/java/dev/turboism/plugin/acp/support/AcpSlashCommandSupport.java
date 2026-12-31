@@ -19,7 +19,9 @@ public final class AcpSlashCommandSupport {
     private static final Pattern PLACEHOLDER = Pattern.compile("<[^<>\\r\\n]+>");
     private static final int MAX_COMMANDS = 512;
     private static final int FIRST = 0;
-    private static final int FIELD_MULTIPLIER = 16;
+    /** Multiplier separating match tiers from field priority indices in computed ranks. */
+    public static final int RANK_FIELD_MULTIPLIER = 16;
+
     private static final int TIER_PREFIX = 0;
     private static final int TIER_SUBSTRING = 1;
     private static final int TIER_SUBSEQUENCE = 2;
@@ -203,6 +205,17 @@ public final class AcpSlashCommandSupport {
     }
 
     /**
+     * Normalizes a query or searchable field string to lowercase using {@link Locale#ROOT}.
+     *
+     * @param text raw query or candidate text
+     * @return lowercase string, or {@code ""} when {@code text} is {@code null} or empty
+     */
+    public static String normalizeQuery(final String text) {
+        if (text == null || text.isEmpty()) return "";
+        return text.toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * Computes a case-insensitive fuzzy match rank across candidate fields. Lower non-negative
      * ranks sort earlier: prefix matches precede substring matches, which precede ordered
      * subsequence matches. Within the same tier, earlier fields in {@code fields} sort first.
@@ -221,7 +234,75 @@ public final class AcpSlashCommandSupport {
             if (field == null || field.isEmpty()) continue;
             final int tier = matchTier(field.toLowerCase(Locale.ROOT), needle);
             if (tier != NO_MATCH) {
-                final int rank = tier * FIELD_MULTIPLIER + Math.min(fieldIndex, FIELD_MULTIPLIER - 1);
+                final int rank = tier * RANK_FIELD_MULTIPLIER + Math.min(fieldIndex, RANK_FIELD_MULTIPLIER - 1);
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    if (bestRank == FIRST) return FIRST;
+                }
+            }
+        }
+        return bestRank == Integer.MAX_VALUE ? NO_MATCH : bestRank;
+    }
+
+    /**
+     * Computes a fuzzy match rank across pre-lowercased candidate fields without allocating
+     * temporary lowercase strings.
+     *
+     * @param lowerQuery query already normalized with {@link #normalizeQuery(String)}
+     * @param lowerFields candidate fields already normalized with {@link #normalizeQuery(String)}
+     * @return non-negative rank on match, or {@code -1} when no field matches
+     */
+    public static int matchRankPrelowered(final String lowerQuery, final String... lowerFields) {
+        if (lowerQuery == null || lowerQuery.isEmpty()) return FIRST;
+        if (lowerFields == null || lowerFields.length == 0) return NO_MATCH;
+        int bestRank = Integer.MAX_VALUE;
+        for (int fieldIndex = 0; fieldIndex < lowerFields.length; fieldIndex++) {
+            final String field = lowerFields[fieldIndex];
+            if (field == null || field.isEmpty()) continue;
+            final int tier = matchTier(field, lowerQuery);
+            if (tier != NO_MATCH) {
+                final int rank = tier * RANK_FIELD_MULTIPLIER + Math.min(fieldIndex, RANK_FIELD_MULTIPLIER - 1);
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    if (bestRank == FIRST) return FIRST;
+                }
+            }
+        }
+        return bestRank == Integer.MAX_VALUE ? NO_MATCH : bestRank;
+    }
+
+    /**
+     * Zero-varargs-allocation overload of {@link #matchRankPrelowered(String, String...)} for
+     * three pre-lowercased candidate fields.
+     *
+     * @param lowerQuery query already normalized with {@link #normalizeQuery(String)}
+     * @param lowerField0 highest-priority pre-lowercased field
+     * @param lowerField1 second-priority pre-lowercased field
+     * @param lowerField2 third-priority pre-lowercased field
+     * @return non-negative rank on match, or {@code -1} when no field matches
+     */
+    public static int matchRankPrelowered(
+            final String lowerQuery, final String lowerField0, final String lowerField1, final String lowerField2) {
+        if (lowerQuery == null || lowerQuery.isEmpty()) return FIRST;
+        int bestRank = Integer.MAX_VALUE;
+        if (lowerField0 != null && !lowerField0.isEmpty()) {
+            final int tier = matchTier(lowerField0, lowerQuery);
+            if (tier != NO_MATCH) {
+                bestRank = tier * RANK_FIELD_MULTIPLIER;
+                if (bestRank == FIRST) return FIRST;
+            }
+        }
+        if (lowerField1 != null && !lowerField1.isEmpty()) {
+            final int tier = matchTier(lowerField1, lowerQuery);
+            if (tier != NO_MATCH) {
+                final int rank = tier * RANK_FIELD_MULTIPLIER + 1;
+                if (rank < bestRank) bestRank = rank;
+            }
+        }
+        if (lowerField2 != null && !lowerField2.isEmpty()) {
+            final int tier = matchTier(lowerField2, lowerQuery);
+            if (tier != NO_MATCH) {
+                final int rank = tier * RANK_FIELD_MULTIPLIER + 2;
                 if (rank < bestRank) bestRank = rank;
             }
         }
