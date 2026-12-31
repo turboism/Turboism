@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginServices;
@@ -214,6 +215,138 @@ class PhysicsGifRecorderPluginTest {
             assertTrue(iconButtons(row(paused)).get(0).enabled(), "record stays available while paused");
         } finally {
             controller.command(GifRecordingController.Command.DISCARD);
+            controller.close();
+        }
+    }
+
+    @Test
+    void rawCaptureBypassesPngAndBoundedQueueAppliesBackpressureAndDrainsAllFramesOnStop() throws Exception {
+        final AtomicInteger pngCalls = new AtomicInteger();
+        final AtomicInteger rawCalls = new AtomicInteger();
+        final AtomicInteger encodedFrames = new AtomicInteger();
+        final AtomicInteger firstPixelRgb = new AtomicInteger();
+        final java.util.concurrent.CountDownLatch firstEncodeEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseEncoder = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch sinkClosed = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch dialogEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseDialog = new java.util.concurrent.CountDownLatch(1);
+
+        final byte[] rawRgb = new byte[4 * 4 * 3];
+        rawRgb[0] = (byte) 0x12;
+        rawRgb[1] = (byte) 0x34;
+        rawRgb[2] = (byte) 0x56;
+
+        final PreviewFrameSource rawOnlySource = new PreviewFrameSource() {
+            private final AtomicReference<PanelView> content = new AtomicReference<>();
+
+            @Override
+            public String surfaceId() {
+                return "cubism.preview.raw";
+            }
+
+            @Override
+            public int width() {
+                return 4;
+            }
+
+            @Override
+            public int height() {
+                return 4;
+            }
+
+            @Override
+            public CompletionStage<PreviewFrame> capture() {
+                pngCalls.incrementAndGet();
+                throw new AssertionError("raw capture path must not invoke PNG capture()");
+            }
+
+            @Override
+            public CompletionStage<PreviewRawFrame> captureRaw() {
+                rawCalls.incrementAndGet();
+                return CompletableFuture.completedFuture(
+                        new PreviewRawFrame(4, 4, PreviewRawFrame.PixelFormat.RGB, rawRgb));
+            }
+
+            @Override
+            public Registration attachControls(
+                    final PanelView view, final BiConsumer<String, Optional<UiActionEvent>> actions) {
+                content.set(view);
+                return () -> content.set(null);
+            }
+
+            @Override
+            public void updateControls(final PanelView view) {
+                content.set(view);
+            }
+
+            @Override
+            public void close() {}
+        };
+
+        final GifRecordingController.FrameSinkFactory slowSinkFactory =
+                (destination, fps) -> new GifRecordingController.FrameSink() {
+                    @Override
+                    public void append(final java.awt.image.BufferedImage image) {
+                        firstPixelRgb.compareAndSet(0, image.getRGB(0, 0) & 0xFFFFFF);
+                        firstEncodeEntered.countDown();
+                        try {
+                            releaseEncoder.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        encodedFrames.incrementAndGet();
+                    }
+
+                    @Override
+                    public void close() {
+                        sinkClosed.countDown();
+                    }
+                };
+
+        final UiScheduler blockingUi = blockingUiScheduler(dialogEntered, releaseDialog, "fake-raw-export-ui");
+        final GifRecordingController controller = new GifRecordingController(
+                TestLocalization.ENGLISH,
+                NoopPluginLogger.INSTANCE,
+                blockingUi,
+                (severity, message) -> {},
+                slowSinkFactory,
+                2,
+                1024L * 1024L);
+        try {
+            controller.bind(rawOnlySource);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            assertTrue(
+                    firstEncodeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "background encoder must receive the first raw frame");
+
+            // While encoder is paused on frame 1, the capture thread can enqueue at most 2 more
+            // frames (queue capacity = 2) and then blocks on frame 4 (backpressure).
+            await(() -> rawCalls.get() >= 3, "capture thread fills bounded queue");
+            Thread.sleep(100);
+            assertTrue(
+                    rawCalls.get() <= 4,
+                    "bounded queue must apply backpressure instead of capturing unboundedly (saw " + rawCalls.get()
+                            + ")");
+            assertEquals(0, pngCalls.get(), "PNG capture() must never be invoked when captureRaw() is supported");
+
+            // Stop recording and release the slow encoder: all submitted frames must drain before sink closes.
+            controller.command(GifRecordingController.Command.STOP);
+            releaseEncoder.countDown();
+            assertTrue(
+                    sinkClosed.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "encoder sink must close after draining all queued frames");
+            assertTrue(
+                    dialogEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "export dialog must open after all queued frames are flushed");
+            assertEquals(
+                    rawCalls.get(), encodedFrames.get(), "every captured raw frame must be completely encoded on STOP");
+            assertEquals(
+                    0x123456, firstPixelRgb.get(), "raw RGB pixel values must be preserved without PNG round-trip");
+            assertEquals(0, pngCalls.get());
+        } finally {
+            releaseEncoder.countDown();
+            controller.command(GifRecordingController.Command.DISCARD);
+            releaseDialog.countDown();
             controller.close();
         }
     }
