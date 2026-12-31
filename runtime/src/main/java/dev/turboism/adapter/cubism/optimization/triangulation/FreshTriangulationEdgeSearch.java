@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Modifier;
@@ -21,9 +21,8 @@ public final class FreshTriangulationEdgeSearch {
         if (type.getSuperclass() != Object.class) return result(type, false, "SUPERCLASS_REJECTED", null);
         final Class<?> equalsOwner;
         try {
-            equalsOwner =
-                    HostHandleBinder.publicMethod(type, "equals", Object.class).getDeclaringClass();
-        } catch (ReflectiveOperationException | SecurityException | LinkageError uncertain) {
+            equalsOwner = HostHandles.hasDeclaredMethod(type, "equals", Object.class) ? type : Object.class;
+        } catch (SecurityException | LinkageError uncertain) {
             return result(type, false, "METADATA_UNAVAILABLE", null);
         }
         final boolean admitted = equalsOwner == Object.class;

@@ -361,6 +361,90 @@ public final class HostHandles {
     }
 
     /**
+     * Forces JVM metadata and verifier link resolution for all declared members of {@code owner}
+     * without initializing the class.
+     *
+     * @param owner class whose declared member metadata should be resolved
+     */
+    public static void resolveDeclaredMetadata(final Class<?> owner) {
+        Objects.requireNonNull(owner, "owner");
+        final var unusedFields = owner.getDeclaredFields();
+        final var unusedMethods = owner.getDeclaredMethods();
+        final var unusedConstructors = owner.getDeclaredConstructors();
+        if (unusedFields == null || unusedMethods == null || unusedConstructors == null) {
+            throw new IllegalStateException("metadata unavailable for " + owner.getName());
+        }
+    }
+
+    /**
+     * Returns whether {@code owner} directly declares a method matching {@code name}, exact
+     * {@code parameterTypes}, exact {@code returnType}, and required modifier bits.
+     *
+     * @param owner declaring class
+     * @param name method name
+     * @param returnType expected return type
+     * @param requiredModifiers bitmask of required {@link Modifier} bits
+     * @param parameterTypes exact parameter types
+     * @return {@code true} when a matching declared method exists
+     */
+    public static boolean hasDeclaredMethod(
+            final Class<?> owner,
+            final String name,
+            final Class<?> returnType,
+            final int requiredModifiers,
+            final Class<?>... parameterTypes) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(returnType, "returnType");
+        try {
+            final Method method = owner.getDeclaredMethod(name, parameterTypes);
+            return method.getReturnType() == returnType
+                    && (method.getModifiers() & requiredModifiers) == requiredModifiers;
+        } catch (final NoSuchMethodException absent) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns whether {@code owner} directly declares a field matching {@code name}, exact
+     * {@code fieldType}, and required modifier bits.
+     *
+     * @param owner declaring class
+     * @param name field name
+     * @param fieldType expected field type
+     * @param requiredModifiers bitmask of required {@link Modifier} bits
+     * @return {@code true} when a matching declared field exists
+     */
+    public static boolean hasDeclaredField(
+            final Class<?> owner, final String name, final Class<?> fieldType, final int requiredModifiers) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(fieldType, "fieldType");
+        try {
+            final Field field = owner.getDeclaredField(name);
+            return field.getType() == fieldType && (field.getModifiers() & requiredModifiers) == requiredModifiers;
+        } catch (final NoSuchFieldException absent) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns whether {@code owner} directly declares a constructor with exact {@code parameterTypes}.
+     *
+     * @param owner declaring class
+     * @param parameterTypes exact constructor parameter types
+     * @return {@code true} when a matching declared constructor exists
+     */
+    public static boolean hasDeclaredConstructor(final Class<?> owner, final Class<?>... parameterTypes) {
+        Objects.requireNonNull(owner, "owner");
+        try {
+            return owner.getDeclaredConstructor(parameterTypes) != null;
+        } catch (final NoSuchMethodException absent) {
+            return false;
+        }
+    }
+
+    /**
      * Returns whether {@code owner} declares a public constructor with exact JVM {@code descriptor},
      * without requiring enclosing classes to be public.
      *

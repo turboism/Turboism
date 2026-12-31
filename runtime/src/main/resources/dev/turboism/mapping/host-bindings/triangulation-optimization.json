@@ -1,0 +1,68 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "arrayList": "@type.CArrayList",
+    "meshEdge": "@graphics3d.editableMesh.MEdge",
+    "triTriangle": "@graphics3d.editableMesh.triangulation.l",
+    "triPoint": "@graphics3d.editableMesh.triangulation.TriPoint",
+    "vector2": "@graphics3d.type.GVector2"
+  },
+  "bindings": {
+    "editableMesh.edges": {
+      "owner": "@class:editableMesh",
+      "member": "_edges",
+      "descriptor": "Lcom/live2d/type/CArrayList;",
+      "kind": "field"
+    },
+    "editableMesh.cachedIndices": {
+      "owner": "@class:editableMesh",
+      "member": "cachedIndices",
+      "descriptor": "[I",
+      "kind": "field"
+    },
+    "meshEdge.getIndex1": {
+      "owner": "@class:meshEdge",
+      "member": "getIndex1",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "meshEdge.getIndex2": {
+      "owner": "@class:meshEdge",
+      "member": "getIndex2",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "triTriangle.cornerA": {
+      "owner": "@class:triTriangle",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;",
+      "kind": "virtual"
+    },
+    "triTriangle.cornerB": {
+      "owner": "@class:triTriangle",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;",
+      "kind": "virtual"
+    },
+    "triTriangle.cornerC": {
+      "owner": "@class:triTriangle",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;",
+      "kind": "virtual"
+    },
+    "vector2.getX": {
+      "owner": "@class:vector2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vector2.getY": {
+      "owner": "@class:vector2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    }
+  }
+}

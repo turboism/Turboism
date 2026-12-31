@@ -3,18 +3,16 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.core.reflect.CodeSources;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.Serial;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.Iterator;
@@ -30,9 +28,7 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private static final String TRIANGLE = TriangulationEdgeIndexPatcher.TRIANGLE.replace('/', '.');
-    private static final String POINT = TriangulationEdgeIndexPatcher.POINT.replace('/', '.');
-    private static final String VECTOR = "com.live2d.graphics3d.type.GVector2";
+    private static final String TABLE = "triangulation-optimization";
     private static final String[] CORNER_GETTERS = {
         OptimizationCommonHostNames.CORNER_GETTERS_A,
         OptimizationCommonHostNames.CORNER_GETTERS_B,
@@ -57,12 +53,13 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
                     || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
                 return Optional.empty();
             }
-            final Class<?> triangle = HostClassCache.load(loader, TRIANGLE, false);
-            final Class<?> point = HostClassCache.load(loader, POINT, false);
-            final Class<?> vector = HostClassCache.load(loader, VECTOR, false);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            final Class<?> triangle = binder.loadClass("triTriangle");
+            final Class<?> point = binder.loadClass("triPoint");
+            final Class<?> vector = binder.loadClass("vector2");
             if (!sharesOrigin(loader, hostArtifact, triangle, point, vector)) return Optional.empty();
             return cornerHash(triangle, point, vector);
-        } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {
+        } catch (HostHandles.HostMemberRefused | IOException | LinkageError | SecurityException unsupported) {
             return Optional.empty();
         }
     });
@@ -220,21 +217,18 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
     }
 
     static Optional<CornerHash> cornerHash(final Class<?> triangle, final Class<?> point, final Class<?> vector)
-            throws ReflectiveOperationException {
+            throws HostHandles.HostMemberRefused {
         if (!hasReviewedShape(triangle, point, vector)) return Optional.empty();
-        final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+        final String pointDescriptor = "()" + point.descriptorString();
         final MethodHandle[] corners = new MethodHandle[CORNER_GETTERS.length];
         for (int index = 0; index < corners.length; index++) {
-            corners[index] = lookup.findVirtual(triangle, CORNER_GETTERS[index], MethodType.methodType(point))
-                    .asType(CORNER_TYPE);
+            corners[index] = HostHandles.virtual(triangle, CORNER_GETTERS[index], pointDescriptor, CORNER_TYPE);
         }
         return Optional.of(new CornerHash(
                 triangle,
                 corners,
-                lookup.findVirtual(point, X_GETTER, MethodType.methodType(float.class))
-                        .asType(AXIS_TYPE),
-                lookup.findVirtual(point, Y_GETTER, MethodType.methodType(float.class))
-                        .asType(AXIS_TYPE)));
+                HostHandles.virtual(point, X_GETTER, "()F", AXIS_TYPE),
+                HostHandles.virtual(point, Y_GETTER, "()F", AXIS_TYPE)));
     }
 
     private static boolean sharesOrigin(final ClassLoader loader, final Path hostArtifact, final Class<?>... types) {
@@ -247,48 +241,31 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
         return true;
     }
 
-    private static boolean hasReviewedShape(final Class<?> triangle, final Class<?> point, final Class<?> vector)
-            throws ReflectiveOperationException {
+    private static boolean hasReviewedShape(final Class<?> triangle, final Class<?> point, final Class<?> vector) {
         if (!Modifier.isFinal(triangle.getModifiers())
                 || triangle.getSuperclass() != Object.class
                 || !Modifier.isFinal(point.getModifiers())
                 || point.getSuperclass() != vector) {
             return false;
         }
+        final int publicFinal = Modifier.PUBLIC | Modifier.FINAL;
         for (final String corner : CORNER_GETTERS) {
-            if (HostHandleBinder.declaredField(triangle, corner).getType() != point) return false;
-            final Method getter = HostHandleBinder.declaredMethodMember(triangle, corner);
-            if (!Modifier.isPublic(getter.getModifiers())
-                    || !Modifier.isFinal(getter.getModifiers())
-                    || getter.getReturnType() != point) {
+            if (!HostHandles.hasDeclaredField(triangle, corner, point, 0)
+                    || !HostHandles.hasDeclaredMethod(triangle, corner, point, publicFinal)) {
                 return false;
             }
         }
-        if (HostHandleBinder.declaredMethodMember(triangle, EQUALS_METHOD, Object.class)
-                                .getReturnType()
-                        != boolean.class
-                || HostHandleBinder.declaredMethodMember(triangle, HASH_CODE_METHOD)
-                                .getReturnType()
-                        != int.class
-                || HostHandleBinder.declaredMethodMember(point, EQUALS_METHOD, Object.class)
-                                .getReturnType()
-                        != boolean.class
-                || HostHandleBinder.declaredMethodMember(point, HASH_CODE_METHOD)
-                                .getReturnType()
-                        != int.class) {
+        if (!HostHandles.hasDeclaredMethod(triangle, EQUALS_METHOD, boolean.class, 0, Object.class)
+                || !HostHandles.hasDeclaredMethod(triangle, HASH_CODE_METHOD, int.class, 0)
+                || !HostHandles.hasDeclaredMethod(point, EQUALS_METHOD, boolean.class, 0, Object.class)
+                || !HostHandles.hasDeclaredMethod(point, HASH_CODE_METHOD, int.class, 0)) {
             return false;
         }
-        final Method indexGetter = HostHandleBinder.declaredMethodMember(point, INDEX_GETTER);
-        if (!Modifier.isPublic(indexGetter.getModifiers())
-                || !Modifier.isFinal(indexGetter.getModifiers())
-                || indexGetter.getReturnType() != int.class) {
+        if (!HostHandles.hasDeclaredMethod(point, INDEX_GETTER, int.class, publicFinal)) {
             return false;
         }
         for (final String axis : new String[] {X_GETTER, Y_GETTER}) {
-            final Method getter = HostHandleBinder.declaredMethodMember(vector, axis);
-            if (!Modifier.isPublic(getter.getModifiers())
-                    || !Modifier.isFinal(getter.getModifiers())
-                    || getter.getReturnType() != float.class) {
+            if (!HostHandles.hasDeclaredMethod(vector, axis, float.class, publicFinal)) {
                 return false;
             }
         }

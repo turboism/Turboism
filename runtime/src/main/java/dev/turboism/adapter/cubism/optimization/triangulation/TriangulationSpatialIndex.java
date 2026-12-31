@@ -3,14 +3,12 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -599,15 +597,12 @@ public final class TriangulationSpatialIndex {
     private static MethodHandle resolveMethod(
             final Class<?> type, final String name, final Class<?> returnType, final String suffix) {
         try {
-            final Method method = HostHandleBinder.publicMethod(type, name);
-            MethodHandle handle;
-            try {
-                handle = MethodHandles.publicLookup().unreflect(method);
-            } catch (IllegalAccessException packageVisibleEnclosing) {
-                handle = MethodHandles.lookup().unreflect(method);
+            final MethodType shape = MethodType.methodType(returnType, Object.class);
+            if (returnType == Object.class) {
+                return HostHandles.virtualZeroArgReference(type, name, null, shape, false).handle();
             }
-            return handle.asType(MethodType.methodType(returnType, Object.class));
-        } catch (ReflectiveOperationException failure) {
+            return HostHandles.virtual(type, name, suffix, shape);
+        } catch (HostHandles.HostMemberRefused failure) {
             throw new IllegalStateException("missing " + type.getName() + "." + name + suffix, failure);
         }
     }
