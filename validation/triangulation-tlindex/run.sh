@@ -63,19 +63,20 @@ trap 'rm -rf "$work"' EXIT
 
 src="$root/src/dev/turboism/validation/tlindex"
 javac -cp "$CP_DEPS" -d "$work/classes" \
+  "$wtroot/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java" \
   "$src/Shadow.java" "$src/Bridge.java" "$src/IdxList.java" \
   "$src/TliWeave.java" "$src/own/OwnTri.java" "$src/own/OwnTriBad.java" \
   "$src/Negatives.java" "$src/SelfCheck.java" "$src/WeaveSelfCheck.java" \
   "$src/Bench.java"
 
 # index/bridge differential, three consecutive self-proving runs
-for i in 1 2 3; do
+for _ in 1 2 3; do
   java -Xverify:all -cp "$work/classes" \
     dev.turboism.validation.tlindex.SelfCheck
 done
 
 # weave transform + woven-vs-original differential
-for i in 1 2 3; do
+for _ in 1 2 3; do
   java -Xverify:all -cp "$work/classes:$CP_DEPS" \
     dev.turboism.validation.tlindex.WeaveSelfCheck
 done

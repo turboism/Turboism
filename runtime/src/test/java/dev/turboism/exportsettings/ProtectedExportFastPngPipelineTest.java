@@ -371,6 +371,46 @@ final class ProtectedExportFastPngPipelineTest {
         }
     }
 
+    @Test
+    void encodeByteBudgetPreservesExclusiveFlagOversizedAdmissionAndIdempotentRelease() throws Exception {
+        final long limit = 100L;
+        final ProtectedExportTextureEncoder.EncodeByteBudget budget =
+                new ProtectedExportTextureEncoder.EncodeByteBudget(limit);
+
+        // Zero-byte acquisition returns non-exclusive NOOP permit.
+        final ProtectedExportTextureEncoder.EncodeByteBudget.Permit noop = budget.acquireInterruptibly(0L);
+        assertFalse(noop.isExclusive());
+        noop.release();
+        assertEquals(0L, budget.inFlightBytes());
+
+        // Bytes > limit / 2 gets exclusive admission when no other exclusive permit is in flight.
+        final ProtectedExportTextureEncoder.EncodeByteBudget.Permit large = budget.acquireInterruptibly(60L);
+        assertTrue(large.isExclusive(), "bytes > limit / 2 should receive exclusive admission");
+        assertEquals(60L, budget.inFlightBytes());
+
+        // Remaining budget admits a smaller permit as non-exclusive.
+        final ProtectedExportTextureEncoder.EncodeByteBudget.Permit small = budget.acquireInterruptibly(40L);
+        assertFalse(small.isExclusive(), "bytes <= limit / 2 should be non-exclusive");
+        assertEquals(100L, budget.inFlightBytes());
+        assertEquals(100L, budget.peakInFlightBytes());
+
+        // Idempotent release does not underflow or double-release.
+        small.release();
+        small.release();
+        assertEquals(60L, budget.inFlightBytes());
+        large.release();
+        large.release();
+        assertEquals(0L, budget.inFlightBytes());
+
+        // Oversized single page (> limit) is admitted exclusively when idle and updates peak.
+        final ProtectedExportTextureEncoder.EncodeByteBudget.Permit oversized = budget.acquireInterruptibly(150L);
+        assertTrue(oversized.isExclusive(), "oversized page should receive exclusive admission");
+        assertEquals(150L, budget.inFlightBytes());
+        assertEquals(150L, budget.peakInFlightBytes());
+        oversized.release();
+        assertEquals(0L, budget.inFlightBytes());
+    }
+
     private static void assertEnsureLoadedAndWatermarkMatchImageIo(final Path pngPath, final byte[] frame)
             throws IOException {
         final BufferedImage ref = ImageIO.read(pngPath.toFile());

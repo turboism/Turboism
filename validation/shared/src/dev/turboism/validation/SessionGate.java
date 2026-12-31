@@ -1,11 +1,20 @@
 package dev.turboism.validation;
 
+import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -78,27 +87,107 @@ public final class SessionGate {
     }
 
     /**
-     * Waits for this plugin's session go-flag. When observed, {@code turboism.validation.*}
-     * properties carried in the flag file are applied and returned; {@code null} means the
-     * session finished first and the caller must return without doing any work.
+     * Waits for this plugin's session go-flag using {@link WatchService} and
+     * {@link CompletableFuture}. When observed, {@code turboism.validation.*} properties carried
+     * in the flag file are applied and returned; {@code null} means the session finished first and
+     * the caller must return without doing any work.
      */
     public static Properties awaitTurn(final Path pluginStateDir, final Consumer<String> log) {
         final Path flag = goFlag(pluginStateDir);
         final Path finished = finishedFlag(pluginStateDir);
         log.accept("SESSION_GATE_WAIT flag=" + flag);
-        while (true) {
-            if (Files.isRegularFile(flag)) {
-                return readTriggerProperties(flag, log);
+        if (Files.isRegularFile(flag)) {
+            return readTriggerProperties(flag, log);
+        }
+        if (Files.isRegularFile(finished)) {
+            log.accept("SESSION_GATE_FINISHED_WITHOUT_TURN flag=" + flag);
+            return null;
+        }
+        final Path observed = awaitAnyFileEvent(POLL_MILLIS, flag, finished);
+        if (observed == null) {
+            return null;
+        }
+        if (observed.equals(flag)) {
+            return readTriggerProperties(flag, log);
+        }
+        log.accept("SESSION_GATE_FINISHED_WITHOUT_TURN flag=" + flag);
+        return null;
+    }
+
+    /**
+     * Event-driven wait for any of {@code targets} to appear as a regular file, backed by
+     * {@link WatchService} and {@link CompletableFuture}. Returns the first observed target path,
+     * or {@code null} if interrupted or if the watch service could not be opened.
+     */
+    private static Path awaitAnyFileEvent(final long fallbackPollMillis, final Path... targets) {
+        final CompletableFuture<Path> ready = new CompletableFuture<>();
+        final WatchService watchService;
+        try {
+            watchService = FileSystems.getDefault().newWatchService();
+        } catch (IOException failure) {
+            logFallback("SESSION_GATE_WATCH_INIT_FAILED " + failure);
+            return null;
+        }
+        final Thread watcher = new Thread(
+                () -> {
+                    final Set<Path> registered = new HashSet<>();
+                    try (watchService) {
+                        while (!ready.isDone() && !Thread.currentThread().isInterrupted()) {
+                            registerWatchTargets(watchService, registered, targets);
+                            for (final Path target : targets) {
+                                if (Files.isRegularFile(target)) {
+                                    ready.complete(target);
+                                    return;
+                                }
+                            }
+                            final WatchKey key = watchService.poll(fallbackPollMillis, TimeUnit.MILLISECONDS);
+                            if (key != null) {
+                                key.pollEvents();
+                                key.reset();
+                            }
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        ready.cancel(false);
+                    } catch (IOException failure) {
+                        ready.completeExceptionally(failure);
+                    }
+                },
+                "turboism-session-gate-watch");
+        watcher.setDaemon(true);
+        watcher.start();
+        try {
+            return ready.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            ready.cancel(true);
+            watcher.interrupt();
+            return null;
+        } catch (ExecutionException failure) {
+            logFallback("SESSION_GATE_WATCH_FAILED " + failure.getCause());
+            return null;
+        } finally {
+            watcher.interrupt();
+        }
+    }
+
+    private static void registerWatchTargets(
+            final WatchService watchService, final Set<Path> registered, final Path... targets) {
+        for (final Path target : targets) {
+            Path dir = target.getParent();
+            while (dir != null && !Files.isDirectory(dir)) {
+                dir = dir.getParent();
             }
-            if (Files.isRegularFile(finished)) {
-                log.accept("SESSION_GATE_FINISHED_WITHOUT_TURN flag=" + flag);
-                return null;
-            }
-            try {
-                Thread.sleep(POLL_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return null;
+            if (dir != null && registered.add(dir)) {
+                try {
+                    dir.register(
+                            watchService,
+                            StandardWatchEventKinds.ENTRY_CREATE,
+                            StandardWatchEventKinds.ENTRY_MODIFY,
+                            StandardWatchEventKinds.OVERFLOW);
+                } catch (IOException ignored) {
+                    registered.remove(dir);
+                }
             }
         }
     }
@@ -270,14 +359,19 @@ public final class SessionGate {
         private boolean awaitStandalone() {
             final Path flag = pluginStateDir.resolve(flagFileName);
             final long deadline = nanoClock.getAsLong() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
-            while (nanoClock.getAsLong() < deadline) {
-                fire(beforePoll);
-                if (Files.isRegularFile(flag)) {
-                    return triggerNow(flag);
+            try (WatchService watchService = openWatchService()) {
+                final Set<Path> registered = new HashSet<>();
+                while (nanoClock.getAsLong() < deadline) {
+                    fire(beforePoll);
+                    if (Files.isRegularFile(flag)) {
+                        return triggerNow(flag);
+                    }
+                    if (!awaitNextEvent(watchService, registered, flag)) {
+                        return false;
+                    }
                 }
-                if (!sleep()) {
-                    return false;
-                }
+            } catch (IOException ignored) {
+                // WatchService close failure does not alter timeout reporting.
             }
             warn.accept(timeoutMarker + " flag=" + flag);
             fire(onTimeout);
@@ -288,24 +382,29 @@ public final class SessionGate {
             final Path flag = pluginStateDir.resolve(flagFileName);
             final Path turn = goFlag(pluginStateDir);
             final Path finished = finishedFlag(pluginStateDir);
-            while (true) {
-                fire(beforePoll);
-                if (Files.isRegularFile(flag)) {
-                    return triggerNow(flag);
+            try (WatchService watchService = openWatchService()) {
+                final Set<Path> registered = new HashSet<>();
+                while (true) {
+                    fire(beforePoll);
+                    if (Files.isRegularFile(flag)) {
+                        return triggerNow(flag);
+                    }
+                    // A session step may be granted through the coordinator's go-flag instead of
+                    // the probe's own trigger file; its properties select the step variant.
+                    if (Files.isRegularFile(turn)) {
+                        readTriggerProperties(turn, log);
+                        return triggerNow(turn);
+                    }
+                    if (Files.isRegularFile(finished)) {
+                        log.accept(sessionEndedMarker + " flag=" + flag);
+                        return false;
+                    }
+                    if (!awaitNextEvent(watchService, registered, flag, turn, finished)) {
+                        return false;
+                    }
                 }
-                // A session step may be granted through the coordinator's go-flag instead of
-                // the probe's own trigger file; its properties select the step variant.
-                if (Files.isRegularFile(turn)) {
-                    readTriggerProperties(turn, log);
-                    return triggerNow(turn);
-                }
-                if (Files.isRegularFile(finished)) {
-                    log.accept(sessionEndedMarker + " flag=" + flag);
-                    return false;
-                }
-                if (!sleep()) {
-                    return false;
-                }
+            } catch (IOException ignored) {
+                return false;
             }
         }
 
@@ -317,9 +416,35 @@ public final class SessionGate {
             return true;
         }
 
-        private boolean sleep() {
+        private WatchService openWatchService() {
             try {
-                Thread.sleep(pollMillis);
+                return FileSystems.getDefault().newWatchService();
+            } catch (IOException failure) {
+                logFallback("SESSION_GATE_WATCH_INIT_FAILED " + failure);
+                return null;
+            }
+        }
+
+        private boolean awaitNextEvent(
+                final WatchService watchService, final Set<Path> registered, final Path... targets) {
+            if (pollMillis <= 0L) {
+                return !Thread.currentThread().isInterrupted();
+            }
+            if (watchService == null) {
+                return !Thread.currentThread().isInterrupted();
+            }
+            registerWatchTargets(watchService, registered, targets);
+            for (final Path target : targets) {
+                if (Files.isRegularFile(target)) {
+                    return true;
+                }
+            }
+            try {
+                final WatchKey key = watchService.poll(pollMillis, TimeUnit.MILLISECONDS);
+                if (key != null) {
+                    key.pollEvents();
+                    key.reset();
+                }
                 return true;
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
