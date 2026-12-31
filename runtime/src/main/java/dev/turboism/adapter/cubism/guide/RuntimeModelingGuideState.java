@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.guide;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.GuideOrientation;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,8 @@ import java.util.function.Consumer;
  * native drag hook. Plugins own persistence of the overrides.</p>
  */
 public final class RuntimeModelingGuideState {
+
+    static final String PLUGIN_LISTENER_OPERATION_ID = "cubism.modeling.guide.observe";
 
     private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
     private static final RuntimeModelingGuideState SHARED = new RuntimeModelingGuideState();
@@ -155,12 +158,23 @@ public final class RuntimeModelingGuideState {
     }
 
     /**
+     * Returns the attached session {@link RuntimeEventBroker}, or {@code null} when this state is
+     * using the standalone synchronous fallback broker.
+     *
+     * @return the attached session event broker, or {@code null}
+     */
+    public RuntimeEventBroker attachedEventBroker() {
+        final RuntimeEventBroker currentBroker = eventBroker;
+        return currentBroker == FALLBACK_BROKER ? null : currentBroker;
+    }
+
+    /**
      * Reports whether at least one guide snapshot listener is registered.
      *
      * @return whether at least one guide snapshot listener is registered
      */
     public boolean hasListeners() {
-        return listenerCount.get() > 0;
+        return listenerCount.get() > 0 || eventBroker.hasExactObserversFor(GuidesChangedEvent.class);
     }
 
     /**
@@ -315,6 +329,50 @@ public final class RuntimeModelingGuideState {
         };
     }
 
+    /**
+     * Registers a plugin-owned guide snapshot listener directly on the active
+     * {@link RuntimeEventBroker} under {@code owner} with operation id
+     * {@code cubism.modeling.guide.observe}. No strong reference to {@code listener} is retained
+     * in this state, so closing either the returned {@link Registration} or the broker owner
+     * releases all references immediately.
+     *
+     * @param owner plugin event owner key
+     * @param listener plugin callback receiving guide snapshots asynchronously
+     * @return registration handle detaching the broker subscription when closed
+     */
+    public Registration observe(final PluginEventOwnerKey owner, final Consumer<List<ModelingGuide>> listener) {
+        return observe(eventBroker, owner, listener);
+    }
+
+    /**
+     * Registers a plugin-owned guide snapshot listener directly on {@code broker} under
+     * {@code owner} with operation id {@code cubism.modeling.guide.observe}. No strong reference
+     * to {@code listener} is retained in this state, so closing either the returned
+     * {@link Registration} or the broker owner releases all references immediately.
+     *
+     * @param broker target runtime event broker owning {@code owner}
+     * @param owner plugin event owner key
+     * @param listener plugin callback receiving guide snapshots asynchronously
+     * @return registration handle detaching the broker subscription when closed
+     */
+    public Registration observe(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Consumer<List<ModelingGuide>> listener) {
+        final RuntimeEventBroker targetBroker = Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey ownerKey = Objects.requireNonNull(owner, "owner");
+        final Consumer<List<ModelingGuide>> target = Objects.requireNonNull(listener, "listener");
+        // Plugin-owned subscriptions are held solely by the broker's subscription registry so
+        // closing either the returned Registration (via DisposableScope) or the broker Owner
+        // releases all strong references to the plugin listener immediately.
+        return targetBroker.subscribeInternal(
+                ownerKey, GuidesChangedEvent.class, EventPriority.NORMAL, PLUGIN_LISTENER_OPERATION_ID, event -> {
+                    if (event.source() == this) {
+                        target.accept(event.guides());
+                    }
+                });
+    }
+
     /** Resets all runtime overrides and listeners for a withdrawn native hook. */
     public void resetSession() {
         synchronized (lock) {
@@ -372,12 +430,11 @@ public final class RuntimeModelingGuideState {
     }
 
     private void notifyListeners(final List<ModelingGuide> guides) {
-        if (listenerCount.get() == 0) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (listenerCount.get() == 0 && !broker.hasExactObserversFor(GuidesChangedEvent.class)) {
             return;
         }
-        final List<ModelingGuide> immutable = List.copyOf(guides);
-        final Runnable dispatch = () -> eventBroker.publishRuntimeSync(new GuidesChangedEvent(this, immutable));
-        EdtDispatch.post("modeling guide changed", dispatch);
+        broker.publishRuntime(new GuidesChangedEvent(this, List.copyOf(guides)));
     }
 
     private record GuidesChangedEvent(RuntimeModelingGuideState source, List<ModelingGuide> guides)

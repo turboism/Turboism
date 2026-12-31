@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.CubismLogService;
 import dev.turboism.sdk.runtime.PluginCatalogService;
 import dev.turboism.sdk.runtime.PluginDevReloadService;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
@@ -457,11 +458,31 @@ public final class ServiceGateInstaller {
                     "plugin.dev.set_enabled",
                     ServiceGate.Access.WRITE),
             new ServiceGate(
-                    PluginDevReloadService.class,
-                    "isAvailable",
-                    null,
-                    "plugin.dev.available",
-                    ServiceGate.Access.READ));
+                    PluginDevReloadService.class, "isAvailable", null, "plugin.dev.available", ServiceGate.Access.READ),
+
+            // Host Cubism log stream: subscribing and reading the filter require observe
+            // permission; updating the pre-render filter is a fenced write under the same
+            // permission; availability stays an unprivileged read probe.
+            new ServiceGate(
+                    CubismLogService.class,
+                    "subscribe",
+                    PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE,
+                    "cubism.log.observe",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    CubismLogService.class,
+                    "filter",
+                    PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE,
+                    "cubism.log.filter.read",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    CubismLogService.class,
+                    "setFilter",
+                    PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE,
+                    "cubism.log.filter.write",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    CubismLogService.class, "isAvailable", null, "cubism.log.available", ServiceGate.Access.READ));
 
     private ServiceGateInstaller() {}
 

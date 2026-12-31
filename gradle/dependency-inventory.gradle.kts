@@ -39,7 +39,7 @@ val dependencyInventoryRaw by tasks.registering {
     description =
         "Writes the authoritative Gradle project dependency graph for the architecture inventory."
     outputs.file(dependencyInventoryProjectGraph)
-    doLast {
+    val projectGraph = provider {
         fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         val modules =
             rootProject.subprojects
@@ -72,14 +72,15 @@ val dependencyInventoryRaw by tasks.registering {
                         (if (configurations.isEmpty()) "" else "\n") +
                         "    }"
                 }
+        "{\n  \"format\": \"turboism-project-graph-v1\",\n  \"modules\": {\n" +
+            modules +
+            "\n  }\n}\n"
+    }
+    inputs.property("projectGraph", projectGraph)
+    doLast {
         val target = dependencyInventoryProjectGraph.get().asFile
         target.parentFile.mkdirs()
-        target.writeText(
-            "{\n  \"format\": \"turboism-project-graph-v1\",\n  \"modules\": {\n" +
-                modules +
-                "\n  }\n}\n",
-            Charsets.UTF_8,
-        )
+        target.writeText(projectGraph.get(), Charsets.UTF_8)
     }
 }
 
@@ -89,6 +90,7 @@ tasks.register<Exec>("checkDependencyInventory") {
         "Verifies the committed module graph, :runtime, and multi-package plugin cycle baselines."
     workingDir(rootDir)
     dependsOn(dependencyInventoryRaw)
+    inputs.file(dependencyInventoryProjectGraph)
     inputs.file("scripts/dev/dependency_inventory.py")
     inputs.file(committedDependencyInventory)
     inputs.files(fileTree("runtime/src/main/java") { include("**/*.java") })

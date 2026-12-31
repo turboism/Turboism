@@ -38,6 +38,7 @@ from ._plugin_cli_contracts import (
     _PYTHON_SOURCE_EXTENSIONS,
     _REFLECTION_BUILTINS,
     _SENSITIVE_DUNDER_ATTRS,
+    _SENSITIVE_FRAME_ATTRS,
     _SENSITIVE_WILDCARD_EXTRA_MODULES,
     _check_ast_deadline,
     _normalize_relative_path,
@@ -186,12 +187,12 @@ def _is_allowed_pep263_encoding(encoding: str) -> bool:
 
 
 def _extract_sensitive_dunder_attr(canonical: str) -> str | None:
-    if not canonical or "__" not in canonical:
+    if not canonical or "." not in canonical:
         return None
     segments = canonical.split(".")
     for seg in segments[1:]:
         clean = re.split(r"[([]", seg, maxsplit=1)[0]
-        if clean in _SENSITIVE_DUNDER_ATTRS:
+        if clean in _SENSITIVE_DUNDER_ATTRS or clean in _SENSITIVE_FRAME_ATTRS:
             return clean
     return None
 

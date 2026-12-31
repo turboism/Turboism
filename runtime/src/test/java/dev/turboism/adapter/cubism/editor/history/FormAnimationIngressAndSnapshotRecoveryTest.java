@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -168,6 +169,117 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
                             "0")),
                     detail.changes().get(0).after());
         } finally {
+            Host.document = null;
+        }
+    }
+
+    @Test
+    void nullPlaceholderSnapshotsMatchCommitTimeAndPostUndoAndSuppressAllNullNoOp() {
+        final VerifiedMemberResolver resolver = formAnimationHistoryResolver();
+        final Manager manager = new Manager();
+        Host.document = new Document(manager);
+
+        final NativeEditIngress ingress = new NativeEditIngress(
+                resolver, manager, (op, origin, subject, label) -> {}, () -> {}, new HistoryLifecycleEvents(), d -> {});
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 4L);
+
+        ingress.attach();
+        try {
+            final GuidDouble g1 = new GuidDouble("guid-1");
+            final GuidDouble g2 = new GuidDouble("guid-2");
+            final GuidDouble g3 = new GuidDouble("guid-3");
+            final List<GuidDouble> selection = List.of(g1, g2, g3);
+            final FormAnimationSetDouble liveSet = new FormAnimationSetDouble();
+
+            // Commit 1 (non-tip when coalesced with Commit 2): 3 selected objects with all-null prevFrames,
+            // g2 gets a keyframe at frame 10.
+            final HashMap<GuidDouble, FramePosAndFormDouble> allNullPrev = new LinkedHashMap<>();
+            allNullPrev.put(g1, null);
+            allNullPrev.put(g2, null);
+            allNullPrev.put(g3, null);
+            liveSet.putGlobal(g2, List.of(new FramePosAndFormDouble(10)));
+            final FormAnimationUndoEntry addedEntry = new FormAnimationUndoEntry(
+                    "Add FA Keyframe", liveSet, false, 10, selection, allNullPrev, new HashMap<>(), false);
+            manager.commit(addedEntry);
+
+            // Commit 2 (tip): mixed prevFrames (g2 non-null, g1 & g3 null), g3 also gets a keyframe at frame 10.
+            final HashMap<GuidDouble, FramePosAndFormDouble> mixedPrev = new LinkedHashMap<>();
+            mixedPrev.put(g1, null);
+            mixedPrev.put(g2, new FramePosAndFormDouble(10));
+            mixedPrev.put(g3, null);
+            liveSet.putGlobal(g3, List.of(new FramePosAndFormDouble(10)));
+            final FormAnimationUndoEntry mixedTipEntry = new FormAnimationUndoEntry(
+                    "Add Second FA Keyframe", liveSet, false, 10, selection, mixedPrev, new HashMap<>(), false);
+            manager.commit(mixedTipEntry);
+
+            assertEquals(1, ingress.drain());
+
+            final Optional<String> expectedZero = Optional.of(HistoryVocabulary.encodeValueToken(
+                    "FORM_ANIMATION_SINGLE_FRAME",
+                    "10",
+                    HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                    "0"));
+            final Optional<String> expectedOne = Optional.of(HistoryVocabulary.encodeValueToken(
+                    "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                    "10",
+                    HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                    "1",
+                    "guid-2"));
+            final Optional<String> expectedTwo = Optional.of(HistoryVocabulary.encodeValueToken(
+                    "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                    "10",
+                    HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                    "2",
+                    "guid-2, guid-3"));
+
+            // Tip commit reconstructed live post-state with before=1 (only guid-2) and after=2 (guid-2, guid-3).
+            final HistoryEntryDetail persistedTip =
+                    EditorHistoryMetadataRegistry.observed(mixedTipEntry).orElseThrow();
+            assertEquals(HistoryAction.DetailLevel.FULL, persistedTip.detailLevel());
+            assertTrue(persistedTip.degradationCode().isEmpty());
+            assertEquals(expectedOne, persistedTip.changes().get(0).before());
+            assertEquals(expectedTwo, persistedTip.changes().get(0).after());
+
+            // Before undo, non-tip entry degrades to POST_STATE_UNAVAILABLE with before=0 (not 3).
+            final HistorySnapshot beforeUndo = provider.snapshot();
+            final HistoryEntryDetail firstBeforeUndo =
+                    beforeUndo.entries().get(0).detail();
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, firstBeforeUndo.detailLevel());
+            assertEquals(Optional.of(POST_STATE_UNAVAILABLE), firstBeforeUndo.degradationCode());
+            assertEquals(expectedZero, firstBeforeUndo.changes().get(0).before());
+            assertTrue(firstBeforeUndo.changes().get(0).after().isEmpty());
+
+            // Simulate host undo() populating postFrames with 1 non-null + 2 null placeholders.
+            final HashMap<GuidDouble, FramePosAndFormDouble> postWithNulls = new LinkedHashMap<>();
+            postWithNulls.put(g1, null);
+            postWithNulls.put(g2, new FramePosAndFormDouble(10));
+            postWithNulls.put(g3, null);
+            addedEntry.simulateUndo(postWithNulls);
+            manager.setPosition(0);
+
+            final HistorySnapshot afterUndo = provider.snapshot();
+            final HistoryEntryDetail firstAfterUndo = afterUndo.entries().get(0).detail();
+            assertEquals(HistoryAction.DetailLevel.FULL, firstAfterUndo.detailLevel());
+            assertTrue(firstAfterUndo.degradationCode().isEmpty());
+            assertEquals(expectedZero, firstAfterUndo.changes().get(0).before());
+            assertEquals(expectedOne, firstAfterUndo.changes().get(0).after());
+
+            // Commit an all-null no-op entry (both prev and post have only null placeholders) -> suppressed summaries.
+            final HashMap<GuidDouble, FramePosAndFormDouble> allNullPost = new LinkedHashMap<>();
+            allNullPost.put(g1, null);
+            allNullPost.put(g2, null);
+            allNullPost.put(g3, null);
+            final FormAnimationUndoEntry noOpUndone = new FormAnimationUndoEntry(
+                    "Empty FA Op", liveSet, false, 10, selection, allNullPrev, allNullPost, true);
+            manager.commit(noOpUndone);
+            final HistoryEntryDetail noOpDetail =
+                    provider.snapshot().entries().get(0).detail();
+            assertEquals(Optional.of("history.after-value-unavailable"), noOpDetail.degradationCode());
+            assertTrue(noOpDetail.changes().get(0).before().isEmpty());
+            assertTrue(noOpDetail.changes().get(0).after().isEmpty());
+        } finally {
+            ingress.close();
             Host.document = null;
         }
     }

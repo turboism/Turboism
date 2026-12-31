@@ -4,22 +4,29 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import java.awt.Component;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -76,10 +83,12 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
         private volatile VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
         private volatile VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor;
+        private volatile VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor;
         private volatile Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
         private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
+        private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
 
         LazyOperationsState(
                 final VerifiedMemberResolver resolver,
@@ -168,6 +177,12 @@ interface VerifiedParameterizedCommandExecutor {
                     settingsExecutor.bindParameterStructureLifecycleEvents(
                             paramStructureEvents, boundParameterStructureModelIdentitySupplier);
                 }
+                final VerifiedWave2ModelingCommandExecutor wave2Executor = new VerifiedWave2ModelingCommandExecutor(
+                        currentSupport, extendedCommandResolver, modelingCommandResolver, autoYureApplier);
+                final TextureAtlasLifecycleEvents textureAtlasEvents = boundTextureAtlasLifecycleEvents;
+                if (textureAtlasEvents != null) {
+                    wave2Executor.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
+                }
                 final EnumMap<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> map =
                         new EnumMap<>(EditorParameterizedCommand.class);
                 for (VerifiedParameterizedCommandExecutor executor : List.of(
@@ -182,8 +197,7 @@ interface VerifiedParameterizedCommandExecutor {
                         new VerifiedAnimationCommandExecutor(currentSupport, animationCommandResolver),
                         new VerifiedAnimationEffectCommandExecutor(currentSupport, animationCommandResolver),
                         new VerifiedExportCommandExecutor(currentSupport, exportCommandResolver),
-                        new VerifiedWave2ModelingCommandExecutor(
-                                currentSupport, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
+                        wave2Executor,
                         settingsExecutor,
                         validationExecutor)) {
                     for (EditorParameterizedCommand command : executor.supportedCommands()) {
@@ -196,6 +210,7 @@ interface VerifiedParameterizedCommandExecutor {
                 validationAndToolsExecutor = validationExecutor;
                 modelingMeshExecutor = meshExecutor;
                 parameterSettingsExecutor = settingsExecutor;
+                wave2ModelingExecutor = wave2Executor;
                 parameterizedExecutors = Map.copyOf(map);
             }
         }
@@ -221,6 +236,16 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
+        void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+            final TextureAtlasLifecycleEvents checked = Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundTextureAtlasLifecycleEvents = checked;
+                if (wave2ModelingExecutor != null) {
+                    wave2ModelingExecutor.bindTextureAtlasLifecycleEvents(checked);
+                }
+            }
+        }
+
         @Override
         public void close() {
             final VerifiedCommandSupport currentSupport;
@@ -231,10 +256,12 @@ interface VerifiedParameterizedCommandExecutor {
                 validationAndToolsExecutor = null;
                 modelingMeshExecutor = null;
                 parameterSettingsExecutor = null;
+                wave2ModelingExecutor = null;
                 parameterizedExecutors = null;
                 boundMeshEditLifecycle = null;
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
+                boundTextureAtlasLifecycleEvents = null;
             }
             if (currentSupport != null) currentSupport.close();
         }
@@ -272,6 +299,7 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
+        private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
 
         LazyAdapterState(
                 final String appInstanceAlias,
@@ -435,6 +463,10 @@ interface VerifiedParameterizedCommandExecutor {
                 operations.bindParameterStructureLifecycleEvents(
                         paramStructureEvents, boundParameterStructureModelIdentitySupplier);
             }
+            final TextureAtlasLifecycleEvents textureAtlasEvents = boundTextureAtlasLifecycleEvents;
+            if (textureAtlasEvents != null) {
+                operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
+            }
         }
 
         void bindPsdTextureReplaceLifecycleEvents(
@@ -472,6 +504,15 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
+        void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundTextureAtlasLifecycleEvents = events;
+                if (typed != null) typed.bindTextureAtlasLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindTextureAtlasLifecycleEvents(events);
+            }
+        }
+
         @Override
         public void close() {
             final VerifiedCommandCallSites currentCallSites;
@@ -490,6 +531,7 @@ interface VerifiedParameterizedCommandExecutor {
                 boundMeshEditLifecycle = null;
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
+                boundTextureAtlasLifecycleEvents = null;
             }
             RuntimeException first = null;
             for (AutoCloseable resource :
@@ -513,6 +555,29 @@ interface VerifiedParameterizedCommandExecutor {
 
     final class MenuSupport {
         private MenuSupport() {}
+
+        static Set<EditorCommand> available(final VerifiedCommandCallSites sites, final Set<EditorCommand> supported) {
+            final JMenuBar bar = menuBar(sites);
+            if (bar == null) return Set.of();
+            final EnumSet<EditorCommand> result = EnumSet.noneOf(EditorCommand.class);
+            for (EditorCommand command : supported) {
+                final JMenuItem item = find(bar, NativeEditorCommandIds.id(command));
+                if (item != null && item.isEnabled()) result.add(command);
+            }
+            return Set.copyOf(result);
+        }
+
+        static EditorCommandResult invoke(final VerifiedCommandCallSites sites, final EditorCommand command) {
+            final JMenuBar bar = menuBar(sites);
+            if (bar == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+            final JMenuItem item = find(bar, NativeEditorCommandIds.id(command));
+            if (item == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+            if (!item.isEnabled()) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.id());
+            }
+            item.doClick(0);
+            return new EditorCommandResult(RuntimeEditorCommandService.executedOrRejected(), command.id());
+        }
 
         static JMenuBar menuBar(final VerifiedCommandCallSites sites) {
             final Object app = sites.appControllerInstanceStatic3().invokeStatic();
@@ -717,6 +782,150 @@ interface VerifiedParameterizedCommandExecutor {
                 throw failure;
             }
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        }
+    }
+
+    final class TextureAtlasSupport {
+        private TextureAtlasSupport() {}
+
+        static EditorCommandResult runWithLifecycle(
+                final TextureAtlasLifecycleEvents events,
+                final TextureAtlasLifecycleEvent.Operation operation,
+                final String commandId,
+                final Supplier<EditorCommandResult> writeAction) {
+            if (events != null && events.veto(operation, Optional.empty()).isPresent()) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+            }
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        if (events != null) {
+                            events.before(operation, Optional.empty());
+                        }
+                        boolean succeeded = false;
+                        try {
+                            final EditorCommandResult result = writeAction.get();
+                            succeeded = result != null && result.executed();
+                            if (succeeded && events != null) {
+                                events.on(operation);
+                            }
+                            return result;
+                        } finally {
+                            if (events != null) {
+                                events.after(operation, succeeded, Optional.empty());
+                            }
+                        }
+                    },
+                    result -> result != null && result.executed());
+        }
+
+        static void rebuildAtlasCache(final GeneratedCommandExtendedCallSites ext, final Object atlas) {
+            ext.extendedTextureAtlasSetDirtyCachedAtlasImage().invoke(atlas, Boolean.TRUE);
+            ext.extendedTextureAtlasSetupCacheImage().invoke(atlas, Boolean.TRUE, null);
+            ext.extendedTextureAtlasUpdateTexture().invoke(atlas, Boolean.FALSE, Boolean.TRUE, null);
+        }
+
+        static void rebuildAtlasCachePreservingLock(final GeneratedCommandExtendedCallSites ext, final Object atlas) {
+            final boolean locked = Boolean.TRUE.equals(
+                    ext.extendedTextureAtlasGetLockCachedAtlasImage().invoke(atlas));
+            if (locked) {
+                ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.FALSE);
+            }
+            try {
+                rebuildAtlasCache(ext, atlas);
+            } finally {
+                if (locked) {
+                    ext.extendedTextureAtlasSetLockCachedAtlasImage().invoke(atlas, Boolean.TRUE);
+                }
+            }
+        }
+
+        static void refreshModelAndCanvas(
+                final GeneratedCommandExtendedCallSites ext, final VerifiedCommandSupport.ModelingContext context) {
+            ext.extendedModelSourceUpdateInstances().invoke(context.modelSource());
+            final Object completePack = ext.extendedViewContextGetCompletePack().invoke(context.viewContext());
+            if (completePack != null) {
+                ext.extendedCompletePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            }
+        }
+
+        static void registerCreateUndoRedoListener(
+                final VerifiedMemberResolver extended,
+                final GeneratedCommandExtendedCallSites ext,
+                final VerifiedCommandSupport.ModelingContext context,
+                final Object textureManager,
+                final Object undoable) {
+            final Object listener = extended.createFunctionalProxy(
+                    VerifiedWave2ModelingCommandExecutor.UNDO_LISTENER_CLASS, ignored -> {
+                        final Object raw =
+                                ext.extendedTextureManagerGetTextureAtlases().invoke(textureManager);
+                        if (raw instanceof List<?> current && !current.isEmpty()) {
+                            for (final Object atlas : current) {
+                                if (atlas != null
+                                        && ext.extendedTextureAtlasClass().isInstance(atlas)) {
+                                    rebuildAtlasCachePreservingLock(ext, atlas);
+                                }
+                            }
+                            ext.extendedTextureManagerChangeInputToAtlas().invoke(textureManager);
+                        } else {
+                            ext.extendedTextureManagerChangeInputToModelImage().invoke(textureManager);
+                        }
+                        ext.extendedTextureManagerReinitInput().invoke(textureManager);
+                        refreshModelAndCanvas(ext, context);
+                        return null;
+                    });
+            ext.extendedUndoableAddListener().invoke(undoable, listener);
+        }
+
+        static void registerUpdateUndoRedoListener(
+                final VerifiedMemberResolver extended,
+                final GeneratedCommandExtendedCallSites ext,
+                final VerifiedCommandSupport.ModelingContext context,
+                final Object atlas,
+                final Object undoable) {
+            final Object listener = extended.createFunctionalProxy(
+                    VerifiedWave2ModelingCommandExecutor.UNDO_LISTENER_CLASS, ignored -> {
+                        rebuildAtlasCachePreservingLock(ext, atlas);
+                        refreshModelAndCanvas(ext, context);
+                        return null;
+                    });
+            ext.extendedUndoableAddListener().invoke(undoable, listener);
+        }
+
+        static void verifyAtlasReadback(
+                final GeneratedCommandExtendedCallSites ext,
+                final Object atlas,
+                final String expectedName,
+                final int expectedWidth,
+                final int expectedHeight) {
+            final String actualName = (String) ext.extendedTextureAtlasGetName().invoke(atlas);
+            final int actualWidth = (Integer) ext.extendedTextureAtlasGetWidth().invoke(atlas);
+            final int actualHeight =
+                    (Integer) ext.extendedTextureAtlasGetHeight().invoke(atlas);
+            if (!expectedName.equals(actualName) || actualWidth != expectedWidth || actualHeight != expectedHeight) {
+                throw new IllegalStateException("Texture atlas readback mismatch");
+            }
+        }
+
+        static Object resolveTargetAtlas(
+                final GeneratedCommandExtendedCallSites ext,
+                final List<?> atlases,
+                final EditorTextureAtlasRequest request) {
+            if (request.targetAtlasName() != null) {
+                for (Object candidate : atlases) {
+                    if (candidate != null && ext.extendedTextureAtlasClass().isInstance(candidate)) {
+                        final Object name = ext.extendedTextureAtlasGetName().invoke(candidate);
+                        if (request.targetAtlasName().equals(name)) {
+                            return candidate;
+                        }
+                    }
+                }
+                return null;
+            }
+            if (request.targetAtlasIndex() != null) {
+                final int index = request.targetAtlasIndex();
+                return index >= 0 && index < atlases.size() ? atlases.get(index) : null;
+            }
+            return atlases.get(0);
         }
     }
 }

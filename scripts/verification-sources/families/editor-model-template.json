@@ -1,7 +1,7 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "editor-model-template",
-  "records": [ "cubism-5.1.00-editor-model-template.json", "cubism-5.1.01-editor-model-template.json", "cubism-5.1.02-editor-model-template.json", "cubism-5.1.03-editor-model-template.json", "cubism-5.2.00-editor-model-template.json", "cubism-5.2.01-editor-model-template.json", "cubism-5.2.02-editor-model-template.json", "cubism-5.2.03-editor-model-template.json", "cubism-5.3.00-editor-model-template.json", "cubism-5.3.01-editor-model-template.json", "cubism-5.3.02-editor-model-template.json", "cubism-5.3.03-editor-model-template.json", "cubism-5.3.04-editor-model-template.json", "cubism-5.3.05-editor-model-template.json" ],
+  "records": [ "cubism-5.0.00-editor-model-template.json", "cubism-5.0.01-editor-model-template.json", "cubism-5.0.02-editor-model-template.json", "cubism-5.0.03-editor-model-template.json", "cubism-5.0.04-editor-model-template.json", "cubism-5.0.05-editor-model-template.json", "cubism-5.0.06-editor-model-template.json", "cubism-5.1.00-editor-model-template.json", "cubism-5.1.01-editor-model-template.json", "cubism-5.1.02-editor-model-template.json", "cubism-5.1.03-editor-model-template.json", "cubism-5.2.00-editor-model-template.json", "cubism-5.2.01-editor-model-template.json", "cubism-5.2.02-editor-model-template.json", "cubism-5.2.03-editor-model-template.json", "cubism-5.3.00-editor-model-template.json", "cubism-5.3.01-editor-model-template.json", "cubism-5.3.02-editor-model-template.json", "cubism-5.3.03-editor-model-template.json", "cubism-5.3.04-editor-model-template.json", "cubism-5.3.05-editor-model-template.json" ],
   "files": [ "dev/turboism/mapping/verification/EditorModelTemplateVerificationManifest.java" ],
   "coverage": true,
   "packs": [ ],
@@ -26,6 +26,16 @@
       "name": "WRITE_CAPABILITY_ID",
       "value": "cubism.editor-model.template.write"
     } ],
+    "requiredAliasesFromVersion": "5.1.00",
+    "extraAliasSets": [ {
+      "name": "LEGACY_REQUIRED_ALIASES",
+      "fromVersion": "5.0.00",
+      "javadoc": "Selector aliases required for Cubism 5.0.00-5.0.06 artifacts admitted for this slice."
+    } ],
+    "legacyAliasTier": {
+      "maxVersion": "5.0.06",
+      "aliasSet": "LEGACY_REQUIRED_ALIASES"
+    },
     "admissionEvidence": true
   }
 }

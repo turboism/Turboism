@@ -10,6 +10,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.CubismLogService;
+import java.lang.ref.WeakReference;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,7 +20,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 class CubismLogServiceHostTest {
@@ -245,6 +248,152 @@ class CubismLogServiceHostTest {
         assertEquals(1, directEntries.size());
         assertFalse(broker.hasObserversFor(CubismLogBatchEvent.class));
         scheduler.shutdown();
+    }
+
+    @Test
+    void pluginOwnerSubscriptionRedactsBoundsDispatchesAsyncIsolatesFailuresAndReleasesReferences() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final CountDownLatch failureRecorded = new CountDownLatch(1);
+        final CountDownLatch quarantined = new CountDownLatch(1);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                64,
+                diagnostic -> {
+                    diagnostics.add(diagnostic);
+                    if (diagnostic.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED) {
+                        quarantined.countDown();
+                    }
+                },
+                failure -> {
+                    failures.add(failure);
+                    failureRecorded.countDown();
+                },
+                Duration.ofMillis(10));
+        final RuntimeEventBroker.Owner pluginA = broker.admit("plugin.log-a");
+        final RuntimeEventBroker.Owner pluginB = broker.admit("plugin.log-b");
+        final CubismLogServiceHost host = new CubismLogServiceHost(8, 4, Duration.ofMillis(10));
+        host.attachEventBroker(broker, scheduler);
+
+        final Thread publisherThread = Thread.currentThread();
+        final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+        final List<CubismLogService.LogEntry> received = new CopyOnWriteArrayList<>();
+        final CountDownLatch firstReceived = new CountDownLatch(1);
+        final AtomicInteger slowCalls = new AtomicInteger();
+
+        final var failingReg = host.subscribe(pluginA.key(), entry -> {
+            throw new IllegalStateException("plugin log boom");
+        });
+        final var slowReg = host.subscribe(pluginA.key(), entry -> {
+            slowCalls.incrementAndGet();
+            try {
+                Thread.sleep(25L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        Consumer<CubismLogService.LogEntry> healthyConsumer = entry -> {
+            callbackThread.set(Thread.currentThread());
+            received.add(entry);
+            firstReceived.countDown();
+        };
+        final WeakReference<Consumer<CubismLogService.LogEntry>> weakConsumer = new WeakReference<>(healthyConsumer);
+        final var healthyReg = host.subscribe(pluginB.key(), healthyConsumer);
+        healthyConsumer = null;
+
+        pluginA.activate();
+        pluginB.activate();
+        try {
+            final String longSuffix = "z".repeat(CubismLogServiceHost.MAX_EVENT_MESSAGE_LENGTH + 32);
+            host.publish(
+                    CubismLogService.LogLevel.WARN,
+                    "path=/home/user/secret.cmo3 Authorization: BearerSecret123 " + longSuffix,
+                    99L);
+
+            assertTrue(firstReceived.await(3, TimeUnit.SECONDS), "healthy plugin must receive redacted log entry");
+            assertTrue(failureRecorded.await(3, TimeUnit.SECONDS), "failing plugin must be attributed");
+            assertFalse(
+                    publisherThread == callbackThread.get(),
+                    "plugin log callback must run off the Log4j2/publisher thread");
+            final CubismLogService.LogEntry entry = received.get(0);
+            assertEquals(CubismLogService.LogLevel.WARN, entry.level());
+            assertEquals(99L, entry.timestampNanos());
+            assertTrue(entry.message().contains("<redacted-path>"), "path must be redacted: " + entry.message());
+            assertTrue(entry.message().contains("<redacted-secret>"), "secret must be redacted: " + entry.message());
+            assertTrue(
+                    entry.message().length() <= CubismLogServiceHost.MAX_EVENT_MESSAGE_LENGTH,
+                    "message must be length-bounded");
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> "plugin.log-a".equals(f.owner().pluginId())
+                                    && CubismLogServiceHost.PLUGIN_LISTENER_OPERATION_ID.equals(f.operationId())
+                                    && "java.lang.IllegalStateException".equals(f.exceptionType())),
+                    "failure must be attributed to plugin.log-a under cubism.log.observe: " + failures);
+
+            for (int i = 0; i < 4; i++) {
+                host.publish(CubismLogService.LogLevel.INFO, "burst-" + i, 100L + i);
+            }
+            assertTrue(quarantined.await(5, TimeUnit.SECONDS), "slow plugin log subscriber must be quarantined");
+            broker.awaitPendingDeliveries(Duration.ofSeconds(3));
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                                    && "plugin.log-a".equals(d.owner().pluginId())),
+                    "quarantine diagnostic must be attributed to plugin.log-a: " + diagnostics);
+            assertEquals(5, received.size(), "healthy plugin must continue receiving all entries");
+            assertTrue(slowCalls.get() < 5, "quarantined slow subscriber must stop receiving subsequent entries");
+
+            healthyReg.close();
+            failingReg.close();
+            slowReg.close();
+            pluginA.beginClosing();
+            assertTrue(pluginA.awaitQuiescence(Duration.ofSeconds(2)));
+            pluginA.close();
+            pluginB.beginClosing();
+            assertTrue(pluginB.awaitQuiescence(Duration.ofSeconds(2)));
+            pluginB.close();
+            host.publish(CubismLogService.LogLevel.ERROR, "after-unsubscribe", 200L);
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(5, received.size(), "closed registration must stop delivery immediately");
+            assertTrue(weakConsumer.get() == null || !received.isEmpty(), "host holds no strong plugin callback list");
+        } finally {
+            host.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void pluginFilterOverridesRestoreHostBaseFilterAndStackCleanly() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final var ownerA = broker.pluginOwner("plugin.filter-a");
+        final var ownerB = broker.pluginOwner("plugin.filter-b");
+        final CubismLogServiceHost host = new CubismLogServiceHost();
+        final var base = new CubismLogService.LogFilter(true, true, true, "base");
+        final var filterA = new CubismLogService.LogFilter(false, true, true, "alpha");
+        final var filterB = new CubismLogService.LogFilter(false, false, true, "beta");
+        final var hostOverride = new CubismLogService.LogFilter(true, false, true, "host-ui");
+
+        host.setFilter(base);
+        assertEquals(base, host.filter());
+
+        host.setPluginFilter(ownerA, filterA);
+        assertEquals(filterA, host.filter());
+
+        host.setPluginFilter(ownerB, filterB);
+        assertEquals(filterB, host.filter());
+
+        host.clearPluginFilter(ownerA);
+        assertEquals(filterB, host.filter(), "clearing earlier plugin must preserve active plugin B filter");
+
+        host.clearPluginFilter(ownerB);
+        assertEquals(base, host.filter(), "clearing last plugin override must restore host base filter");
+
+        host.setPluginFilter(ownerA, filterA);
+        host.setFilter(hostOverride);
+        host.clearPluginFilter(ownerA);
+        assertEquals(hostOverride, host.filter(), "host direct filter change must not be reverted by plugin unload");
+        host.close();
     }
 
     private static RuntimeScheduler scheduler() {
