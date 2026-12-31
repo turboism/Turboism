@@ -418,6 +418,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         // GENERATE_MESH_IN_MODELING_MODE: attaches missing CMeshGeneratorExtension (distinct type
         // from CArtMeshSource), passes non-null event + callback on 5.3.05 (2-arg).
+        // 3-arg constructor must preserve existing optional MeshGenerateSetting fields without clobbering.
         assertTrue(host.selectable.getExtensions().isEmpty());
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -430,9 +431,38 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(20, attachedExt.meshSetting().outerDensity);
         assertEquals(15, attachedExt.meshSetting().innerDensity);
         assertEquals(5, attachedExt.meshSetting().margin);
+        assertEquals(FakeMeshSetting.DEFAULT_INNER_MARGIN, attachedExt.meshSetting().innerMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_MARGIN, attachedExt.meshSetting().minMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_DENSITY_SCALE, attachedExt.meshSetting().densityScale);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_BOUNDS_PT, attachedExt.meshSetting().minBoundsPt);
+        assertEquals(FakeMeshSetting.DEFAULT_THRESHOLD_ALPHA, attachedExt.meshSetting().thresholdAlpha);
         assertEquals(1, host.meshUpdate2ArgCalls);
         assertEquals(1, host.meshCallbackInvocations);
         assertEquals(FakeUiEvent.UPDATED_DIRECTLY, host.lastMeshUpdateEvent);
+
+        // Full 8-param write in modeling mode (including innerDensity = 0) and Undo/Redo restoration.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorGenerateMeshInModelingModeRequest(24, 0, 6, 4, 2, 1.5f, 12, 64))
+                        .status());
+        assertEquals(24, attachedExt.meshSetting().outerDensity);
+        assertEquals(0, attachedExt.meshSetting().innerDensity);
+        assertEquals(6, attachedExt.meshSetting().margin);
+        assertEquals(4, attachedExt.meshSetting().innerMargin);
+        assertEquals(2, attachedExt.meshSetting().minMargin);
+        assertEquals(1.5f, attachedExt.meshSetting().densityScale);
+        assertEquals(12, attachedExt.meshSetting().minBoundsPt);
+        assertEquals(64, attachedExt.meshSetting().thresholdAlpha);
+        host.undoManager.undo();
+        assertEquals(20, attachedExt.meshSetting().outerDensity);
+        assertEquals(15, attachedExt.meshSetting().innerDensity);
+        assertEquals(5, attachedExt.meshSetting().margin);
+        assertEquals(FakeMeshSetting.DEFAULT_INNER_MARGIN, attachedExt.meshSetting().innerMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_MARGIN, attachedExt.meshSetting().minMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_DENSITY_SCALE, attachedExt.meshSetting().densityScale);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_BOUNDS_PT, attachedExt.meshSetting().minBoundsPt);
+        assertEquals(FakeMeshSetting.DEFAULT_THRESHOLD_ALPHA, attachedExt.meshSetting().thresholdAlpha);
 
         // GENERATE_MESH_IN_MESH_EDITOR_MODE fails closed when in modeling mode.
         int posBeforeWrongMode = host.undoManager.pos;
@@ -443,7 +473,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(posBeforeWrongMode, host.undoManager.pos);
 
-        // Switch to mesh-editor mode: modeling-mode command fails closed, mesh-editor command succeeds.
+        // Switch to mesh-editor mode: modeling-mode command fails closed, mesh-editor command succeeds
+        // with full preset fields and Undo/Redo restores all 8 fields.
         host.document.activeEditMode = host.meshEditorEditMode;
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
@@ -453,21 +484,33 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
-                        .execute(new EditorGenerateMeshInMeshEditorModeRequest(30, 10, 2))
+                        .execute(EditorGenerateMeshInMeshEditorModeRequest.fromPreset("heavy"))
                         .status());
-        assertEquals(2, host.meshUpdate2ArgCalls);
-        assertEquals(2, host.meshCallbackInvocations);
-        assertEquals(30, attachedExt.meshSetting().outerDensity);
-        assertEquals(10, attachedExt.meshSetting().innerDensity);
-        assertEquals(2, attachedExt.meshSetting().margin);
+        assertEquals(3, host.meshUpdate2ArgCalls);
+        assertEquals(3, host.meshCallbackInvocations);
+        assertEquals(25, attachedExt.meshSetting().outerDensity);
+        assertEquals(25, attachedExt.meshSetting().innerDensity);
+        assertEquals(3, attachedExt.meshSetting().margin);
+        assertEquals(2, attachedExt.meshSetting().innerMargin);
+        assertEquals(2, attachedExt.meshSetting().minMargin);
+        assertEquals(1.0f, attachedExt.meshSetting().densityScale);
+        assertEquals(5, attachedExt.meshSetting().minBoundsPt);
+        assertEquals(0, attachedExt.meshSetting().thresholdAlpha);
 
-        // Undo/Redo in mesh-editor mode restores prior settings.
+        // Undo/Redo in mesh-editor mode restores all 8 prior settings.
         host.meshEditorUndoManager.undo();
         assertEquals(20, attachedExt.meshSetting().outerDensity);
         assertEquals(15, attachedExt.meshSetting().innerDensity);
         assertEquals(5, attachedExt.meshSetting().margin);
+        assertEquals(FakeMeshSetting.DEFAULT_INNER_MARGIN, attachedExt.meshSetting().innerMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_MARGIN, attachedExt.meshSetting().minMargin);
+        assertEquals(FakeMeshSetting.DEFAULT_DENSITY_SCALE, attachedExt.meshSetting().densityScale);
+        assertEquals(FakeMeshSetting.DEFAULT_MIN_BOUNDS_PT, attachedExt.meshSetting().minBoundsPt);
+        assertEquals(FakeMeshSetting.DEFAULT_THRESHOLD_ALPHA, attachedExt.meshSetting().thresholdAlpha);
         host.meshEditorUndoManager.redo();
-        assertEquals(30, attachedExt.meshSetting().outerDensity);
+        assertEquals(25, attachedExt.meshSetting().outerDensity);
+        assertEquals(2, attachedExt.meshSetting().innerMargin);
+        assertEquals(5, attachedExt.meshSetting().minBoundsPt);
         host.document.activeEditMode = host.editMode;
 
         // Cubism 5.0.06 uses 3-arg updateMesh(CECompletePack, z, Function0) with all non-null args.
@@ -478,7 +521,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorGenerateMeshInModelingModeRequest(12, 8, 3))
                         .status());
         assertEquals(1, host.meshUpdate3ArgCalls);
-        assertEquals(3, host.meshCallbackInvocations);
+        assertEquals(4, host.meshCallbackInvocations);
         assertNotNull(host.lastMeshUpdatePack);
         assertEquals(FakeUiEvent.UPDATED_DIRECTLY, host.lastMeshUpdateEvent);
 
@@ -3931,6 +3974,36 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY, msC, "setInnerDensity", "(I)V", PUB),
                     StaticSelector.method(Aliases.MODELING_MESH_GENERATOR_SET_MARGIN, msC, "setMargin", "(I)V", PUB),
+                    StaticSelector.method(
+                            VerifiedModelingMeshCommandExecutor.MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
+                            msC,
+                            "setInnerMargin",
+                            "(I)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingMeshCommandExecutor.MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
+                            msC,
+                            "setMinMargin",
+                            "(I)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingMeshCommandExecutor.MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
+                            msC,
+                            "setDensityScale",
+                            "(F)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingMeshCommandExecutor.MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
+                            msC,
+                            "setMinBoundsPt",
+                            "(I)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingMeshCommandExecutor.MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
+                            msC,
+                            "setThresholdAlpha",
+                            "(I)V",
+                            PUB),
                     StaticSelector.field(
                             Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY,
                             eventC,
@@ -5375,7 +5448,16 @@ class VerifiedWave1Wave2ExecutorsTest {
             List<int[]> snapshots = new ArrayList<>(extensions.size());
             for (Object ext : extensions) {
                 if (ext instanceof FakeMeshGeneratorExtension mg) {
-                    snapshots.add(new int[] {mg.setting.outerDensity, mg.setting.innerDensity, mg.setting.margin});
+                    snapshots.add(new int[] {
+                        mg.setting.outerDensity,
+                        mg.setting.innerDensity,
+                        mg.setting.margin,
+                        mg.setting.innerMargin,
+                        mg.setting.minMargin,
+                        Float.floatToRawIntBits(mg.setting.densityScale),
+                        mg.setting.minBoundsPt,
+                        mg.setting.thresholdAlpha
+                    });
                 } else {
                     snapshots.add(null);
                 }
@@ -5390,6 +5472,11 @@ class VerifiedWave1Wave2ExecutorsTest {
                     mg.setting.outerDensity = s[0];
                     mg.setting.innerDensity = s[1];
                     mg.setting.margin = s[2];
+                    mg.setting.innerMargin = s[3];
+                    mg.setting.minMargin = s[4];
+                    mg.setting.densityScale = Float.intBitsToFloat(s[5]);
+                    mg.setting.minBoundsPt = s[6];
+                    mg.setting.thresholdAlpha = s[7];
                 }
             }
         }
@@ -5741,9 +5828,20 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeMeshSetting {
+        static final int DEFAULT_INNER_MARGIN = 11;
+        static final int DEFAULT_MIN_MARGIN = 4;
+        static final float DEFAULT_DENSITY_SCALE = 1.25f;
+        static final int DEFAULT_MIN_BOUNDS_PT = 9;
+        static final int DEFAULT_THRESHOLD_ALPHA = 32;
+
         int outerDensity;
         int innerDensity;
         int margin;
+        int innerMargin = DEFAULT_INNER_MARGIN;
+        int minMargin = DEFAULT_MIN_MARGIN;
+        float densityScale = DEFAULT_DENSITY_SCALE;
+        int minBoundsPt = DEFAULT_MIN_BOUNDS_PT;
+        int thresholdAlpha = DEFAULT_THRESHOLD_ALPHA;
 
         public void setOuterDensity(final int v) {
             outerDensity = v;
@@ -5755,6 +5853,26 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public void setMargin(final int v) {
             margin = v;
+        }
+
+        public void setInnerMargin(final int v) {
+            innerMargin = v;
+        }
+
+        public void setMinMargin(final int v) {
+            minMargin = v;
+        }
+
+        public void setDensityScale(final float v) {
+            densityScale = v;
+        }
+
+        public void setMinBoundsPt(final int v) {
+            minBoundsPt = v;
+        }
+
+        public void setThresholdAlpha(final int v) {
+            thresholdAlpha = v;
         }
     }
 

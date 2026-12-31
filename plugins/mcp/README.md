@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.56
+version: 0.68.57
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.56` |
+| Version | `0.68.57` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -714,9 +714,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.56
+### 0.68.57
 
 - Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, and `ArtMeshMirrorLifecycleEvent` families and their intercept permissions (`88` canonical `PermissionIds`).
+- Extend `generate_mesh_in_modeling_mode` and `generate_mesh_in_mesh_editor_mode` parameterized editor commands with optional `preset` (`light`, `standard`, `heavy`, `deformation`) and all five remaining native `MeshGenerateSetting` fields (`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`), relaxing `innerDensity` minimum to `0`.
 
 ### 0.68.55
 

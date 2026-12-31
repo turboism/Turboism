@@ -7581,6 +7581,156 @@
           "id": "cubism.mapping.editor_command_modeling.243"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.set-inner-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonInnerMargin",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.244"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.set-min-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonMinMargin",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.245"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.set-density-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonDensityScale",
+        "descriptor": "(F)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.246"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonMinBoundsPt",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.247"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setThresholdAlpha",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.248"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -7612,6 +7762,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         33,
         35,
         36,
@@ -7820,6 +7975,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         33,
         35,
         36,
@@ -8028,6 +8188,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         33,
         35,
         36,
@@ -8236,6 +8401,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
@@ -8452,6 +8622,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
@@ -8668,6 +8843,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
@@ -8884,6 +9064,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
@@ -9114,6 +9299,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
@@ -9344,6 +9534,11 @@
         30,
         31,
         32,
+        252,
+        253,
+        254,
+        255,
+        256,
         34,
         35,
         36,
