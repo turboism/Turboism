@@ -67,7 +67,13 @@ public enum EditorFileCommand {
     EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /** Export motion option. */
     EXPORT_MOTION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    /** Export physics settings option. */
+    /**
+     * Export physics settings option.
+     *
+     * <p>Accepts optional {@link EditorFileCommandOptions.PhysicsSettingsExportOptions} to control
+     * whether model physics FPS settings are omitted from the exported {@code .physics3.json}
+     * (defaults to {@code false}, retaining FPS settings).</p>
+     */
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: modeling template apply (chooser/merge packages) exists on Cubism 5.1.00 and later.
     /** Modeling template option. */

@@ -408,7 +408,7 @@
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
-        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1579,
+        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
