@@ -259,7 +259,21 @@ public final class McpAnimationDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 allReviewedVersions,
-                                                "Non-dialog native physics-to-animation baking across all or filtered physics groups/outputs with two-loop settle pass, optimal Bezier curve fitting, ParamBreath exclusion, optional _COPY scene backup, and single native Undo step."))),
+                                                "Non-dialog native physics-to-animation baking across all or filtered physics groups/outputs with two-loop settle pass, optimal Bezier curve fitting, ParamBreath exclusion, optional _COPY scene backup, and single native Undo step."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_lip_sync_bake",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Bakes CMvEffect_LipSync onto target Live2D parameter curves in one native Undo step with optional source-effect clearing."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_eye_blink_bake",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Bakes CMvEffect_EyeBlink onto target Live2D parameter curves in one native Undo step with optional source-effect clearing."))),
                         execution,
                         this::bake),
                 McpRegisteredTool.typed(
@@ -641,6 +655,10 @@ public final class McpAnimationDomain {
             }
             if ("physics".equals(mode)) {
                 return auxHandler.bakePhysics(args);
+            }
+            if ("lipSync".equals(mode) || "eyeBlink".equals(mode)) {
+                final boolean lipSync = "lipSync".equals(mode);
+                return execution.ui(() -> auxHandler.bakeEffectToParameters(args, lipSync));
             }
             throw new IllegalArgumentException("Unsupported bake mode: " + mode);
         });

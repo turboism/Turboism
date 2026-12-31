@@ -3599,7 +3599,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "bakeEyeBlinkToParameters",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "bakeLipSyncKeyframes",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "bakeLipSyncToParameters",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",

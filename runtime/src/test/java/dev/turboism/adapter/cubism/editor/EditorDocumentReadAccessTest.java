@@ -1098,6 +1098,155 @@ public class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void bakesLipSyncAndEyeBlinkEffectsToParametersWithSingleUndoAndOptionalClear() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final SceneSource hostSceneSource = sceneDocument(fixture, 0).sceneSource();
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        // Add target ParamMouthOpenY and ParamEyeLOpen parameter attrs to ModelTrack's ParamEffect
+        final ModelTrack hostModelTrack =
+                (ModelTrack) hostSceneSource.rootTrack().childTracks().get(0);
+        final AttrF mouthAttr = new AttrF(
+                "live2dParam_ParamMouthOpenY",
+                "Mouth Open Y",
+                "attr-guid-mouth",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        final AttrF eyeAttr = new AttrF(
+                "live2dParam_ParamEyeLOpen",
+                "Eye L Open",
+                "attr-guid-eye",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        hostModelTrack.effectManager.effects.set(
+                0,
+                new ParamEffect(
+                        "effect-param",
+                        "Live2D Parameters",
+                        hostModelTrack.keyParam().attrList()[0],
+                        mouthAttr,
+                        eyeAttr));
+        hostModelTrack.lipSync().exposeSoundLevelInAttrList = true;
+        hostModelTrack.lipSync().soundLevelAttr.setValueAndCurveType(0, 0.2, CurveType.LINEAR);
+        hostModelTrack.lipSync().soundLevelAttr.setValueAndCurveType(10, 0.8, CurveType.LINEAR);
+        hostModelTrack.lipSync().soundLevelAttr.setValueAndCurveType(20, 0.1, CurveType.LINEAR);
+        hostModelTrack.eyeBlink().blinkAttr = new AttrF(
+                "EYE_BLINK",
+                "EyeBlink",
+                "attr-guid-eyeblink-src",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        hostModelTrack.eyeBlink().blinkAttr.setValueAndCurveType(0, 1.0, CurveType.LINEAR);
+        hostModelTrack.eyeBlink().blinkAttr.setValueAndCurveType(15, 0.0, CurveType.LINEAR);
+
+        // Add a MOC3 track with target parameter attrs and source effect curves
+        final Moc3Track hostMoc3Track = new Moc3Track("track-moc3-bake", "Moc3 Bake");
+        final AttrF moc3MouthAttr = new AttrF(
+                "live2dParam_ParamMouthOpenY",
+                "Mouth Open Y",
+                "attr-guid-moc3-mouth",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        final AttrF moc3EyeAttr = new AttrF(
+                "live2dParam_ParamEyeLOpen",
+                "Eye L Open",
+                "attr-guid-moc3-eye",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        hostMoc3Track.effectManager.effects.add(
+                0, new ParamEffect("effect-moc3-param", "Live2D Parameters", moc3MouthAttr, moc3EyeAttr));
+        hostMoc3Track.lipSync().exposeSoundLevelInAttrList = true;
+        hostMoc3Track.lipSync().soundLevelAttr.setValueAndCurveType(0, 0.5, CurveType.LINEAR);
+        hostMoc3Track.lipSync().soundLevelAttr.setValueAndCurveType(12, 0.9, CurveType.LINEAR);
+        hostMoc3Track.eyeBlink().blinkAttr = new AttrF(
+                "EYE_BLINK",
+                "EyeBlink",
+                "attr-guid-moc3-eyeblink-src",
+                new int[0],
+                new java.util.TreeMap<>(),
+                new MutableSequence(Map.of(), Map.of()));
+        hostMoc3Track.eyeBlink().blinkAttr.setValueAndCurveType(5, 0.0, CurveType.LINEAR);
+        hostSceneSource.rootTrack().childTracks().add(hostMoc3Track);
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-bake").active();
+        final var scene = model.animationDocuments().get(0).scenes().get(0);
+        final var live2dTrack = scene.tracks().get(0);
+        final var groupTrack = scene.tracks().get(1);
+        final var moc3Track = scene.tracks().stream()
+                .filter(t -> "track-moc3-bake".equals(t.guid()))
+                .findFirst()
+                .orElseThrow();
+
+        // 1) LIVE2D_MODEL LipSync default bake (clearSourceEffect = true) + single Undo + full Undo restoration
+        final int undoBeforeLip = editMode.began;
+        final var lipResult = live2dTrack.bakeLipSyncToParameters();
+        assertEquals(List.of(new ParameterId("ParamMouthOpenY")), lipResult.bakedParameterIds());
+        assertEquals(Map.of(new ParameterId("ParamMouthOpenY"), 3), lipResult.keyframeCountsByParameter());
+        assertEquals(3, lipResult.totalKeyframesWritten());
+        assertTrue(lipResult.clearedSourceEffect());
+        assertEquals(undoBeforeLip + 1, editMode.began);
+        assertEquals(undoBeforeLip + 1, editMode.ended);
+        assertEquals(3, mouthAttr.keyFrames().length);
+        assertEquals(0, hostModelTrack.lipSync().soundLevelAttr.keyFrames().length);
+        // Undo restores both target parameter curve and cleared LipSync source attr in one step
+        editMode.undoLastCommitted();
+        assertEquals(0, mouthAttr.keyFrames().length);
+        assertEquals(3, hostModelTrack.lipSync().soundLevelAttr.keyFrames().length);
+
+        // 2) LIVE2D_MODEL EyeBlink bake with clearSourceEffect = false keeps source effect intact
+        final int undoBeforeBlink = editMode.began;
+        final var blinkResult = live2dTrack.bakeEyeBlinkToParameters(false);
+        assertEquals(List.of(new ParameterId("ParamEyeLOpen")), blinkResult.bakedParameterIds());
+        assertEquals(Map.of(new ParameterId("ParamEyeLOpen"), 2), blinkResult.keyframeCountsByParameter());
+        assertFalse(blinkResult.clearedSourceEffect());
+        assertEquals(undoBeforeBlink + 1, editMode.began);
+        assertEquals(2, eyeAttr.keyFrames().length);
+        assertEquals(2, hostModelTrack.eyeBlink().blinkAttr.keyFrames().length);
+        editMode.undoLastCommitted();
+        assertEquals(0, eyeAttr.keyFrames().length);
+        assertEquals(2, hostModelTrack.eyeBlink().blinkAttr.keyFrames().length);
+
+        // 3) MOC3 track supports both LipSync and EyeBlink parameter baking
+        final var moc3Lip = moc3Track.bakeLipSyncToParameters(true);
+        assertEquals(2, moc3Lip.totalKeyframesWritten());
+        assertTrue(moc3Lip.clearedSourceEffect());
+        assertEquals(2, moc3MouthAttr.keyFrames().length);
+        assertEquals(0, hostMoc3Track.lipSync().soundLevelAttr.keyFrames().length);
+        final var moc3Blink = moc3Track.bakeEyeBlinkToParameters();
+        assertEquals(1, moc3Blink.totalKeyframesWritten());
+        assertTrue(moc3Blink.clearedSourceEffect());
+        assertEquals(1, moc3EyeAttr.keyFrames().length);
+        assertEquals(0, hostMoc3Track.eyeBlink().blinkAttr.keyFrames().length);
+
+        // 4) Error paths fail fast without opening an Undo step
+        final int undoBeforeErrors = editMode.began;
+        assertThrows(IllegalStateException.class, groupTrack::bakeLipSyncToParameters);
+        assertThrows(IllegalStateException.class, groupTrack::bakeEyeBlinkToParameters);
+        hostMoc3Track.effectManager.effects.removeIf(e -> e instanceof LipSyncEffect || e instanceof EyeBlinkEffect);
+        assertThrows(IllegalStateException.class, moc3Track::bakeLipSyncToParameters);
+        assertThrows(IllegalStateException.class, moc3Track::bakeEyeBlinkToParameters);
+        assertEquals(undoBeforeErrors, editMode.began);
+
+        // 5) Missing bake selectors fail closed with UnsupportedOperationException
+        final var missingSelectorsModel = new EditorBackedCubismModelAccess(resolver("5.3.05"), "session-ro").active();
+        final var roTrack = missingSelectorsModel
+                .animationDocuments()
+                .get(0)
+                .scenes()
+                .get(0)
+                .tracks()
+                .get(0);
+        assertThrows(UnsupportedOperationException.class, roTrack::bakeLipSyncToParameters);
+        assertThrows(UnsupportedOperationException.class, roTrack::bakeEyeBlinkToParameters);
+    }
+
+    @Test
     void applyCurveTypeRejectsNonFloatAttributesAndBadRanges() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -4561,6 +4710,31 @@ public class EditorDocumentReadAccessTest {
                 MotionExportableTrack.class,
                 "lipSync",
                 "()L" + internal(LipSyncEffect.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-motion-exportable.key-param",
+                MotionExportableTrack.class,
+                "keyParam",
+                "()L" + internal(ParamEffect.class) + ";"));
+        values.add(method("cubism.editor-model.attr.clear-value", Attr.class, "clearValue", "()V"));
+        values.add(new StaticSelector(
+                "cubism.editor-model.timeline-effect-bake.singleton",
+                "cubism.editor-model.timeline-effect-bake.singleton",
+                StaticSelector.Kind.FIELD,
+                internal(TimelineEffectBaker.class),
+                "INSTANCE",
+                "L" + internal(TimelineEffectBaker.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(method(
+                "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+                TimelineEffectBaker.class,
+                "bakeLipSync",
+                "(L" + internal(MotionExportableTrack.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+                TimelineEffectBaker.class,
+                "bakeEyeBlink",
+                "(L" + internal(MotionExportableTrack.class) + ";)V"));
         values.add(StaticSelector.constructor(
                 "cubism.editor-model.attr-id.create",
                 internal(Id.class),

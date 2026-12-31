@@ -7822,6 +7822,26 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeEyeBlinkToParameters()Ldev/turboism/sdk/cubism/model/AnimationTrack$EffectParameterBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.animation.bake",
+    "operation": "animation_eye_blink_bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Bakes CMvEffect_EyeBlink onto target Live2D parameter curves and clears source effect attributes in one native Undo step; exposed via turboism.animation.bake (mode=eyeBlink)."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeEyeBlinkToParameters(Z)Ldev/turboism/sdk/cubism/model/AnimationTrack$EffectParameterBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.animation.bake",
+    "operation": "animation_eye_blink_bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Bakes CMvEffect_EyeBlink onto target Live2D parameter curves with configurable source-effect clearing in one native Undo step; exposed via turboism.animation.bake (mode=eyeBlink)."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeLipSyncKeyframes(Ljava/lang/String;)I",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -7851,6 +7871,26 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "SDK model handle method on AnimationTrack that bakes LipSync audio keyframes with explicit VolumeType, range, frame step, and native Bezier curve-fitting control inside a single native Undo step; accessed via EditorCommandService / AnimationTrack handle rather than a dedicated MCP tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeLipSyncToParameters()Ldev/turboism/sdk/cubism/model/AnimationTrack$EffectParameterBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.animation.bake",
+    "operation": "animation_lip_sync_bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Bakes CMvEffect_LipSync onto target Live2D parameter curves and clears source effect attributes in one native Undo step; exposed via turboism.animation.bake (mode=lipSync)."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeLipSyncToParameters(Z)Ldev/turboism/sdk/cubism/model/AnimationTrack$EffectParameterBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.animation.bake",
+    "operation": "animation_lip_sync_bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Bakes CMvEffect_LipSync onto target Live2D parameter curves with configurable source-effect clearing in one native Undo step; exposed via turboism.animation.bake (mode=lipSync)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$TrackBakeRequest;)Ljava/util/concurrent/CompletionStage;",
     "classification": "EXCLUDED_WITH_REASON",
