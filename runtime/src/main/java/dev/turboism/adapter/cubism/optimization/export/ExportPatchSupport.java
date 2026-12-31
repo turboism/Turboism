@@ -37,7 +37,7 @@ final class ExportPatchSupport {
 
     @FunctionalInterface
     interface MethodInsnScanner {
-        void visitMethodInsn(int opcode, String owner, String name, String desc, boolean isInterface);
+        void onMethodInsn(int opcode, String owner, String name, String desc, boolean isInterface);
     }
 
     abstract static class BaseScan extends ClassVisitor {
@@ -83,7 +83,7 @@ final class ExportPatchSupport {
                     final String name,
                     final String desc,
                     final boolean isInterface) {
-                scanner.visitMethodInsn(opcode, owner, name, desc, isInterface);
+                scanner.onMethodInsn(opcode, owner, name, desc, isInterface);
             }
         };
     }
