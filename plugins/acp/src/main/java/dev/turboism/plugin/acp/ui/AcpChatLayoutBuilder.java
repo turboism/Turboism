@@ -41,6 +41,7 @@ import javax.swing.WindowConstants;
 import javax.swing.text.DefaultEditorKit;
 
 final class AcpChatLayoutBuilder {
+    private static final String TOOL_CARDS_LABEL = "settings.tool-cards";
 
     final AcpChatWindow window;
 
@@ -481,6 +482,7 @@ final class AcpChatLayoutBuilder {
             window.onCancel.run();
         });
         window.newSession.addActionListener(ignored -> {
+            window.showAgentWorkspace();
             window.sessionPresenter.showSessionCreating(true);
             window.onNewSession.run();
         });
@@ -498,6 +500,7 @@ final class AcpChatLayoutBuilder {
             if (window.sessionList.consumeSuppressedSelection()) return;
             final SessionItem selected = window.sessionList.getSelectedValue();
             if (selected != null) {
+                window.showAgentWorkspace();
                 window.onSelectSession.accept(selected.sessionId());
             }
         });
@@ -620,9 +623,11 @@ final class AcpChatLayoutBuilder {
         window.conversation.add(composerPanel);
         window.conversation.add(window.transcriptScroll);
 
+        window.workspacePages.setOpaque(false);
+        window.workspacePages.add(window.conversation, WORKSPACE_AGENT);
         final JPanel workspacePanel = new JPanel(new BorderLayout());
         workspacePanel.add(window.titleBar, BorderLayout.NORTH);
-        workspacePanel.add(window.conversation, BorderLayout.CENTER);
+        workspacePanel.add(window.workspacePages, BorderLayout.CENTER);
 
         final JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sessionPanel, workspacePanel);
         split.setName("turboism-acp.split");
@@ -707,6 +712,11 @@ final class AcpChatLayoutBuilder {
         gc.gridy++;
         gc.insets = new Insets(0, 0, SETTINGS_SECTION_GAP, 0);
         body.add(agentSection(), gc);
+
+        gc.gridy++;
+        window.toolCards.setText(window.localization.text(TOOL_CARDS_LABEL));
+        window.toolCards.setOpaque(false);
+        body.add(window.toolCards, gc);
 
         gc.gridy++;
         gc.insets = new Insets(0, 0, SETTINGS_HEADER_GAP, 0);

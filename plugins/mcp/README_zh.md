@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.51` |
+| 版本 | `0.68.52` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 246 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -664,6 +664,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.52
+
+- 新增 **Mistral Vibe** TOML 配置输出，使用免凭据 stdio 桥接并遵循当前工具形态与范围设置。
 
 ### 0.68.51
 

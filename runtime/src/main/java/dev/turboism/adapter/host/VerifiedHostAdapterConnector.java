@@ -48,6 +48,7 @@ import dev.turboism.mapping.verification.SliceResolverFactory;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.appearance.AppearanceHostProvider;
 import dev.turboism.ui.appearance.FlatLafAppearanceHostProvider;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
@@ -1171,7 +1172,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         editorUiPluginResources,
                                         installedResourceOwner == null
                                                 ? (reference, disabled) -> Optional.empty()
-                                                : installedResourceOwner::resolve,
+                                                : (reference, disabled) -> installedResourceOwner.resolveForSurface(
+                                                        reference, disabled, TurboismThemeTokens.isDark()),
                                         projectFileLifecycle),
                                 editorUiActionRouter));
                         providers.add(dev.turboism.ui.HorizontalToolbarProviderSupport.createVerifiedProvider(

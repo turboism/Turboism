@@ -75,6 +75,10 @@ final class AcpAgentDetectionRegressionTest {
                 assertEquals(List.of("acp"), profile.arguments());
             } else if ("devin".equals(profile.id())) {
                 assertEquals(List.of("acp"), profile.arguments());
+            } else if ("vibe".equals(profile.id())) {
+                assertEquals(List.of("vibe-acp"), profile.executableCandidates());
+                assertTrue(profile.arguments().isEmpty());
+                assertEquals(List.of("--setup"), profile.loginArguments());
             } else if ("deepseek".equals(profile.id())) {
                 assertEquals(List.of("dsh"), profile.executableCandidates());
                 assertEquals(List.of("--profile", "acp"), profile.arguments());

@@ -5,6 +5,7 @@ import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.transport.McpCapabilityScope;
 import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
 import dev.turboism.plugin.mcp.transport.McpToolShape;
+import dev.turboism.sdk.json.Json;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,6 +31,14 @@ public final class McpClientConfigGenerator {
     private static final String TOOL_SHAPE_ARG_PREFIX = "--tool-shape=";
     private static final String TOOL_SCOPE_ARG_PREFIX = "--tool-scope=";
     private static final String STRICT_SCOPE_ARG = "--strict-scope";
+    private static final String VIBE_CONFIG = """
+            # ~/.vibe/config.toml
+            [[mcp_servers]]
+            name = "%s"
+            transport = "stdio"
+            command = "java"
+            args = %s""";
+    private static final String EMPTY_CONFIG = "";
 
     /** Supported MCP client configuration formats. */
     public enum ClientType {
@@ -40,7 +49,9 @@ public final class McpClientConfigGenerator {
         /** Generic Streamable HTTP JSON configuration. */
         HTTP_JSON,
         /** Cross-platform Stdio bridge JSON configuration ({@code TurboismMcpBridge.java}). */
-        STDIO
+        STDIO,
+        /** Mistral Vibe uses one TOML table per stdio server. */
+        MISTRAL_VIBE
     }
 
     private McpClientConfigGenerator() {}
@@ -94,6 +105,7 @@ public final class McpClientConfigGenerator {
             case CODEX -> generateCodex(endpoint, token, effectivePolicy, maskToken);
             case HTTP_JSON -> generateHttpJson(endpoint, token, effectivePolicy, maskToken);
             case STDIO -> generateStdio(stateDir, fallbackStdioConfig, effectivePolicy);
+            case MISTRAL_VIBE -> generateVibe(stateDir, effectivePolicy);
         };
     }
 
@@ -109,17 +121,7 @@ public final class McpClientConfigGenerator {
             return "";
         }
         final McpSessionToolPolicy effectivePolicy = policy != null ? policy : McpSessionToolPolicy.DEFAULT;
-        final List<String> args = new ArrayList<>();
-        args.add(bridgePath);
-        if (effectivePolicy.shape() != McpToolShape.FLAT) {
-            args.add(TOOL_SHAPE_ARG_PREFIX + effectivePolicy.shape().wireName());
-        }
-        if (effectivePolicy.scope() != McpCapabilityScope.ALL) {
-            args.add(TOOL_SCOPE_ARG_PREFIX + effectivePolicy.scope().wireName());
-        }
-        if (effectivePolicy.strictScope()) {
-            args.add(STRICT_SCOPE_ARG);
-        }
+        final List<String> args = bridgeArguments(bridgePath, effectivePolicy);
         final StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("  \"mcpServers\": {\n");
@@ -223,14 +225,34 @@ public final class McpClientConfigGenerator {
         return out.toString();
     }
 
+    private static List<String> bridgeArguments(final String bridgePath, final McpSessionToolPolicy policy) {
+        final List<String> args = new ArrayList<>();
+        args.add(bridgePath);
+        if (policy.shape() != McpToolShape.FLAT) {
+            args.add(TOOL_SHAPE_ARG_PREFIX + policy.shape().wireName());
+        }
+        if (policy.scope() != McpCapabilityScope.ALL) {
+            args.add(TOOL_SCOPE_ARG_PREFIX + policy.scope().wireName());
+        }
+        if (policy.strictScope()) {
+            args.add(STRICT_SCOPE_ARG);
+        }
+        return args;
+    }
+
+    private static String bridgePath(final Path stateDir) {
+        return stateDir.resolve(BRIDGE_FILE_NAME).toAbsolutePath().normalize().toString();
+    }
+
+    private static String generateVibe(final Path stateDir, final McpSessionToolPolicy policy) {
+        if (stateDir == null) return EMPTY_CONFIG;
+        return VIBE_CONFIG.formatted(SERVER_NAME, Json.stringify(bridgeArguments(bridgePath(stateDir), policy)));
+    }
+
     private static String generateStdio(
             final Path stateDir, final String fallbackStdioConfig, final McpSessionToolPolicy policy) {
         if (stateDir != null) {
-            final String bridgePath = stateDir.resolve(BRIDGE_FILE_NAME)
-                    .toAbsolutePath()
-                    .normalize()
-                    .toString();
-            return generateStdioForBridgePath(bridgePath, policy);
+            return generateStdioForBridgePath(bridgePath(stateDir), policy);
         }
         if (fallbackStdioConfig == null || fallbackStdioConfig.isBlank()) {
             return "";

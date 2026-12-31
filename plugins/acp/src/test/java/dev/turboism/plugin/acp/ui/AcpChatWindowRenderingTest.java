@@ -729,6 +729,7 @@ final class AcpChatWindowRenderingTest {
             final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
             try {
                 window.clearTranscript();
+                assertTrue(window.toolCards.isSelected());
                 window.appendTool("call-1", "turboism.model_objects.read", "read", "completed");
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
                 toggleSummaryWithKeyboard(transcript);
@@ -744,6 +745,17 @@ final class AcpChatWindowRenderingTest {
                                 .getParagraphElement(text.indexOf("Read model objects"))
                                 .getAttributes()
                                 .getAttribute(AcpTranscriptEditorKit.TOOL_CARD_RAW_NAME));
+                window.toolCards.doClick();
+                final String plain = transcriptText(transcript);
+                final String line = "turboism.model_objects.read · completed";
+                assertTrue(plain.contains(line), plain);
+                assertFalse(transcript
+                        .getStyledDocument()
+                        .getParagraphElement(plain.indexOf(line))
+                        .getAttributes()
+                        .isDefined(AcpTranscriptEditorKit.TOOL_CARD_BACKGROUND));
+                window.toolCards.doClick();
+                assertTrue(transcriptText(transcript).contains("Read model objects"));
             } finally {
                 window.dispose();
             }
@@ -878,6 +890,12 @@ final class AcpChatWindowRenderingTest {
                 toggleDisclosureWithKeyboard(transcript, "读取参数");
                 assertTrue(transcriptText(transcript).contains("ParamAngleX = 0"));
                 window.updateTool("command-1", "failed", "permission denied");
+                final var document = transcript.getStyledDocument();
+                final String expanded = transcriptText(transcript);
+                final var middle = document.getParagraphElement(expanded.indexOf("ls -la")).getAttributes();
+                final var end = document.getParagraphElement(expanded.indexOf("permission denied")).getAttributes();
+                assertFalse(middle.isDefined(AcpTranscriptEditorKit.TOOL_CARD_LAST));
+                assertTrue(end.isDefined(AcpTranscriptEditorKit.TOOL_CARD_LAST));
                 window.updateTool("command-1", "failed", "");
                 window.appendAgent("，请检查权限");
                 assertTrue(transcriptText(transcript).contains("ls -la"));
@@ -1830,6 +1848,13 @@ final class AcpChatWindowRenderingTest {
                                     "")));
             final AcpQuestionDialog.Session session = AcpQuestionDialog.createSessionForTest(localization(), request);
             final var card1 = session.cards.get(0);
+            for (final javax.swing.JRadioButton radio : card1.radioButtons) {
+                assertFalse(radio.isContentAreaFilled());
+            }
+            assertFalse(card1.otherRadio.isContentAreaFilled());
+            for (final javax.swing.JCheckBox check : session.cards.get(1).checkBoxes) {
+                assertFalse(check.isContentAreaFilled());
+            }
             card1.otherRadio.setSelected(true);
             card1.customField.setText("AngleZ");
             assertTrue(session.next.isEnabled());

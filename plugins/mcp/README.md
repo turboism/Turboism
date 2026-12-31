@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.51` |
+| Version | `0.68.52` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -132,6 +132,16 @@ Add:
 [mcp_servers.turboism]
 url = "http://127.0.0.1:43123/mcp"
 ```
+
+**Mistral Vibe CLI**
+
+1. Open the MCP connection window and select **Mistral Vibe**.
+2. Choose the tool scope and copy the TOML snippet.
+3. Add the snippet to `~/.vibe/config.toml`. Replace any existing `turboism` server entry.
+4. Restart Vibe with a JDK on its `PATH`.
+
+The stdio bridge reads the token locally. The snippet contains no credentials.
+The Turboism ACP plugin attaches the bridge automatically when it launches Vibe.
 
 ### Offline help and catalog discovery
 
@@ -711,6 +721,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.52
+
+- Add **Mistral Vibe** TOML configuration output using the token-free stdio bridge with the active tool shape and scope options.
 
 ### 0.68.51
 

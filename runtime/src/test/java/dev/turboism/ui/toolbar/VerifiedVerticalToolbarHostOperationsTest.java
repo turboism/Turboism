@@ -13,13 +13,18 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Image;
+import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.CellRendererPane;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -38,6 +43,30 @@ import org.objectweb.asm.MethodVisitor;
 class VerifiedVerticalToolbarHostOperationsTest {
 
     private static final String GL_PANEL_INTERNAL = "com/jogamp/opengl/awt/GLJPanel";
+
+    @Test
+    void sidebarUsesTheProductIconSelectedByTheShell() {
+        final Image previous = TurboismWindowFactory.windowIcon();
+        final int origin = 0;
+        final int size = 1;
+        final BufferedImage selected = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        selected.setRGB(origin, origin, Color.MAGENTA.getRGB());
+        try {
+            TurboismWindowFactory.installWindowIcon(selected);
+            final Icon icon = VerifiedVerticalToolbarHostOperations.turboismIcon();
+            final BufferedImage output =
+                    new BufferedImage(icon.getIconWidth(), icon.getIconHeight(), BufferedImage.TYPE_INT_ARGB);
+            final var graphics = output.createGraphics();
+            try {
+                icon.paintIcon(null, graphics, origin, origin);
+            } finally {
+                graphics.dispose();
+            }
+            assertEquals(Color.MAGENTA.getRGB(), output.getRGB(origin, origin));
+        } finally {
+            TurboismWindowFactory.installWindowIcon(previous);
+        }
+    }
 
     @Test
     void unrelatedStructureEventsAvoidHostResolverAndRebuildWhileCanvasChangesTriggerReconcile() throws Exception {

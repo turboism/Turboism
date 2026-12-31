@@ -483,6 +483,7 @@ final class AcpQuestionDialog {
                     final JCheckBox check = new JCheckBox(option.label());
                     check.putClientProperty("html.disable", true);
                     check.setOpaque(false);
+                    check.setContentAreaFilled(false);
                     check.setFont(check.getFont().deriveFont(Font.BOLD));
                     check.setAlignmentX(Component.LEFT_ALIGNMENT);
                     check.addActionListener(ignored -> onChange.run());
@@ -492,6 +493,7 @@ final class AcpQuestionDialog {
                     final JRadioButton radio = new JRadioButton(option.label());
                     radio.putClientProperty("html.disable", true);
                     radio.setOpaque(false);
+                    radio.setContentAreaFilled(false);
                     radio.setFont(radio.getFont().deriveFont(Font.BOLD));
                     radio.setAlignmentX(Component.LEFT_ALIGNMENT);
                     radio.addActionListener(ignored -> onChange.run());
@@ -549,6 +551,7 @@ final class AcpQuestionDialog {
                     otherRadio = new JRadioButton(localization.text("question.other-option"));
                     otherRadio.putClientProperty("html.disable", true);
                     otherRadio.setOpaque(false);
+                    otherRadio.setContentAreaFilled(false);
                     otherRadio.setAlignmentX(Component.LEFT_ALIGNMENT);
                     singleGroup.add(otherRadio);
                     otherRadio.addActionListener(ignored -> {

@@ -40,6 +40,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
@@ -71,6 +72,9 @@ public final class AcpChatWindow implements AcpChatController.View {
     final AcpTitleBar titleBar;
 
     final JPanel conversation = new AcpChatLayoutBuilder.PaperPanel(new BorderLayout());
+    final CardLayout workspaceCards = new CardLayout();
+    final JPanel workspacePages = new JPanel(workspaceCards);
+    JPanel quickCommandsPage;
 
     final JFrame settingsFrame;
     final JComboBox<AgentItem> agentSelector = new JComboBox<>();
@@ -91,6 +95,8 @@ public final class AcpChatWindow implements AcpChatController.View {
     final JTextArea initialPrompt = new AcpComposerPanel.PromptArea();
     final JButton settingsGuide = new JButton();
     final JButton saveSettings = new JButton();
+    final JCheckBox toolCards = new JCheckBox();
+    private AcpPluginSettings appearanceSettings;
     final JButton authenticate = new JButton();
     final DefaultListModel<SessionItem> sessions = new DefaultListModel<>();
     final List<SessionItem> allSessions = new ArrayList<>();
@@ -324,6 +330,15 @@ public final class AcpChatWindow implements AcpChatController.View {
         projectAccess = new ProjectAccessSwitch(localization.text(ACCESS_READ), localization.text(ACCESS_WRITE));
         agentFrame = layout.frame("window.agent-title");
         settingsFrame = layout.frame("window.settings-title");
+        toolCards.setSelected(true);
+        toolCards.addActionListener(event -> {
+            if (appearanceSettings != null && !appearanceSettings.writeToolCards(toolCards.isSelected())) {
+                toolCards.setSelected(appearanceSettings.toolCards());
+                settingsStatus.setText(localization.text(ACCESS_SAVE_FAILED));
+                return;
+            }
+            transcriptRenderer.renderTranscript();
+        });
         layout.configureComponents(selectedAgentId, savedCustomCommand, savedInitialPrompt, savedProxyAddress);
         titleBar = new AcpTitleBar(localization, exportSession, reloadSession, openSettings);
         uiDefaultsListener = themeSupport.createUiDefaultsListener();
@@ -564,6 +579,26 @@ public final class AcpChatWindow implements AcpChatController.View {
     /** Handles show settings and front. */
     public void showSettingsAndFront() {
         AcpChatLayoutBuilder.showAndFront(settingsFrame, null);
+    }
+
+    void showQuickCommandsPage(final JPanel page) {
+        if (!acceptingEvents.get()) return;
+        if (quickCommandsPage != null) workspacePages.remove(quickCommandsPage);
+        quickCommandsPage = Objects.requireNonNull(page, "page");
+        workspacePages.add(quickCommandsPage, WORKSPACE_QUICK_COMMANDS);
+        workspaceCards.show(workspacePages, WORKSPACE_QUICK_COMMANDS);
+        AcpThemeControls.applyThemeTree(quickCommandsPage);
+        AcpWindowThemeSupport.tintPanels(quickCommandsPage, AcpChatTheme.workspace());
+        workspacePages.revalidate();
+        workspacePages.repaint();
+    }
+
+    void showAgentWorkspace() {
+        if (!acceptingEvents.get()) return;
+        workspaceCards.show(workspacePages, WORKSPACE_AGENT);
+        workspacePages.revalidate();
+        workspacePages.repaint();
+        prompt.requestFocusInWindow();
     }
 
     /** Handles dispose. */
@@ -829,6 +864,8 @@ public final class AcpChatWindow implements AcpChatController.View {
     public void setQuickCommandSettings(final AcpPluginSettings settings) {
         composerInput.setQuickCommandSettings(settings);
         composerOptionsPresenter.setSettings(settings);
+        appearanceSettings = settings;
+        toolCards.setSelected(settings.toolCards());
     }
 
     boolean runQuickCommand(final String text) {

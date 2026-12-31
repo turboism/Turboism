@@ -38,6 +38,7 @@ public final class AcpPluginSettings implements AutoCloseable {
     private static final String TARGET_SDK = "targetSdk";
     private static final String MCP_TOOL_SHAPE = "mcpToolShape";
     private static final String GUIDE_SHOWN = "guideShown";
+    private static final String TOOL_CARDS = "toolCards";
     private static final String QUICK_COMMANDS = "quickCommands";
     private static final String APPROVED_CUSTOM_COMMAND_FILE = "approved-custom-command.sha256";
     private static final String CUSTOM_MODELS_PREFIX = "customModels.";
@@ -57,7 +58,8 @@ public final class AcpPluginSettings implements AutoCloseable {
             Set.of(DEFAULT_MCP_TOOL_SHAPE, "minimal", "flat", SERVER_DEFAULT_MCP_TOOL_SHAPE);
 
     static final Set<String> PORTABLE_KEYS =
-            Set.of(INITIAL_PROMPT, TARGET_SDK, MCP_TOOL_SHAPE, GUIDE_SHOWN, QUICK_COMMANDS);
+            Set.of(INITIAL_PROMPT, TARGET_SDK, MCP_TOOL_SHAPE, GUIDE_SHOWN, QUICK_COMMANDS, TOOL_CARDS);
+    static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
 
     private final ScopedPropertiesBridge properties;
     private final PluginLogger logger;
@@ -71,6 +73,7 @@ public final class AcpPluginSettings implements AutoCloseable {
     private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
     private String mcpToolShapeSnapshot = DEFAULT_MCP_TOOL_SHAPE;
     private boolean guideShownSnapshot;
+    private boolean toolCardsSnapshot = true;
     private String inferredAgentId;
     private final Map<String, List<String>> customModelsCache = new HashMap<>();
 
@@ -119,6 +122,7 @@ public final class AcpPluginSettings implements AutoCloseable {
             targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
             mcpToolShapeSnapshot = normalizeMcpToolShape(read(MCP_TOOL_SHAPE, null));
             guideShownSnapshot = Boolean.parseBoolean(read(GUIDE_SHOWN, null));
+            toolCardsSnapshot = !Boolean.FALSE.toString().equalsIgnoreCase(read(TOOL_CARDS, null));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: ScopedPropertiesBridge closes write and read before rethrow with fatal prioritized
             properties.closeAndRethrow(failure);
@@ -574,6 +578,22 @@ public final class AcpPluginSettings implements AutoCloseable {
             return false;
         }
         customModelsCache.put(agentId, next);
+        return true;
+    }
+
+    /** Keeps the card layout for users without an explicit preference. */
+    public synchronized boolean toolCards() {
+        return toolCardsSnapshot;
+    }
+
+    /** Saves the display preference independently of pending agent edits. */
+    public synchronized boolean writeToolCards(final boolean enabled) {
+        try {
+            write(TOOL_CARDS, Boolean.toString(enabled));
+        } catch (PluginConfigException failure) {
+            return false;
+        }
+        toolCardsSnapshot = enabled;
         return true;
     }
 

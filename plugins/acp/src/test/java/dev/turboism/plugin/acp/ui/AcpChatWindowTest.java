@@ -1091,7 +1091,7 @@ final class AcpChatWindowTest {
     }
 
     @Test
-    void quickCommandsDialogFiltersCardsInsertsAndNotifiesCatalogChanges() throws Exception {
+    void quickCommandsEmbedInMainWindowAndBackButtonReturnsToAcp() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         final var config = memoryConfig();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
@@ -1102,43 +1102,44 @@ final class AcpChatWindowTest {
                         new dev.turboism.plugin.acp.support.AcpQuickCommand("Alpha Rig", "Check <head>"),
                         new dev.turboism.plugin.acp.support.AcpQuickCommand("Beta Texture", "Pack atlas")));
                 window.setQuickCommandSettings(settings);
-                final var inserted = new java.util.concurrent.atomic.AtomicReference<String>();
-                final var refreshed = new AtomicInteger();
-                final javax.swing.JDialog dialog = new javax.swing.JDialog(window.agentFrame, false);
-                try {
-                    AcpQuickCommands.configureDialog(
-                            dialog,
-                            window.agentFrame,
-                            keyEchoLocalization(),
-                            settings,
-                            window.prompt.getFont(),
-                            text -> null,
-                            inserted::set,
-                            refreshed::incrementAndGet);
-                    final javax.swing.JTextField search = findNamed(
-                            dialog.getContentPane(), AcpQuickCommands.SEARCH_FIELD_NAME, javax.swing.JTextField.class);
-                    assertNotNull(search);
-                    search.setText("Alpha");
-                    final var buttons = collectButtons(dialog.getContentPane());
-                    final var insertButtons = buttons.stream()
-                            .filter(button -> AcpQuickCommands.INSERT.equals(button.getText()))
-                            .toList();
-                    assertEquals(1, insertButtons.size(), "search should filter to only the Alpha card");
-                    insertButtons.get(0).doClick();
-                    assertEquals("Check <head>", inserted.get());
 
-                    // Verify confirming deletion saves settings and invokes onCatalogChanged.
-                    final var removeButtons = collectButtons(dialog.getContentPane()).stream()
-                            .filter(button -> "quick.remove".equals(button.getText()))
-                            .toList();
-                    assertEquals(1, removeButtons.size());
-                    removeButtons.get(0).doClick(); // switches to confirm
-                    removeButtons.get(0).doClick(); // deletes and saves
-                    assertEquals(1, refreshed.get());
-                    assertEquals(1, settings.quickCommands().size());
-                } finally {
-                    dialog.dispose();
-                }
+                window.quickCommands.doClick();
+                final javax.swing.JTextField search = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.SEARCH_FIELD_NAME,
+                        javax.swing.JTextField.class);
+                assertNotNull(search);
+                assertTrue(javax.swing.SwingUtilities.isDescendingFrom(search, window.agentFrame));
+                assertTrue(search.isVisible());
+                assertFalse(window.conversation.isVisible());
+
+                search.setText("Alpha");
+                final var insertButtons = collectButtons(window.agentFrame.getContentPane()).stream()
+                        .filter(button -> AcpQuickCommands.INSERT.equals(button.getText()))
+                        .toList();
+                assertEquals(1, insertButtons.size(), "search should filter to only the Alpha card");
+                insertButtons.get(0).doClick();
+                assertEquals("Check <head>", window.prompt.getText());
+                assertEquals("<head>", window.prompt.getSelectedText());
+                assertTrue(window.conversation.isVisible());
+                assertFalse(window.quickCommandsPage.isVisible());
+
+                window.quickCommands.doClick();
+                final var removeButtons = collectButtons(window.agentFrame.getContentPane()).stream()
+                        .filter(button -> "quick.remove".equals(button.getText()))
+                        .toList();
+                assertEquals(2, removeButtons.size());
+                removeButtons.get(0).doClick(); // switches to confirm
+                removeButtons.get(0).doClick(); // deletes and saves
+                assertEquals(1, settings.quickCommands().size());
+
+                final javax.swing.JButton back = findNamed(
+                        window.agentFrame.getContentPane(),
+                        AcpQuickCommands.BACK_BUTTON_NAME,
+                        javax.swing.JButton.class);
+                assertNotNull(back);
+                back.doClick();
+                assertTrue(window.conversation.isVisible());
             } finally {
                 window.dispose();
             }

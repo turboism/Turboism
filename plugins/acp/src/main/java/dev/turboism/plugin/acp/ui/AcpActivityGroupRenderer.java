@@ -17,6 +17,12 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 
 final class AcpActivityGroupRenderer {
+    private static final float TEXT_HEADER_INDENT = 18F;
+    private static final float TEXT_DETAIL_INDENT = 30F;
+    private static final float TEXT_HEADER_ABOVE = 3F;
+    private static final float TEXT_DETAIL_GAP = 2F;
+    private static final float TEXT_ROW_GAP = 4F;
+    private static final int TERMINATOR_LENGTH = 1;
 
     final AcpChatWindow window;
 
@@ -412,33 +418,39 @@ final class AcpActivityGroupRenderer {
                         }
                     }
                 } else {
-                    // Every tool call becomes a card; the outline marks read versus write access.
                     final int headerStart = cursor;
                     entry.detailHeaderOffset = headerStart;
                     final String reportedTitle = entry.title.isBlank() ? boundedToolMetadata(entry.id) : entry.title;
-                    final AcpToolLabels.Label toolLabel = AcpToolLabels.resolve(window.localization, reportedTitle);
+                    final boolean cards = window.toolCards.isSelected();
+                    final AcpToolLabels.Label toolLabel =
+                            cards ? AcpToolLabels.resolve(window.localization, reportedTitle) : null;
                     final String title = toolLabel == null ? reportedTitle : toolLabel.name();
                     final boolean hasDetails = !entry.input.isBlank()
                             || !entry.content.isEmpty()
                             || !entry.previews.isEmpty()
                             || entry.missingPreview;
-                    final String statusLabel = toolStatusLabel(entry.toolStatus);
-                    final String preview = entry.detailExpanded ? "" : toolContentPreview(entry);
+                    final String preview = cards && !entry.detailExpanded ? toolContentPreview(entry) : "";
                     final boolean hasSubtitle = !preview.isEmpty();
 
-                    // Card line 1: the localized tool name. The status glyph, the raw MCP tool id and
-                    // the right-aligned status label are painted by the paragraph view, not inserted
-                    // as text.
                     final SimpleAttributeSet titleStyle = new SimpleAttributeSet(style);
-                    StyleConstants.setForeground(titleStyle, AcpChatTheme.toolCardName());
-                    if (toolLabel == null) StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
-                    StyleConstants.setFontSize(titleStyle, TOOL_NAME_FONT_SIZE);
+                    if (cards) {
+                        StyleConstants.setForeground(titleStyle, AcpChatTheme.toolCardName());
+                        if (toolLabel == null) StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
+                        StyleConstants.setFontSize(titleStyle, TOOL_NAME_FONT_SIZE);
+                    } else {
+                        StyleConstants.setForeground(titleStyle, TOOL_STATUS_FAILED.equals(entry.toolStatus)
+                                ? AcpWindowThemeSupport.statusColor(StatusTone.ERROR)
+                                : AcpWindowThemeSupport.secondaryForeground());
+                    }
                     StyleConstants.setBold(titleStyle, entry.detailExpanded);
                     if (hasDetails) {
                         titleStyle.addAttribute(DISCLOSURE, entry);
                     }
-                    document.insertString(cursor, title, titleStyle);
-                    cursor += title.length();
+                    final String heading = cards || entry.toolStatus.isBlank()
+                            ? title
+                            : title + AGENT_SEPARATOR + entry.toolStatus;
+                    document.insertString(cursor, heading, titleStyle);
+                    cursor += heading.length();
                     document.insertString(cursor, "\n", titleStyle);
                     cursor += 1;
                     final int headerLength = cursor - headerStart;
@@ -459,7 +471,6 @@ final class AcpActivityGroupRenderer {
                         subtitleLength = cursor - subtitleStart;
                     }
 
-                    // Expanded detail lines stay inside the same card surface.
                     int detailLength = 0;
                     if (entry.detailExpanded && hasDetails) {
                         final int detailStart = cursor;
@@ -494,16 +505,33 @@ final class AcpActivityGroupRenderer {
                         detailLength = cursor - detailStart;
                     }
 
-                    // Apply card paragraph attributes bottom-up so FIRST/LAST landmarks are correct.
+                    if (!cards) {
+                        final SimpleAttributeSet header = new SimpleAttributeSet(paragraph);
+                        StyleConstants.setLeftIndent(header, TEXT_HEADER_INDENT);
+                        StyleConstants.setSpaceAbove(header, TEXT_HEADER_ABOVE);
+                        StyleConstants.setSpaceBelow(header, detailLength > 0 ? TEXT_DETAIL_GAP : TEXT_ROW_GAP);
+                        document.setParagraphAttributes(headerStart, headerLength, header, true);
+                        if (detailLength > 0) {
+                            final SimpleAttributeSet detail = new SimpleAttributeSet(paragraph);
+                            StyleConstants.setLeftIndent(detail, TEXT_DETAIL_INDENT);
+                            StyleConstants.setSpaceAbove(detail, TEXT_DETAIL_GAP);
+                            StyleConstants.setSpaceBelow(detail, TEXT_ROW_GAP);
+                            document.setParagraphAttributes(headerStart + headerLength, detailLength, detail, true);
+                        }
+                        continue;
+                    }
                     final boolean cardHasMultipleLines = hasSubtitle || detailLength > 0;
                     if (detailLength > 0) {
                         final SimpleAttributeSet detailParagraph =
-                                toolCardParagraph(entry, false, true, first, first.expanded);
+                                toolCardParagraph(entry, false, false, first, first.expanded);
                         StyleConstants.setLeftIndent(detailParagraph, TOOL_CARD_DETAIL_INDENT);
-                        StyleConstants.setSpaceAbove(detailParagraph, 2F);
-                        StyleConstants.setSpaceBelow(detailParagraph, TOOL_CARD_GAP);
                         document.setParagraphAttributes(
                                 headerStart + headerLength + subtitleLength, detailLength, detailParagraph, true);
+                        // Only the final paragraph owns the bottom border and status badge.
+                        final SimpleAttributeSet footer = new SimpleAttributeSet();
+                        footer.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_LAST, Boolean.TRUE);
+                        StyleConstants.setSpaceBelow(footer, TOOL_CARD_GAP);
+                        document.setParagraphAttributes(cursor - TERMINATOR_LENGTH, TERMINATOR_LENGTH, footer, false);
                     }
                     if (hasSubtitle) {
                         final SimpleAttributeSet subtitleParagraph =
