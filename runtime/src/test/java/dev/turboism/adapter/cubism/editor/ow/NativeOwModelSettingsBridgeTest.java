@@ -568,8 +568,7 @@ final class NativeOwModelSettingsBridgeTest {
         }
         NativeOwModelSettingsBridge.writePngAtomically(argbPath, argb);
         final byte[] writtenBytes = Files.readAllBytes(argbPath);
-        final byte[] fastExpected =
-                dev.turboism.adapter.cubism.optimization.FastPngEncoder.encodeLosslessIfSupported(argb);
+        final byte[] fastExpected = dev.turboism.core.io.png.FastPngEncoder.encodeLosslessIfSupported(argb);
         org.junit.jupiter.api.Assertions.assertArrayEquals(
                 fastExpected, writtenBytes, "writePngAtomically should use FastPngEncoder for TYPE_INT_ARGB");
 

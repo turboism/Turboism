@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.optimization;
+package dev.turboism.core.io.png;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -287,9 +287,11 @@ final class FastPngEncoderParityTest {
 
     @Test
     void scratchHoldersDoNotRetainDeflaterInstances() {
-        for (final Class<?> nested : FastPngEncoder.class.getDeclaredClasses()) {
+        int checked = 0;
+        for (final Class<?> nested : PngStripCompressor.class.getDeclaredClasses()) {
             if ("EncoderScratch".equals(nested.getSimpleName())
                     || "RawDeflaterScratch".equals(nested.getSimpleName())) {
+                checked++;
                 for (final Field field : nested.getDeclaredFields()) {
                     assertFalse(
                             Deflater.class.isAssignableFrom(field.getType()),
@@ -297,6 +299,7 @@ final class FastPngEncoderParityTest {
                 }
             }
         }
+        assertEquals(2, checked, "Expected both EncoderScratch and RawDeflaterScratch to be verified");
     }
 
     @Test

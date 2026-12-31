@@ -702,8 +702,7 @@ class RuntimePreviewFrameServiceTest {
             }
         }
         final byte[] previewBytes = RuntimePreviewSurfaceRegistry.encodePreviewFramePng(argb);
-        final byte[] fastBytes =
-                dev.turboism.adapter.cubism.optimization.FastPngEncoder.encodeLosslessIfSupported(argb);
+        final byte[] fastBytes = dev.turboism.core.io.png.FastPngEncoder.encodeLosslessIfSupported(argb);
         org.junit.jupiter.api.Assertions.assertArrayEquals(
                 fastBytes, previewBytes, "supported preview frames should encode via FastPngEncoder");
 

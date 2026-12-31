@@ -461,8 +461,7 @@ final class RuntimeScreenshotCaptureServiceTest {
         }
         final var rendered = new dev.turboism.sdk.cubism.model.CubismRenderedPixels(width, height, argb);
         final byte[] encoded = SharedScreenshotCaptureEngine.encodeRenderedPixelsPng(rendered);
-        final byte[] fastExpected =
-                dev.turboism.adapter.cubism.optimization.FastPngEncoder.encodeArgbToBytes(argb, width, height);
+        final byte[] fastExpected = dev.turboism.core.io.png.FastPngEncoder.encodeArgbToBytes(argb, width, height);
         org.junit.jupiter.api.Assertions.assertArrayEquals(
                 fastExpected, encoded, "screenshot capture should encode ARGB directly via FastPngEncoder");
 
