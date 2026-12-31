@@ -45,6 +45,16 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     static final String MODELING_PART_SOURCE_IS_SKETCH = "cubism.editor-command.modeling.part-source.is-sketch";
     static final String MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP =
             "cubism.editor-command.modeling.part-source.enable-draw-order-group";
+    static final String MODELING_MESH_GENERATOR_SET_INNER_MARGIN =
+            "cubism.editor-command.modeling.mesh-generator.set-inner-margin";
+    static final String MODELING_MESH_GENERATOR_SET_MIN_MARGIN =
+            "cubism.editor-command.modeling.mesh-generator.set-min-margin";
+    static final String MODELING_MESH_GENERATOR_SET_DENSITY_SCALE =
+            "cubism.editor-command.modeling.mesh-generator.set-density-scale";
+    static final String MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT =
+            "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt";
+    static final String MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA =
+            "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha";
 
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
             EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
@@ -390,11 +400,11 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY,
                     Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY,
                     Aliases.MODELING_MESH_GENERATOR_SET_MARGIN,
-                    Aliases.MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
-                    Aliases.MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
-                    Aliases.MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
-                    Aliases.MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
-                    Aliases.MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
+                    MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
+                    MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
+                    MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
+                    MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
+                    MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
                     Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
                     Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY);
         }
@@ -413,11 +423,11 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY,
                 Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY,
                 Aliases.MODELING_MESH_GENERATOR_SET_MARGIN,
-                Aliases.MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
-                Aliases.MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
-                Aliases.MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
-                Aliases.MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
-                Aliases.MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
+                MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
+                MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
+                MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
+                MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
+                MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
                 Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
                 Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY);
     }

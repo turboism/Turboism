@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
+import dev.turboism.plugin.mcp.domain.session.modeling.McpGenerateMeshCommandSupport;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
@@ -43,7 +44,6 @@ import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.model.Color;
-import dev.turboism.sdk.cubism.model.NativeAutoMeshOptions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -68,17 +68,6 @@ import java.util.stream.Collectors;
 final class McpParameterizedCommandRegistry {
 
     static final int MAX_ARGUMENT_STRING_LENGTH = 256;
-
-    private static final List<String> GENERATE_MESH_FIELDS = List.of(
-            "preset",
-            "outerDensity",
-            "innerDensity",
-            "margin",
-            "innerMargin",
-            "minMargin",
-            "densityScale",
-            "minBoundsPt",
-            "thresholdAlpha");
 
     /**
      * Parameterized request types requiring a {@code UserFileHandle} grant and therefore
@@ -390,16 +379,16 @@ final class McpParameterizedCommandRegistry {
                     "generate_mesh_in_modeling_mode",
                     EditorParameterizedCommand.GENERATE_MESH_IN_MODELING_MODE,
                     EditorGenerateMeshInModelingModeRequest.class,
-                    GENERATE_MESH_FIELDS,
-                    generateMeshSchema("generate_mesh_in_modeling_mode"),
-                    arguments -> parseGenerateMeshInModelingMode(arguments)),
+                    McpGenerateMeshCommandSupport.FIELDS,
+                    McpGenerateMeshCommandSupport.generateMeshSchema("generate_mesh_in_modeling_mode"),
+                    McpGenerateMeshCommandSupport::parseGenerateMeshInModelingMode),
             new Contract(
                     "generate_mesh_in_mesh_editor_mode",
                     EditorParameterizedCommand.GENERATE_MESH_IN_MESH_EDITOR_MODE,
                     EditorGenerateMeshInMeshEditorModeRequest.class,
-                    GENERATE_MESH_FIELDS,
-                    generateMeshSchema("generate_mesh_in_mesh_editor_mode"),
-                    arguments -> parseGenerateMeshInMeshEditorMode(arguments)),
+                    McpGenerateMeshCommandSupport.FIELDS,
+                    McpGenerateMeshCommandSupport.generateMeshSchema("generate_mesh_in_mesh_editor_mode"),
+                    McpGenerateMeshCommandSupport::parseGenerateMeshInMeshEditorMode),
             new Contract(
                     "auto_blend_4_corner",
                     EditorParameterizedCommand.AUTO_BLEND_4_CORNER,
@@ -1119,91 +1108,6 @@ final class McpParameterizedCommandRegistry {
                 entry("type", "array"),
                 entry("description", description),
                 entry("items", stringSchema("Non-blank identifier.", 1, MAX_ARGUMENT_STRING_LENGTH)));
-    }
-
-    private static Map<String, Object> generateMeshSchema(final String kind) {
-        return objectSchema(
-                immutableMap(
-                        entry("kind", constantSchema(kind)),
-                        entry(
-                                "preset",
-                                immutableMap(
-                                        entry("type", "string"),
-                                        entry("enum", List.of("light", "standard", "heavy", "deformation")),
-                                        entry(
-                                                "description",
-                                                "Optional auto-mesh preset baseline (light, standard, heavy, or"
-                                                        + " deformation). Explicit fields override preset defaults."))),
-                        entry("outerDensity", integerSchema("Outer polygon density.", 1, 1000)),
-                        entry("innerDensity", integerSchema("Inner polygon density.", 0, 1000)),
-                        entry("margin", integerSchema("Outer polygon margin in pixels.", 0, 1000)),
-                        entry("innerMargin", integerSchema("Inner polygon margin in pixels.", 0, 1000)),
-                        entry("minMargin", integerSchema("Minimum contour margin in pixels.", 0, 1000)),
-                        entry(
-                                "densityScale",
-                                immutableMap(
-                                        entry("type", "number"),
-                                        entry(
-                                                "description",
-                                                "Global density scale multiplier (must be finite and > 0)."),
-                                        entry("exclusiveMinimum", 0))),
-                        entry("minBoundsPt", integerSchema("Minimum bounding polygon vertex count.", 0, 1000)),
-                        entry(
-                                "thresholdAlpha",
-                                integerSchema("Alpha threshold for opaque contour detection.", 0, 255))),
-                List.of("kind"));
-    }
-
-    private static EditorGenerateMeshInModelingModeRequest parseGenerateMeshInModelingMode(
-            final Map<String, Object> arguments) {
-        final String preset = optionalString(arguments, "preset");
-        if (preset != null) {
-            final NativeAutoMeshOptions base = NativeAutoMeshOptions.forPreset(preset);
-            return new EditorGenerateMeshInModelingModeRequest(
-                    optionalInteger(arguments, "outerDensity").orElse(base.outerDensity()),
-                    optionalInteger(arguments, "innerDensity").orElse(base.innerDensity()),
-                    optionalInteger(arguments, "margin").orElse(base.margin()),
-                    optionalInteger(arguments, "innerMargin").orElse(base.innerMargin()),
-                    optionalInteger(arguments, "minMargin").orElse(base.minMargin()),
-                    optionalFloat(arguments, "densityScale").orElse(base.densityScale()),
-                    optionalInteger(arguments, "minBoundsPt").orElse(base.minBoundsPt()),
-                    optionalInteger(arguments, "thresholdAlpha").orElse(base.thresholdAlpha()));
-        }
-        return new EditorGenerateMeshInModelingModeRequest(
-                McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
-                McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
-                McpHistoryCommandDomain.requiredInteger(arguments, "margin"),
-                optionalInteger(arguments, "innerMargin").orElse(null),
-                optionalInteger(arguments, "minMargin").orElse(null),
-                optionalFloat(arguments, "densityScale").orElse(null),
-                optionalInteger(arguments, "minBoundsPt").orElse(null),
-                optionalInteger(arguments, "thresholdAlpha").orElse(null));
-    }
-
-    private static EditorGenerateMeshInMeshEditorModeRequest parseGenerateMeshInMeshEditorMode(
-            final Map<String, Object> arguments) {
-        final String preset = optionalString(arguments, "preset");
-        if (preset != null) {
-            final NativeAutoMeshOptions base = NativeAutoMeshOptions.forPreset(preset);
-            return new EditorGenerateMeshInMeshEditorModeRequest(
-                    optionalInteger(arguments, "outerDensity").orElse(base.outerDensity()),
-                    optionalInteger(arguments, "innerDensity").orElse(base.innerDensity()),
-                    optionalInteger(arguments, "margin").orElse(base.margin()),
-                    optionalInteger(arguments, "innerMargin").orElse(base.innerMargin()),
-                    optionalInteger(arguments, "minMargin").orElse(base.minMargin()),
-                    optionalFloat(arguments, "densityScale").orElse(base.densityScale()),
-                    optionalInteger(arguments, "minBoundsPt").orElse(base.minBoundsPt()),
-                    optionalInteger(arguments, "thresholdAlpha").orElse(base.thresholdAlpha()));
-        }
-        return new EditorGenerateMeshInMeshEditorModeRequest(
-                McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
-                McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
-                McpHistoryCommandDomain.requiredInteger(arguments, "margin"),
-                optionalInteger(arguments, "innerMargin").orElse(null),
-                optionalInteger(arguments, "minMargin").orElse(null),
-                optionalFloat(arguments, "densityScale").orElse(null),
-                optionalInteger(arguments, "minBoundsPt").orElse(null),
-                optionalInteger(arguments, "thresholdAlpha").orElse(null));
     }
 
     static Map<String, Object> numberSchema() {
