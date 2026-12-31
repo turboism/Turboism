@@ -1,5 +1,7 @@
 package dev.turboism.psd;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
@@ -54,6 +56,8 @@ public final class RuntimePsdExportService implements AutoCloseable {
     private final PsdDefaultApplicationLauncher launcher;
     private final PsdWatchHub watchHub;
     private final PsdExportLifecyclePort exportLifecycle;
+    private final RuntimeEventBroker eventBroker;
+    private final PluginEventOwnerKey pluginEventOwner;
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final ExecutorService executor;
     private final List<RuntimePsdEditFile> handles = new ArrayList<>();
@@ -89,6 +93,30 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final BooleanSupplier activeScope,
             final RuntimePluginTaskScheduler pluginTasks,
             final PsdExportLifecyclePort exportLifecycle) {
+        this(pluginId, permissionChecker, activeScope, pluginTasks, exportLifecycle, null, null);
+    }
+
+    /**
+     * Creates the service with the owning plugin task completion lane, export lifecycle port, and
+     * owner-isolated event broker for PSD save revision subscriptions.
+     *
+     * @param pluginId owning plugin identifier
+     * @param permissionChecker permission gate for model-read and file operations
+     * @param activeScope supplier reporting whether the owning plugin scope is still active
+     * @param pluginTasks owning plugin task completion scheduler
+     * @param exportLifecycle optional export lifecycle port for four-phase publication
+     * @param eventBroker optional session event broker; falls back to
+     *     {@link RuntimeEventBroker#synchronousOnly()} when null
+     * @param pluginEventOwner optional plugin event owner key bound to {@code eventBroker}
+     */
+    public RuntimePsdExportService(
+            final String pluginId,
+            final PermissionChecker permissionChecker,
+            final BooleanSupplier activeScope,
+            final RuntimePluginTaskScheduler pluginTasks,
+            final PsdExportLifecyclePort exportLifecycle,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner) {
         this(
                 pluginId,
                 permissionChecker,
@@ -97,7 +125,9 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 PsdTemporaryFile::create,
                 PsdDefaultApplicationLauncher.system(),
                 new PsdWatchHub(pluginId),
-                exportLifecycle);
+                exportLifecycle,
+                eventBroker,
+                pluginEventOwner);
     }
 
     /** Test-only composition seam; it does not change the production queue or lifecycle policy. */
@@ -149,6 +179,31 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PsdDefaultApplicationLauncher launcher,
             final PsdWatchHub watchHub,
             final PsdExportLifecyclePort exportLifecycle) {
+        this(
+                pluginId,
+                permissionChecker,
+                activeScope,
+                continuationDispatcher,
+                temporaryFileFactory,
+                launcher,
+                watchHub,
+                exportLifecycle,
+                null,
+                null);
+    }
+
+    /** Test-only composition seam allowing WatchHub, lifecycle port, and event broker injection. */
+    RuntimePsdExportService(
+            final String pluginId,
+            final PermissionChecker permissionChecker,
+            final BooleanSupplier activeScope,
+            final Consumer<Runnable> continuationDispatcher,
+            final TemporaryFileFactory temporaryFileFactory,
+            final PsdDefaultApplicationLauncher launcher,
+            final PsdWatchHub watchHub,
+            final PsdExportLifecyclePort exportLifecycle,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
@@ -157,6 +212,10 @@ public final class RuntimePsdExportService implements AutoCloseable {
         this.launcher = Objects.requireNonNull(launcher, "launcher");
         this.watchHub = Objects.requireNonNull(watchHub, "watchHub");
         this.exportLifecycle = exportLifecycle;
+        final RuntimeEventBroker resolvedBroker =
+                eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
+        this.eventBroker = resolvedBroker;
+        this.pluginEventOwner = pluginEventOwner != null ? pluginEventOwner : resolvedBroker.pluginOwner(this.pluginId);
         this.executor =
                 RuntimeThreads.fixedLane(WORKER_COUNT, QUEUE_CAPACITY, new PsdExportThreadFactory(this.pluginId));
     }
@@ -386,7 +445,9 @@ public final class RuntimePsdExportService implements AutoCloseable {
                     launcher,
                     watchHub,
                     baselineSnapshot.sha256(),
-                    baselineSnapshot.sourceMetadata());
+                    baselineSnapshot.sourceMetadata(),
+                    eventBroker,
+                    pluginEventOwner);
             registry.register(binding, file, allocation);
             final PsdFileRevision baseline = registry.issueRevision(binding, file, baselineSnapshot);
             synchronized (handles) {

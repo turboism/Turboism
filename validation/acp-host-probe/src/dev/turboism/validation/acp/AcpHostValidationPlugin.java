@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Drives the {@code acp} exact-host validation inside the editor and publishes the terminal
@@ -38,6 +40,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
     private PluginLogger logger;
     private volatile boolean enabled;
     private Thread watcher;
+    private final CountDownLatch stopLatch = new CountDownLatch(1);
 
     @Override
     public void init(final PluginContext pluginContext) {
@@ -67,9 +70,15 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
 
     private void stopWatcher() {
         enabled = false;
+        stopLatch.countDown();
         final Thread running = watcher;
         watcher = null;
         if (running != null) running.interrupt();
+    }
+
+    private void awaitMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L || !enabled) return;
+        stopLatch.await(millis, TimeUnit.MILLISECONDS);
     }
 
     private void run() {
@@ -165,7 +174,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
             if (current.isPresent() && current.get().stdioLaunch().isPresent()) {
                 return true;
             }
-            Thread.sleep(500L);
+            awaitMillis(500L);
         }
         return false;
     }
@@ -214,7 +223,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 return;
             }
             if (captured.get()) return;
-            Thread.sleep(200L);
+            awaitMillis(200L);
         }
         ledger.fail("mcpConnectionWindowOpened", "window_not_visible_before_timeout");
     }
@@ -278,7 +287,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 catalog.invoke(AGENT_PLUGIN_ID, AGENT_OPEN_ACTION_ID);
                 return true;
             }
-            Thread.sleep(500L);
+            awaitMillis(500L);
         }
         return false;
     }
@@ -288,7 +297,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
         while (enabled && System.currentTimeMillis() < deadline) {
             final Map<String, String> document = readProperties(agentResult);
             if (!document.isEmpty() && terminal(document)) return document;
-            Thread.sleep(500L);
+            awaitMillis(500L);
         }
         return Map.of();
     }
@@ -464,7 +473,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 captureInteractiveShowcase(ledger);
                 return;
             }
-            Thread.sleep(200L);
+            awaitMillis(200L);
         }
         ledger.fail(
                 "agentUi",
@@ -527,7 +536,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 return;
             }
             if (done.get()) permCaptured = true;
-            else Thread.sleep(100L);
+            else awaitMillis(100L);
         }
         if (permCaptured) ledger.pass("uiShowcasePermission");
         else ledger.fail("uiShowcasePermission", "permission_dialog_not_observed");
@@ -555,7 +564,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 break;
             }
             if (ready.get()) turnDone = true;
-            else Thread.sleep(120L);
+            else awaitMillis(120L);
         }
         if (!turnDone) {
             ledger.fail("uiShowcaseTurn", "showcase_turn_did_not_settle");
@@ -667,7 +676,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
             });
             // Let invokeLater(this::refreshTheme) run on EDT, capture dark window + model menu, then restore original
             // theme.
-            Thread.sleep(250L);
+            awaitMillis(250L);
             captureButtonPopup(window, "turboism-acp.composer-option.model", "acp-showcase-dark-theme.png");
             javax.swing.SwingUtilities.invokeAndWait(() -> {
                 final Object raw = ((javax.swing.RootPaneContainer) window)
@@ -683,7 +692,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                     javax.swing.SwingUtilities.updateComponentTreeUI(window);
                 }
             });
-            Thread.sleep(150L);
+            awaitMillis(150L);
             ledger.pass("uiShowcaseScreenshots");
         } catch (Exception failure) {
             logger.error("ACP showcase screenshot capture failed", failure);
@@ -699,7 +708,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 button.doClick();
             }
         });
-        Thread.sleep(180L);
+        awaitMillis(180L);
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             javax.swing.JPopupMenu activePopup = null;
             final java.awt.Component comp = findComponent(window, buttonName);
@@ -728,7 +737,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 captureWindowImage(window, validationStateRoot().resolve(outputFileName));
             }
         });
-        Thread.sleep(80L);
+        awaitMillis(80L);
     }
 
     private static javax.swing.JPopupMenu findVisiblePopup() {
@@ -887,7 +896,7 @@ public final class AcpHostValidationPlugin implements TurboismPlugin {
                 logger.error("Automated ACP host close attempt " + attempt + " failed", failure);
                 if (firstFailure == null) firstFailure = failure;
                 try {
-                    Thread.sleep(3_000L);
+                    awaitMillis(3_000L);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;

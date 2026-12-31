@@ -144,6 +144,31 @@ class NativeMeshVertexProjectorTest {
         assertEquals(0, fixture.camera.calls);
     }
 
+    @Test
+    void projectFlatBatchesCameraAffineTransformWithThreeReferenceCallsAndMatchesPoint2() {
+        final Fixture fixture = new Fixture();
+        final float[] flat = NativeMeshVertexProjector.projectFlat(fixture.resolver, fixture.identity);
+        assertEquals(3, fixture.camera.calls, "affine batching should sample only 3 reference points for 6 vertices");
+        final float[] expected = {60, 90, 140, 90, 140, 210, 60, 210, 100, 150, 180, 330};
+        assertEquals(expected.length, flat.length);
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], flat[i], 1.0e-4f, "coordinate mismatch at flat index " + i);
+        }
+    }
+
+    @Test
+    void projectFlatFallsBackToPerVertexCameraProjectionWhenMatrixIsSingular() {
+        final Fixture fixture = new Fixture();
+        fixture.camera.singular = true;
+        final float[] flat = NativeMeshVertexProjector.projectFlat(fixture.resolver, fixture.identity);
+        assertEquals(
+                3 + 6, fixture.camera.calls, "singular affine matrix must fall back to per-vertex camera projection");
+        for (int i = 0; i < flat.length; i += 2) {
+            assertEquals(42.0f, flat[i]);
+            assertEquals(84.0f, flat[i + 1]);
+        }
+    }
+
     private static VerifiedMemberResolver resolver() {
         final List<StaticSelector> selectors = List.of(
                 method(
@@ -388,9 +413,13 @@ class NativeMeshVertexProjectorTest {
 
     public static final class Camera {
         int calls;
+        boolean singular;
 
         public Vector project(Vector point) {
             calls++;
+            if (singular) {
+                return new Vector(42.0f, 84.0f);
+            }
             return new Vector(point.x * 2 - 20, point.y * 2 - 30);
         }
     }

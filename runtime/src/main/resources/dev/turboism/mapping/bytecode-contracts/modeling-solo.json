@@ -17,6 +17,30 @@
       },
       "expectedShapeSha256": "05c260491fcb91d899999d9ce2fa41d53e6ea8066740769d86252bbfd6346b5c"
     },
+    "setSolo": {
+      "owner": "@targetTable:modeling-solo#modelingViewInternalName",
+      "method": "setSolo",
+      "descriptor": "(Z)V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "8e8117a805744a31a409f15a110d7d5801c1eab5312f323ae5b0aaa731daecce"
+    },
+    "setSoloMaskColor": {
+      "owner": "@targetTable:modeling-solo#modelingViewInternalName",
+      "method": "setSoloMaskColor",
+      "descriptor": "(Lcom/live2d/type/CColor;)V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "91204cfa05c03733397ac46d75ef09154e7036afeec179e977fa44fddf3aec6c"
+    },
     "setEnableApplyOpacityForSolo": {
       "owner": "@targetTable:modeling-solo#modelingViewInternalName",
       "method": "setEnableApplyOpacityForSolo",

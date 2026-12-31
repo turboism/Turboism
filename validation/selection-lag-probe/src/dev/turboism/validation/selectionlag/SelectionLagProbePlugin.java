@@ -30,10 +30,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.swing.SwingUtilities;
@@ -97,6 +96,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
     private PluginLogger logger;
     private PluginContext context;
     private Path stateDir;
+    private final CountDownLatch stopLatch = new CountDownLatch(1);
 
     public SelectionLagProbePlugin() {
         this(System::nanoTime, SwingUtilities::invokeLater);
@@ -125,12 +125,19 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
 
     @Override
     public void disable() {
+        stopLatch.countDown();
         logger.info("SELECTION_LAG_PROBE_DISABLED");
     }
 
     @Override
     public void shutdown() {
+        stopLatch.countDown();
         logger.info("SELECTION_LAG_PROBE_SHUTDOWN");
+    }
+
+    private void awaitMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        stopLatch.await(millis, TimeUnit.MILLISECONDS);
     }
 
     private void awaitTrigger() {
@@ -173,7 +180,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             sampler.start();
             try {
                 sampler.setPhase(Phase.BASELINE);
-                Thread.sleep(BASELINE_MILLIS);
+                awaitMillis(BASELINE_MILLIS);
 
                 final Robot robot = new Robot();
                 final Rectangle hostWindow = awaitStableHostWindow(result);
@@ -195,7 +202,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 runInteraction(robot, hostWindow, attempts, result, sampler);
 
                 switchPhase(sampler, Phase.SETTLE);
-                Thread.sleep(SETTLE_MILLIS);
+                awaitMillis(SETTLE_MILLIS);
             } finally {
                 sampler.stop();
             }
@@ -269,7 +276,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 + " turboismFrames=" + result.turboismFrameCounts.size()
                 + " durationMillis=" + result.durationMillis);
         try {
-            Thread.sleep(3_000L);
+            awaitMillis(3_000L);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -293,7 +300,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             } catch (Exception exception) {
                 lastFailure = exception;
             }
-            Thread.sleep(1_000L);
+            awaitMillis(1_000L);
         }
         throw new IllegalStateException(
                 "No active model with drawables within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
@@ -345,7 +352,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 previous = null;
                 stableCount = 0;
             }
-            Thread.sleep(150L);
+            awaitMillis(150L);
         }
         final HostWindowEvidence finalEvidence = findHostWindow(result.fixtureName);
         if (finalEvidence != null) {
@@ -516,7 +523,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             robot.delay(60);
             robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
             final long attemptMillis = TimeUnit.NANOSECONDS.toMillis(clock.nanoTime() - attemptStartNanos);
-            Thread.sleep(400L);
+            awaitMillis(400L);
 
             // 1. Immediately read selection following drag completion:
             final SelectionEvidence afterSelection =
@@ -580,7 +587,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             final long elapsedAttemptMillis = TimeUnit.NANOSECONDS.toMillis(clock.nanoTime() - attemptStartNanos);
             final long remaining = ATTEMPT_PACING_MILLIS - elapsedAttemptMillis;
             if (remaining > 0) {
-                Thread.sleep(remaining);
+                awaitMillis(remaining);
             }
         }
     }
@@ -687,8 +694,9 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         private final Map<String, Integer> turboismFrameCounts = new HashMap<>();
 
         private AWTEventListener awtListener;
-        private ScheduledExecutorService heartbeat;
+        private Thread heartbeatThread;
         private Thread watchdog;
+        private final CountDownLatch stopLatch = new CountDownLatch(1);
 
         EdtSampler(
                 final long edtThreadId,
@@ -779,17 +787,23 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         void start() {
             startObservation();
 
-            heartbeat = new ScheduledThreadPoolExecutor(1, runnable -> {
-                final Thread thread = new Thread(runnable, "selection-lag-heartbeat");
-                thread.setDaemon(true);
-                return thread;
-            });
-            heartbeat.scheduleAtFixedRate(
-                    this::heartbeatTick, HEARTBEAT_PERIOD_MILLIS, HEARTBEAT_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
+            heartbeatThread = new Thread(this::heartbeatLoop, "selection-lag-heartbeat");
+            heartbeatThread.setDaemon(true);
+            heartbeatThread.start();
 
             watchdog = new Thread(this::watchdogLoop, "selection-lag-stack-watchdog");
             watchdog.setDaemon(true);
             watchdog.start();
+        }
+
+        private void heartbeatLoop() {
+            try {
+                while (!stopLatch.await(HEARTBEAT_PERIOD_MILLIS, TimeUnit.MILLISECONDS)) {
+                    heartbeatTick();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         void onMouseEvent(final int eventId) {
@@ -936,7 +950,9 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 }
                 watchdogTick();
                 try {
-                    Thread.sleep(5L);
+                    if (stopLatch.await(5L, TimeUnit.MILLISECONDS)) {
+                        return;
+                    }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return;
@@ -986,7 +1002,9 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 }
 
                 try {
-                    Thread.sleep(CAPTURE_SHOT_GAP_MILLIS);
+                    if (stopLatch.await(CAPTURE_SHOT_GAP_MILLIS, TimeUnit.MILLISECONDS)) {
+                        return;
+                    }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return;
@@ -1002,10 +1020,11 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             synchronized (stateLock) {
                 running = false;
             }
-            if (heartbeat != null) {
-                heartbeat.shutdownNow();
+            stopLatch.countDown();
+            if (heartbeatThread != null) {
+                heartbeatThread.interrupt();
                 try {
-                    heartbeat.awaitTermination(500, TimeUnit.MILLISECONDS);
+                    heartbeatThread.join(500L);
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 }

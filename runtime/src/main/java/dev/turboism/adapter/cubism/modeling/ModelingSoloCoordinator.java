@@ -1,19 +1,24 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.Objects;
 
 /**
  * Session-scoped coordinator owning the verified {@link EditorModelingSoloAccess} instance and
- * bridging native modeling-view solo exit hooks to the runtime {@link RuntimeEventBroker}.
+ * bridging native modeling-view solo hooks to the runtime {@link RuntimeEventBroker}.
  */
 public final class ModelingSoloCoordinator
         implements ModelingSoloService, NativeModelingSoloBridge.Handler, AutoCloseable {
+
+    private static final String LOG_COMPONENT = "modeling-solo";
 
     private final Object lock = new Object();
     private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
@@ -36,23 +41,27 @@ public final class ModelingSoloCoordinator
     }
 
     /**
-     * Binds a verified {@code modeling-solo} slice resolver to this coordinator.
+     * Binds a verified {@code modeling-solo} slice resolver to this coordinator and schedules an
+     * asynchronous EDT baseline observation for any currently active modeling view.
      *
      * @param soloResolver verified modeling-solo resolver
      */
     public void connect(final VerifiedMemberResolver soloResolver) {
         Objects.requireNonNull(soloResolver, "soloResolver");
         final EditorModelingSoloAccess previous;
+        final EditorModelingSoloAccess nextAccess;
         synchronized (lock) {
             if (closed) {
                 throw new IllegalStateException("ModelingSoloCoordinator is closed.");
             }
             previous = this.activeAccess;
-            this.activeAccess = new EditorModelingSoloAccess(soloResolver, this::publishAsync);
+            nextAccess = new EditorModelingSoloAccess(soloResolver, this::publishAsync);
+            this.activeAccess = nextAccess;
         }
         if (previous != null) {
             previous.close();
         }
+        scheduleActiveViewBaseline(nextAccess);
     }
 
     /** Disconnects and closes any currently bound {@link EditorModelingSoloAccess}. */
@@ -85,10 +94,39 @@ public final class ModelingSoloCoordinator
     }
 
     @Override
+    public void onBeforeSoloStateUpdate(final Object modelingView) {
+        final EditorModelingSoloAccess access = this.activeAccess;
+        if (!closed && access != null && modelingView != null) {
+            access.onBeforeSoloStateUpdate(modelingView);
+        }
+    }
+
+    @Override
     public void onSoloStateUpdated(final Object modelingView) {
         final EditorModelingSoloAccess access = this.activeAccess;
         if (!closed && access != null && modelingView != null) {
             access.onSoloStateUpdated(modelingView);
+        }
+    }
+
+    /**
+     * Observes an initial solo baseline snapshot when a modeling view becomes active, ignoring
+     * non-modeling views and fail-opening safely when disconnected or closed.
+     *
+     * @param candidateView newly activated host view context, or {@code null}
+     */
+    public void onViewActivated(final Object candidateView) {
+        final EditorModelingSoloAccess access = this.activeAccess;
+        if (!closed && access != null && candidateView != null) {
+            try {
+                access.observeBaselineIfModelingView(candidateView);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                RuntimeDiagnostics.debug(
+                        LOG_COMPONENT,
+                        "Modeling solo view-activation baseline skipped: "
+                                + failure.getClass().getSimpleName());
+            }
         }
     }
 
@@ -97,6 +135,23 @@ public final class ModelingSoloCoordinator
         closed = true;
         disconnect();
         detachEventBroker();
+    }
+
+    private void scheduleActiveViewBaseline(final EditorModelingSoloAccess access) {
+        EdtDispatch.post("modeling-solo.connect-baseline", () -> {
+            if (closed || this.activeAccess != access) {
+                return;
+            }
+            try {
+                access.observeActiveBaselineOnEdt();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                RuntimeDiagnostics.debug(
+                        LOG_COMPONENT,
+                        "Deferred modeling-solo baseline observation skipped: "
+                                + failure.getClass().getSimpleName());
+            }
+        });
     }
 
     private EditorModelingSoloAccess requireActive() {
