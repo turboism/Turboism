@@ -49,7 +49,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
@@ -128,7 +127,6 @@ final class PluginMarketWindow {
     private JPanel detailContainer;
     private JEditorPane readmePane;
     private JEditorPane changelogPane;
-    private JTabbedPane detailTabs;
     private CatalogPlugin selectedPlugin;
     private MarketSnapshot snapshot;
     private boolean catalogLoading;
@@ -651,7 +649,7 @@ final class PluginMarketWindow {
                     case NO_SELECTION -> MarketDetailPresenter.EmptyState.NO_SELECTION;
                     case FILTER_EMPTY -> MarketDetailPresenter.EmptyState.FILTER_EMPTY;
                 };
-        detailTabs = detailPresenter.populateDetailPane(
+        detailPresenter.populateDetailPane(
                 detailContainer,
                 readmePane,
                 changelogPane,
