@@ -1,26 +1,5 @@
 {
   "schemaVersion": 1,
   "description": "Monotonic shrinking baseline of pre-existing concrete HookContributor classes without direct @ReviewedCubismArtifactTest coverage. Adding a new HookContributor without 21-JAR static verification fails checkReviewedArtifactTestWiring; removing coverage gaps must shrink this list.",
-  "uncoveredHookContributors": [
-    "BoundingBoxOverlayHookContributor",
-    "DeformerColorHookContributor",
-    "DeformerTreeCustomObjectHookContributor",
-    "DockTabPopupHookContributor",
-    "EditApiDispatchHookContributor",
-    "FileChooserHistoryHookContributor",
-    "FloatingFrameDisposeHookContributor",
-    "FloatingTabCloseHookContributor",
-    "MeshMirrorHookContributor",
-    "MeshToolSessionHookContributor",
-    "MirrorSyncHookContributor",
-    "ModelingGuideHookContributor",
-    "ModelingToolHookContributor",
-    "NativeEditBeginHookContributor",
-    "OwPreviewCallbackHookContributor",
-    "PartsTreeCustomObjectHookContributor",
-    "PhysicsEditorHookContributor",
-    "ShaderUniformHookContributor",
-    "TextureAtlasAutoLayoutHookContributor",
-    "TextureAtlasDataModelHookContributor"
-  ]
+  "uncoveredHookContributors": []
 }

@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleE
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -1057,13 +1058,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         bindPsdTextureReplaceLifecycleEvents(events, null);
     }
 
-    /**
-     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and optional
-     * canonical model-identity supplier for PSD re-import.
-     *
-     * @param events the session PSD texture replace lifecycle publisher
-     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
-     */
     void bindPsdTextureReplaceLifecycleEvents(
             final PsdTextureReplaceLifecycleEvents events,
             final java.util.function.Supplier<String> modelIdentitySupplier) {
@@ -1071,12 +1065,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         this.psdModelIdentitySupplier = modelIdentitySupplier;
     }
 
-    /**
-     * Binds the session-owned {@link VerifiedEditorCommandAdapter.MeshEditCommandLifecycle}
-     * interceptor for parameterized mesh commands.
-     *
-     * @param lifecycle the session mesh-edit command lifecycle interceptor
-     */
     void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
@@ -1089,6 +1077,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             final ParameterStructureLifecycleEvents events,
             final java.util.function.Supplier<String> modelIdentitySupplier) {
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
+    }
+
+    void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        state.bindTextureAtlasLifecycleEvents(events);
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
