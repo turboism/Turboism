@@ -139,6 +139,7 @@ final class AcpWindowThemeSupport {
         window.openGuide.setForeground(AcpChatTheme.muted());
         window.openSettings.setForeground(AcpChatTheme.muted());
         window.titleBar.refreshTheme();
+        window.slashCommands.refreshTheme();
         window.agentStatus.setForeground(AcpChatTheme.secondaryInk());
         window.composerAgent.setForeground(AcpChatTheme.foreground());
         window.waitToSend.setForeground(AcpChatTheme.foreground());
