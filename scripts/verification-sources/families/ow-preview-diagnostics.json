@@ -9,5 +9,65 @@
   "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "tiered-record",
+    "className": "OwPreviewDiagnosticsVerificationManifest",
+    "recordSlug": "ow-preview-diagnostics",
+    "label": "ow-preview-diagnostics",
+    "allRecordsVisibility": "public",
+    "sliceIdConstants": [ {
+      "name": "ADAPTER_SLICE_ID_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_2_03",
+      "fromVersion": "5.2.03"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3",
+      "fromVersion": "5.3.00"
+    } ],
+    "aliasSets": [ {
+      "name": "REQUIRED_ALIASES_5_0_00_TO_5_0_06",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "REQUIRED_ALIASES_5_1_00_TO_5_1_03",
+      "fromVersion": "5.1.00"
+    }, {
+      "name": "REQUIRED_ALIASES_5_2_00_TO_5_2_02",
+      "fromVersion": "5.2.00"
+    }, {
+      "name": "REQUIRED_ALIASES_5_2_03",
+      "fromVersion": "5.2.03"
+    }, {
+      "name": "REQUIRED_ALIASES_5_3_00_TO_5_3_04",
+      "fromVersion": "5.3.00"
+    }, {
+      "name": "REQUIRED_ALIASES_5_3_05",
+      "fromVersion": "5.3.05"
+    } ],
+    "tiers": [ {
+      "maxVersion": "5.0.06",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_5_0_00_TO_5_0_06"
+    }, {
+      "maxVersion": "5.1.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_5_1_00_TO_5_1_03"
+    }, {
+      "maxVersion": "5.2.02",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_5_2_00_TO_5_2_02"
+    }, {
+      "maxVersion": "5.2.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_2_03",
+      "aliases": "REQUIRED_ALIASES_5_2_03"
+    }, {
+      "maxVersion": "5.3.04",
+      "sliceId": "ADAPTER_SLICE_ID_V5_3",
+      "aliases": "REQUIRED_ALIASES_5_3_00_TO_5_3_04"
+    }, {
+      "sliceId": "ADAPTER_SLICE_ID_V5_3",
+      "aliases": "REQUIRED_ALIASES_5_3_05"
+    } ]
   }
 }

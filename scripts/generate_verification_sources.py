@@ -54,11 +54,16 @@ from turboism_dev.json_io import read_json
 from turboism_dev.manifest_renderer import (
     SLICE_CATALOG_RELPATH,
     ManifestRenderError,
-    manifest_relpath,
+    manifest_relpaths,
     render_manifest,
     render_slice_catalog,
 )
 from turboism_dev.paths import repo_root
+from turboism_dev.selector_contract_renderer import (
+    load_selector_contracts,
+    render_selector_contract,
+    selector_contract_relpath,
+)
 
 ROOT = repo_root()
 AUTHORING_ROOT = Path("scripts/verification-sources")
@@ -212,7 +217,9 @@ def load_families(root: Path) -> list[dict]:
         family.setdefault("coverage", False)
         family.setdefault("aliases", None)
         family.setdefault("manifest", None)
+        family.setdefault("manifests", None)
         family.setdefault("sliceCatalog", None)
+        family.setdefault("selectorContracts", None)
         family.setdefault("runtimeScopeVersions", [])
         family["path"] = path.name
         families.append(family)
@@ -674,18 +681,45 @@ def render_all(root: Path) -> dict[str, str]:
     targets = target_files(families)
     rendered: dict[str, str] = {}
     violations: list[str] = []
+    selector_contracts_by_family: dict[str, dict[str, dict]] = {}
+    for family in families:
+        sc_ref = family.get("selectorContracts")
+        if sc_ref is None:
+            continue
+        sc_paths = [sc_ref] if isinstance(sc_ref, str) else sc_ref
+        if not isinstance(sc_paths, list) or not all(isinstance(p, str) and p for p in sc_paths):
+            violations.append(
+                f"{family['path']}: selectorContracts must be a string path or list of paths"
+            )
+            continue
+        sc_map: dict[str, dict] = {}
+        for rel in sc_paths:
+            sc_path = root / rel
+            if not sc_path.is_file():
+                violations.append(f"{family['path']}: missing selectorContracts {rel}")
+                continue
+            try:
+                for contract in load_selector_contracts(sc_path):
+                    sc_rel = selector_contract_relpath(contract)
+                    if sc_rel in sc_map:
+                        violations.append(f"{family['path']}: duplicate selector contract {sc_rel}")
+                        continue
+                    sc_map[sc_rel] = contract
+            except (ManifestRenderError, json.JSONDecodeError, OSError) as exc:
+                violations.append(f"{family['path']}: {exc}")
+        selector_contracts_by_family[family["path"]] = sc_map
     for relpath, family in sorted(targets.items()):
         template_path = root / TEMPLATE_ROOT / relpath
         slice_catalog_rel = family.get("sliceCatalog")
-        manifest_spec = family.get("manifest")
         is_slice_catalog = bool(slice_catalog_rel) and relpath == SLICE_CATALOG_RELPATH
         is_manifest = False
-        if manifest_spec is not None:
+        if family.get("manifest") is not None or family.get("manifests") is not None:
             try:
-                is_manifest = relpath == manifest_relpath(manifest_spec)
+                is_manifest = relpath in manifest_relpaths(family)
             except ManifestRenderError as exc:
                 violations.append(f"{family['path']}: {exc}")
                 continue
+        sc_contract = selector_contracts_by_family.get(family["path"], {}).get(relpath)
         if is_slice_catalog:
             if template_path.is_file():
                 violations.append(
@@ -712,14 +746,24 @@ def render_all(root: Path) -> dict[str, str]:
                 )
                 continue
             try:
-                rendered[relpath] = render_manifest(family, records)
+                rendered[relpath] = render_manifest(family, records, relpath=relpath)
             except ManifestRenderError as exc:
                 violations.append(f"{relpath}: {exc}")
             continue
-        if not template_path.is_file():
-            violations.append(f"{relpath}: no authoring template")
+        if sc_contract is not None:
+            if template_path.is_file():
+                violations.append(
+                    f"{relpath}: template-free selector contract must not also have an authoring template"
+                )
+                continue
+            try:
+                rendered[relpath] = render_selector_contract(sc_contract)
+            except ManifestRenderError as exc:
+                violations.append(f"{relpath}: {exc}")
             continue
-        rendered[relpath] = render_template(_read(template_path), family, records)
+        violations.append(
+            f"{relpath}: no declarative renderer (expected sliceCatalog, manifest/manifests, or selectorContracts)"
+        )
     for family in families:
         owned = {k: v for k, v in rendered.items() if k in family["files"]}
         violations.extend(validate_family(root, family, records, packs, owned))

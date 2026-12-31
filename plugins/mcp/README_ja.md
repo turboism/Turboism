@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.55
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.53` |
+| バージョン | `0.68.55` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 248 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -245,7 +245,9 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.documents.export_embedded_model` | バンドルスコープ WRITE グラントと型付きエクスポートオプションで組み込み MOC3 モデルアーティファクトをエクスポートします。 |
 | `turboism.documents.export_motion` | 承認済み WRITE グラントと型付きエクスポートオプションで `.motion3.json` モーションファイルをエクスポートします。 |
 | `turboism.documents.import_motion` | 承認済み READ グラントと型付きインポートオプションで `.motion3.json` または旧形式 `.mtn` モーションファイルを Live2D モデルトラックへインポートします。 |
-| `turboism.documents.export_physics_settings` | 承認済み WRITE グラント経由で `.physics3.json` 設定をエクスポートします。 |
+| `turboism.documents.export_physics_settings` | 承認済み WRITE グラント経由で `.physics3.json` 設定をエクスポートします（任意の `ignorePhysicsFps` に対応）。 |
+| `turboism.documents.export_model_as_png` | 承認済み WRITE グラント経由で現在のモデルを PNG 画像としてエクスポートします（`widthPixels`、`heightPixels`、任意の `backgroundColor`）。 |
+| `turboism.documents.export_model_as_psd` | 承認済み WRITE グラント経由で現在のモデルをレイヤー付き PSD 画像としてエクスポートします（`widthPixels`、`heightPixels`、任意の `backgroundColor`）。 |
 | `turboism.documents.apply_modeling_template` | 承認済み READ グラント経由で `.cmo3` モデリングテンプレートを適用します。 |
 | `turboism.documents.replace_model` | 承認済み READ グラント経由でアニメーショントラックのモデル参照を置換します。 |
 | `turboism.documents.replace_model_resource` | 承認済み READ グラント経由でモデルリソースを置換します。 |
@@ -579,7 +581,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 246 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 248 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -665,9 +667,17 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.53
+### 0.68.55
 
 - `turboism.ow.model_settings` に `extend_texture_edge_color` アクション（Cubism 5.0.03–5.3.05、デフォルト 8 px）を追加し、アトミックな PNG 書き戻しと同期 GPU テクスチャ再読み込みに対応。また `update_texture_settings` での相対パス保存と同期 GPU テクスチャ再読み込みを修正。
+
+### 0.68.54
+
+- `turboism.documents.export_physics_settings` に任意の `ignorePhysicsFps` パラメータを追加し、任意の `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 16 進文字列または正規化 RGBA オブジェクト）を指定できる `turboism.documents.export_model_as_png` および `turboism.documents.export_model_as_psd` ツールを追加しました。
+
+### 0.68.53
+
+- 型付き `texture_atlas` Editor コマンド契約（`turboism.editor_commands.execute`）にオプションの `autoInsertType`（`VISIBLE`・`ALL`・`NONE`）および `autoLayout`（`enabled`・`margin`・`allowRotation`・`useModelImageBounds`・`scale`）パラメーターを追加し、初回テクスチャアトラス作成時のネイティブ自動配置を同期実行できるようにしました。
 
 ### 0.68.52
 

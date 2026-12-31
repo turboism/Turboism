@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.55
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.53` |
+| 版本 | `0.68.55` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 246 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 248 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -245,7 +245,9 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.documents.export_embedded_model` | 通过包范围 WRITE 授权和类型化导出选项导出嵌入式 MOC3 模型产物。 |
 | `turboism.documents.export_motion` | 通过授权 WRITE 句柄和类型化导出选项导出 `.motion3.json` 动作文件。 |
 | `turboism.documents.import_motion` | 通过授权 READ 句柄和类型化导入选项将 `.motion3.json` 或旧版 `.mtn` 动作文件导入 Live2D 模型轨道。 |
-| `turboism.documents.export_physics_settings` | 通过授权 WRITE 句柄导出 `.physics3.json` 物理设置。 |
+| `turboism.documents.export_physics_settings` | 通过授权 WRITE 句柄导出 `.physics3.json` 物理设置（支持可选 `ignorePhysicsFps`）。 |
+| `turboism.documents.export_model_as_png` | 通过授权 WRITE 句柄将当前模型导出为 PNG 图像（需 `widthPixels`、`heightPixels`，支持可选 `backgroundColor`）。 |
+| `turboism.documents.export_model_as_psd` | 通过授权 WRITE 句柄将当前模型导出为分层 PSD 图像（需 `widthPixels`、`heightPixels`，支持可选 `backgroundColor`）。 |
 | `turboism.documents.apply_modeling_template` | 通过授权 READ 句柄应用 `.cmo3` 建模模板。 |
 | `turboism.documents.replace_model` | 通过授权 READ 句柄替换动画轨道中的模型引用。 |
 | `turboism.documents.replace_model_resource` | 通过授权 READ 句柄替换模型资源。 |
@@ -579,7 +581,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 246 个类型化工具工作流。 |
+| `mcp.tools` | 发布 248 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -665,9 +667,17 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.53
+### 0.68.55
 
 - 为 `turboism.ow.model_settings` 新增 `extend_texture_edge_color` 动作（Cubism 5.0.03–5.3.05，默认 8 px），支持原子 PNG 回写与同步 GPU 贴图重载；修复 `update_texture_settings` 的相对路径写入与同步 GPU 贴图重载。
+
+### 0.68.54
+
+- 为 `turboism.documents.export_physics_settings` 新增可选 `ignorePhysicsFps` 参数，并新增支持可选 `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 十六进制或归一化 RGBA 对象）的 `turboism.documents.export_model_as_png` 与 `turboism.documents.export_model_as_psd` 导出工具。
+
+### 0.68.53
+
+- 扩展类型化 `texture_atlas` Editor 命令契约（`turboism.editor_commands.execute`），新增可选的 `autoInsertType`（`VISIBLE`、`ALL`、`NONE`）与 `autoLayout`（`enabled`、`margin`、`allowRotation`、`useModelImageBounds`、`scale`）参数，支持首次创建纹理图集时同步执行原生自动排布。
 
 ### 0.68.52
 

@@ -4,10 +4,10 @@
   "structuralBaseline": {
     "inventoryPath": "docs/architecture/dependency-inventory.json",
     "provesFunctionalIndependence": false,
-    "gradleGraphNodes": 65,
-    "pluginModules": 56,
-    "nonTestEdges": 145,
-    "testOnlyEdges": 130,
+    "gradleGraphNodes": 66,
+    "pluginModules": 57,
+    "nonTestEdges": 147,
+    "testOnlyEdges": 132,
     "nonTestModuleCycles": 0,
     "directProductionPluginEdges": 28,
     "runtimeTopPackages": 36,
@@ -259,7 +259,7 @@
     "id": "DP11",
     "satisfiesFrId": "FR11",
     "summary": "Transactional parameter CSV, batch binding transfer, physics editor, and frame-animation keyform authoring plugins.",
-    "modules": [ ":plugins:parameter", ":plugins:parameter-batch-transfer", ":plugins:frame-animation-import", ":plugins:physics-editor-group-batch", ":plugins:physics-runtime-parameter-monitor", ":plugins:physics-gif-recorder" ],
+    "modules": [ ":plugins:parameter", ":plugins:parameter-batch-transfer", ":plugins:frame-animation-import", ":plugins:physics-editor-group-batch", ":plugins:physics-runtime-parameter-monitor", ":plugins:physics-step-response-diagnostics", ":plugins:physics-gif-recorder" ],
     "codePaths": [ "plugins/parameter/src/main/java/dev/turboism/plugin/parameter/service/ParameterCsvService.java", "plugins/frame-animation-import/src/main/java/dev/turboism/plugin/frameanimation/service/FrameKeyformBinder.java" ]
   }, {
     "id": "DP12",

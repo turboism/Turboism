@@ -13,5 +13,32 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "StartupSuppressionVerificationManifest",
+    "recordSlug": "startup-suppression",
+    "label": "startup-suppression",
+    "capabilityId": "cubism.startup.suppression",
+    "reviewedVersionsSince": "5.0.00",
+    "requiredAliasesFromVersion": "5.1.00",
+    "extraAliasSets": [ {
+      "name": "LEGACY_REQUIRED_ALIASES",
+      "fromVersion": "5.0.00",
+      "javadoc": "Selector aliases verified on the 5.0.x generations."
+    } ],
+    "legacyAliasTier": {
+      "maxVersion": "5.0.06",
+      "aliasSet": "LEGACY_REQUIRED_ALIASES"
+    },
+    "authorizesMethod": true,
+    "versionForArtifactMethod": true,
+    "validation5303": {
+      "label": "startup-suppression",
+      "property": "turboism.validation.startupSuppression",
+      "token": "EXACT_5303_STARTUP_SUPPRESSION_CANDIDATE",
+      "modeProperty": "turboism.validation.startupSuppression.mode",
+      "mode": "splash-update-information"
+    }
   }
 }

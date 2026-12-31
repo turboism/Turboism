@@ -19,9 +19,9 @@ version="$2"
 shift 2
 
 case "$plugin_dir" in
-physics-editor-group-batch | physics-gif-recorder | physics-runtime-parameter-monitor) ;;
+physics-editor-group-batch | physics-gif-recorder | physics-runtime-parameter-monitor | physics-step-response-diagnostics) ;;
 *)
-  echo "error: unsupported physics plugin directory: $plugin_dir (expected physics-editor-group-batch, physics-gif-recorder, or physics-runtime-parameter-monitor)" >&2
+  echo "error: unsupported physics plugin directory: $plugin_dir (expected physics-editor-group-batch, physics-gif-recorder, physics-runtime-parameter-monitor, or physics-step-response-diagnostics)" >&2
   exit 2
   ;;
 esac

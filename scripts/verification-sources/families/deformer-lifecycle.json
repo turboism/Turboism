@@ -13,5 +13,50 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "DeformerLifecycleVerificationManifest",
+    "recordSlug": "deformer-lifecycle",
+    "label": "deformer-lifecycle",
+    "reviewedVersionsSince": "5.0.00",
+    "requiredAliases": [ "cubism.deformer-lifecycle.warp-deformer.class", "cubism.deformer-lifecycle.warp-deformer.current-keyform", "cubism.deformer-lifecycle.warp-deformer.bezier-controller-cache", "cubism.deformer-lifecycle.warp-deformer.handler", "cubism.deformer-lifecycle.warp-deformer-handler.class", "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform", "cubism.deformer-lifecycle.warp-reshape.helper.class", "cubism.deformer-lifecycle.warp-reshape.helper.instance", "cubism.deformer-lifecycle.warp-reshape.helper.reshape", "cubism.deformer-lifecycle.param-utils.class", "cubism.deformer-lifecycle.param-utils.instance", "cubism.deformer-lifecycle.model-handler.class", "cubism.deformer-lifecycle.model-handler.delete-and-reflect", "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class", "cubism.deformer-lifecycle.deformer-helper.class", "cubism.deformer-lifecycle.deformer-helper.instance", "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect" ],
+    "extraAliasSets": [ {
+      "name": "DELETE_AND_REFLECT_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.model-handler.class", "cubism.deformer-lifecycle.model-handler.delete-and-reflect", "cubism.deformer-lifecycle.model-handler.undo-add-or-remove-deformer.class", "cubism.deformer-lifecycle.deformer-helper.class", "cubism.deformer-lifecycle.deformer-helper.instance", "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect" ]
+    }, {
+      "name": "DELETE_EMPTY_DEFORMER_V51_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.model-handler.delete-empty-deformer-v51" ]
+    }, {
+      "name": "ROTATION_PARAM_V50_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.param-utils.add-rotation-param-v50" ]
+    }, {
+      "name": "ROTATION_PARAM_V53_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53" ]
+    }, {
+      "name": "AUTO_CREATE_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.auto-create.creator.class", "cubism.deformer-lifecycle.auto-create.creator.init", "cubism.deformer-lifecycle.auto-create.creator.execute", "cubism.deformer-lifecycle.auto-create.slot.class", "cubism.deformer-lifecycle.auto-create.slot.value-of" ]
+    }, {
+      "name": "ORIGINAL_SHAPE_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.original-shape.helper.class", "cubism.deformer-lifecycle.original-shape.helper.instance", "cubism.deformer-lifecycle.original-shape.helper.find", "cubism.deformer-lifecycle.original-shape.helper.update", "cubism.deformer-lifecycle.original-shape.helper.delete", "cubism.deformer-lifecycle.original-shape.helper.restore", "cubism.deformer-lifecycle.original-shape.base.class", "cubism.deformer-lifecycle.original-shape.base.positions", "cubism.deformer-lifecycle.original-shape.base.last-updated-time", "cubism.deformer-lifecycle.original-shape.base.auto-refresh", "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh", "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh", "cubism.deformer-lifecycle.original-shape.base.creation-method", "cubism.deformer-lifecycle.original-shape.base.is-available", "cubism.deformer-lifecycle.original-shape.warp.class", "cubism.deformer-lifecycle.original-shape.warp.col", "cubism.deformer-lifecycle.original-shape.warp.row", "cubism.deformer-lifecycle.original-shape.rotation.class", "cubism.deformer-lifecycle.original-shape.rotation.base-angle", "cubism.deformer-lifecycle.original-shape.rotation.global-angle", "cubism.deformer-lifecycle.original-shape.rotation.global-scale", "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale", "cubism.deformer-lifecycle.original-shape.rotation.handle-length", "cubism.deformer-lifecycle.original-shape.rotation.reflect-x", "cubism.deformer-lifecycle.original-shape.rotation.reflect-y", "cubism.deformer-lifecycle.original-shape.undo.class", "cubism.deformer-lifecycle.original-shape.undo.init", "cubism.deformer-lifecycle.original-shape.extension.class", "cubism.deformer-lifecycle.original-shape.extension.get-original-shape" ]
+    }, {
+      "name": "SMART_EXPAND_ALIASES",
+      "aliases": [ "cubism.deformer-lifecycle.smart-expand.helper.class", "cubism.deformer-lifecycle.smart-expand.helper.instance", "cubism.deformer-lifecycle.smart-expand.helper.expand" ]
+    } ],
+    "forArtifactTiers": [ {
+      "maxVersion": "5.0.06",
+      "addAliases": [ "ROTATION_PARAM_V50_ALIASES" ]
+    }, {
+      "maxVersion": "5.1.03",
+      "addCapabilities": [ "cubism.deformer.lifecycle.auto-create" ],
+      "addAliases": [ "ROTATION_PARAM_V50_ALIASES", "AUTO_CREATE_ALIASES", "DELETE_EMPTY_DEFORMER_V51_ALIASES" ]
+    }, {
+      "maxVersion": "5.2.03",
+      "addCapabilities": [ "cubism.deformer.lifecycle.auto-create", "cubism.deformer.lifecycle.original-shape" ],
+      "addAliases": [ "ROTATION_PARAM_V50_ALIASES", "AUTO_CREATE_ALIASES", "ORIGINAL_SHAPE_ALIASES", "DELETE_EMPTY_DEFORMER_V51_ALIASES" ]
+    }, {
+      "addCapabilities": [ "cubism.deformer.lifecycle.auto-create", "cubism.deformer.lifecycle.original-shape", "cubism.deformer.lifecycle.smart-expand" ],
+      "addAliases": [ "ROTATION_PARAM_V53_ALIASES", "AUTO_CREATE_ALIASES", "ORIGINAL_SHAPE_ALIASES", "SMART_EXPAND_ALIASES", "DELETE_EMPTY_DEFORMER_V51_ALIASES" ]
+    } ]
   }
 }
