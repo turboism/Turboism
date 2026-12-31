@@ -201,19 +201,28 @@ public interface CubismReadCapabilityService {
             return false;
         }
 
-        @Deprecated(since = "0.67.0")
+        /**
+         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project read.
+         */
+        @Deprecated(since = "0.42.0")
         @Override
         public Optional<ProjectSnapshot> activeProject() {
             throw unavailable();
         }
 
-        @Deprecated(since = "0.67.0")
+        /**
+         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-document read.
+         */
+        @Deprecated(since = "0.42.0")
         @Override
         public Optional<DocumentSnapshot> activeDocument() {
             throw unavailable();
         }
 
-        @Deprecated(since = "0.67.0")
+        /**
+         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-model read.
+         */
+        @Deprecated(since = "0.42.0")
         @Override
         public Optional<ModelSnapshot> activeModel() {
             throw unavailable();
