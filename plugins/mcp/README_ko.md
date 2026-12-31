@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.50` |
+| 버전 | `0.68.51` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 244 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -626,9 +626,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.50
+### 0.68.51
 
 - `turboism.ow.model_settings.mutate`에 `extend_texture_edge_color` 액션(Cubism 5.0.03–5.3.05, 기본 8 px)을 추가하여 원자적 PNG 다시 쓰기 및 동기 GPU 텍스처 재로드를 지원하고, `update_texture_settings`의 상대 경로 저장 및 동기 GPU 텍스처 재로드를 수정했습니다.
+
+### 0.68.50
+
+- `turboism.motion_sync.apply`(`operation="bake"`) 입력 스키마에 `options`(`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`)와 `target`(`animationName`, `sceneGuid`, `trackGuid`)을 명시하여 네이티브 커브 피팅, 선형 단순화 및 트랙/씬/작업 영역 경계 동기화 동작과 일치시켰습니다.
 
 ### 0.68.49
 

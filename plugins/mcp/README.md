@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.50` |
+| Version | `0.68.51` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 244 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -710,9 +710,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.50
+### 0.68.51
 
 - Add `extend_texture_edge_color` action to `turboism.ow.model_settings.mutate` (Cubism 5.0.03–5.3.05, default 8 px) with atomic PNG write-back and synchronous GPU texture reload, and fix relative texture path storage plus GPU texture reload on `update_texture_settings`.
+
+### 0.68.50
+
+- Document `options` (`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`) and `target` (`animationName`, `sceneGuid`, `trackGuid`) schemas on `turboism.motion_sync.apply` (`operation="bake"`) to match native curve fitting, linear simplification, and track/scene/work-area boundary synchronization semantics.
 
 ### 0.68.49
 

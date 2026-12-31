@@ -487,13 +487,16 @@ final class McpSdkCoverageGuardTest {
                 Set.of(McpTransactionDomain.TRANSACTION_EXECUTE, McpCapabilitiesDomain.CAPABILITIES_READ);
         validateCatalogVersionConsistency(catalog.registrations(), allowUnscoped, Set.copyOf(all21));
 
-        final List<String> template14 = McpVersionMatrix.capability("cubism.editor-model.template.write");
+        final List<String> template14 = dev.turboism.plugin.mcp.support.ReviewedVersions.since("5.1.00").stream()
+                .sorted()
+                .toList();
         assertEquals(14, template14.size());
         assertEquals("5.1.00", template14.get(0));
         assertEquals("5.3.05", template14.get(template14.size() - 1));
+        assertEquals(all21, McpVersionMatrix.capability("cubism.editor-model.template.write"));
 
         // Key version boundary assertions on production tools & operations
-        assertToolVersions(catalog, McpDocumentFileDomain.APPLY_MODELING_TEMPLATE, template14);
+        assertToolVersions(catalog, McpDocumentFileDomain.APPLY_MODELING_TEMPLATE, all21);
         assertToolVersions(catalog, McpReferenceTransfers.RIGGING, template14);
         for (String templateTool : List.of(
                 McpModelTemplateDomain.LIST,
@@ -549,11 +552,10 @@ final class McpSdkCoverageGuardTest {
     @Test
     void editorFileCommandAndEditorCommandServiceMatchVersionMatrix() throws Exception {
         final List<String> all21 = McpVersionMatrix.reviewedVersions();
-        final List<String> template14 = McpVersionMatrix.capability("cubism.editor-model.template.write");
 
-        assertEquals(Set.copyOf(template14), EditorFileCommand.MODELING_TEMPLATE.supportedVersions());
-        assertFalse(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.00"));
-        assertFalse(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.06"));
+        assertEquals(Set.copyOf(all21), EditorFileCommand.MODELING_TEMPLATE.supportedVersions());
+        assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.00"));
+        assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.06"));
         assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.1.00"));
         assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.3.05"));
 
@@ -623,7 +625,9 @@ final class McpSdkCoverageGuardTest {
                 "turboism.tampered.template",
                 McpVersionSupport.exact(
                         "cubism.editor-model.template.read",
-                        McpVersionMatrix.capability("cubism.editor-model.template.write")),
+                        dev.turboism.plugin.mcp.support.ReviewedVersions.since("5.1.00").stream()
+                                .sorted()
+                                .toList()),
                 execution);
         final Map<String, Object> mismatchedLedgerRow = Map.of(
                 "sdkMethod",

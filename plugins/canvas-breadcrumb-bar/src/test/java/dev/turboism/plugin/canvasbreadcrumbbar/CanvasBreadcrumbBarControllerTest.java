@@ -12,7 +12,9 @@ import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -40,6 +42,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -160,6 +164,185 @@ final class CanvasBreadcrumbBarControllerTest {
         try (CanvasBreadcrumbBarController controller = new CanvasBreadcrumbBarController(context)) {
             controller.start();
             assertTrue(published.isEmpty());
+        }
+    }
+
+    @Test
+    void reusesHierarchyCacheAcrossSelectionsAndShortCircuitsUnchangedSelectionKey() {
+        final AtomicInteger deformerAllCalls = new AtomicInteger();
+        final AtomicInteger drawableAllCalls = new AtomicInteger();
+        final CubismModel model = BreadcrumbHierarchyResolverTest.countingModel(
+                new AtomicReference<>(new ModelId("Model_Live")),
+                new AtomicReference<>(List.of(
+                        BreadcrumbHierarchyResolverTest.fakeRotation("D_Root", "Root", null),
+                        BreadcrumbHierarchyResolverTest.fakeWarp("D_Head", "Head", "D_Root"),
+                        BreadcrumbHierarchyResolverTest.fakeWarp("D_Body", "Body", "D_Root"))),
+                new AtomicReference<>(List.of(
+                        BreadcrumbHierarchyResolverTest.fakeDrawable("M_Eye", "Eye", "D_Head"),
+                        BreadcrumbHierarchyResolverTest.fakeDrawable("M_Torso", "Torso", "D_Body"))),
+                deformerAllCalls,
+                drawableAllCalls,
+                new AtomicBoolean(false));
+
+        final AtomicReference<CubismModel> activeModel = new AtomicReference<>(model);
+        final AtomicReference<SelectionSummary> currentSelection = new AtomicReference<>(SelectionSummary.empty());
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+
+        final PluginContext context = fakeContext(
+                activeModel, currentSelection, published, new ArrayList<>(), new LinkedHashMap<>(), eventBus, true);
+
+        try (CanvasBreadcrumbBarController controller = new CanvasBreadcrumbBarController(context)) {
+            controller.start();
+            assertEquals(1, published.size());
+            assertEquals(0, deformerAllCalls.get());
+            assertEquals(0, drawableAllCalls.get());
+
+            // First real selection scans the model once.
+            final SelectionSummary eyeSelection = BreadcrumbHierarchyResolverTest.selectionOf("M_Eye");
+            currentSelection.set(eyeSelection);
+            eventBus.publish(new SelectionChangedEvent(SelectionSummary.empty(), eyeSelection));
+            assertEquals(2, published.size());
+            assertEquals(1, deformerAllCalls.get());
+            assertEquals(1, drawableAllCalls.get());
+
+            // Parameter-only selection change with identical object selection key short-circuits cleanly.
+            final SelectionSummary eyeWithParam = new SelectionSummary(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(new ParameterId("ParamAngleX")),
+                    List.of(),
+                    List.of(),
+                    List.of(new ModelObjectId("M_Eye")));
+            eventBus.publish(new SelectionChangedEvent(eyeSelection, eyeWithParam));
+            assertEquals(2, published.size());
+            assertEquals(1, deformerAllCalls.get());
+            assertEquals(1, drawableAllCalls.get());
+
+            // Switching across different objects reuses the cached index with zero additional model scans.
+            final SelectionSummary bodySelection = BreadcrumbHierarchyResolverTest.selectionOf("D_Body");
+            currentSelection.set(bodySelection);
+            eventBus.publish(new SelectionChangedEvent(eyeSelection, bodySelection));
+            assertEquals(3, published.size());
+            assertEquals(1, deformerAllCalls.get());
+            assertEquals(1, drawableAllCalls.get());
+
+            final SelectionSummary torsoSelection = BreadcrumbHierarchyResolverTest.selectionOf("M_Torso");
+            currentSelection.set(torsoSelection);
+            eventBus.publish(new SelectionChangedEvent(bodySelection, torsoSelection));
+            assertEquals(4, published.size());
+            assertEquals(1, deformerAllCalls.get());
+            assertEquals(1, drawableAllCalls.get());
+            assertTrue(published.get(3).content().items().stream()
+                    .anyMatch(item ->
+                            item instanceof HorizontalStripView.ChipButton chip && "Torso".equals(chip.label())));
+        }
+    }
+
+    @Test
+    void invalidatesCacheOnLifecycleEventsForSameModelInstanceAndRecoversFromScanErrors() {
+        final AtomicInteger deformerAllCalls = new AtomicInteger();
+        final AtomicInteger drawableAllCalls = new AtomicInteger();
+        final AtomicBoolean failScan = new AtomicBoolean(false);
+        final AtomicReference<String> rootName = new AtomicReference<>("Root");
+        final AtomicReference<String> eyeParent = new AtomicReference<>("D_Head");
+
+        final CubismModel model = BreadcrumbHierarchyResolverTest.countingModel(
+                new AtomicReference<>(new ModelId("Model_SameInstance")),
+                new AtomicReference<>(List.of(
+                        BreadcrumbHierarchyResolverTest.mutableRotation(
+                                "D_Root", rootName, new AtomicReference<>(null)),
+                        BreadcrumbHierarchyResolverTest.fakeWarp("D_Head", "Head", "D_Root"),
+                        BreadcrumbHierarchyResolverTest.fakeWarp("D_Body", "Body", "D_Root"))),
+                new AtomicReference<>(List.of(BreadcrumbHierarchyResolverTest.mutableDrawable(
+                        "M_Eye", new AtomicReference<>("Eye"), eyeParent))),
+                deformerAllCalls,
+                drawableAllCalls,
+                failScan);
+
+        final AtomicReference<CubismModel> activeModel = new AtomicReference<>(model);
+        final SelectionSummary eyeSelection = BreadcrumbHierarchyResolverTest.selectionOf("M_Eye");
+        final AtomicReference<SelectionSummary> currentSelection = new AtomicReference<>(eyeSelection);
+        final List<HorizontalPanelContribution> published = new ArrayList<>();
+        final FakeEventBus eventBus = new FakeEventBus();
+
+        final PluginContext context = fakeContext(
+                activeModel, currentSelection, published, new ArrayList<>(), new LinkedHashMap<>(), eventBus, true);
+
+        try (CanvasBreadcrumbBarController controller = new CanvasBreadcrumbBarController(context)) {
+            controller.start();
+            assertEquals(1, published.size());
+            assertTrue(published.get(0).visible());
+            assertEquals(1, deformerAllCalls.get());
+
+            // ModelObjectLifecycleEvent.After (RENAME) invalidates cache even on the same CubismModel instance.
+            rootName.set("Character Root");
+            eventBus.publish(new ModelObjectLifecycleEvent.After(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    ModelObjectKind.ROTATION_DEFORMER,
+                    Optional.of(new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "D_Root")),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.of("Character Root")));
+            assertEquals(2, deformerAllCalls.get());
+            assertEquals(2, published.size());
+            assertTrue(published.get(1).content().items().stream()
+                    .anyMatch(item -> item instanceof HorizontalStripView.ChipButton chip
+                            && "Character Root".equals(chip.label())));
+
+            // ModelObjectLifecycleEvent.After (REPARENT) invalidates cache and refreshes hierarchy path.
+            eyeParent.set("D_Body");
+            eventBus.publish(new ModelObjectLifecycleEvent.After(
+                    ModelObjectLifecycleEvent.Operation.REPARENT,
+                    ModelObjectKind.ART_MESH,
+                    Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "M_Eye")),
+                    Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_Body")),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            assertEquals(3, deformerAllCalls.get());
+            assertEquals(3, published.size());
+            assertTrue(published.get(2).content().items().stream()
+                    .anyMatch(item ->
+                            item instanceof HorizontalStripView.ChipButton chip && "Body".equals(chip.label())));
+
+            // HistoryLifecycleEvent.After (UNDO) invalidates cache and restores previous state.
+            rootName.set("Root");
+            eyeParent.set("D_Head");
+            eventBus.publish(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 1, 2));
+            assertEquals(4, deformerAllCalls.get());
+            assertEquals(4, published.size());
+            assertTrue(published.get(3).content().items().stream()
+                    .anyMatch(item ->
+                            item instanceof HorizontalStripView.ChipButton chip && "Head".equals(chip.label())));
+
+            // ProjectDocumentLifecycleEvent.After (CLOSE) invalidates cache and hides strip.
+            eventBus.publish(new ProjectDocumentLifecycleEvent.After(
+                    ProjectDocumentLifecycleEvent.Operation.CLOSE, true, Optional.empty(), Optional.empty()));
+            assertEquals(5, published.size());
+            assertFalse(published.get(4).visible());
+
+            // ProjectDocumentLifecycleEvent.After (SWITCH_ACTIVE) rescans and restores visible strip.
+            eventBus.publish(new ProjectDocumentLifecycleEvent.After(
+                    ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true, Optional.empty(), Optional.empty()));
+            assertEquals(5, deformerAllCalls.get());
+            assertEquals(6, published.size());
+            assertTrue(published.get(5).visible());
+
+            // Transient scan failure falls back to hidden emptyView() without poisoning cache, then recovers.
+            failScan.set(true);
+            eventBus.publish(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.REDO, true, 2, 2));
+            assertEquals(6, deformerAllCalls.get());
+            assertEquals(7, published.size());
+            assertFalse(published.get(6).visible());
+
+            failScan.set(false);
+            eventBus.publish(new SelectionChangedEvent(SelectionSummary.empty(), eyeSelection));
+            assertEquals(7, deformerAllCalls.get());
+            assertEquals(8, published.size());
+            assertTrue(published.get(7).visible());
         }
     }
 

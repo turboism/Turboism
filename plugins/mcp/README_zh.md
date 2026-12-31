@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.50` |
+| 版本 | `0.68.51` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 244 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -663,9 +663,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.50
+### 0.68.51
 
 - 为 `turboism.ow.model_settings.mutate` 新增 `extend_texture_edge_color` 动作（Cubism 5.0.03–5.3.05，默认 8 px），支持原子 PNG 回写与同步 GPU 贴图重载；修复 `update_texture_settings` 的相对路径写入与同步 GPU 贴图重载。
+
+### 0.68.50
+
+- 在 `turboism.motion_sync.apply`（`operation="bake"`）输入模式中显式定义 `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）与 `target`（`animationName`、`sceneGuid`、`trackGuid`），与原生曲线拟合、线性简化及轨道／场景／工作区边界同步语义保持一致。
 
 ### 0.68.49
 

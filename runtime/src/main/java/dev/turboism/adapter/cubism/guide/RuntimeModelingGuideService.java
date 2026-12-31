@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.guide;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
@@ -16,14 +18,41 @@ public final class RuntimeModelingGuideService implements ModelingGuideService {
     private static final String ANGLE_LABEL = "modeling guide angle";
 
     private final RuntimeModelingGuideState state;
+    private final RuntimeEventBroker eventBroker;
+    private final PluginEventOwnerKey pluginEventOwner;
 
     /** Creates a facade bound to the shared runtime guide state. */
     public RuntimeModelingGuideService() {
-        this(RuntimeModelingGuideState.shared());
+        this(RuntimeModelingGuideState.shared(), null, null);
+    }
+
+    /**
+     * Creates a plugin-scoped facade bound to the shared runtime guide state, routing
+     * {@link #observe(Consumer)} directly to {@code pluginEventOwner}'s asynchronous broker
+     * mailbox.
+     *
+     * @param eventBroker session runtime event broker owning {@code pluginEventOwner}
+     * @param pluginEventOwner plugin event owner key
+     */
+    public RuntimeModelingGuideService(
+            final RuntimeEventBroker eventBroker, final PluginEventOwnerKey pluginEventOwner) {
+        this(
+                RuntimeModelingGuideState.shared(),
+                eventBroker,
+                Objects.requireNonNull(pluginEventOwner, "pluginEventOwner"));
     }
 
     RuntimeModelingGuideService(final RuntimeModelingGuideState state) {
+        this(state, null, null);
+    }
+
+    RuntimeModelingGuideService(
+            final RuntimeModelingGuideState state,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner) {
         this.state = Objects.requireNonNull(state, "state");
+        this.eventBroker = eventBroker;
+        this.pluginEventOwner = pluginEventOwner;
     }
 
     @Override
@@ -83,6 +112,12 @@ public final class RuntimeModelingGuideService implements ModelingGuideService {
     @Override
     public Registration observe(final Consumer<List<ModelingGuide>> listener) {
         Objects.requireNonNull(listener, "listener");
+        if (pluginEventOwner != null) {
+            if (eventBroker == null || state.attachedEventBroker() == eventBroker) {
+                return state.observe(pluginEventOwner, listener);
+            }
+            return state.observe(eventBroker, pluginEventOwner, listener);
+        }
         return state.observe(listener);
     }
 

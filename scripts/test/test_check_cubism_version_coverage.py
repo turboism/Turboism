@@ -1452,6 +1452,65 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "    }\n"
                 "}\n"
             ),
+            "jp/live2d/cubism/ui/morphEditor/TextureImage.java": (
+                "package jp.live2d.cubism.ui.morphEditor;\npublic class TextureImage {}\n"
+            ),
+            "jp/live2d/cubism/ui/morphEditor/TextureManager.java": (
+                "package jp.live2d.cubism.ui.morphEditor;\n"
+                "public class TextureManager {\n"
+                "    public int getTextureImageNo(TextureImage img) { return 0; }\n"
+                "    public boolean deleteTextureImage(TextureImage img) { return true; }\n"
+                "    public int insertTextureImage(TextureImage img, int idx) { return idx; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/morphEditor/a/a.java": (
+                "package jp.live2d.cubism.ui.morphEditor.a;\n"
+                "import jp.live2d.cubism.ui.morphEditor.TextureImage;\n"
+                "import jp.live2d.cubism.ui.morphEditor.TextureManager;\n"
+                "public class a {\n"
+                "    TextureManager a; TextureImage b; int c; int wrongIdx;\n"
+                "    public void redo() {\n"
+                "        this.c = this.a.getTextureImageNo(this.b);\n"
+                "        this.a.deleteTextureImage(this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.a.insertTextureImage(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/type_editor/g.java": (
+                "package jp.live2d.type_editor;\n"
+                "public class g extends java.awt.geom.Point2D.Double {}\n"
+            ),
+            "jp/noids/model3Dp/parts/draw/data/DDPointShapeFill.java": (
+                "package jp.noids.model3Dp.parts.draw.data;\n"
+                "import jp.live2d.type_editor.g;\n"
+                "public class DDPointShapeFill {\n"
+                "    public static class a {\n"
+                "        public a g() { return null; }\n"
+                "    }\n"
+                "    public a insertNewPoint(g pt, float w, boolean e, boolean f, a anchor) { return null; }\n"
+                "    public boolean deletePoints(a[] pts) { return true; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/view/event/aj.java": (
+                "package jp.live2d.cubism.view.event;\n"
+                "import jp.live2d.type_editor.g;\n"
+                "import jp.noids.model3Dp.parts.draw.data.DDPointShapeFill;\n"
+                "public class aj {\n"
+                "    public static class a {\n"
+                "        DDPointShapeFill a;\n"
+                "        DDPointShapeFill.a b;\n"
+                "        DDPointShapeFill.a c;\n"
+                "        g d;\n"
+                "        boolean e; boolean f; boolean g; float h;\n"
+                "        public void redo() { if (this.g) { a(); } else { b(); } }\n"
+                "        public void undo() { if (this.g) { b(); } else { a(); } }\n"
+                "        private void a() { this.b = this.a.insertNewPoint(this.d, this.h, this.e, this.f, this.c); }\n"
+                "        private void b() { this.a.deletePoints(new DDPointShapeFill.a[] { this.b }); this.c = this.b.g(); }\n"
+                "    }\n"
+                "}\n"
+            ),
             "jp/live2d/type_editor/a.java": (
                 "package jp.live2d.type_editor;\n"
                 "import java.awt.geom.AffineTransform;\n"
@@ -1688,6 +1747,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
             duration_owner: str = "jp/noids/movie/ui/track/edit/a/a",
             bounds_map: dict[str, str] | None = None,
             fade_map: dict[str, str] | None = None,
+            morph_index_field: str = "c",
+            aj_add_flag_field: str = "g",
             legacy_overrides: dict[str, str] | None = None,
             reorder_map: dict[str, tuple[str, str]] | None = None,
         ) -> list[dict[str, object]]:
@@ -1776,6 +1837,66 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         "descriptor": "I",
                     }
                 )
+            sels.extend(
+                [
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.class",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.manager",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": "a",
+                        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/TextureManager;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.texture",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": "b",
+                        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/TextureImage;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.index",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": morph_index_field,
+                        "descriptor": "I",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-0.target",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "a",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "b",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "c",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "d",
+                        "descriptor": "Ljp/live2d/type_editor/g;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": aj_add_flag_field,
+                        "descriptor": "Z",
+                    },
+                ]
+            )
             legacy_prefix = "cubism.editor-swing-history.domain.legacy-ui."
             legacy_defs = [
                 (
@@ -2049,6 +2170,30 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         any("undo()" in f for f in label_failures),
                         f"expected undo() failure for {expected_label}, got: {swapped_reorder_failures}",
                     )
+
+                # 6) Wrong morphEditor/a/a index field fails
+                wrong_morph_idx_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(morph_index_field="wrongIdx"),
+                )
+                self.assertTrue(
+                    any("morph-editor.texture-remove" in f for f in wrong_morph_idx_failures),
+                    wrong_morph_idx_failures,
+                )
+
+                # 7) Wrong aj$a add-flag field fails
+                wrong_aj_flag_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(aj_add_flag_field="e"),
+                )
+                self.assertTrue(
+                    any("legacy-ui.aj$a" in f for f in wrong_aj_flag_failures),
+                    wrong_aj_flag_failures,
+                )
             finally:
                 jar_index.zf.close()
 
