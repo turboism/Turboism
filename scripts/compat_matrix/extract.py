@@ -199,7 +199,7 @@ def load_contract_gates(root: Path) -> dict[str, list[dict]]:
                     cname = c.get("name", "")
                     if not re.fullmatch(r"(?:[A-Z0-9_]*_)?SUPPORTED_VERSIONS", cname):
                         continue
-                    versions: list[str] = []
+                    versions = []
                     if isinstance(c.get("reviewedVersions"), dict):
                         rv = c["reviewedVersions"]
                         op = rv.get("op")

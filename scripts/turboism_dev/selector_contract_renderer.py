@@ -69,9 +69,7 @@ def _render_items_set(
     return set_of_raw_expr(raw, indent=indent)
 
 
-def _render_set_operand(
-    operand: dict[str, Any], context: str, indent: str = "                "
-) -> str:
+def _render_set_operand(operand: Any, context: str, indent: str = "                ") -> str:
     """Render a single operand inside a ``union`` or ``difference`` set expression."""
     if not isinstance(operand, dict):
         raise ManifestRenderError(f"{context}: operand must be a JSON object")

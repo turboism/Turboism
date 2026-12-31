@@ -170,22 +170,24 @@ def render_context_menu_manifest(spec: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _require_non_empty_str_list(
+    spec: dict[str, Any], field_name: str, class_name: str
+) -> list[str]:
+    """Return a validated non-empty list of strings from ``spec[field_name]``."""
+    val = spec.get(field_name)
+    if not isinstance(val, list) or not val or not all(isinstance(x, str) for x in val):
+        raise ManifestRenderError(f"{class_name}: {field_name} must be a non-empty string list")
+    return val
+
+
 def render_dual_resolver_manifest(spec: dict[str, Any]) -> str:
     """Render a dual-resolver composite manifest such as ``RecentPreviewVerificationManifest``."""
     class_name = require_str(spec, "className", "manifest")
     adapter_slice_id = require_str(spec, "adapterSliceId", class_name)
-    cap_ids = spec.get("capabilityIds")
-    project_member = spec.get("projectMemberAliases")
-    project_attest = spec.get("projectAttestationClassAliases")
-    panel_required = spec.get("panelRequiredAliases")
-    for field_name, val in (
-        ("capabilityIds", cap_ids),
-        ("projectMemberAliases", project_member),
-        ("projectAttestationClassAliases", project_attest),
-        ("panelRequiredAliases", panel_required),
-    ):
-        if not isinstance(val, list) or not val or not all(isinstance(x, str) for x in val):
-            raise ManifestRenderError(f"{class_name}: {field_name} must be a non-empty string list")
+    cap_ids = _require_non_empty_str_list(spec, "capabilityIds", class_name)
+    project_member = _require_non_empty_str_list(spec, "projectMemberAliases", class_name)
+    project_attest = _require_non_empty_str_list(spec, "projectAttestationClassAliases", class_name)
+    panel_required = _require_non_empty_str_list(spec, "panelRequiredAliases", class_name)
     project_cap = require_str(spec, "projectCapabilityId", class_name)
     javadoc = (
         spec.get("javadoc") or "Combined runtime trust contract for the recent-files preview slice."
