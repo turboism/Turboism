@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
@@ -738,6 +739,31 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
      */
     public SnapshotWithVersion runtimeWithVersion() {
         return workspaceAndAtlasDelegate.runtimeWithVersion();
+    }
+
+    /**
+     * Reads the current selection snapshot without observing project or document state.
+     *
+     * @return the current selection snapshot; never null
+     * @throws IllegalStateException     if the owning plugin has been disabled, making this facade
+     *                                   reference stale
+     * @throws CubismPermissionException if the owning plugin lacks model-read permission
+     */
+    public SelectionSnapshot selectionSnapshot() {
+        return workspaceAndAtlasDelegate.selectionSnapshot();
+    }
+
+    /**
+     * Reads the active model snapshot via single-document observation without traversing the
+     * full project tree.
+     *
+     * @return the active model snapshot, or empty when no MODEL document is active
+     * @throws IllegalStateException     if the owning plugin has been disabled, making this facade
+     *                                   reference stale
+     * @throws CubismPermissionException if the owning plugin lacks model-read permission
+     */
+    public Optional<ModelSnapshot> activeModelSlice() {
+        return workspaceAndAtlasDelegate.activeModelSlice();
     }
 
     /**
