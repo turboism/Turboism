@@ -24,8 +24,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts/release"))
 
+from turboism_dev.hashing import sha256_file as sha256
 from turboism_release import framework_release, framework_update
 from turboism_release.artifact_layout import pep440_version
 from turboism_release.contracts import (
@@ -53,10 +55,6 @@ ROSTER = [
     for line in (ROOT / RELEASE_PLUGINS).read_text(encoding="utf-8").splitlines()
     if line.strip()
 ]
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def client_policy(enabled: bool = True, endpoint: str = ENDPOINT) -> dict:
