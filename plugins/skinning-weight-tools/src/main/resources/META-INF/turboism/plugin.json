@@ -1,0 +1,56 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.skinning-weight-tools",
+  "name": "Skinning Weight Workbench",
+  "version": "0.1.0",
+  "description": "Interactive non-modal workbench for cross-mesh Glue skinning weight transfer, dry-run diagnostics, canvas unmatched-vertex preview, and weight cleanup.",
+  "entrypoints": [ "dev.turboism.plugin.skinningweighttools.SkinningWeightToolsPlugin" ],
+  "turboismApi": "[0.70.20,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to history, project document, model object, and drawable geometry lifecycle events to invalidate stale snapshots and clear canvas previews without polling."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers Skinning Weight Workbench and quick weight cleanup actions discoverable in Command Palette."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Contributes Skinning Weight Workbench and quick cleanup entries under the Turboism menu."
+  }, {
+    "id": "turboism.ui.overlay.contribute",
+    "scope": "application",
+    "reason": "Highlights unmatched target ArtMesh vertices on the modeling canvas during weight transfer dry-run previews."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads ArtMesh geometry, Glue bindings, active selection, and computes side-effect-free weight transfer and cleanup previews."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Commits cross-mesh Glue weight transfers and weight pruning/normalization inside a single native Undo group."
+  } ],
+  "capabilities": [ ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "skinning", "glue", "weights", "rigging", "artmesh" ],
+  "category": "modeling"
+}
