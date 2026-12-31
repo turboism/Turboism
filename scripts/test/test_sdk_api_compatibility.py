@@ -35,6 +35,7 @@ from sdk_api_compat_bridge import (  # noqa: E402
 )
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
 from sdk_api_compat_java import (  # noqa: E402
+    COMPAT_POLICY_EXCEPTION_CEILINGS,
     ClosedSealedTypeEntry,
     CompatPolicy,
     CompatPolicyError,
@@ -42,11 +43,15 @@ from sdk_api_compat_java import (  # noqa: E402
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    JavaNarrowingExceptionEntry,
+    PythonConstantExceptionEntry,
     PythonPropertyPromotionExceptionEntry,
     PythonStubExceptionEntry,
+    RetirementEntry,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
+    find_unhit_compat_policy_exceptions,
     load_compat_policy,
     load_retirement_manifest,
     load_reviewed_cubism_versions,
@@ -57,6 +62,7 @@ from sdk_api_compat_java import (  # noqa: E402
     resolve_effective_class_cubism_availability,
     resolve_effective_method_cubism_availability,
     validate_compat_policy,
+    validate_compat_policy_ratchet,
     validate_retirement_manifest,
 )
 from sdk_api_compat_python import (  # noqa: E402
@@ -759,12 +765,223 @@ public interface Service extends Marker {
         )
         self.assertEqual(v_legacy_backfill, [])
 
-    def test_committed_retirements_manifest_is_valid_and_empty_in_0_70_x(self) -> None:
+    def test_committed_retirements_manifest_is_valid_and_covers_for_removal_apis(self) -> None:
         manifest_path = ROOT / "sdk" / "api-contracts" / "retirements.json"
         self.assertTrue(manifest_path.is_file(), f"Missing {manifest_path}")
         manifest = load_retirement_manifest(manifest_path)
         self.assertEqual(manifest.schema_version, 1)
-        self.assertEqual(manifest.entries, ())
+        self.assertEqual(
+            {(entry.symbol, entry.kind) for entry in manifest.entries},
+            {
+                (
+                    "dev.turboism.sdk.plugin.PluginPaths#logsDir()Ljava/nio/file/Path;",
+                    "method",
+                ),
+                (
+                    "dev.turboism.sdk.cubism.physics.PhysicsEditorService$GifCommand",
+                    "type",
+                ),
+                (
+                    "dev.turboism.sdk.cubism.physics.PhysicsEditorService#gifCommand(Ldev/turboism/sdk/cubism/physics/PhysicsEditorService$GifCommand;)V",
+                    "method",
+                ),
+            },
+        )
+        for entry in manifest.entries:
+            self.assertGreater(entry.remove_in_major, 0)
+            self.assertTrue(entry.check_plugin_callers)
+        repo_surface = parse_java_surface(
+            (ROOT / "sdk" / "api-contracts" / "current.txt").read_text(encoding="utf-8")
+        )
+        violations = validate_retirement_manifest(
+            manifest,
+            [(repo_surface, "0.70.20")],
+            current=repo_surface,
+            current_version="0.70.20",
+            plugins_dir=ROOT / "plugins",
+        )
+        self.assertEqual(violations, [])
+
+    def test_validate_retirement_manifest_rejects_unregistered_for_removal_and_plugin_callers(
+        self,
+    ) -> None:
+        for_removal_surface = _compile_java_surface(
+            self.tmp,
+            "for-removal-reverse-check",
+            {
+                **BASE_JAVA_SOURCES,
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "0.70.0", forRemoval = true)
+    enum LegacyMode { OLD }
+    @Deprecated(since = "0.70.0", forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+            },
+        )
+        # Even when manifest.entries is empty, unregistered forRemoval = true declarations MUST fail.
+        empty_violations = validate_retirement_manifest(
+            RetirementManifest(),
+            [(for_removal_surface, "0.70.19")],
+            current=for_removal_surface,
+            current_version="0.70.20",
+        )
+        self.assertEqual(
+            {(v.code, v.symbol) for v in empty_violations},
+            {
+                ("JAVA_FOR_REMOVAL_UNREGISTERED", "dev.turboism.sdk.Service$LegacyMode"),
+                (
+                    "JAVA_FOR_REMOVAL_UNREGISTERED",
+                    "dev.turboism.sdk.Service#compute(Ljava/lang/String;)Ljava/lang/String;",
+                ),
+            },
+        )
+
+        # Once registered, validation passes when plugins/ has no callers and fails when a caller exists.
+        registered = RetirementManifest(
+            entries=(
+                RetirementEntry(
+                    symbol="dev.turboism.sdk.Service$LegacyMode",
+                    kind="type",
+                    remove_in_major=1,
+                    replacement="Use modern mode",
+                    rationale="Scheduled for 1.0 removal.",
+                    check_plugin_callers=True,
+                ),
+                RetirementEntry(
+                    symbol="dev.turboism.sdk.Service#compute(Ljava/lang/String;)Ljava/lang/String;",
+                    kind="method",
+                    remove_in_major=1,
+                    replacement="Service#available()",
+                    rationale="Scheduled for 1.0 removal.",
+                    check_plugin_callers=True,
+                ),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp_plugins:
+            plugins_dir = Path(tmp_plugins)
+            self.assertEqual(
+                validate_retirement_manifest(
+                    registered,
+                    [(for_removal_surface, "0.70.19")],
+                    current=for_removal_surface,
+                    current_version="0.70.20",
+                    plugins_dir=plugins_dir,
+                ),
+                [],
+            )
+            caller_file = plugins_dir / "demo" / "src" / "main" / "java" / "Demo.java"
+            caller_file.parent.mkdir(parents=True, exist_ok=True)
+            caller_file.write_text(
+                "import dev.turboism.sdk.Service;\n"
+                'class Demo { String run(Service s) throws Exception { return s.compute("x"); } }\n',
+                encoding="utf-8",
+            )
+            caller_violations = validate_retirement_manifest(
+                registered,
+                [(for_removal_surface, "0.70.19")],
+                current=for_removal_surface,
+                current_version="0.70.20",
+                plugins_dir=plugins_dir,
+            )
+            self.assertEqual(
+                [(v.code, v.symbol) for v in caller_violations],
+                [
+                    (
+                        "JAVA_RETIREMENT_PLUGIN_CALLERS_REMAIN",
+                        "dev.turboism.sdk.Service#compute(Ljava/lang/String;)Ljava/lang/String;",
+                    )
+                ],
+            )
+
+    def test_compat_policy_ratchet_and_unhit_exception_detection(self) -> None:
+        repo_policy = load_compat_policy(ROOT / "sdk" / "api-contracts" / "compat-policy.json")
+        self.assertEqual(validate_compat_policy_ratchet(repo_policy), [])
+
+        # Exceeding a category ceiling MUST be blocked with COMPAT_POLICY_RATCHET_EXCEEDED.
+        java_over_count = COMPAT_POLICY_EXCEPTION_CEILINGS["java_narrowing_exceptions"] + 1
+        python_const_over_count = COMPAT_POLICY_EXCEPTION_CEILINGS["python_constant_exceptions"] + 1
+        over_java = CompatPolicy(
+            java_narrowing_exceptions=tuple(
+                JavaNarrowingExceptionEntry(
+                    symbol=f"dev.turboism.sdk.Extra#extra{idx}()V",
+                    kind="method",
+                    rationale="Unauthorized extra narrowing exception.",
+                )
+                for idx in range(java_over_count)
+            ),
+            python_constant_exceptions=tuple(
+                PythonConstantExceptionEntry(
+                    symbol=f"turboism.extra.CONST_{idx}",
+                    from_value=1,
+                    to_value=2,
+                    rationale="Unauthorized extra constant exception.",
+                )
+                for idx in range(python_const_over_count)
+            ),
+        )
+        ratchet_violations = validate_compat_policy_ratchet(over_java)
+        self.assertEqual(
+            {(v.code, v.symbol) for v in ratchet_violations},
+            {
+                ("COMPAT_POLICY_RATCHET_EXCEEDED", "java_narrowing_exceptions"),
+                ("COMPAT_POLICY_RATCHET_EXCEEDED", "python_constant_exceptions"),
+            },
+        )
+        self.assertEqual(
+            COMPAT_POLICY_EXCEPTION_CEILINGS,
+            {
+                "python_property_promotion_exceptions": 176,
+                "java_narrowing_exceptions": 19,
+                "cubism_narrowing_exceptions": 18,
+                "python_narrowing_exceptions": 15,
+                "python_param_narrowing_exceptions": 2,
+                "python_constant_exceptions": 0,
+            },
+        )
+
+        # Hit tracking + find_unhit_compat_policy_exceptions identifies unhit entries and clears hit ones.
+        sample_policy = CompatPolicy(
+            java_narrowing_exceptions=(
+                JavaNarrowingExceptionEntry(
+                    symbol="dev.turboism.sdk.A#used()V",
+                    kind="method",
+                    rationale="Hit on baseline.",
+                ),
+                JavaNarrowingExceptionEntry(
+                    symbol="dev.turboism.sdk.A#obsolete()V",
+                    kind="method",
+                    rationale="No longer hit.",
+                ),
+            ),
+            python_property_promotion_exceptions=(
+                PythonPropertyPromotionExceptionEntry(
+                    symbol="turboism.demo.Obj.stale_prop",
+                    rationale="Already promoted in baseline.",
+                ),
+            ),
+        )
+        tracked, hits = sample_policy.with_hit_tracking()
+        self.assertTrue(tracked.is_java_narrowing_exception("dev.turboism.sdk.A#used()V", "method"))
+        self.assertEqual(
+            find_unhit_compat_policy_exceptions(sample_policy, hits),
+            [
+                ("java_narrowing_exceptions", "dev.turboism.sdk.A#obsolete()V"),
+                ("python_property_promotion_exceptions", "turboism.demo.Obj.stale_prop"),
+            ],
+        )
+        self.assertEqual(
+            find_unhit_compat_policy_exceptions(
+                sample_policy,
+                hits,
+                categories=("java_narrowing_exceptions",),
+            ),
+            [("java_narrowing_exceptions", "dev.turboism.sdk.A#obsolete()V")],
+        )
 
     def test_retirement_manifest_parsing_rejects_malformed_and_duplicate_entries(self) -> None:
         valid_entry = {

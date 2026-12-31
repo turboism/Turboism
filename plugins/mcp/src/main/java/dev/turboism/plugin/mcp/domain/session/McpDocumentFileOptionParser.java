@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import dev.turboism.sdk.cubism.command.*;
 import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -319,5 +320,74 @@ final class McpDocumentFileOptionParser {
             result.add(text);
         }
         return List.copyOf(result);
+    }
+
+    static Optional<Color> parseOptionalBackgroundColor(final Map<String, Object> args) {
+        if (!args.containsKey("backgroundColor") || args.get("backgroundColor") == null) {
+            return Optional.empty();
+        }
+        return Optional.of(parseBackgroundColor(args.get("backgroundColor")));
+    }
+
+    private static Color parseBackgroundColor(final Object raw) {
+        if (raw instanceof String text) {
+            return parseHexColor(text);
+        }
+        if (raw instanceof Map<?, ?> map) {
+            for (Object key : map.keySet()) {
+                if (!(key instanceof String name)
+                        || (!name.equals("red")
+                                && !name.equals("green")
+                                && !name.equals("blue")
+                                && !name.equals("alpha"))) {
+                    throw new IllegalArgumentException("backgroundColor contains unsupported key: " + key);
+                }
+            }
+            float red = requiredUnitChannel(map, "red");
+            float green = requiredUnitChannel(map, "green");
+            float blue = requiredUnitChannel(map, "blue");
+            float alpha =
+                    map.containsKey("alpha") && map.get("alpha") != null ? requiredUnitChannel(map, "alpha") : 1.0f;
+            return new Color(red, green, blue, alpha);
+        }
+        throw new IllegalArgumentException(
+                "backgroundColor must be a #RRGGBB/#RRGGBBAA hex string or {red, green, blue, alpha?} object");
+    }
+
+    private static Color parseHexColor(final String raw) {
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("#")) {
+            throw new IllegalArgumentException("backgroundColor hex string must start with '#'");
+        }
+        String digits = trimmed.substring(1);
+        if (digits.length() != 6 && digits.length() != 8) {
+            throw new IllegalArgumentException("backgroundColor hex string must be #RRGGBB or #RRGGBBAA");
+        }
+        float red = parseHexByte(digits, 0) / 255.0f;
+        float green = parseHexByte(digits, 2) / 255.0f;
+        float blue = parseHexByte(digits, 4) / 255.0f;
+        float alpha = digits.length() == 8 ? parseHexByte(digits, 6) / 255.0f : 1.0f;
+        return new Color(red, green, blue, alpha);
+    }
+
+    private static int parseHexByte(final String digits, final int offset) {
+        int hi = Character.digit(digits.charAt(offset), 16);
+        int lo = Character.digit(digits.charAt(offset + 1), 16);
+        if (hi < 0 || lo < 0) {
+            throw new IllegalArgumentException("backgroundColor contains invalid hexadecimal digit");
+        }
+        return (hi << 4) | lo;
+    }
+
+    private static float requiredUnitChannel(final Map<?, ?> map, final String key) {
+        Object value = map.get(key);
+        if (!(value instanceof Number number)) {
+            throw new IllegalArgumentException("backgroundColor." + key + " must be a number in [0, 1]");
+        }
+        float channel = number.floatValue();
+        if (!Float.isFinite(channel) || channel < 0.0f || channel > 1.0f) {
+            throw new IllegalArgumentException("backgroundColor." + key + " must be between 0 and 1");
+        }
+        return channel;
     }
 }

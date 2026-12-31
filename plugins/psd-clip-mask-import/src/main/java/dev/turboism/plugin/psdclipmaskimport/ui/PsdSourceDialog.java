@@ -4,6 +4,7 @@ import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -17,8 +18,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.util.*;
 import java.util.concurrent.*;
 import javax.swing.*;
@@ -340,15 +339,7 @@ public final class PsdSourceDialog {
             refresh();
             dialog.setContentPane(body);
             dialog.getRootPane().setDefaultButton(confirm);
-            dialog.getRootPane()
-                    .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CANCEL_ACTION);
-            dialog.getRootPane().getActionMap().put(CANCEL_ACTION, new AbstractAction() {
-                @Override
-                public void actionPerformed(ActionEvent event) {
-                    finish(dialog, Choice.CLOSE);
-                }
-            });
+            SwingDialogShortcuts.installEscapeToDispose(dialog, CANCEL_ACTION, () -> finish(dialog, Choice.CLOSE));
             dialog.pack();
             dialog.setLocationRelativeTo(dialog.getOwner());
             return dialog;

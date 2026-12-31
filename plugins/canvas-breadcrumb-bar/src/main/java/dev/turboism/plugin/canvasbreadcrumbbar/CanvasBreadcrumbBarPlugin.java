@@ -1,5 +1,6 @@
 package dev.turboism.plugin.canvasbreadcrumbbar;
 
+import dev.turboism.plugin.canvasbreadcrumbbar.ui.CanvasBreadcrumbBarController;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;

@@ -76,7 +76,11 @@ val generateVerificationSources by
             rootProject.file("scripts/turboism_dev/json_io.py"),
             rootProject.file("scripts/turboism_dev/manifest_render_support.py"),
             rootProject.file("scripts/turboism_dev/manifest_renderer.py"),
+            rootProject.file("scripts/turboism_dev/record_manifest_renderer.py"),
+            rootProject.file("scripts/turboism_dev/selector_contract_renderer.py"),
             rootProject.file("scripts/turboism_dev/slice_catalog_renderer.py"),
+            rootProject.file("scripts/turboism_dev/special_manifest_renderer.py"),
+            rootProject.file("scripts/turboism_dev/tiered_manifest_renderer.py"),
             rootProject.file("scripts/turboism_dev/version_sets.py"),
             rootProject.file(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json"

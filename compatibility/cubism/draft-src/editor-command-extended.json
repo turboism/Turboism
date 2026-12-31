@@ -110,6 +110,84 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.atlas-auto-layout.cancel-flag.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.engine.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.engine.execute": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.item.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.page-state.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.page-state.get-container": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.set-allow-rotation": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.set-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.set-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.set-use-model-image-bounds": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.target.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.target.get-items": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.atlas-auto-layout.undo-manager.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.auto-yure-config": [
       {
         "versions": "5.1.00-5.3.05",
@@ -254,6 +332,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.caffine.ctor-awt": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.clipboard-blend-shape.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -297,6 +381,12 @@
       }
     ],
     "cubism.editor-command.extended.complete-pack.repaint-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.container-layer.add-child": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -530,6 +620,42 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.edit-layer-model-image.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.edit-layer-model-image.set-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.edit-layer-model-image.set-entry": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.edit-layer-model-image.set-model-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.auto-insert-all": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.editor-texture.auto-insert-none": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.editor-texture.auto-insert-visible": [
       {
         "versions": "5.0.00-5.3.05",
@@ -668,6 +794,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.layer-ref.get-transform-to-parent": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.main-frame.view-ctrl": [
       {
         "versions": "5.0.00-5.3.05",
@@ -693,6 +825,18 @@
       }
     ],
     "cubism.editor-command.extended.model-handler.validate-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-image-entry.get-model-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-image-entry.setup-transform": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1347,6 +1491,12 @@
       }
     ],
     "cubism.editor-command.extended.texture-atlas.get-lock-cached-atlas-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.texture-atlas.get-model-images": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

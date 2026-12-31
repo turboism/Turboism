@@ -249,9 +249,11 @@ final class NativePhysicsTransientAuditor {
         private TransientWaveform currentWaveform;
         private DrivenInputBinding[] currentDrivenParams;
         private float[] restValues;
+        private float[] inputTrace;
         private float[][] traces;
         private float[] frameSampleBuffer;
         private int frameCursor;
+        private List<Float> sampledInputTrace = List.of();
 
         // Current scenario state (release)
         private int currentRampFrames;
@@ -490,6 +492,7 @@ final class NativePhysicsTransientAuditor {
             for (int i = 0; i < currentOutputs.length; i++) {
                 restValues[i] = currentOutputs[i].defaultValue();
             }
+            inputTrace = new float[activeFrames];
             traces = new float[currentOutputs.length][activeFrames];
             frameCursor = 0;
             phase = warmup > 0 ? Phase.TRANSIENT_WARMUP : Phase.TRANSIENT_ACTIVE;
@@ -527,6 +530,7 @@ final class NativePhysicsTransientAuditor {
                     checkNotCancelled();
                 }
                 final float u = frameCursor < excitation ? currentWaveform.sample(frameCursor, excitation) : 0.0F;
+                inputTrace[frameCursor] = u * amplitude;
                 for (final DrivenInputBinding binding : currentDrivenParams) {
                     binding.applyNormalized(u, amplitude);
                 }
@@ -546,6 +550,9 @@ final class NativePhysicsTransientAuditor {
         }
 
         private void finalizeTransientScenario(final int excitation, final int decay) {
+            if (request.includeTrace() && inputTrace != null) {
+                sampledInputTrace = NativePhysicsTransientSupport.downsample(inputTrace, request.traceSampleInterval());
+            }
             for (int i = 0; i < currentOutputs.length; i++) {
                 final OutputChannelBinding meta = currentOutputs[i];
                 final PhysicsSimulatorService.TransientChannelMetric metric = computeTransientChannelMetric(
@@ -780,7 +787,14 @@ final class NativePhysicsTransientAuditor {
 
         private PhysicsSimulatorService.TransientSimulationResult buildResult() {
             return new PhysicsSimulatorService.TransientSimulationResult(
-                    true, TRANSIENT_FPS, totalSteps, violations.isEmpty(), violations, channelMetrics, releaseMetrics);
+                    true,
+                    TRANSIENT_FPS,
+                    totalSteps,
+                    violations.isEmpty(),
+                    violations,
+                    channelMetrics,
+                    releaseMetrics,
+                    sampledInputTrace);
         }
     }
 }

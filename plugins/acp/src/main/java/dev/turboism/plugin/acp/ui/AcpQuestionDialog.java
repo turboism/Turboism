@@ -1,6 +1,7 @@
 package dev.turboism.plugin.acp.ui;
 
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.AlphaComposite;
@@ -15,7 +16,6 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +27,6 @@ import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -36,7 +35,6 @@ import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
@@ -86,11 +84,7 @@ final class AcpQuestionDialog {
                 result.set(response);
                 dialog.dispose();
             });
-            dialog.getRootPane()
-                    .registerKeyboardAction(
-                            ignored -> dialog.dispose(),
-                            KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                            JComponent.WHEN_IN_FOCUSED_WINDOW);
+            SwingDialogShortcuts.installEscapeToDispose(dialog);
             dialog.setContentPane(session.root);
             dialog.getRootPane().setDefaultButton(session.primaryAction());
             dialog.pack();

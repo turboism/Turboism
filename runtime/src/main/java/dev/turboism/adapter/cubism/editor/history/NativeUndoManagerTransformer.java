@@ -17,7 +17,6 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -66,9 +65,9 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
     private static final String CALLBACK_METHOD = "test";
     private static final String CALLBACK_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
 
-    private static final String OBSERVE_CALLBACK_OWNER = "java/util/function/BiConsumer";
-    private static final String OBSERVE_CALLBACK_METHOD = "accept";
-    private static final String OBSERVE_CALLBACK_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String OBSERVE_CALLBACK_OWNER = UndoTransformerBytecodeSupport.BI_CONSUMER_OWNER;
+    private static final String OBSERVE_CALLBACK_METHOD = UndoTransformerBytecodeSupport.BI_CONSUMER_ACCEPT;
+    private static final String OBSERVE_CALLBACK_DESCRIPTOR = UndoTransformerBytecodeSupport.BI_CONSUMER_DESCRIPTOR;
 
     private static final String PALETTE_HOST_TABLE = "palette-host";
     private static final String NATIVE_UNDO_MANAGER_OWNER =
@@ -237,7 +236,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
         boolean needsCurrentPos = false;
         for (final MethodTarget target : targets) {
             Objects.requireNonNull(target, "target");
-            final String key = methodKey(target.methodName(), target.descriptor());
+            final String key = UndoTransformerBytecodeSupport.methodKey(target.methodName(), target.descriptor());
             if (map.put(key, target) != null) {
                 throw new IllegalArgumentException("duplicate method target: " + key);
             }
@@ -279,48 +278,24 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
             return null;
         }
         final int[] patched = {0};
-        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    private int classVersion;
-
-                    @Override
-                    public void visit(
-                            final int version,
-                            final int access,
-                            final String name,
-                            final String signature,
-                            final String superName,
-                            final String[] interfaces) {
-                        this.classVersion = version;
-                        super.visit(version, access, name, signature, superName, interfaces);
+        final byte[] rewritten = UndoTransformerBytecodeSupport.rewriteMethods(
+                reader,
+                loader,
+                (delegate, classVersion, key) -> {
+                    final MethodTarget target = targetsByKey.get(key);
+                    if (target == null) {
+                        return delegate;
                     }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, descriptor, signature, exceptions);
-                        final String key = methodKey(name, descriptor);
-                        final MethodTarget target = targetsByKey.get(key);
-                        if (target == null) {
-                            return delegate;
-                        }
-                        patched[0]++;
-                        final int scratchLocal = scan.maxLocalsByKey().getOrDefault(key, 0);
-                        return new HookedMethodVisitor(delegate, classVersion, target, scratchLocal);
-                    }
+                    patched[0]++;
+                    final int scratchLocal = scan.maxLocalsByKey().getOrDefault(key, 0);
+                    return new HookedMethodVisitor(delegate, classVersion, target, scratchLocal);
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (patched[0] != targetsByKey.size()) {
+                () -> patched[0] == targetsByKey.size());
+        if (rewritten == null) {
             return null;
         }
         successfulTransformations.incrementAndGet();
-        return writer.toByteArray();
+        return rewritten;
     }
 
     /** Counts emitted patches so installers verify retransformation actually applied. */
@@ -370,7 +345,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                             final String descriptor,
                             final String signature,
                             final String[] exceptions) {
-                        final String key = methodKey(name, descriptor);
+                        final String key = UndoTransformerBytecodeSupport.methodKey(name, descriptor);
                         if (!targetsByKey.containsKey(key)) {
                             return null;
                         }
@@ -533,58 +508,14 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                         NATIVE_UNDO_ENABLED_FIELD_DESCRIPTOR);
                 visitJumpInsn(Opcodes.IFEQ, done);
             }
-            final Label fallback = new Label();
-            final Label start = new Label();
-            final Label end = new Label();
-            final Label failure = new Label();
-            visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
-            visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, observeCallbackKey, OBSERVE_CALLBACK_OWNER, fallback);
-            visitVarInsn(Opcodes.ALOAD, 0);
-            visitVarInsn(Opcodes.ALOAD, 1);
-            visitMethodInsn(
-                    Opcodes.INVOKEINTERFACE,
-                    OBSERVE_CALLBACK_OWNER,
-                    OBSERVE_CALLBACK_METHOD,
-                    OBSERVE_CALLBACK_DESCRIPTOR,
-                    true);
-            visitJumpInsn(Opcodes.GOTO, end);
-            visitLabel(fallback);
-            visitInsn(Opcodes.POP);
-            visitLabel(end);
-            visitJumpInsn(Opcodes.GOTO, done);
-            visitLabel(failure);
-            // Exception handler clears operand stack; restore the verified true return value.
-            visitInsn(Opcodes.POP);
-            visitInsn(Opcodes.ICONST_1);
+            UndoTransformerBytecodeSupport.emitBiConsumerLocalArgsCallback(
+                    mv, classVersion, observeCallbackKey, 0, 1, true);
             visitLabel(done);
         }
 
         private void emitVoidReturnHook() {
-            final Label fallback = new Label();
-            final Label done = new Label();
-            final Label start = new Label();
-            final Label end = new Label();
-            final Label failure = new Label();
-            visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
-            visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, observeCallbackKey, OBSERVE_CALLBACK_OWNER, fallback);
-            visitVarInsn(Opcodes.ALOAD, 0);
-            visitLdcInsn(target.operationToken());
-            visitMethodInsn(
-                    Opcodes.INVOKEINTERFACE,
-                    OBSERVE_CALLBACK_OWNER,
-                    OBSERVE_CALLBACK_METHOD,
-                    OBSERVE_CALLBACK_DESCRIPTOR,
-                    true);
-            visitJumpInsn(Opcodes.GOTO, end);
-            visitLabel(fallback);
-            visitInsn(Opcodes.POP);
-            visitLabel(end);
-            visitJumpInsn(Opcodes.GOTO, done);
-            visitLabel(failure);
-            visitInsn(Opcodes.POP);
-            visitLabel(done);
+            UndoTransformerBytecodeSupport.emitBiConsumerTokenCallback(
+                    mv, classVersion, observeCallbackKey, 0, target.operationToken());
         }
 
         private void emitPositionChangedReturnHook() {
@@ -629,9 +560,5 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
             throw new IllegalStateException(
                     "bytecode contract '" + CONTRACT_ID + "' metadata." + key + " mismatch: " + value);
         }
-    }
-
-    private static String methodKey(final String name, final String descriptor) {
-        return name + descriptor;
     }
 }

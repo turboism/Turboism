@@ -1,9 +1,10 @@
 package dev.turboism.mapping.draft;
 
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.DurableWriteException;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 /**
  * The single filesystem publish step of the mapping review pipeline, isolated behind an interface
@@ -25,11 +26,26 @@ public interface AtomicMover {
     void move(Path source, Path target) throws IOException;
 
     /**
-     * @return a mover backed by the real filesystem, requesting an atomic replace; it fails rather
-     *     than silently degrading to a copy when the filesystem cannot move atomically
+     * @return a mover backed by {@link DurableFile}, requesting a strict atomic replace
+     *     ({@code WriteOptions.Atomicity.REQUIRED}); it fails rather than silently degrading to a
+     *     copy when the filesystem cannot move atomically
      */
     static AtomicMover system() {
-        return (source, target) ->
-                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        return (source, target) -> {
+            try {
+                DurableFile.at(target).adoptKeepingSource(source);
+            } catch (DurableWriteException exception) {
+                if (exception.getCause() instanceof AtomicMoveNotSupportedException atomic) {
+                    throw atomic;
+                }
+                if (exception.failure() == DurableWriteException.Failure.ATOMIC_REPLACE_UNAVAILABLE) {
+                    final AtomicMoveNotSupportedException atomic = new AtomicMoveNotSupportedException(
+                            source.toString(), target.toString(), exception.getMessage());
+                    atomic.initCause(exception);
+                    throw atomic;
+                }
+                throw exception;
+            }
+        };
     }
 }

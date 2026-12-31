@@ -38,6 +38,7 @@ include(
     "plugins:physics-editor-group-batch",
     "plugins:physics-gif-recorder",
     "plugins:physics-runtime-parameter-monitor",
+    "plugins:physics-step-response-diagnostics",
     "plugins:history-panel",
     "plugins:palette-flyout",
     "plugins:perf-stats",
@@ -64,6 +65,7 @@ include(
     "plugins:shared:io-utils",
     "plugins:shared:psd",
     "plugins:shared:settings-binding",
+    "plugins:shared:swing-utils",
     "testing:test-support",
     "testing:integration-tests",
 )

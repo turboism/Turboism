@@ -1,0 +1,32 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.physics-step-response-diagnostics",
+  "name": "Physics Step Response Diagnostics",
+  "version": "0.1.0",
+  "description": "Renders an event-driven 60Hz deterministic step-response diagnostics curve with peak saturation and settling time inside the Physics Simulator parameter panel.",
+  "entrypoints": [ "dev.turboism.plugin.physicsstepresponsediagnostics.PhysicsStepResponseDiagnosticsPlugin" ],
+  "turboismApi": "[0.70.19,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ ],
+  "capabilities": [ ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "physics", "simulation" ],
+  "category": "modeling"
+}

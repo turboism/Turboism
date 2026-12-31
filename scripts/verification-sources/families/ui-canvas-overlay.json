@@ -13,5 +13,14 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "bounding-box",
+    "className": "CanvasOverlayVerificationManifest",
+    "recordSlug": "ui-canvas-overlay",
+    "label": "canvas overlay",
+    "capabilityId": "cubism.editor-ui.canvas-overlay",
+    "includeAdapterSliceIdMethod": false,
+    "javadoc": "Runtime trust root for the Cubism canvas overlay verification slice."
   }
 }

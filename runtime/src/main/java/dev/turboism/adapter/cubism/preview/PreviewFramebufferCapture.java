@@ -34,6 +34,7 @@ final class PreviewFramebufferCapture implements RuntimePreviewSurfaceRegistry.C
     });
 
     private final Object drawable;
+    private final boolean includeAlpha;
     private final JoglBindings bindings;
     private final Object reader;
     private final Object runnableProxy;
@@ -42,16 +43,31 @@ final class PreviewFramebufferCapture implements RuntimePreviewSurfaceRegistry.C
     private final AtomicBoolean closed = new AtomicBoolean();
 
     static PreviewFramebufferCapture open(final Object panel) throws Exception {
+        return open(panel, true);
+    }
+
+    static PreviewFramebufferCapture open(final Object panel, final boolean includeAlpha) throws Exception {
         final Object wrapper = resolveViewPanel(panel);
-        return new PreviewFramebufferCapture(wrapper, resolveDrawable(wrapper));
+        return new PreviewFramebufferCapture(wrapper, resolveDrawable(wrapper), includeAlpha);
     }
 
     PreviewFramebufferCapture(final Object wrapper, final Object drawable) throws Exception {
+        this(wrapper, drawable, true);
+    }
+
+    PreviewFramebufferCapture(final Object wrapper, final Object drawable, final boolean includeAlpha)
+            throws Exception {
         this.drawable = Objects.requireNonNull(drawable, "drawable");
+        this.includeAlpha = includeAlpha;
         this.bindings = JOGL_BINDINGS.get(drawable.getClass()).requireReady();
         final Object profile = invoke(wrapper, "getGlProfile");
-        this.reader = bindings.newReader(profile);
+        this.reader = bindings.newReader(profile, includeAlpha);
         this.runnableProxy = bindings.newRunnableProxy(this::handleRunnableCallback);
+    }
+
+    @Override
+    public boolean includesAlpha() {
+        return includeAlpha;
     }
 
     @Override
@@ -284,9 +300,9 @@ final class PreviewFramebufferCapture implements RuntimePreviewSurfaceRegistry.C
             return this;
         }
 
-        Object newReader(final Object profile) throws Exception {
+        Object newReader(final Object profile, final boolean includeAlpha) throws Exception {
             try {
-                return readerConstructor.invoke(profile, false);
+                return readerConstructor.invoke(profile, includeAlpha);
             } catch (Exception failure) {
                 throw failure;
             } catch (Throwable failure) {

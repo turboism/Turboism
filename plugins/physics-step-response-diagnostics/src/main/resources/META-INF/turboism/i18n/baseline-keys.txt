@@ -1,0 +1,11 @@
+diagnostics.graph-tooltip
+diagnostics.no-outputs
+diagnostics.recalculate
+diagnostics.recalculate-tooltip
+diagnostics.simulating
+diagnostics.title
+diagnostics.tooltip
+diagnostics.unavailable
+diagnostics.unselected
+plugin.description
+plugin.name

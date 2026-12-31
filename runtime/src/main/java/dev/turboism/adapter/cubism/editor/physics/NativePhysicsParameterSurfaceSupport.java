@@ -221,6 +221,17 @@ final class NativePhysicsParameterSurfaceSupport {
         return label;
     }
 
+    static Object createGraphHost(final ClassLoader loader, final PhysicsResponseGraphCanvas canvas) {
+        final Object host = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
+        invoke(host, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
+        final Object swingContainer = invoke(host, C_WIDGET_GET_COMPONENT);
+        if (swingContainer instanceof Container container) {
+            container.setLayout(new java.awt.BorderLayout());
+            container.add(canvas, java.awt.BorderLayout.CENTER);
+        }
+        return host;
+    }
+
     static Object toCColor(final ClassLoader loader, final Color color) {
         return newInstance(type(loader, C_COLOR_CLASS), new Class<?>[] {Color.class}, color);
     }

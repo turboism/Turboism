@@ -802,19 +802,18 @@ public final class PluginMarketService implements AutoCloseable {
         return id;
     }
 
-    private void reportDownloadAsync(final String pluginId) {
+    private void reportDownloadAsync(final String pluginId, final String version) {
         try {
             CompletableFuture.runAsync(
                     () -> {
                         try {
-                            metricsClient.recordDownload(pluginId);
+                            metricsClient.recordDownload(pluginId, version, resolveMetricsClientId());
                         } catch (IOException | RuntimeException ignored) {
                             // Metrics reporting must never fail or delay plugin installation.
                         }
                     },
                     metricsExecutor);
         } catch (RejectedExecutionException ignored) {
-            // A saturated or closed metrics lane drops reports instead of affecting installs.
         }
     }
 
@@ -1087,7 +1086,6 @@ public final class PluginMarketService implements AutoCloseable {
 
         try {
             client.downloadArtifact(release.artifact(), tempDownload, control, progress);
-            reportDownloadAsync(plugin.id());
         } catch (IOException downloadError) {
             TempFiles.deleteQuietly(tempDownload);
             final String code =
@@ -1165,7 +1163,7 @@ public final class PluginMarketService implements AutoCloseable {
             final boolean wasInstalled) {
         final String pluginId = plugin.id();
         if (pending.recoveryRequired()) {
-            return stageForRestart(prepared);
+            return stageForRestart(prepared, plugin.id(), release.version());
         }
         boolean pendingForPlugin = false;
         try {
@@ -1180,14 +1178,14 @@ public final class PluginMarketService implements AutoCloseable {
                 pendingForPlugin = true;
             }
         } catch (RuntimeException invalid) {
-            return stageForRestart(prepared);
+            return stageForRestart(prepared, plugin.id(), release.version());
         }
         final boolean isPythonZip = prepared.isPythonZip();
         final InstalledPluginResolver.ResolvedInstallation resolved;
         try {
             resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
         } catch (IOException | RuntimeException resolutionFailure) {
-            return stageForRestart(prepared);
+            return stageForRestart(prepared, plugin.id(), release.version());
         }
         final Path canonicalTarget = isPythonZip
                 ? pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId))
@@ -1238,6 +1236,7 @@ public final class PluginMarketService implements AutoCloseable {
                     }
                     if (result.succeeded()) {
                         pending.completeHotApply(prepared);
+                        reportDownloadAsync(pluginId, release.version());
                         return OperationResult.accepted(
                                 "PLUGIN_HOT_APPLIED", "Plugin installed and applied immediately.");
                     }
@@ -1255,7 +1254,7 @@ public final class PluginMarketService implements AutoCloseable {
                 deleteTempDirectoryQuietly(extractTempDir);
             }
         }
-        return stageForRestart(prepared);
+        return stageForRestart(prepared, plugin.id(), release.version());
     }
 
     private static void deleteTempDirectoryQuietly(final Path directory) {
@@ -1271,9 +1270,10 @@ public final class PluginMarketService implements AutoCloseable {
         return OperationResult.rejected("PLUGIN_DOWNLOAD_CANCELLED", "Plugin installation cancelled before commit.");
     }
 
-    private OperationResult stageForRestart(final PreparedPluginJar prepared) {
+    private OperationResult stageForRestart(final PreparedPluginJar prepared, final String id, final String ver) {
         final var staged = pending.stage(prepared);
         if (staged.accepted()) {
+            reportDownloadAsync(id, ver);
             return OperationResult.accepted(
                     staged.code(), "Plugin installation is pending; restart Cubism to apply it.");
         }
