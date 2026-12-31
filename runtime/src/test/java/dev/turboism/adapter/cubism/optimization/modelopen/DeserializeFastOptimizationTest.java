@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.objectweb.asm.Opcodes.ACC_ABSTRACT;
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
+import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SUPER;
@@ -609,6 +611,10 @@ final class DeserializeFastOptimizationTest {
      * reflection path without adding {@code kotlin-reflect} to test dependencies.
      */
     private static final class StubKotlinReflectLoader extends ClassLoader {
+        private static final String KPROPERTY_NAME = "kotlin.reflect.KProperty";
+        private static final String KPROPERTY_INTERNAL = "kotlin/reflect/KProperty";
+        private static final String KMUTABLE_PROPERTY_NAME = "kotlin.reflect.KMutableProperty";
+        private static final String KMUTABLE_PROPERTY_INTERNAL = "kotlin/reflect/KMutableProperty";
         private static final String MAPPING_NAME = "kotlin.reflect.jvm.ReflectJvmMapping";
         private static final String MAPPING_INTERNAL = "kotlin/reflect/jvm/ReflectJvmMapping";
         private static final String TOKEN_NAME = "dev.turboism.test.StubKPropertyToken";
@@ -620,14 +626,48 @@ final class DeserializeFastOptimizationTest {
 
         StubKotlinReflectLoader() {
             super(DeserializeFastOptimizationTest.class.getClassLoader());
+            final byte[] kPropertyBytes = buildInterface(KPROPERTY_INTERNAL, null);
+            defineClass(KPROPERTY_NAME, kPropertyBytes, 0, kPropertyBytes.length);
+            final byte[] kMutablePropertyBytes =
+                    buildInterface(KMUTABLE_PROPERTY_INTERNAL, new String[] {KPROPERTY_INTERNAL});
+            defineClass(KMUTABLE_PROPERTY_NAME, kMutablePropertyBytes, 0, kMutablePropertyBytes.length);
             final byte[] mappingBytes = buildReflectJvmMappingStub();
             defineClass(MAPPING_NAME, mappingBytes, 0, mappingBytes.length);
-            final byte[] tokenBytes = buildMinimalClass(TOKEN_INTERNAL);
+            final byte[] tokenBytes = buildImplementingClass(TOKEN_INTERNAL, KMUTABLE_PROPERTY_INTERNAL);
             this.tokenClass = defineClass(TOKEN_NAME, tokenBytes, 0, tokenBytes.length);
         }
 
         Object newPropertyToken(final String ignoredLabel) throws Exception {
             return tokenClass.getDeclaredConstructor().newInstance();
+        }
+
+        private static byte[] buildInterface(final String internalName, final String[] superInterfaces) {
+            final ClassWriter cw = new ClassWriter(0);
+            cw.visit(
+                    V17,
+                    ACC_PUBLIC | ACC_ABSTRACT | ACC_INTERFACE,
+                    internalName,
+                    null,
+                    "java/lang/Object",
+                    superInterfaces);
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildImplementingClass(final String internalName, final String interfaceInternal) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC | ACC_FINAL | ACC_SUPER, internalName, null, "java/lang/Object", new String[] {
+                interfaceInternal
+            });
+            final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(ALOAD, 0);
+            ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitInsn(RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
         }
 
         private static byte[] buildReflectJvmMappingStub() {
@@ -637,7 +677,7 @@ final class DeserializeFastOptimizationTest {
             final MethodVisitor getSetter = cw.visitMethod(
                     ACC_PUBLIC | ACC_STATIC,
                     "getJavaSetter",
-                    "(Ljava/lang/Object;)Ljava/lang/reflect/Method;",
+                    "(Lkotlin/reflect/KMutableProperty;)Ljava/lang/reflect/Method;",
                     null,
                     null);
             getSetter.visitCode();
@@ -655,7 +695,7 @@ final class DeserializeFastOptimizationTest {
             final MethodVisitor getField = cw.visitMethod(
                     ACC_PUBLIC | ACC_STATIC,
                     "getJavaField",
-                    "(Ljava/lang/Object;)Ljava/lang/reflect/Field;",
+                    "(Lkotlin/reflect/KProperty;)Ljava/lang/reflect/Field;",
                     null,
                     null);
             getField.visitCode();

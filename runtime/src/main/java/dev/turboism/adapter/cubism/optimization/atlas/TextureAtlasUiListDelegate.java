@@ -5,18 +5,18 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,6 +35,7 @@ import org.objectweb.asm.Opcodes;
  */
 public final class TextureAtlasUiListDelegate {
 
+    private static final String TABLE = "texture-atlas-ui-list";
     private static final String CONTRACT_ID = "atlas-ui-list";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
@@ -181,18 +182,6 @@ public final class TextureAtlasUiListDelegate {
         }
     }
 
-    private static MethodHandle unreflectGetter(final Field field, final MethodType shape)
-            throws IllegalAccessException {
-        try {
-            return MethodHandles.publicLookup().unreflectGetter(field).asType(shape);
-        } catch (IllegalAccessException nonPublicOwner) {
-            if (!field.trySetAccessible()) {
-                throw nonPublicOwner;
-            }
-            return MethodHandles.lookup().unreflectGetter(field).asType(shape);
-        }
-    }
-
     private static MethodHandle unreflectConstructor(final Constructor<?> ctor, final MethodType shape)
             throws IllegalAccessException {
         try {
@@ -215,24 +204,14 @@ public final class TextureAtlasUiListDelegate {
                 if (!MODEL_SOURCE_CLASS.equals(modelSourceClass.getName())) {
                     return Optional.empty();
                 }
-                final Method getTexMgr = HostHandleBinder.publicMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
-                final Class<?> texMgrClass = getTexMgr.getReturnType();
-                final Method getAtlases = HostHandleBinder.publicMethod(texMgrClass, METHOD_GET_ATLASES);
-                final ClassLoader loader = modelSourceClass.getClassLoader();
-                final Class<?> atlasClass =
-                        loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-                final Class<?> entryClass = loader.loadClass(
-                        "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry");
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(TABLE, modelSourceClass.getClassLoader());
                 return Optional.of(new ConfirmMapHost(
-                        unreflectMethod(getTexMgr, UNARY_OBJECT),
-                        unreflectMethod(getAtlases, UNARY_ITERABLE),
-                        unreflectMethod(
-                                HostHandleBinder.publicMethod(atlasClass, METHOD_GET_ATLAS_IMAGES), UNARY_ITERABLE),
-                        unreflectMethod(HostHandleBinder.publicMethod(entryClass, METHOD_ENTRY_GUID), UNARY_OBJECT)));
-            } catch (ReflectiveOperationException
-                    | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException failure) {
+                        binder.virtual(modelSourceClass, "modelSource.getTextureManager", UNARY_OBJECT),
+                        binder.virtual("textureManager.getTextureAtlases", UNARY_ITERABLE),
+                        binder.virtual("textureAtlas.getModelImages", UNARY_ITERABLE),
+                        binder.virtual("modelImageEntry.getModelImageGuid", UNARY_OBJECT)));
+            } catch (HostHandles.HostMemberRefused | LinkageError | SecurityException failure) {
                 return Optional.empty();
             }
         }
@@ -277,28 +256,32 @@ public final class TextureAtlasUiListDelegate {
                 final ListBytecodeInfo info = inspectUiListBytecode(listClass);
                 if (info == null) return Optional.empty();
 
-                final Field dataModelField = accessibleField(listClass, FIELD_DATA_MODEL);
-                final Field comboField = accessibleField(listClass, FIELD_COMBO);
-                final Field allImagesField = accessibleField(listClass, FIELD_ALL_IMAGES);
-                final Field listWidgetField = accessibleField(listClass, FIELD_LIST_WIDGET);
-                final Field filterPartsField = optionalField(listClass, FIELD_FILTER_PARTS);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+                final MethodHandle dataModelGetter = binder.getter(listClass, "uiList.taeDataModel", UNARY_OBJECT);
+                final MethodHandle comboGetter = binder.getter(listClass, "uiList.comboSelector", UNARY_OBJECT);
+                final MethodHandle allImagesGetter = binder.getter(listClass, "uiList.allUsingModelImages", UNARY_LIST);
+                final MethodHandle listWidgetGetter = binder.getter(listClass, "uiList.listModelImage", UNARY_OBJECT);
+                final MethodHandle filterPartsHandle =
+                        binder.optionalGetter(listClass, "uiList.filterByParts", UNARY_LIST);
 
-                final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.SWITCH_CLASS);
-                final Field switchField = HostHandleBinder.declaredField(switchClass, FIELD_SWITCH_MAP);
-                final int[] switchMap = (int[]) switchField.get(null);
+                final int[] switchMap = (int[]) binder.getter("uiListSwitch.map", MethodType.methodType(int[].class))
+                        .invokeExact();
 
-                final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + OptimizationAtlasHostNames.ITEM_CLASS);
-                final Method itemImage = HostHandleBinder.publicMethod(itemClass, METHOD_ITEM_IMAGE);
-                final Class<?> modelImageClass = itemImage.getReturnType();
+                final MethodHandle itemImageHandle = binder.virtual("uiListItem.modelImage", UNARY_OBJECT);
+                final Class<?> modelImageClass =
+                        loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
                 final Method imageGuid = HostHandleBinder.publicMethod(modelImageClass, METHOD_MODEL_IMAGE_GUID);
 
                 final Class<?> listModelClass = loader.loadClass(LIST_MODEL_CLASS);
                 final Constructor<?> listModelCtor = HostHandleBinder.publicConstructor(listModelClass, List.class);
 
-                final Class<?> editLayerClass = loader.loadClass(EDIT_LAYER_CLASS);
-                final Method layerModelImage = HostHandleBinder.publicMethod(editLayerClass, METHOD_LAYER_MODEL_IMAGE);
+                final Class<?> editLayerClass = binder.loadClass("editLayer");
+                final MethodHandle layerModelImageHandle =
+                        binder.virtual(editLayerClass, "editLayer.getModelImage", UNARY_OBJECT);
 
-                final Class<?> dataModelClass = dataModelField.getType();
+                final Class<?> dataModelClass = loader.loadClass(DATA_MODEL_INTERNAL.replace('/', '.'));
+                final Class<?> comboClass = loader.loadClass("com.live2d.ui.control.CComboBox");
+                final Class<?> listWidgetClass = loader.loadClass("com.live2d.ui.control.CList");
                 final Method pagesMethod = HostHandleBinder.publicMethod(dataModelClass, info.pagesMethodName);
                 final Class<?> pageClass = loader.loadClass(info.pageInternalName.replace('/', '.'));
                 final Method containerLayerMethod =
@@ -315,18 +298,16 @@ public final class TextureAtlasUiListDelegate {
                 final Method selectionLayersMethod =
                         HostHandleBinder.publicMethod(selectionHolderMethod.getReturnType(), METHOD_SELECTED_LAYERS);
 
-                MethodHandle filterByPartsHandle = null;
                 MethodHandle dataModelSource = null;
                 MethodHandle allArtMeshes = null;
                 MethodHandle meshTexExt = null;
                 MethodHandle texExtInput = null;
                 MethodHandle inputGuid = null;
                 MethodHandle meshParentGuid = null;
-                if (filterPartsField != null) {
+                if (filterPartsHandle != null) {
                     if (info.modelSourceMethodName == null) {
                         return Optional.empty();
                     }
-                    filterByPartsHandle = unreflectGetter(filterPartsField, UNARY_LIST);
                     final Method dataModelSourceMethod =
                             HostHandleBinder.publicMethod(dataModelClass, info.modelSourceMethodName);
                     final Class<?> srcClass = dataModelSourceMethod.getReturnType();
@@ -349,28 +330,24 @@ public final class TextureAtlasUiListDelegate {
                 }
 
                 return Optional.of(new UiListHost(
-                        unreflectGetter(dataModelField, UNARY_OBJECT),
-                        unreflectGetter(comboField, UNARY_OBJECT),
-                        unreflectGetter(allImagesField, UNARY_LIST),
-                        unreflectGetter(listWidgetField, UNARY_OBJECT),
-                        filterByPartsHandle,
+                        dataModelGetter,
+                        comboGetter,
+                        allImagesGetter,
+                        listWidgetGetter,
+                        filterPartsHandle,
                         switchMap,
                         unreflectMethod(
-                                HostHandleBinder.publicMethod(comboField.getType(), METHOD_GET_SELECTED_ITEM),
-                                UNARY_OBJECT),
+                                HostHandleBinder.publicMethod(comboClass, METHOD_GET_SELECTED_ITEM), UNARY_OBJECT),
                         unreflectMethod(
-                                HostHandleBinder.publicMethod(
-                                        listWidgetField.getType(), METHOD_SET_MODEL, listModelClass),
+                                HostHandleBinder.publicMethod(listWidgetClass, METHOD_SET_MODEL, listModelClass),
                                 BINARY_VOID),
-                        unreflectMethod(
-                                HostHandleBinder.publicMethod(listWidgetField.getType(), METHOD_REPAINT), UNARY_VOID),
+                        unreflectMethod(HostHandleBinder.publicMethod(listWidgetClass, METHOD_REPAINT), UNARY_VOID),
                         unreflectConstructor(listModelCtor, LIST_CTOR),
-                        unreflectMethod(itemImage, UNARY_OBJECT),
+                        itemImageHandle,
                         unreflectMethod(imageGuid, UNARY_OBJECT),
-                        unreflectMethod(
-                                HostHandleBinder.publicMethod(listClass, METHOD_IS_VISIBLE, itemClass), BINARY_BOOLEAN),
+                        binder.virtual(listClass, "uiList.isVisible", BINARY_BOOLEAN),
                         editLayerClass,
-                        unreflectMethod(layerModelImage, UNARY_OBJECT),
+                        layerModelImageHandle,
                         unreflectMethod(pagesMethod, UNARY_LIST),
                         unreflectMethod(containerLayerMethod, UNARY_OBJECT),
                         unreflectMethod(childrenMethod, UNARY_OBJECT_ARRAY),
@@ -384,11 +361,8 @@ public final class TextureAtlasUiListDelegate {
                         texExtInput,
                         inputGuid,
                         meshParentGuid));
-            } catch (ReflectiveOperationException
-                    | IOException
-                    | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException failure) {
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return Optional.empty();
             }
         }
@@ -516,18 +490,6 @@ public final class TextureAtlasUiListDelegate {
                 }
             }
             return matched;
-        }
-
-        private static Field accessibleField(final Class<?> owner, final String name) throws NoSuchFieldException {
-            return HostHandleBinder.declaredField(owner, name);
-        }
-
-        private static Field optionalField(final Class<?> owner, final String name) {
-            try {
-                return accessibleField(owner, name);
-            } catch (NoSuchFieldException absent) {
-                return null;
-            }
         }
     }
 

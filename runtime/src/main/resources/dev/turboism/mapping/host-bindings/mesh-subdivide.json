@@ -1,0 +1,81 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "editableMesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "coordType": "@doc.CoordType",
+    "coordTypeCompanion": "@doc.CoordType.a",
+    "gVector2": "@graphics3d.type.GVector2"
+  },
+  "bindings": {
+    "coordType.companion": {
+      "owner": "@class:coordType",
+      "kind": "getter",
+      "member": "Companion",
+      "descriptor": "Lcom/live2d/doc/CoordType$a;"
+    },
+    "coordTypeCompanion.model": {
+      "owner": "@class:coordTypeCompanion",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/doc/CoordType;"
+    },
+    "gVector2.ctor": {
+      "owner": "@class:gVector2",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(FF)V"
+    },
+    "editableMesh.getGlPositions": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "getGlPositions",
+      "descriptor": "()[F"
+    },
+    "editableMesh.getGlIndicesDefault": {
+      "owner": "@class:editableMesh",
+      "kind": "staticCall",
+      "member": "getGlIndices$default",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/j/a;ZILjava/lang/Object;)[I",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/h/a;ZILjava/lang/Object;)[I"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/i/a;ZILjava/lang/Object;)[I"
+        }
+      }
+    },
+    "editableMesh.removeAllPoints": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "removeAllPoints",
+      "descriptor": "()V"
+    },
+    "editableMesh.removeAllEdges": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "removeAllEdges",
+      "descriptor": "()V"
+    },
+    "editableMesh.initByIndices": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "initByIndices",
+      "descriptor": "([F[ILcom/live2d/doc/CoordType;)V"
+    },
+    "editableMesh.setPositionUpdated": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "setPositionUpdated",
+      "descriptor": "()V"
+    },
+    "editableMesh.setEdgeUpdated": {
+      "owner": "@class:editableMesh",
+      "kind": "virtual",
+      "member": "setEdgeUpdated",
+      "descriptor": "()V"
+    }
+  }
+}

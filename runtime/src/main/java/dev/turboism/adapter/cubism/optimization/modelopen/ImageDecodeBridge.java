@@ -69,6 +69,7 @@ public final class ImageDecodeBridge {
     private static final String METHOD_GET_GUID = "getGuid";
     private static final String METHOD_GET_MODEL_IMAGE_GUID = "getModelImageGuid";
     private static final String METHOD_GET_MODEL_IMAGE_OR_NULL = "getModelImageOrNull";
+    private static final String METHOD_GET_MODEL_IMAGE = "getModelImage";
     private static final String FIELD_MODEL_IMAGE_GUID = "_modelImageGuid";
     private static final String METHOD_GET_FILTERED_IMAGE = "getFilteredImage";
     private static final String FIELD_FILTERED_IMAGE = hostSymbol("modelImage.filteredImageField");
@@ -1208,14 +1209,10 @@ public final class ImageDecodeBridge {
                 && modelImageClass.isAssignableFrom(nullableGetter.type().returnType())) {
             return nullableGetter;
         }
-        for (final Method method : inputDataClass.getMethods()) {
-            if (method.getParameterCount() == 0 && modelImageClass.isAssignableFrom(method.getReturnType())) {
-                try {
-                    return MethodHandles.publicLookup().unreflect(method);
-                } catch (final IllegalAccessException | RuntimeException ignored) {
-                    // Continue scanning remaining getters.
-                }
-            }
+        final MethodHandle directGetter = resolveZeroArgMethod(inputDataClass, METHOD_GET_MODEL_IMAGE);
+        if (directGetter != null
+                && modelImageClass.isAssignableFrom(directGetter.type().returnType())) {
+            return directGetter;
         }
         return null;
     }
