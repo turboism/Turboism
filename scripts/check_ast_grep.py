@@ -39,6 +39,12 @@ TIMER_RULE_IDS = frozenset(
         "no-sleep-polling-loop",
     }
 )
+ZERO_EXEMPTION_TIMER_RULE_IDS = frozenset(
+    {
+        "no-java-util-timer",
+        "no-repeating-swing-timer",
+    }
+)
 REQUIRED_TIMER_RULE_FILES = (
     "core/*/src/main/java/**/*.java",
     "runtime/src/tooling/java/**/*.java",
@@ -242,6 +248,11 @@ def _load_ignore_allowlist(root: Path) -> tuple[dict[tuple[str, str], int], list
             )
             continue
         key = (rel_file.strip(), rule.strip())
+        if key[1] in ZERO_EXEMPTION_TIMER_RULE_IDS:
+            errors.append(
+                f"{IGNORE_ALLOWLIST_PATH}: ast-grep-ignore exemptions are forbidden for rule '{key[1]}' ({key[0]})"
+            )
+            continue
         if key in allowed:
             errors.append(f"{IGNORE_ALLOWLIST_PATH}: duplicate entry for {key[0]} [{key[1]}]")
             continue
@@ -283,6 +294,12 @@ def check_ignore_ratchet(root: Path = ROOT) -> list[str]:
                     )
                     continue
                 for rule_id in (part.strip() for part in match.group(1).split(",") if part.strip()):
+                    if rule_id in ZERO_EXEMPTION_TIMER_RULE_IDS:
+                        errors.append(
+                            f"ast-grep-ignore exemption is forbidden for rule '{rule_id}' in "
+                            f"{relative}:{directive_line}"
+                        )
+                        continue
                     observed[(relative, rule_id)] += 1
 
     all_keys = sorted(set(observed) | set(allowed))
