@@ -831,9 +831,21 @@ final class ProjectedTrack
             final AnimationLipSyncEffect.VolumeType volumeType,
             final OptionalInt startFrame,
             final OptionalInt endFrame,
+            final int frameStep,
+            final boolean fitCurve) {
+        return ProjectedTrackEffectsSupport.bakeLipSyncKeyframes(
+                this, soundTrackGuid, volumeType, startFrame, endFrame, frameStep, fitCurve);
+    }
+
+    @Override
+    public int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
             final int frameStep) {
         return ProjectedTrackEffectsSupport.bakeLipSyncKeyframes(
-                this, soundTrackGuid, volumeType, startFrame, endFrame, frameStep);
+                this, soundTrackGuid, volumeType, startFrame, endFrame, frameStep, true);
     }
 
     @Override

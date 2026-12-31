@@ -79,6 +79,77 @@ public final class VerifiedAnimationLipSyncAliases {
     public static final String ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE =
             "cubism.editor-command.animation.mutable-sequence.force-update";
 
+    /** Selector alias for {@code CMutableSequence.Companion}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_COMPANION =
+            "cubism.editor-command.animation.mutable-sequence.companion";
+
+    /** Selector alias for {@code CMutableSequence$a.a(CMutableSequence, Progress)} Bezier curve fitting. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_OPTIMIZE_CURVE =
+            "cubism.editor-command.animation.mutable-sequence.optimize-curve";
+
+    /** Selector alias for {@code CMutableSequence(CMvAttrF, double)} constructor. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_CREATE =
+            "cubism.editor-command.animation.mutable-sequence.create";
+
+    /** Selector alias for {@code CMutableSequence.clear()}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_CLEAR =
+            "cubism.editor-command.animation.mutable-sequence.clear";
+
+    /** Selector alias for {@code CMutableSequence.getPoints()}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_POINTS =
+            "cubism.editor-command.animation.mutable-sequence.points";
+
+    /** Selector alias for {@code CMutableSequence.getPoint(int)}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_POINT =
+            "cubism.editor-command.animation.mutable-sequence.point";
+
+    /** Selector alias for {@code CMutableSequence.getCurveType(int)}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_CURVE_TYPE =
+            "cubism.editor-command.animation.mutable-sequence.curve-type";
+
+    /** Selector alias for {@code CMutableSequence.setCurveType(int, CCurveType)}. */
+    public static final String ANIMATION_MUTABLE_SEQUENCE_SET_CURVE_TYPE =
+            "cubism.editor-command.animation.mutable-sequence.set-curve-type";
+
+    /** Selector alias for {@code CBezierPt.getPos()}. */
+    public static final String ANIMATION_BEZIER_POINT_POS = "cubism.editor-command.animation.bezier-point.pos";
+
+    /** Selector alias for {@code CBezierPt.getValue()}. */
+    public static final String ANIMATION_BEZIER_POINT_VALUE = "cubism.editor-command.animation.bezier-point.value";
+
+    /** Selector alias for {@code CBezierPt.getPrev$cubism()}. */
+    public static final String ANIMATION_BEZIER_POINT_PREV = "cubism.editor-command.animation.bezier-point.prev";
+
+    /** Selector alias for {@code CBezierPt.getNext$cubism()}. */
+    public static final String ANIMATION_BEZIER_POINT_NEXT = "cubism.editor-command.animation.bezier-point.next";
+
+    /** Selector alias for {@code CBezierCtrlPt.getPosF()}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_POS =
+            "cubism.editor-command.animation.bezier-ctrl-point.pos";
+
+    /** Selector alias for {@code CBezierCtrlPt.getDoubleValue()}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_VALUE =
+            "cubism.editor-command.animation.bezier-ctrl-point.value";
+
+    /** Selector alias for {@code CBezierCtrlPt.isCorner$cubism()}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_CORNER =
+            "cubism.editor-command.animation.bezier-ctrl-point.corner";
+
+    /** Selector alias for {@code CBezierCtrlPt.setPosF(float)}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_SET_POS =
+            "cubism.editor-command.animation.bezier-ctrl-point.set-pos";
+
+    /** Selector alias for {@code CBezierCtrlPt.setDoubleValue$cubism(double)}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_SET_VALUE =
+            "cubism.editor-command.animation.bezier-ctrl-point.set-value";
+
+    /** Selector alias for {@code CBezierCtrlPt.setCorner$cubism(boolean)}. */
+    public static final String ANIMATION_BEZIER_CTRL_POINT_SET_CORNER =
+            "cubism.editor-command.animation.bezier-ctrl-point.set-corner";
+
+    /** Selector alias for {@code SimpleUndo(String, ICopyable, a)} constructor. */
+    public static final String ANIMATION_SIMPLE_UNDO_CREATE = "cubism.editor-command.animation.simple-undo.create";
+
     /** Selector alias for {@code CMvEffect_LipSync} track-output volume type constant. */
     public static final String ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT =
             "cubism.editor-command.animation.lipsync.volume-type-track-output";

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.52` |
+| Version | `0.68.53` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -712,9 +712,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.52
+### 0.68.53
 
 - Complete native `NIZIMA` dual-resolution three-bundle MOC export (`export.zip`, `preview.zip`, `original.zip`) in `turboism.export.moc.plan` / `execute` with `settings.nizimaModelName` and `settings.nizimaPreviewTextureScale`, saved `.cmo3` availability checks, unified dual-resolution pixel budgets, and `MOC_NIZIMA_PACKAGE` manifest output while preserving `SDK` mode unchanged.
+
+### 0.68.52
+
+- Expose the optional `fitCurve` (default `true`) and baking options on the parameterized `lipsync` command contract to support native Bezier curve fitting and raw-frame baking modes.
 
 ### 0.68.51
 
