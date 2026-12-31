@@ -716,6 +716,11 @@
   }, {
     "targetType": "MORPH_TARGET",
     "changeOperation": "SET",
+    "property": "parameterGuid",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "MORPH_TARGET",
+    "changeOperation": "SET",
     "property": "keyValue",
     "operation": "UPDATE_BLEND_SHAPE_KEYFORM"
   }, {

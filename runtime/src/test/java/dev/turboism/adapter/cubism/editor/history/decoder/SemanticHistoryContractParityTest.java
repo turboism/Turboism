@@ -2094,6 +2094,7 @@ class SemanticHistoryContractParityTest {
         channels.put(
                 "MorphTargetUndoDecoder.java",
                 List.of(
+                        new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "parameterGuid"),
                         new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "keyValue"),
                         new DecodedPropertyChannel("MORPH_TARGET", HistoryChange.Operation.SET, "baseParameterMap")));
         channels.put(
