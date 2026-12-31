@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.50
+version: 0.68.51
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.50` |
+| バージョン | `0.68.51` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -665,10 +665,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
+### 0.68.51
+
+- `turboism.documents.export_physics_settings` に任意の `ignorePhysicsFps` パラメータを追加し、任意の `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 16 進文字列または正規化 RGBA オブジェクト）を指定できる `turboism.documents.export_model_as_png` および `turboism.documents.export_model_as_psd` ツールを追加しました。
+
 ### 0.68.50
 
 - `turboism.motion_sync.apply`（`operation="bake"`）の入力スキーマに `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）および `target`（`animationName`、`sceneGuid`、`trackGuid`）を明示し、ネイティブのカーブフィッティング・線形簡略化およびトラック／シーン／ワークエリア境界同期と整合させました。
-- `turboism.documents.export_physics_settings` に任意の `ignorePhysicsFps` パラメータを追加し、任意の `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 16 進文字列または正規化 RGBA オブジェクト）を指定できる `turboism.documents.export_model_as_png` および `turboism.documents.export_model_as_psd` ツールを追加しました。
 
 ### 0.68.49
 
