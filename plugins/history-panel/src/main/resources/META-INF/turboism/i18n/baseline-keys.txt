@@ -658,6 +658,7 @@ history.value.mesh.stroked-paths
 history.value.mesh.target-meshes
 history.value.mesh.topology
 history.value.mesh.weight-info
+history.value.movie-effect.visual-summary
 history.value.movie-scene.fade
 history.value.movie-track.bounds
 history.value.movie.loop
@@ -688,6 +689,7 @@ history.value.sprite.atlas-uv
 history.value.sprite.density
 history.value.sprite.magnification
 history.value.stroke-opacity
+history.value.text-layer.summary
 history.value.texture-count
 history.value.texture-input.summary
 history.value.texture-uv.profile

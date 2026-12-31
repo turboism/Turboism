@@ -361,6 +361,10 @@ final class SwingUndoDecoderSupport {
                 readSummaryMember(resolver, group, "ddc", value).flatMap(ddc -> formatValue(resolver, ddc, depth + 1));
             case "relocator-source-layer" -> formatRelocatorSourceLayer(resolver, group, value, depth);
             case "layer-ref" -> formatLayerRef(resolver, group, value, depth);
+            case "movie-effect-visual-state" -> formatMovieEffectVisualState(resolver, group, value, depth);
+            case "mv-attr-pt" -> formatMvAttrPt(resolver, group, value);
+            case "mv-attr-f" -> formatMvAttrF(resolver, group, value);
+            case "text-layer" -> formatTextLayer(resolver, group, value, depth);
             default -> {
                 for (final StaticSelector selector : group.members().values()) {
                     final Optional<String> formatted =
@@ -613,6 +617,162 @@ final class SwingUndoDecoderSupport {
                 visible.orElse(unknown),
                 editable.orElse(unknown),
                 transform.orElse(unknown)));
+    }
+
+    private static Optional<String> formatMovieEffectVisualState(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> xy =
+                readSummaryMember(resolver, group, "xy", value).flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> scaleX = readSummaryMember(resolver, group, "scale-x", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> scaleY = readSummaryMember(resolver, group, "scale-y", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> rotate = readSummaryMember(resolver, group, "rotate", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> anchorXy = readSummaryMember(resolver, group, "anchor-xy", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> shear = readSummaryMember(resolver, group, "shear", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        if (xy.isEmpty()
+                && scaleX.isEmpty()
+                && scaleY.isEmpty()
+                && rotate.isEmpty()
+                && anchorXy.isEmpty()
+                && shear.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "MOVIE_EFFECT_VISUAL_SUMMARY",
+                xy.orElse(unknown),
+                scaleX.orElse(unknown),
+                scaleY.orElse(unknown),
+                rotate.orElse(unknown),
+                anchorXy.orElse(unknown),
+                shear.orElse(unknown)));
+    }
+
+    private static Optional<String> formatMvAttrPt(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<String> xRange = formatFiniteRange(
+                readFiniteNumber(resolver, group, "cur-min-x", value),
+                readFiniteNumber(resolver, group, "cur-max-x", value));
+        final Optional<String> yRange = formatFiniteRange(
+                readFiniteNumber(resolver, group, "cur-min-y", value),
+                readFiniteNumber(resolver, group, "cur-max-y", value));
+        final Optional<Integer> keyFrames = readKeyFrameCount(resolver, group, value);
+        final String coords;
+        if (xRange.isPresent() && yRange.isPresent()) {
+            coords = "(" + xRange.orElseThrow() + "," + yRange.orElseThrow() + ")";
+        } else if (xRange.isPresent()) {
+            coords = "(" + xRange.orElseThrow() + ",?)";
+        } else if (yRange.isPresent()) {
+            coords = "(?," + yRange.orElseThrow() + ")";
+        } else {
+            coords = "";
+        }
+        if (!coords.isEmpty()) {
+            final String withKeys = keyFrames
+                    .filter(count -> count > 0)
+                    .map(count -> coords + " [" + count + "]")
+                    .orElse(coords);
+            return optionalText(withKeys, MAX_VALUE_LENGTH);
+        }
+        return keyFrames
+                .filter(count -> count > 0)
+                .map(count -> HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(count)));
+    }
+
+    private static Optional<String> formatMvAttrF(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<String> range = formatFiniteRange(
+                readFiniteNumber(resolver, group, "cur-min", value),
+                readFiniteNumber(resolver, group, "cur-max", value));
+        final Optional<Integer> keyFrames = readKeyFrameCount(resolver, group, value);
+        if (range.isPresent()) {
+            final String formatted = range.orElseThrow();
+            final String withKeys = keyFrames
+                    .filter(count -> count > 0)
+                    .map(count -> formatted + " [" + count + "]")
+                    .orElse(formatted);
+            return optionalText(withKeys, MAX_VALUE_LENGTH);
+        }
+        return keyFrames
+                .filter(count -> count > 0)
+                .map(count -> HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(count)));
+    }
+
+    private static Optional<String> formatTextLayer(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> text =
+                readSummaryMember(resolver, group, "text", value).flatMap(v -> optionalText(v, 48));
+        final Optional<String> fontSize =
+                readFiniteNumber(resolver, group, "font-size", value).map(SwingUndoDecoderSupport::formatNumber);
+        final Optional<String> strokeWidth =
+                readFiniteNumber(resolver, group, "stroke-width", value).map(SwingUndoDecoderSupport::formatNumber);
+        final Optional<String> textAlign = readSummaryMember(resolver, group, "text-align", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(align -> Integer.toString(align.intValue()));
+        final Optional<String> verticalLine = readSummaryMember(resolver, group, "vertical-line", value)
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast)
+                .map(HistoryVocabulary::encodeBoolean);
+        final Optional<String> fillColor = readSummaryMember(resolver, group, "fill-color", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> drawColor = readSummaryMember(resolver, group, "draw-color", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        if (text.isEmpty()
+                && fontSize.isEmpty()
+                && strokeWidth.isEmpty()
+                && textAlign.isEmpty()
+                && verticalLine.isEmpty()
+                && fillColor.isEmpty()
+                && drawColor.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "TEXT_LAYER_SUMMARY",
+                text.orElse(unknown),
+                fontSize.orElse(unknown),
+                strokeWidth.orElse(unknown),
+                textAlign.orElse(unknown),
+                verticalLine.orElse(unknown),
+                fillColor.orElse(unknown),
+                drawColor.orElse(unknown)));
+    }
+
+    private static Optional<Double> readFiniteNumber(
+            final VerifiedMemberResolver resolver,
+            final SummaryGroup group,
+            final String memberSlug,
+            final Object value) {
+        return readSummaryMember(resolver, group, memberSlug, value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(Number::doubleValue)
+                .filter(Double::isFinite);
+    }
+
+    private static Optional<String> formatFiniteRange(final Optional<Double> min, final Optional<Double> max) {
+        if (min.isPresent() && max.isPresent()) {
+            final String minText = formatNumber(min.orElseThrow());
+            final String maxText = formatNumber(max.orElseThrow());
+            return Optional.of(minText.equals(maxText) ? minText : minText + ".." + maxText);
+        }
+        if (min.isPresent()) {
+            return Optional.of(formatNumber(min.orElseThrow()));
+        }
+        return max.map(SwingUndoDecoderSupport::formatNumber);
+    }
+
+    private static Optional<Integer> readKeyFrameCount(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        return readSummaryMember(resolver, group, "key-frames", value)
+                .filter(int[].class::isInstance)
+                .map(int[].class::cast)
+                .map(frames -> frames.length);
     }
 
     private static Optional<String> readSummaryText(
