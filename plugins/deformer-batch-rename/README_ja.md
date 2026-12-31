@@ -84,6 +84,9 @@ Turboism 0.70.20 以降と開いたモデルが必要です。以下の互換性
 - `turboism.ui.dialog.contribute`
 - `turboism.ui.menu.contribute`
 - `turboism.ui.status.notify`
+- `turboism.event.subscribe`
+- `turboism.cubism.model.observe`
+- `turboism.cubism.project.read`
 
 ## プライバシーとデータ
 
