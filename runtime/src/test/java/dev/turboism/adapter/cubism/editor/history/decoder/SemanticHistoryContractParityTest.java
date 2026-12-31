@@ -2261,4 +2261,143 @@ class SemanticHistoryContractParityTest {
                 resolution.subjectId(),
                 targetType + "." + property);
     }
+
+    @Test
+    void editorHistoryOperationsCombinationRulesAreValidCommutativeAndCoverFineGrainedPropertyFamilies()
+            throws IOException {
+        final NativeHistoryOperationCatalog catalog = NativeHistoryOperationCatalog.instance();
+        assertTrue(catalog.isLoaded(), "editor-history-operations.json must load cleanly");
+
+        final Path jsonPath = Path.of("src/main/resources/dev/turboism/adapter/cubism/editor-history-operations.json");
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(jsonPath, StandardCharsets.UTF_8));
+
+        // 1. Every declared operation family, combination rule, and single-target property mapping references valid
+        // enums
+        final JsonNode familiesNode = root.path("operationFamilies");
+        assertTrue(familiesNode.isArray() && !familiesNode.isEmpty(), "operationFamilies must be non-empty");
+        final Set<String> declaredFamilies = new LinkedHashSet<>();
+        for (final JsonNode familyNode : familiesNode) {
+            final String name = familyNode.path("name").asText("");
+            assertFalse(name.isBlank(), "Operation family name must be non-blank");
+            assertTrue(declaredFamilies.add(name), "Duplicate operation family: " + name);
+            if (!familyNode.path("collapseTo").isMissingNode()
+                    && !familyNode.path("collapseTo").isNull()) {
+                CubismOperation.valueOf(familyNode.path("collapseTo").asText());
+            }
+            final JsonNode membersNode = familyNode.path("members");
+            assertTrue(membersNode.isArray() && !membersNode.isEmpty(), "Empty members in family " + name);
+            for (final JsonNode memberNode : membersNode) {
+                CubismOperation.valueOf(memberNode.asText());
+            }
+        }
+        assertEquals(declaredFamilies, catalog.operationFamilies().keySet());
+
+        final JsonNode rulesNode = root.path("combinationRules");
+        assertTrue(rulesNode.isArray() && !rulesNode.isEmpty(), "combinationRules must be non-empty");
+        for (final JsonNode ruleNode : rulesNode) {
+            final String kind = ruleNode.path("kind").asText("");
+            if ("PAIR".equals(kind)) {
+                final CubismOperation first =
+                        CubismOperation.valueOf(ruleNode.path("first").asText());
+                final CubismOperation second =
+                        CubismOperation.valueOf(ruleNode.path("second").asText());
+                assertNotEquals(first, second, "PAIR rule must reference two distinct operations");
+                CubismOperation.valueOf(ruleNode.path("result").asText());
+            } else if ("FAMILY_WITH_OPERATION".equals(kind)) {
+                final String family = ruleNode.path("family").asText("");
+                assertTrue(declaredFamilies.contains(family), "Unknown family in combination rule: " + family);
+                CubismOperation.valueOf(ruleNode.path("operation").asText());
+                if (!ruleNode.path("preserveFamilyMember").asBoolean(false)) {
+                    CubismOperation.valueOf(ruleNode.path("result").asText());
+                }
+            } else {
+                throw new AssertionError("Unknown combination rule kind: " + kind);
+            }
+        }
+
+        final Map<String, CubismOperation> singleTargetProps = catalog.singleTargetPropertyOperations();
+        assertFalse(singleTargetProps.isEmpty(), "singleTargetPropertyOperations must be non-empty");
+
+        // 2. Commutativity across all CubismOperation pairs (context-agnostic and per target type)
+        final List<String> targetTypeContexts = new ArrayList<>();
+        targetTypeContexts.add(null);
+        targetTypeContexts.addAll(singleTargetProps.keySet());
+        final CubismOperation[] allOps = CubismOperation.values();
+        for (final String targetType : targetTypeContexts) {
+            for (final CubismOperation left : allOps) {
+                for (final CubismOperation right : allOps) {
+                    assertEquals(
+                            catalog.combineOperations(left, right, targetType),
+                            catalog.combineOperations(right, left, targetType),
+                            "Native combineOperations must be commutative for (" + left + ", " + right + ", "
+                                    + targetType + ")");
+                    assertEquals(
+                            catalog.combineCompoundOperations(left, right, targetType),
+                            catalog.combineCompoundOperations(right, left, targetType),
+                            "Compound combineCompoundOperations must be commutative for (" + left + ", " + right + ", "
+                                    + targetType + ")");
+                }
+            }
+        }
+
+        // 3. Completeness: all fine-grained ART_PATH, PART, and ART_MESH property operations in JSON are covered
+        final Set<CubismOperation> artPathOps = new LinkedHashSet<>();
+        final Set<CubismOperation> partPropertyOps = new LinkedHashSet<>();
+        final Set<CubismOperation> artMeshPropertyOps = new LinkedHashSet<>();
+        for (final JsonNode propNode : root.path("propertyOperations")) {
+            final String targetType = propNode.path("targetType").asText("");
+            final String changeOp = propNode.path("changeOperation").asText("");
+            if (!"SET".equals(changeOp)) {
+                continue;
+            }
+            final CubismOperation op =
+                    CubismOperation.valueOf(propNode.path("operation").asText());
+            if ("ART_PATH".equals(targetType) && op.name().startsWith("SET_ART_PATH_")) {
+                artPathOps.add(op);
+            } else if ("PART".equals(targetType)
+                    && (op == CubismOperation.SET_PART_NAME
+                            || op == CubismOperation.UPDATE_PART_COMPOSITING
+                            || op == CubismOperation.UPDATE_PART_PROPERTIES)) {
+                partPropertyOps.add(op);
+            } else if ("ART_MESH".equals(targetType)
+                    && (op == CubismOperation.SET_DRAWABLE_VISIBLE
+                            || op == CubismOperation.SET_DRAWABLE_LOCKED
+                            || op == CubismOperation.REPLACE_CLIP_MASKS
+                            || op == CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+                artMeshPropertyOps.add(op);
+            }
+        }
+        assertEquals(
+                18, artPathOps.size(), "Expected all 18 SET_ART_PATH_* operations in editor-history-operations.json");
+        for (final CubismOperation op : artPathOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_PATH"),
+                    "Native ART_PATH combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_PATH"),
+                    "Compound ART_PATH combination missing for " + op);
+        }
+        for (final CubismOperation op : partPropertyOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_PART_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_PART_PROPERTIES, "PART"),
+                    "Native PART combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_PART_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_PART_PROPERTIES, "PART"),
+                    "Compound PART combination missing for " + op);
+        }
+        for (final CubismOperation op : artMeshPropertyOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
+                    "Native ART_MESH combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
+                    "Compound ART_MESH combination missing for " + op);
+        }
+    }
 }
