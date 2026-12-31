@@ -1,7 +1,7 @@
 package dev.turboism.plugin.acp.support;
 
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
-import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.plugin.settingsbinding.ScopedPropertiesBridge;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
@@ -58,7 +58,6 @@ public final class AcpPluginSettings implements AutoCloseable {
 
     static final Set<String> PORTABLE_KEYS =
             Set.of(INITIAL_PROMPT, TARGET_SDK, MCP_TOOL_SHAPE, GUIDE_SHOWN, QUICK_COMMANDS);
-    static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
 
     private final ScopedPropertiesBridge properties;
     private final PluginLogger logger;

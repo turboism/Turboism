@@ -477,6 +477,93 @@ final class ContradictoryTest {
                 f"Expected contradictory class-level @HostAppLibArtifactTest violation, got: {violations}",
             )
 
+    def test_class_level_host_app_lib_trapping_pure_test_method_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(root)
+            _write(
+                root / "runtime/src/test/java/dev/turboism/adapter/cubism/TrappedPureTest.java",
+                """
+package dev.turboism.adapter.cubism;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+@HostAppLibArtifactTest(reason = "Requires host app/lib")
+final class TrappedPureTest {
+    @Test
+    void pureMathTest() {
+        int x = 1 + 1;
+    }
+
+    @Test
+    void hostDependentTest() {
+        requireHost();
+    }
+
+    private static void requireHost() {
+        Assumptions.assumeTrue(System.getenv("TURBOISM_CUBISM_REF_ROOT") != null);
+    }
+}
+""",
+            )
+            violations = audit.run_audit(root)
+            self.assertTrue(
+                any(
+                    "TrappedPureTest.java" in v
+                    and "traps 1 pure @Test method(s)" in v
+                    and "pureMathTest" in v
+                    for v in violations
+                ),
+                f"Expected trapped pure test violation, got: {violations}",
+            )
+
+    def test_class_level_host_app_lib_with_lifecycle_or_transitive_assumptions_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(root)
+            _write(
+                root
+                / "runtime/src/test/java/dev/turboism/adapter/cubism/LifecycleGuardedHostTest.java",
+                """
+package dev.turboism.adapter.cubism;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+@HostAppLibArtifactTest(reason = "Requires host app/lib")
+final class LifecycleGuardedHostTest {
+    @BeforeAll
+    static void checkHost() {
+        Assumptions.assumeTrue(System.getenv("TURBOISM_CUBISM_REF_ROOT") != null);
+    }
+
+    @Test
+    void usesHostViaBeforeAll() {
+        int x = 1 + 1;
+    }
+}
+""",
+            )
+            _write(
+                root
+                / "runtime/src/test/java/dev/turboism/adapter/cubism/AllTransitiveHostTest.java",
+                """
+package dev.turboism.adapter.cubism;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+@HostAppLibArtifactTest(reason = "Requires host app/lib")
+final class AllTransitiveHostTest {
+    @Test
+    void hostTestOne() {
+        helper();
+    }
+
+    private static void helper() {
+        Assumptions.assumeTrue(System.getenv("TURBOISM_CUBISM_REF_ROOT") != null);
+    }
+}
+""",
+            )
+            self.assertEqual([], audit.run_audit(root))
+
 
 if __name__ == "__main__":
     unittest.main()

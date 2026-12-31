@@ -59,11 +59,15 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribes to active project, document, and native Undo history lifecycle events to keep the Agent window target project label and per-turn checkpoints current."
+    "reason": "Subscribes to active project, document, selection, and native Undo history lifecycle events to keep the Agent window target project label, composer selection context chip, model entity index, and per-turn checkpoints current."
   }, {
     "id": "turboism.cubism.project.read",
     "scope": "application",
     "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Observes Editor selection change events to refresh the composer selection context chip without polling."
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",

@@ -13,6 +13,7 @@ if [ ! -f "$PROBE_ROOT/validation/settings-page-probe/src/$catalog" ]; then
   echo "error: declared probe i18n catalog is missing: validation/settings-page-probe/src/$catalog" >&2
   exit 1
 fi
+# shellcheck disable=SC2034 # Read by probe_build_plugin_jar in sourced probe-build.sh.
 PROBE_REQUIRED_ENTRIES=("$catalog")
 probe_build_plugin_jar validation/settings-page-probe \
   "${1:-build/settings-page-host-probe.jar}" \

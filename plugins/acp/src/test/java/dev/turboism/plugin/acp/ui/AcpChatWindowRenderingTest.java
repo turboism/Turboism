@@ -265,6 +265,141 @@ final class AcpChatWindowRenderingTest {
         }
     }
 
+    @Test
+    void rejectsRemoteUncDriveRelativeAndMalformedMarkdownImageCandidates(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+        assertEquals(
+                directory.toAbsolutePath().normalize().resolve("screen.png"),
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(directory, "screen.png"));
+        assertEquals(
+                directory.toAbsolutePath().normalize().resolve("screen.png"),
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, directory.resolve("screen.png").toUri().toString()));
+        assertEquals(null, AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(null, "screen.png"));
+        assertEquals(null, AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(directory, "../outside.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "\\\\example.invalid\\share\\probe.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "\\\\?\\UNC\\example.invalid\\share\\probe.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "//example.invalid/share/probe.png"));
+        assertEquals(null, AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(directory, "C:foo.png"));
+        assertEquals(null, AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(directory, "C:"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "file://example.invalid/share/probe.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "FILE://example.invalid/share/probe.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, directory.resolve("screen.png").toUri() + "?token=1"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, directory.resolve("screen.png").toUri() + "#frag"));
+        assertEquals(null, AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(directory, "file:screen.png"));
+        assertEquals(
+                null,
+                AcpTranscriptInteractions.parseLocalMarkdownImageCandidate(
+                        directory, "https://example.invalid/probe.png"));
+    }
+
+    @Test
+    void blocksOutOfBoundsSymlinkRemoteAndUnconfiguredMarkdownImages(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        final var allowedDir = java.nio.file.Files.createDirectories(root.resolve("allowed"));
+        final var image = new java.awt.image.BufferedImage(24, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        final var inBounds = allowedDir.resolve("in-bounds.png");
+        final var inBoundsUriFile = allowedDir.resolve("in-bounds-uri.png");
+        final var outsideCanary = root.resolve("outside-canary.png");
+        javax.imageio.ImageIO.write(image, "png", inBounds.toFile());
+        javax.imageio.ImageIO.write(image, "png", inBoundsUriFile.toFile());
+        javax.imageio.ImageIO.write(image, "png", outsideCanary.toFile());
+
+        final var symlinkCanary = allowedDir.resolve("symlink-canary.png");
+        boolean symlinkCreated = false;
+        try {
+            java.nio.file.Files.createSymbolicLink(symlinkCanary, outsideCanary);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Skip symlink creation if the environment prohibits symlinks.
+        }
+        final boolean hasSymlink = symlinkCreated;
+
+        final var reference = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "codex", "", "");
+            reference.set(window);
+            window.clearTranscript();
+            window.appendAgent("![nullbase](" + inBounds + ")\nNullBase");
+        });
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JTextPane transcript = component(reference.get(), "transcript", JTextPane.class);
+                assertEquals(0, countTranscriptIcons(transcript));
+                assertTrue(transcriptText(transcript).contains("![nullbase](" + inBounds + ")"));
+            });
+
+            SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = reference.get();
+                window.setAttachmentBaseDirectory(allowedDir);
+                window.clearTranscript();
+                window.appendAgent("![ok](in-bounds.png)\n");
+                window.appendAgent("![traversal](../outside-canary.png)\n");
+                window.appendAgent("![abs](" + outsideCanary + ")\n");
+                window.appendAgent("![fileuri](" + outsideCanary.toUri() + ")\n");
+                window.appendAgent("![remote](file://example.invalid/share/probe.png)\n");
+                window.appendAgent("![unc](\\\\example.invalid\\share\\probe.png)\n");
+                if (hasSymlink) {
+                    window.appendAgent("![symlink](symlink-canary.png)\n");
+                }
+                window.appendAgent("![fileok](" + inBoundsUriFile.toUri() + ")\nDone");
+            });
+
+            awaitEdt(() -> countTranscriptIcons(component(reference.get(), "transcript", JTextPane.class)) == 2);
+            SwingUtilities.invokeAndWait(() -> {
+                final JTextPane transcript = component(reference.get(), "transcript", JTextPane.class);
+                final String text = transcriptText(transcript);
+                assertEquals(2, countTranscriptIcons(transcript));
+                assertFalse(text.contains("![ok]"));
+                assertFalse(text.contains("![fileok]"));
+                assertTrue(text.contains("![traversal](../outside-canary.png)"));
+                assertTrue(text.contains("![abs](" + outsideCanary + ")"));
+                assertTrue(text.contains("![fileuri](" + outsideCanary.toUri() + ")"));
+                assertTrue(text.contains("![remote](file://example.invalid/share/probe.png)"));
+                assertTrue(text.contains("![unc](") && text.contains("example.invalid") && text.contains("probe.png"));
+                if (hasSymlink) {
+                    assertTrue(text.contains("![symlink](symlink-canary.png)"));
+                }
+                assertTrue(text.contains("Done"));
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(reference.get()::dispose);
+        }
+    }
+
+    private static int countTranscriptIcons(final JTextPane transcript) {
+        final var document = transcript.getStyledDocument();
+        int count = 0;
+        for (int index = 0; index < document.getLength(); index++) {
+            if (StyleConstants.getIcon(document.getCharacterElement(index).getAttributes()) != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private static java.awt.datatransfer.Transferable transferable(
             final java.awt.datatransfer.DataFlavor flavor, final Object value) {
         return new java.awt.datatransfer.Transferable() {

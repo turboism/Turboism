@@ -347,36 +347,22 @@ public final class ImageDecodeBridge {
             return;
         }
         final Boolean modelImageMode = readModelImageMode(textureManager, handles);
-        if (Boolean.FALSE.equals(modelImageMode)) {
-            final List<Object> renderCritical = new ArrayList<>();
-            try {
-                collectAtlasResources(textureManager, handles, renderCritical);
-                collectTextureListResources(textureManager, handles, renderCritical);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                return;
-            }
-            if (renderCritical.isEmpty() || !ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
-                return;
-            }
-            final ExecutorService pool = executorOverride != null ? executorOverride : getOrCreatePool(handles.loader);
-            for (final Object resource : renderCritical) {
-                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
-                    return;
-                }
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
-            }
-            return;
-        }
-
         final List<Object> renderCritical = new ArrayList<>();
         final Map<Object, ActiveTextureSpec> activeTextures = afterSetup ? new IdentityHashMap<>() : null;
         try {
-            collectTextureListResources(textureManager, handles, renderCritical);
-            if (!afterSetup) {
-                collectPreSetupArtMeshResources(modelSource, textureManager, modelHandles, handles, renderCritical);
+            if (Boolean.FALSE.equals(modelImageMode)) {
+                collectAtlasResources(textureManager, handles, renderCritical);
+                collectTextureListResources(textureManager, handles, renderCritical);
+                if (afterSetup) {
+                    collectPostSetupArtMeshResources(modelSource, modelHandles, activeTextures);
+                }
             } else {
-                collectPostSetupArtMeshResources(modelSource, modelHandles, activeTextures);
+                collectTextureListResources(textureManager, handles, renderCritical);
+                if (!afterSetup) {
+                    collectPreSetupArtMeshResources(modelSource, textureManager, modelHandles, handles, renderCritical);
+                } else {
+                    collectPostSetupArtMeshResources(modelSource, modelHandles, activeTextures);
+                }
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -393,33 +379,40 @@ public final class ImageDecodeBridge {
             }
             enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
         }
-        if (activeTextures != null) {
-            final List<Map.Entry<Object, PrepackSpec>> prepackEntries = new ArrayList<>(activeTextures.size());
-            for (final Map.Entry<Object, ActiveTextureSpec> entry : activeTextures.entrySet()) {
-                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
-                    return;
-                }
-                final Object resource = entry.getKey();
-                final ActiveTextureSpec activeSpec = entry.getValue();
-                // Schedule pure PNG decode in Tier 0 first so pre-packing never delays undecoded render textures.
-                enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, handles.resourceHandles, pool);
-                if (activeSpec.premultiplied) {
-                    prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
-                }
+        if (activeTextures != null && !activeTextures.isEmpty()) {
+            enqueueActiveTexturePrepacks(activeTextures, loadSessionId, handles.resourceHandles, pool);
+        }
+    }
+
+    private static void enqueueActiveTexturePrepacks(
+            final Map<Object, ActiveTextureSpec> activeTextures,
+            final long loadSessionId,
+            final ImageResourceHandles resourceHandles,
+            final ExecutorService pool) {
+        final List<Map.Entry<Object, PrepackSpec>> prepackEntries = new ArrayList<>(activeTextures.size());
+        for (final Map.Entry<Object, ActiveTextureSpec> entry : activeTextures.entrySet()) {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return;
             }
-            int enqueuedPrepacks = 0;
-            for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
-                if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
-                    return;
-                }
-                if (enqueuePrepackTask(
-                        entry.getKey(), entry.getValue(), loadSessionId, handles.resourceHandles, pool)) {
-                    enqueuedPrepacks++;
-                }
+            final Object resource = entry.getKey();
+            final ActiveTextureSpec activeSpec = entry.getValue();
+            // Schedule pure PNG decode in Tier 0 first so pre-packing never delays undecoded render textures.
+            enqueueResource(resource, TIER_RENDER_CRITICAL, null, loadSessionId, resourceHandles, pool);
+            if (activeSpec.premultiplied) {
+                prepackEntries.add(Map.entry(resource, registerPrepackSpec(resource, activeSpec.mipmapLevel)));
             }
-            if (enqueuedPrepacks > 0) {
-                ModelOpenFlowBridge.recordScheduledPrepackCount(loadSessionId, enqueuedPrepacks);
+        }
+        int enqueuedPrepacks = 0;
+        for (final Map.Entry<Object, PrepackSpec> entry : prepackEntries) {
+            if (!ModelOpenFlowBridge.isLoadSessionActive(loadSessionId)) {
+                return;
             }
+            if (enqueuePrepackTask(entry.getKey(), entry.getValue(), loadSessionId, resourceHandles, pool)) {
+                enqueuedPrepacks++;
+            }
+        }
+        if (enqueuedPrepacks > 0) {
+            ModelOpenFlowBridge.recordScheduledPrepackCount(loadSessionId, enqueuedPrepacks);
         }
     }
 

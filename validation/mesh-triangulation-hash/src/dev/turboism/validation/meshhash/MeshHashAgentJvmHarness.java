@@ -1,5 +1,6 @@
 package dev.turboism.validation.meshhash;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,10 +17,11 @@ import java.util.Set;
  * <p>Usage: {@code MeshHashAgentJvmHarness <mode> <evidence.properties>}</p>
  */
 public final class MeshHashAgentJvmHarness {
-    private static final String TRIPLE = "com.live2d.graphics3d.editableMesh.triangulation.l";
+    private static final ProbeHostMappingResolver MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    private static final String TRIPLE = MAPPINGS.resolveClassOrThrow("meshHash.cornerTriple");
     private static final String POINT = "com.live2d.graphics3d.editableMesh.triangulation.TriPoint";
     private static final String MESH = "com.live2d.graphics3d.editableMesh.GEditableMesh2";
-    private static final String INPUT = "com.live2d.util.j.a";
+    private static final String INPUT = MAPPINGS.resolveClassOrThrow("meshHash.updateMeshInput", "5.3.03");
 
     private MeshHashAgentJvmHarness() {}
 

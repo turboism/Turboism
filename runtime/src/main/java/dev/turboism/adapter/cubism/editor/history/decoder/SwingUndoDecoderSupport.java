@@ -18,6 +18,7 @@ import java.awt.Paint;
 import java.awt.RadialGradientPaint;
 import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Array;
@@ -44,6 +45,7 @@ final class SwingUndoDecoderSupport {
     static final int MAX_PROPERTY_LENGTH = 128;
     static final int MAX_VALUE_LENGTH = 256;
 
+    private static final int MAX_SUMMARY_DEPTH = 3;
     private static final String SUMMARY_ALIAS_PREFIX = EditorSwingHistorySliceLoader.SUMMARY_ALIAS_PREFIX;
     private static final Set<String> HOST_GUID_ALIASES =
             Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS);
@@ -301,8 +303,14 @@ final class SwingUndoDecoderSupport {
         if (value instanceof Map<?, ?> map) {
             return Optional.of(HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size())));
         }
-        if (resolver != null && depth < 2) {
-            return formatHostObjectSummary(resolver, value, depth);
+        if (resolver != null && depth < MAX_SUMMARY_DEPTH) {
+            final Optional<String> hostSummary = formatHostObjectSummary(resolver, value, depth);
+            if (hostSummary.isPresent()) {
+                return hostSummary;
+            }
+        }
+        if (value instanceof Point2D point) {
+            return Optional.of("(" + formatNumber(point.getX()) + "," + formatNumber(point.getY()) + ")");
         }
         return Optional.empty();
     }
@@ -347,7 +355,11 @@ final class SwingUndoDecoderSupport {
             case "base-creator-ent" -> formatBaseCreatorEnt(resolver, group, value, depth);
             case "point-shape-fill" -> formatPointShapeFill(resolver, group, value);
             case "point-shape-fill-point" -> formatPointShapeFillPoint(resolver, group, value, depth);
+            case "source-region" -> formatSourceRegion(resolver, group, value, depth);
             case "source-region-psd-layer" -> formatSourceRegionPsdLayer(resolver, group, value, depth);
+            case "relocator-draw-layer" ->
+                readSummaryMember(resolver, group, "ddc", value).flatMap(ddc -> formatValue(resolver, ddc, depth + 1));
+            case "relocator-source-layer" -> formatRelocatorSourceLayer(resolver, group, value, depth);
             case "layer-ref" -> formatLayerRef(resolver, group, value, depth);
             default -> {
                 for (final StaticSelector selector : group.members().values()) {
@@ -539,6 +551,28 @@ final class SwingUndoDecoderSupport {
             return parent;
         }
         return weight.map(w -> HistoryVocabulary.encodeValueToken("POINT_WEIGHT", w));
+    }
+
+    private static Optional<String> formatSourceRegion(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> sourceImage = readSummaryMember(resolver, group, "source-image", value)
+                .flatMap(rawSource -> formatValue(resolver, rawSource, depth + 1));
+        if (sourceImage.isPresent()) {
+            return sourceImage;
+        }
+        return readSummaryMember(resolver, group, "region-image", value)
+                .flatMap(rawImage -> formatValue(resolver, rawImage, depth + 1));
+    }
+
+    private static Optional<String> formatRelocatorSourceLayer(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> sourceRegion = readSummaryMember(resolver, group, "source-region", value)
+                .flatMap(rawRegion -> formatValue(resolver, rawRegion, depth + 1));
+        if (sourceRegion.isPresent()) {
+            return sourceRegion;
+        }
+        return readSummaryMember(resolver, group, "src-tex-image", value)
+                .flatMap(rawTex -> formatValue(resolver, rawTex, depth + 1));
     }
 
     private static Optional<String> formatSourceRegionPsdLayer(

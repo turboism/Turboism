@@ -347,7 +347,7 @@ final class PredecodePriorityOrderTest {
      * exercise {@link ImageDecodeBridge#scheduleTextureManagerPredecode} without touching shared
      * classpath fixtures.
      */
-    private static final class StubTextureFixture {
+    static final class StubTextureFixture {
 
         private static final String IMAGE_RES_INTERNAL = "com/live2d/graphics/CImageResource";
         private static final String WRITABLE_IMAGE_INTERNAL = "com/live2d/graphics/CWritableImage";
@@ -363,7 +363,7 @@ final class PredecodePriorityOrderTest {
         private static final String ART_MESH_INTERNAL = "test/StubArtMeshSource";
         private static final String MODEL_SOURCE_INTERNAL = "test/StubModelSource";
 
-        private final ChildFirstStubLoader loader;
+        final ChildFirstStubLoader loader;
         private final boolean includeModeField;
         private final Constructor<?> imageResCtor;
         private final Constructor<?> writableImageCtor;
@@ -379,11 +379,11 @@ final class PredecodePriorityOrderTest {
         private final Constructor<?> artMeshCtor;
         private final Constructor<?> modelSourceCtor;
 
-        private StubTextureFixture() throws Exception {
+        StubTextureFixture() throws Exception {
             this(false);
         }
 
-        private StubTextureFixture(final boolean includeModeField) throws Exception {
+        StubTextureFixture(final boolean includeModeField) throws Exception {
             this.includeModeField = includeModeField;
             final Map<String, byte[]> classes = new HashMap<>();
             classes.put(toBinaryName(WRITABLE_IMAGE_INTERNAL), buildWritableImageBytes());
@@ -452,61 +452,60 @@ final class PredecodePriorityOrderTest {
             this.modelSourceCtor = modelSourceClass.getConstructor(textureManagerClass, List.class);
         }
 
-        private Object newWritableImage(final BufferedImage image) throws Exception {
+        Object newWritableImage(final BufferedImage image) throws Exception {
             return this.writableImageCtor.newInstance(image);
         }
 
-        private Object newImageResource(final int width, final int height, final Runnable onDecode) throws Exception {
+        Object newImageResource(final int width, final int height, final Runnable onDecode) throws Exception {
             return newImageResource(width, height, onDecode, null);
         }
 
-        private Object newImageResource(
-                final int width, final int height, final Runnable onDecode, final Object decodedResult)
+        Object newImageResource(final int width, final int height, final Runnable onDecode, final Object decodedResult)
                 throws Exception {
             return this.imageResCtor.newInstance(width, height, onDecode, decodedResult);
         }
 
-        private Object newAtlas(final Object imageResource) throws Exception {
+        Object newAtlas(final Object imageResource) throws Exception {
             return this.atlasCtor.newInstance(imageResource);
         }
 
-        private Object newModelImage(final Object imageResource) throws Exception {
+        Object newModelImage(final Object imageResource) throws Exception {
             return this.modelImageCtor.newInstance(imageResource);
         }
 
-        private Object newTextureImage(final Object imageResource) throws Exception {
+        Object newTextureImage(final Object imageResource) throws Exception {
             return this.textureImageCtor.newInstance(imageResource);
         }
 
-        private Object newTexInputData(final Object modelImage) throws Exception {
+        Object newTexInputData(final Object modelImage) throws Exception {
             return this.texInputDataCtor.newInstance(modelImage);
         }
 
-        private Object newTexInputExt(final Object inputData) throws Exception {
+        Object newTexInputExt(final Object inputData) throws Exception {
             return this.texInputExtCtor.newInstance(inputData);
         }
 
-        private Object newGTexture(final Object imageResource, final int mipmapLevel, final boolean premultiplied)
+        Object newGTexture(final Object imageResource, final int mipmapLevel, final boolean premultiplied)
                 throws Exception {
             return this.gTextureCtor.newInstance(imageResource, mipmapLevel, premultiplied);
         }
 
-        private Object newArtMesh(final Object texInputExt, final Object gTexture) throws Exception {
+        Object newArtMesh(final Object texInputExt, final Object gTexture) throws Exception {
             return this.artMeshCtor.newInstance(texInputExt, gTexture);
         }
 
-        private Object newModelSource(final Object textureManager, final List<Object> artMeshes) throws Exception {
+        Object newModelSource(final Object textureManager, final List<Object> artMeshes) throws Exception {
             return this.modelSourceCtor.newInstance(textureManager, artMeshes);
         }
 
-        private Object newTextureManager(
+        Object newTextureManager(
                 final List<Object> atlases, final List<Object> textureImages, final List<Object> modelImages)
                 throws Exception {
             return newTextureManager(atlases, textureImages, modelImages, null);
         }
 
         @SuppressWarnings("unchecked")
-        private Object newTextureManager(
+        Object newTextureManager(
                 final List<Object> atlases,
                 final List<Object> textureImages,
                 final List<Object> modelImages,

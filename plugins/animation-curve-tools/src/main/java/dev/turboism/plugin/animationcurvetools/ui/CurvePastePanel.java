@@ -4,20 +4,17 @@ import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner;
 import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner.TrackAttributeRef;
 import dev.turboism.plugin.animationcurvetools.domain.CurvePasteSnapshotBuilder;
 import dev.turboism.plugin.animationcurvetools.domain.CurvePasteSnapshotBuilder.CapturedCurveClip;
-import dev.turboism.plugin.animationcurvetools.domain.TimelineIssueFormatter;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy;
 import dev.turboism.sdk.cubism.model.AnimationScene;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -36,13 +33,8 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SpinnerNumberModel;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 
 /**
  * Workbench tab for capturing a keyframe curve clip with Bezier handle metadata and pasting it
@@ -50,12 +42,9 @@ import javax.swing.event.DocumentListener;
  * {@link AnimationScene#planBezierKeyPaste(AnimationBezierKeyPasteRequest)} and single-Undo commit
  * via {@link AnimationScene#pasteKeysWithCurves(AnimationBezierKeyPasteRequest)}.
  */
-public final class CurvePastePanel extends JPanel {
+public final class CurvePastePanel extends AbstractCurveToolPanel {
 
     private static final long serialVersionUID = 1L;
-
-    private final transient Function<String, String> text;
-    private final transient Runnable onSceneMutated;
 
     private final transient DefaultComboBoxModel<AttributeChoice> sourceAttrModel = new DefaultComboBoxModel<>();
     private final transient JComboBox<AttributeChoice> sourceAttrCombo = new JComboBox<>(sourceAttrModel);
@@ -74,16 +63,10 @@ public final class CurvePastePanel extends JPanel {
     private final transient JCheckBox replaceRangeCheckbox;
     private final transient JComboBox<AnimationPasteMissingParameterPolicy> missingPolicyCombo;
 
-    private final transient JTextArea previewArea = new JTextArea(8, 50);
-    private final transient JLabel statusLabel = new JLabel();
-    private final transient JButton previewButton;
-    private final transient JButton applyButton;
-
-    private transient AnimationScene scene;
     private transient CapturedCurveClip capturedClip;
     private transient AnimationBezierKeyPasteRequest latestRequest;
     private transient AnimationBezierKeyPastePlan latestPlan;
-    private transient boolean writeUnsupported;
+    private transient boolean sceneAvailable = true;
 
     /**
      * Creates the Cross-Track Curve Paste tab.
@@ -94,28 +77,17 @@ public final class CurvePastePanel extends JPanel {
      */
     public CurvePastePanel(
             final AnimationScene scene, final Function<String, String> text, final Runnable onSceneMutated) {
-        super(new BorderLayout(8, 8));
-        this.scene = Objects.requireNonNull(scene, "scene");
-        this.text = Objects.requireNonNull(text, "text");
-        this.onSceneMutated = Objects.requireNonNull(onSceneMutated, "onSceneMutated");
+        super(scene, text, onSceneMutated, "tab.paste.button.apply", 8, 50);
 
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        final int defaultStart = defaultStart(scene);
-        final int defaultEnd = defaultEnd(scene);
-        captureStartSpinner = new JSpinner(new SpinnerNumberModel(defaultStart, -100_000, 100_000, 1));
-        captureEndSpinner = new JSpinner(new SpinnerNumberModel(defaultEnd, -100_000, 100_000, 1));
+        captureStartSpinner = createFrameSpinner(defaultStart(scene));
+        captureEndSpinner = createFrameSpinner(defaultEnd(scene));
         captureButton = new JButton(text.apply("tab.paste.button.capture"));
 
         useParameterTargetCheckbox = new JCheckBox(text.apply("tab.paste.target.useParamId"), false);
-        offsetFrameSpinner = new JSpinner(new SpinnerNumberModel(0, -100_000, 100_000, 1));
+        offsetFrameSpinner = createFrameSpinner(0);
         replaceRangeCheckbox = new JCheckBox(text.apply("tab.paste.option.replaceRange"), false);
         missingPolicyCombo = new JComboBox<>(AnimationPasteMissingParameterPolicy.values());
         missingPolicyCombo.setRenderer(new PolicyRenderer());
-
-        previewButton = new JButton(text.apply("button.preview"));
-        applyButton = new JButton(text.apply("tab.paste.button.apply"));
-        applyButton.setEnabled(false);
 
         buildLayout();
         wireEvents();
@@ -129,15 +101,46 @@ public final class CurvePastePanel extends JPanel {
      * @param resetRange whether to reset capture frame spinners
      */
     public void rebindScene(final AnimationScene newScene, final boolean resetRange) {
-        this.scene = Objects.requireNonNull(newScene, "newScene");
-        this.writeUnsupported = false;
+        resetSceneBase(newScene);
+        this.sceneAvailable = true;
+        captureButton.setEnabled(true);
+        previewButton.setEnabled(true);
         if (resetRange) {
             captureStartSpinner.setValue(defaultStart(newScene));
             captureEndSpinner.setValue(defaultEnd(newScene));
         }
-        populateChoices(newScene);
+        populateChoices(newScene, resetRange);
         updateTargetModeState();
         invalidatePlan();
+    }
+
+    /**
+     * Updates whether an active animation scene is currently available for capture, preview, and
+     * commit.
+     *
+     * @param available {@code true} when bound to an active scene, {@code false} when unavailable
+     */
+    public void setSceneAvailable(final boolean available) {
+        this.sceneAvailable = available;
+        captureButton.setEnabled(available);
+        previewButton.setEnabled(available);
+        if (!available) {
+            invalidatePlan();
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+        } else {
+            statusLabel.setForeground(TurboismThemeTokens.textMuted());
+            statusLabel.setText(text.apply("status.readyPreview"));
+        }
+    }
+
+    /**
+     * Returns whether the Dry-Run Preview button is currently enabled.
+     *
+     * @return {@code true} if Preview is enabled
+     */
+    public boolean isPreviewEnabled() {
+        return previewButton.isEnabled();
     }
 
     /**
@@ -147,6 +150,12 @@ public final class CurvePastePanel extends JPanel {
      * @return captured curve clip, or {@code null} when no source attribute is selected
      */
     public CapturedCurveClip captureClipNow() {
+        if (!sceneAvailable) {
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+            applyButton.setEnabled(false);
+            return null;
+        }
         final AttributeChoice choice = (AttributeChoice) sourceAttrCombo.getSelectedItem();
         if (choice == null) {
             capturedClip = null;
@@ -208,10 +217,15 @@ public final class CurvePastePanel extends JPanel {
      * @return computed paste plan, or {@code null} when no clip is captured or target is invalid
      */
     public AnimationBezierKeyPastePlan previewNow() {
-        if (capturedClip == null || capturedClip.keyframes().isEmpty()) {
+        if (!sceneAvailable) {
             statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("tab.paste.error.captureFirst"));
-            previewArea.setText(text.apply("tab.paste.error.captureFirst"));
+            statusLabel.setText(text.apply("error.noActiveScene"));
+            previewArea.setText(text.apply("error.noActiveScene"));
+            applyButton.setEnabled(false);
+            return null;
+        }
+        if (capturedClip == null || capturedClip.keyframes().isEmpty()) {
+            showStatus(TurboismThemeTokens.warningForeground(), text.apply("tab.paste.error.captureFirst"));
             applyButton.setEnabled(false);
             return null;
         }
@@ -225,13 +239,11 @@ public final class CurvePastePanel extends JPanel {
             this.latestRequest = request;
             this.latestPlan = plan;
             renderPlan(plan);
-            applyButton.setEnabled(!writeUnsupported && plan.isValid() && plan.totalWrittenKeyframes() > 0);
+            applyButton.setEnabled(
+                    sceneAvailable && !writeUnsupported && plan.isValid() && plan.totalWrittenKeyframes() > 0);
             return plan;
         } catch (RuntimeException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(
-                    ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            previewArea.setText(statusLabel.getText());
+            renderRuntimeError(ex);
             applyButton.setEnabled(false);
             return null;
         }
@@ -244,64 +256,31 @@ public final class CurvePastePanel extends JPanel {
      * @return paste execution result, or {@code null} when blocked or failed
      */
     public AnimationBezierKeyPasteResult applyNow() {
+        if (!sceneAvailable) {
+            applyButton.setEnabled(false);
+            return null;
+        }
         if (latestPlan == null || latestRequest == null) {
             previewNow();
         }
-        if (writeUnsupported || latestPlan == null || latestRequest == null || !latestPlan.isValid()) {
+        if (!sceneAvailable
+                || writeUnsupported
+                || latestPlan == null
+                || latestRequest == null
+                || !latestPlan.isValid()) {
             return null;
         }
-        applyButton.setEnabled(false);
-        try {
-            final AnimationBezierKeyPasteResult result = scene.pasteKeysWithCurves(latestRequest);
-            latestPlan = null;
-            final String summary = MessageFormat.format(
-                    text.apply("tab.paste.status.applied"),
-                    String.valueOf(result.affectedAttributes()),
-                    String.valueOf(result.writtenKeyframes()),
-                    String.valueOf(result.createdAttributes()),
-                    String.valueOf(result.activatedAttributes()),
-                    String.valueOf(result.unmatchedParameters().size()));
-            statusLabel.setForeground(TurboismThemeTokens.successForeground());
-            statusLabel.setText(summary);
-            previewArea.setText(summary);
-            onSceneMutated.run();
-            return result;
-        } catch (AnimationTimelineEditException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-            previewArea.setText(TimelineIssueFormatter.formatEditException(ex, text));
-            return null;
-        } catch (UnsupportedOperationException ex) {
-            writeUnsupported = true;
-            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("error.writeUnavailable"));
-            previewArea.setText(TimelineIssueFormatter.formatUnsupported(ex, text));
-            return null;
-        } catch (RuntimeException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(
-                    ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            previewArea.setText(statusLabel.getText());
-            return null;
-        }
-    }
-
-    /**
-     * Returns whether the Apply Paste button is currently enabled (for tests).
-     *
-     * @return {@code true} if Apply Paste is enabled
-     */
-    public boolean isApplyEnabled() {
-        return applyButton.isEnabled();
-    }
-
-    /**
-     * Returns the current preview text (for tests).
-     *
-     * @return preview area text
-     */
-    public String previewText() {
-        return previewArea.getText();
+        final AnimationBezierKeyPasteRequest request = latestRequest;
+        return executeCommit(
+                () -> scene.pasteKeysWithCurves(request),
+                () -> latestPlan = null,
+                result -> MessageFormat.format(
+                        text.apply("tab.paste.status.applied"),
+                        String.valueOf(result.affectedAttributes()),
+                        String.valueOf(result.writtenKeyframes()),
+                        String.valueOf(result.createdAttributes()),
+                        String.valueOf(result.activatedAttributes()),
+                        String.valueOf(result.unmatchedParameters().size())));
     }
 
     private AnimationBezierKeyPasteRequest buildCurrentRequest() {
@@ -318,9 +297,7 @@ public final class CurvePastePanel extends JPanel {
                     ? ""
                     : targetParamIdField.getText().trim();
             if (trackChoice == null || rawParam.isEmpty()) {
-                statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-                statusLabel.setText(text.apply("tab.paste.error.missingParamTarget"));
-                previewArea.setText(text.apply("tab.paste.error.missingParamTarget"));
+                showStatus(TurboismThemeTokens.errorForeground(), text.apply("tab.paste.error.missingParamTarget"));
                 return null;
             }
             return CurvePasteSnapshotBuilder.buildRequest(
@@ -335,9 +312,7 @@ public final class CurvePastePanel extends JPanel {
 
         final AttributeChoice targetAttr = (AttributeChoice) targetAttrCombo.getSelectedItem();
         if (targetAttr == null) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("tab.paste.error.missingTargetAttr"));
-            previewArea.setText(text.apply("tab.paste.error.missingTargetAttr"));
+            showStatus(TurboismThemeTokens.errorForeground(), text.apply("tab.paste.error.missingTargetAttr"));
             return null;
         }
         return CurvePasteSnapshotBuilder.buildRequest(
@@ -366,15 +341,7 @@ public final class CurvePastePanel extends JPanel {
                 sb.append("\n• ").append(u.parameterId().value()).append(": ").append(u.reason());
             }
         }
-        if (!plan.issues().isEmpty()) {
-            sb.append("\n\n").append(TimelineIssueFormatter.formatIssues(plan.issues(), text));
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-        } else {
-            statusLabel.setForeground(TurboismThemeTokens.successForeground());
-            statusLabel.setText(text.apply("status.previewValid"));
-        }
-        previewArea.setText(sb.toString());
+        renderValidationIssues(sb, plan.issues());
     }
 
     private void buildLayout() {
@@ -491,25 +458,24 @@ public final class CurvePastePanel extends JPanel {
         add(topStack, BorderLayout.NORTH);
 
         // Preview & actions
-        previewArea.setEditable(false);
-        previewArea.setLineWrap(true);
-        previewArea.setWrapStyleWord(true);
-        final JScrollPane scroll = new JScrollPane(previewArea);
-        scroll.setPreferredSize(new Dimension(480, 140));
-        add(scroll, BorderLayout.CENTER);
-
-        final JPanel actionBar = new JPanel(new BorderLayout(8, 0));
-        statusLabel.setForeground(TurboismThemeTokens.textMuted());
-        statusLabel.setText(text.apply("status.readyPreview"));
-        actionBar.add(statusLabel, BorderLayout.CENTER);
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        buttons.add(previewButton);
-        buttons.add(applyButton);
-        actionBar.add(buttons, BorderLayout.EAST);
-        add(actionBar, BorderLayout.SOUTH);
+        add(createPreviewScrollPane(new Dimension(480, 140)), BorderLayout.CENTER);
+        add(createActionBar(), BorderLayout.SOUTH);
     }
 
-    private void populateChoices(final AnimationScene targetScene) {
+    private void populateChoices(final AnimationScene targetScene, final boolean resetSelection) {
+        final String previousSourceAttrGuid =
+                !resetSelection && sourceAttrCombo.getSelectedItem() instanceof AttributeChoice c
+                        ? c.ref().attribute().guid()
+                        : null;
+        final String previousTargetAttrGuid =
+                !resetSelection && targetAttrCombo.getSelectedItem() instanceof AttributeChoice c
+                        ? c.ref().attribute().guid()
+                        : null;
+        final String previousTargetTrackGuid =
+                !resetSelection && targetTrackCombo.getSelectedItem() instanceof TrackChoice t
+                        ? t.track().guid()
+                        : null;
+
         sourceAttrModel.removeAllElements();
         targetAttrModel.removeAllElements();
         targetTrackModel.removeAllElements();
@@ -522,8 +488,53 @@ public final class CurvePastePanel extends JPanel {
         final List<AnimationTrack> allTracks = new ArrayList<>();
         collectTracks(targetScene.tracks(), allTracks);
         for (final AnimationTrack track : allTracks) {
-            targetTrackModel.addElement(new TrackChoice(track));
+            final String displayLabel = track.name() + " [" + CurveDisplayNames.trackKindName(track.kind(), text) + "]";
+            targetTrackModel.addElement(new TrackChoice(track, displayLabel));
         }
+
+        if (!resetSelection) {
+            restoreAttributeSelection(sourceAttrCombo, sourceAttrModel, previousSourceAttrGuid);
+            restoreAttributeSelection(targetAttrCombo, targetAttrModel, previousTargetAttrGuid);
+            restoreTrackSelection(targetTrackCombo, targetTrackModel, previousTargetTrackGuid);
+        }
+    }
+
+    private static void restoreAttributeSelection(
+            final JComboBox<AttributeChoice> combo,
+            final DefaultComboBoxModel<AttributeChoice> model,
+            final String previousGuid) {
+        if (model.getSize() == 0) {
+            return;
+        }
+        if (previousGuid != null) {
+            for (int i = 0; i < model.getSize(); i++) {
+                final AttributeChoice candidate = model.getElementAt(i);
+                if (previousGuid.equals(candidate.ref().attribute().guid())) {
+                    combo.setSelectedIndex(i);
+                    return;
+                }
+            }
+        }
+        combo.setSelectedIndex(0);
+    }
+
+    private static void restoreTrackSelection(
+            final JComboBox<TrackChoice> combo,
+            final DefaultComboBoxModel<TrackChoice> model,
+            final String previousGuid) {
+        if (model.getSize() == 0) {
+            return;
+        }
+        if (previousGuid != null) {
+            for (int i = 0; i < model.getSize(); i++) {
+                final TrackChoice candidate = model.getElementAt(i);
+                if (previousGuid.equals(candidate.track().guid())) {
+                    combo.setSelectedIndex(i);
+                    return;
+                }
+            }
+        }
+        combo.setSelectedIndex(0);
     }
 
     private static void collectTracks(final List<AnimationTrack> tracks, final List<AnimationTrack> sink) {
@@ -551,24 +562,8 @@ public final class CurvePastePanel extends JPanel {
         offsetFrameSpinner.addChangeListener(e -> invalidatePlan());
         replaceRangeCheckbox.addActionListener(e -> invalidatePlan());
         missingPolicyCombo.addActionListener(e -> invalidatePlan());
-        targetParamIdField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(final DocumentEvent e) {
-                invalidatePlan();
-            }
-
-            @Override
-            public void removeUpdate(final DocumentEvent e) {
-                invalidatePlan();
-            }
-
-            @Override
-            public void changedUpdate(final DocumentEvent e) {
-                invalidatePlan();
-            }
-        });
-        previewButton.addActionListener(e -> previewNow());
-        applyButton.addActionListener(e -> applyNow());
+        addDocumentListener(targetParamIdField, this::invalidatePlan);
+        wireActionButtons(this::previewNow, this::applyNow);
     }
 
     private void invalidatePlan() {
@@ -577,14 +572,16 @@ public final class CurvePastePanel extends JPanel {
         applyButton.setEnabled(false);
     }
 
-    private static int defaultStart(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame() ? s.workspaceStartFrame() : s.startFrame();
+    JComboBox<?> sourceAttributeComboForTest() {
+        return sourceAttrCombo;
     }
 
-    private static int defaultEnd(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame()
-                ? s.workspaceEndFrame()
-                : s.startFrame() + Math.max(1, s.durationFrames());
+    JComboBox<?> targetAttributeComboForTest() {
+        return targetAttrCombo;
+    }
+
+    JComboBox<?> targetTrackComboForTest() {
+        return targetTrackCombo;
     }
 
     private record AttributeChoice(TrackAttributeRef ref) {
@@ -595,10 +592,10 @@ public final class CurvePastePanel extends JPanel {
         }
     }
 
-    private record TrackChoice(AnimationTrack track) {
+    private record TrackChoice(AnimationTrack track, String displayLabel) {
         @Override
         public String toString() {
-            return track.name() + " [" + track.kind().name() + "]";
+            return displayLabel;
         }
     }
 

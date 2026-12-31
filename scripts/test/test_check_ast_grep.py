@@ -305,6 +305,35 @@ class AstGrepIgnoreRatchetTest(unittest.TestCase):
         self.assertTrue(any("malformed" in e for e in errors))
         self.assertTrue(any("non-empty parenthesized rationale" in e for e in errors))
 
+    def test_zero_exemption_timer_rules_reject_source_and_allowlist(self):
+        for rule_id in ("no-repeating-swing-timer", "no-java-util-timer"):
+            rel = f"runtime/src/main/java/dev/turboism/demo/{rule_id.replace('-', '_')}.java"
+            self._write(
+                rel,
+                "package dev.turboism.demo;\n"
+                f"// ast-grep-ignore: {rule_id} (attempting exemption)\n"
+                "class TimerBypass {}\n",
+            )
+            self._write_manifest(
+                [
+                    {
+                        "file": rel,
+                        "rule": rule_id,
+                        "count": 1,
+                        "rationale": "attempting exemption",
+                    }
+                ]
+            )
+            errors = self.mod.check_ignore_ratchet(self.tempdir)
+            self.assertTrue(
+                any(
+                    "ast-grep-ignore exemptions are forbidden for rule" in e and rule_id in e
+                    for e in errors
+                ),
+                f"Expected zero-exemption error for {rule_id}, got: {errors}",
+            )
+            (self.tempdir / rel).unlink()
+
     def test_multi_directive_block_comment_and_same_line_are_all_counted(self):
         rel = "runtime/src/main/java/dev/turboism/demo/MultiDirective.java"
         self._write(

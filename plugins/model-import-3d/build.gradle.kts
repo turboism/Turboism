@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    pluginShared(project(":plugins:shared:io-utils"))
+    pluginShared(project(":plugins:shared:digest-utils"))
 }
 
 tasks.test {

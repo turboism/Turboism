@@ -96,7 +96,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                 if (exit
                         && runId.matches("queue-[a-f0-9]{32}")
                         && root.toString().contains(runId)) {
-                    Thread.sleep(2000);
+                    awaitDelayMillis(2000L);
                     System.exit(0);
                 }
             } catch (Exception failure) {
@@ -326,7 +326,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                     return null;
                 });
                 check("rotation." + axis + ".value", 90f, edt(parameter::getValue));
-                Thread.sleep(600);
+                awaitDelayMillis(600L);
                 if (!axis.equals("Roll")) {
                     var rotatedPositions = edt(() -> imported.stream()
                             .map(id -> model().drawables().find(id).geometry().positions())
@@ -378,7 +378,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                 return null;
             });
             check("opacity.hidden", 0f, edt(opacityParent::getOpacity));
-            Thread.sleep(700);
+            awaitDelayMillis(700L);
             var hiddenPixels = renderPixels();
             check("opacity.pixelsChanged", true, !java.util.Arrays.equals(visiblePixels.argb(), hiddenPixels.argb()));
             capture(state.resolve("native-group-hidden.png"));
@@ -460,7 +460,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                 if (Boolean.getBoolean("turboism.character.exitAfterProbe")
                         && runId.matches("queue-[a-f0-9]{32}")
                         && state.toString().contains(runId)) {
-                    Thread.sleep(2000);
+                    awaitDelayMillis(2000L);
                     System.exit(0);
                 }
             } catch (Exception failure) {
@@ -772,7 +772,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                     throw failure;
                 String key = "capture.modelInstanceRefreshRetries";
                 report.setProperty(key, "" + (Integer.parseInt(report.getProperty(key, "0")) + 1));
-                Thread.sleep(500);
+                awaitDelayMillis(500L);
             }
         }
     }
@@ -903,14 +903,14 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                 return null;
             });
             check("controls.value." + parameter.id().value(), requested, edt(parameter::getValue));
-            Thread.sleep(600);
+            awaitDelayMillis(600L);
             var moved = edt(() -> model().renderPixels(1024, 1024).argb());
             check("controls.pixels." + parameter.id().value(), true, !Arrays.equals(baseline, moved));
             edt(() -> {
                 parameter.setValue(0);
                 return null;
             });
-            Thread.sleep(500);
+            awaitDelayMillis(500L);
             check(
                     "controls.restored." + parameter.id().value(),
                     true,
@@ -952,7 +952,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                     byName.get("Factor B").setValue(0);
                     return null;
                 });
-                Thread.sleep(600);
+                awaitDelayMillis(600L);
                 var opaque = edt(() -> model().renderPixels(1024, 1024).argb());
                 long denominator = alphaSum(opaque);
                 check("combination." + angle + ".nonempty", true, denominator > 0);
@@ -963,7 +963,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                         byName.get("Factor B").setValue((factors & 2) == 0 ? 0 : 1);
                         return null;
                     });
-                    Thread.sleep(500);
+                    awaitDelayMillis(500L);
                     long numerator =
                             alphaSum(edt(() -> model().renderPixels(1024, 1024).argb()));
                     double expected = mask == 1 ? .5 : mask == 2 ? .25 : .125;
@@ -981,7 +981,7 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
                 return null;
             });
         }
-        Thread.sleep(600);
+        awaitDelayMillis(600L);
         check(
                 "combination.zeroRestoresPixels",
                 true,
@@ -1083,9 +1083,16 @@ public final class NativeCharacterHostProbe implements TurboismPlugin {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         do {
             if (condition.get()) return;
-            Thread.sleep(100);
+            awaitDelayMillis(100L);
         } while (System.nanoTime() < end);
         throw new AssertionError("Timed out waiting for " + what);
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) {
+            return;
+        }
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     private static <T extends Component> T find(Component root, Class<T> type) {

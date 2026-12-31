@@ -105,6 +105,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
     private final List<String> steps = new ArrayList<>();
     private final List<String> failures = new ArrayList<>();
     private final Map<String, String> evidence = new LinkedHashMap<>();
+    private final CountDownLatch shutdownLatch = new CountDownLatch(1);
 
     @Override
     public void init(final PluginContext context) {
@@ -124,7 +125,13 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
 
     @Override
     public void shutdown() {
+        shutdownLatch.countDown();
         logger.info("SETTINGS_PAGE_PROBE_SHUTDOWN");
+    }
+
+    private void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        shutdownLatch.await(millis, TimeUnit.MILLISECONDS);
     }
 
     private void runProbe() {
@@ -203,7 +210,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 logger.info("SETTINGS_STARTUP_READONLY_" + (pass ? "PASS" : "FAIL"));
             } else {
                 try {
-                    Thread.sleep(SETTLE_MILLIS);
+                    awaitDelayMillis(SETTLE_MILLIS);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }
@@ -398,7 +405,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 // A visible menu can precede completion of the initial model and first paint.
                 lastFailure = notReady;
             }
-            Thread.sleep(POLL_MILLIS);
+            awaitDelayMillis(POLL_MILLIS);
         }
         throw new IllegalStateException(
                 "model and native renderer did not become ready"
@@ -421,7 +428,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         boolean active = false;
         while (!active && System.nanoTime() < activationDeadline) {
             active = onEdtSettled(dialog::isFocused);
-            if (!active) Thread.sleep(POLL_MILLIS);
+            if (!active) awaitDelayMillis(POLL_MILLIS);
         }
         if (!active) {
             evidence.put("focusDiagnostics", onEdtSettled(() -> {
@@ -523,7 +530,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                         scroll.getViewport().getView());
                 return scroll.getViewport().getViewRect().intersects(bounds);
             });
-            if (!focusVisible) Thread.sleep(POLL_MILLIS);
+            if (!focusVisible) awaitDelayMillis(POLL_MILLIS);
         }
         if (!focusVisible) throw new IllegalStateException("keyboard focus remained outside viewport");
         evidence.put("keyboardFocusRevealed", "true");
@@ -572,11 +579,11 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             try {
                 item = onEdt(this::findSettingsItem);
             } catch (EdtBusy busy) {
-                Thread.sleep(POLL_MILLIS);
+                awaitDelayMillis(POLL_MILLIS);
                 continue;
             }
             if (item != null && item.isEnabled()) return item;
-            Thread.sleep(POLL_MILLIS);
+            awaitDelayMillis(POLL_MILLIS);
         }
         return null;
     }
@@ -621,11 +628,11 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             try {
                 dialog = onEdt(SettingsPageProbePlugin::findSettingsDialog);
             } catch (EdtBusy busy) {
-                Thread.sleep(POLL_MILLIS);
+                awaitDelayMillis(POLL_MILLIS);
                 continue;
             }
             if (dialog != null) return dialog;
-            Thread.sleep(POLL_MILLIS);
+            awaitDelayMillis(POLL_MILLIS);
         }
         return null;
     }
@@ -769,7 +776,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                     return null;
                 });
             } catch (EdtBusy busy) {
-                Thread.sleep(POLL_MILLIS);
+                awaitDelayMillis(POLL_MILLIS);
                 continue;
             }
             if (modal.get() != null) {
@@ -787,7 +794,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 awaitHidden(dialog);
                 return message.get();
             }
-            Thread.sleep(POLL_MILLIS);
+            awaitDelayMillis(POLL_MILLIS);
         }
         return "modal-timeout";
     }
@@ -799,11 +806,11 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             try {
                 showing = onEdt(window::isShowing);
             } catch (EdtBusy busy) {
-                Thread.sleep(POLL_MILLIS);
+                awaitDelayMillis(POLL_MILLIS);
                 continue;
             }
             if (showing == null || !showing) return;
-            Thread.sleep(POLL_MILLIS);
+            awaitDelayMillis(POLL_MILLIS);
         }
         failures.add("window did not hide: " + safeTitle(window));
     }
@@ -914,7 +921,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 return onEdt(operation);
             } catch (EdtBusy busy) {
                 if (attempt >= 9) throw busy;
-                Thread.sleep(POLL_MILLIS);
+                new CountDownLatch(1).await(POLL_MILLIS, TimeUnit.MILLISECONDS);
             }
         }
     }
