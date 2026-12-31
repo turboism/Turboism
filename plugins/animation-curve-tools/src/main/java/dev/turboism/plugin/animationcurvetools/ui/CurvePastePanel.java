@@ -66,6 +66,7 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
     private transient CapturedCurveClip capturedClip;
     private transient AnimationBezierKeyPasteRequest latestRequest;
     private transient AnimationBezierKeyPastePlan latestPlan;
+    private transient boolean sceneAvailable = true;
 
     /**
      * Creates the Cross-Track Curve Paste tab.
@@ -101,13 +102,45 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
      */
     public void rebindScene(final AnimationScene newScene, final boolean resetRange) {
         resetSceneBase(newScene);
+        this.sceneAvailable = true;
+        captureButton.setEnabled(true);
+        previewButton.setEnabled(true);
         if (resetRange) {
             captureStartSpinner.setValue(defaultStart(newScene));
             captureEndSpinner.setValue(defaultEnd(newScene));
         }
-        populateChoices(newScene);
+        populateChoices(newScene, resetRange);
         updateTargetModeState();
         invalidatePlan();
+    }
+
+    /**
+     * Updates whether an active animation scene is currently available for capture, preview, and
+     * commit.
+     *
+     * @param available {@code true} when bound to an active scene, {@code false} when unavailable
+     */
+    public void setSceneAvailable(final boolean available) {
+        this.sceneAvailable = available;
+        captureButton.setEnabled(available);
+        previewButton.setEnabled(available);
+        if (!available) {
+            invalidatePlan();
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+        } else {
+            statusLabel.setForeground(TurboismThemeTokens.textMuted());
+            statusLabel.setText(text.apply("status.readyPreview"));
+        }
+    }
+
+    /**
+     * Returns whether the Dry-Run Preview button is currently enabled.
+     *
+     * @return {@code true} if Preview is enabled
+     */
+    public boolean isPreviewEnabled() {
+        return previewButton.isEnabled();
     }
 
     /**
@@ -117,6 +150,12 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
      * @return captured curve clip, or {@code null} when no source attribute is selected
      */
     public CapturedCurveClip captureClipNow() {
+        if (!sceneAvailable) {
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+            applyButton.setEnabled(false);
+            return null;
+        }
         final AttributeChoice choice = (AttributeChoice) sourceAttrCombo.getSelectedItem();
         if (choice == null) {
             capturedClip = null;
@@ -178,6 +217,13 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
      * @return computed paste plan, or {@code null} when no clip is captured or target is invalid
      */
     public AnimationBezierKeyPastePlan previewNow() {
+        if (!sceneAvailable) {
+            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
+            statusLabel.setText(text.apply("error.noActiveScene"));
+            previewArea.setText(text.apply("error.noActiveScene"));
+            applyButton.setEnabled(false);
+            return null;
+        }
         if (capturedClip == null || capturedClip.keyframes().isEmpty()) {
             showStatus(TurboismThemeTokens.warningForeground(), text.apply("tab.paste.error.captureFirst"));
             applyButton.setEnabled(false);
@@ -193,7 +239,8 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
             this.latestRequest = request;
             this.latestPlan = plan;
             renderPlan(plan);
-            applyButton.setEnabled(!writeUnsupported && plan.isValid() && plan.totalWrittenKeyframes() > 0);
+            applyButton.setEnabled(
+                    sceneAvailable && !writeUnsupported && plan.isValid() && plan.totalWrittenKeyframes() > 0);
             return plan;
         } catch (RuntimeException ex) {
             renderRuntimeError(ex);
@@ -209,10 +256,18 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
      * @return paste execution result, or {@code null} when blocked or failed
      */
     public AnimationBezierKeyPasteResult applyNow() {
+        if (!sceneAvailable) {
+            applyButton.setEnabled(false);
+            return null;
+        }
         if (latestPlan == null || latestRequest == null) {
             previewNow();
         }
-        if (writeUnsupported || latestPlan == null || latestRequest == null || !latestPlan.isValid()) {
+        if (!sceneAvailable
+                || writeUnsupported
+                || latestPlan == null
+                || latestRequest == null
+                || !latestPlan.isValid()) {
             return null;
         }
         final AnimationBezierKeyPasteRequest request = latestRequest;
@@ -407,7 +462,20 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
         add(createActionBar(), BorderLayout.SOUTH);
     }
 
-    private void populateChoices(final AnimationScene targetScene) {
+    private void populateChoices(final AnimationScene targetScene, final boolean resetSelection) {
+        final String previousSourceAttrGuid =
+                !resetSelection && sourceAttrCombo.getSelectedItem() instanceof AttributeChoice c
+                        ? c.ref().attribute().guid()
+                        : null;
+        final String previousTargetAttrGuid =
+                !resetSelection && targetAttrCombo.getSelectedItem() instanceof AttributeChoice c
+                        ? c.ref().attribute().guid()
+                        : null;
+        final String previousTargetTrackGuid =
+                !resetSelection && targetTrackCombo.getSelectedItem() instanceof TrackChoice t
+                        ? t.track().guid()
+                        : null;
+
         sourceAttrModel.removeAllElements();
         targetAttrModel.removeAllElements();
         targetTrackModel.removeAllElements();
@@ -420,8 +488,53 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
         final List<AnimationTrack> allTracks = new ArrayList<>();
         collectTracks(targetScene.tracks(), allTracks);
         for (final AnimationTrack track : allTracks) {
-            targetTrackModel.addElement(new TrackChoice(track));
+            final String displayLabel = track.name() + " [" + CurveDisplayNames.trackKindName(track.kind(), text) + "]";
+            targetTrackModel.addElement(new TrackChoice(track, displayLabel));
         }
+
+        if (!resetSelection) {
+            restoreAttributeSelection(sourceAttrCombo, sourceAttrModel, previousSourceAttrGuid);
+            restoreAttributeSelection(targetAttrCombo, targetAttrModel, previousTargetAttrGuid);
+            restoreTrackSelection(targetTrackCombo, targetTrackModel, previousTargetTrackGuid);
+        }
+    }
+
+    private static void restoreAttributeSelection(
+            final JComboBox<AttributeChoice> combo,
+            final DefaultComboBoxModel<AttributeChoice> model,
+            final String previousGuid) {
+        if (model.getSize() == 0) {
+            return;
+        }
+        if (previousGuid != null) {
+            for (int i = 0; i < model.getSize(); i++) {
+                final AttributeChoice candidate = model.getElementAt(i);
+                if (previousGuid.equals(candidate.ref().attribute().guid())) {
+                    combo.setSelectedIndex(i);
+                    return;
+                }
+            }
+        }
+        combo.setSelectedIndex(0);
+    }
+
+    private static void restoreTrackSelection(
+            final JComboBox<TrackChoice> combo,
+            final DefaultComboBoxModel<TrackChoice> model,
+            final String previousGuid) {
+        if (model.getSize() == 0) {
+            return;
+        }
+        if (previousGuid != null) {
+            for (int i = 0; i < model.getSize(); i++) {
+                final TrackChoice candidate = model.getElementAt(i);
+                if (previousGuid.equals(candidate.track().guid())) {
+                    combo.setSelectedIndex(i);
+                    return;
+                }
+            }
+        }
+        combo.setSelectedIndex(0);
     }
 
     private static void collectTracks(final List<AnimationTrack> tracks, final List<AnimationTrack> sink) {
@@ -459,6 +572,18 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
         applyButton.setEnabled(false);
     }
 
+    JComboBox<?> sourceAttributeComboForTest() {
+        return sourceAttrCombo;
+    }
+
+    JComboBox<?> targetAttributeComboForTest() {
+        return targetAttrCombo;
+    }
+
+    JComboBox<?> targetTrackComboForTest() {
+        return targetTrackCombo;
+    }
+
     private record AttributeChoice(TrackAttributeRef ref) {
         @Override
         public String toString() {
@@ -467,10 +592,10 @@ public final class CurvePastePanel extends AbstractCurveToolPanel {
         }
     }
 
-    private record TrackChoice(AnimationTrack track) {
+    private record TrackChoice(AnimationTrack track, String displayLabel) {
         @Override
         public String toString() {
-            return track.name() + " [" + track.kind().name() + "]";
+            return displayLabel;
         }
     }
 

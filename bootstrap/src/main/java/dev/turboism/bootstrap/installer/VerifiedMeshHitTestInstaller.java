@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTarget;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTransformer;
@@ -19,7 +18,6 @@ import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.io.IOException;
-import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -112,22 +110,21 @@ public final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller
 
     private static List<WeaveTarget> targets(final MeshHitTestTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> owner = source.load(MeshHitTestTarget.OWNER);
-        final Class<?> gmesh2 = source.load(MeshHitTestTarget.GMESH2_OWNER);
-        final Class<?> gmesh3 = source.load(MeshHitTestTarget.GMESH3_OWNER);
-        final Class<?> bounds = source.load(MeshHitTestTarget.BOUNDS_OWNER);
-        verifyFinalSubclass(gmesh2, owner);
-        verifyFinalSubclass(gmesh3, owner);
-        for (final MeshHitTestTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
-        }
+        final String owner = MeshHitTestTarget.OWNER;
+        final String gmesh2 = MeshHitTestTarget.GMESH2_OWNER;
+        final String gmesh3 = MeshHitTestTarget.GMESH3_OWNER;
+        final String bounds = MeshHitTestTarget.BOUNDS_OWNER;
         final byte[] ownerBytes = source.referenceBytes(owner);
         final byte[] gmesh2Bytes = source.referenceBytes(gmesh2);
         final byte[] gmesh3Bytes = source.referenceBytes(gmesh3);
         final byte[] boundsBytes = source.referenceBytes(bounds);
+        source.verifyFinalSubclass(gmesh2, owner, SUBCLASS_ERROR_PREFIX);
+        source.verifyFinalSubclass(gmesh3, owner, SUBCLASS_ERROR_PREFIX);
+        for (final MeshHitTestTarget.MethodDep dep : target.methodDependencies()) {
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
+        }
         final String helperOwner = MeshHitTestTransformer.resolveBoundsHelperOwner(boundsBytes);
-        final Class<?> helper = source.load(helperOwner);
-        final byte[] helperBytes = source.referenceBytes(helper);
+        final byte[] helperBytes = source.referenceBytes(helperOwner);
         final MeshHitTestTransformer transformer = new MeshHitTestTransformer(
                 source.loader(),
                 source.artifact(),
@@ -137,14 +134,7 @@ public final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller
                 boundsBytes,
                 helperBytes,
                 target);
-        return List.of(
-                WeaveTarget.single(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
-    }
-
-    private static void verifyFinalSubclass(final Class<?> subclass, final Class<?> expectedSuper) {
-        if (subclass.getSuperclass() != expectedSuper || !Modifier.isFinal(subclass.getModifiers())) {
-            throw new IllegalStateException(SUBCLASS_ERROR_PREFIX + subclass.getName());
-        }
+        return List.of(source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

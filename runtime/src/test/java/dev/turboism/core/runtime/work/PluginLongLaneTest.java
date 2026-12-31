@@ -244,6 +244,49 @@ class PluginLongLaneTest {
             assertTrue(reports.stream().anyMatch(message -> message.contains("plugin.long.alpha")));
             assertTrue(reports.stream().anyMatch(message -> message.contains("plugin.long.beta")));
             assertTrue(reports.stream().allMatch(message -> message.contains(PLUGIN_ID)));
+
+            final List<String> finished = messages.stream()
+                    .filter(message -> message.contains("LONG_TASK_FINISHED"))
+                    .toList();
+            assertEquals(2, finished.size(), "one terminal elapsed diagnostic per long-running task: " + finished);
+            assertTrue(finished.stream().allMatch(message -> message.contains("outcome=SUCCEEDED")));
+        } finally {
+            RuntimeDiagnostics.clear();
+        }
+    }
+
+    @Test
+    void longRunningDiagnosticNeverRepeatsPeriodicallyPastReportInterval() throws Exception {
+        final List<String> messages = new CopyOnWriteArrayList<>();
+        RuntimeDiagnostics.install((level, component, message, failure) -> messages.add(message));
+        try {
+            final PluginLongLane lane = lane(1, 4, Duration.ofMillis(50), Duration.ofMillis(100));
+            final RuntimeCancellationToken token = new RuntimeCancellationToken();
+            final CountDownLatch release = new CountDownLatch(1);
+            final var submission = lane.submit(task("plugin.long.once"), token, () -> awaitQuietly(release));
+            try {
+                Await.condition(() -> monitor.pendingTaskCount() == 1);
+                monitor.advanceBy(Duration.ofMillis(50));
+                assertEquals(1, messages.size());
+                // Advancing far past reportInterval must not trigger periodic polling reports.
+                monitor.advanceBy(Duration.ofMinutes(10));
+                assertEquals(1, messages.size(), "one-shot threshold warning must not poll periodically");
+                token.cancel();
+            } finally {
+                release.countDown();
+            }
+            submission.completion().toCompletableFuture().get(1, TimeUnit.SECONDS);
+            lane.shutdown();
+
+            final List<String> running = messages.stream()
+                    .filter(message -> message.contains("LONG_TASK_RUNNING"))
+                    .toList();
+            final List<String> finished = messages.stream()
+                    .filter(message -> message.contains("LONG_TASK_FINISHED"))
+                    .toList();
+            assertEquals(1, running.size());
+            assertEquals(1, finished.size());
+            assertTrue(finished.get(0).contains("outcome=CANCELED"));
         } finally {
             RuntimeDiagnostics.clear();
         }

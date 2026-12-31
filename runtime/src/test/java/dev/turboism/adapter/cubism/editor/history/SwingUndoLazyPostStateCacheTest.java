@@ -5,18 +5,59 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.UndoableEdit;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 final class SwingUndoLazyPostStateCacheTest {
+
+    private static final String VERSION = "5.3.05";
+    private static final String VERIFICATION_DIR_PROP = "turboism.test.verificationDir";
+    private static String previousVerificationDir;
+
+    @BeforeAll
+    static void configureVerificationDir() {
+        previousVerificationDir = System.getProperty(VERIFICATION_DIR_PROP);
+        if (previousVerificationDir == null || previousVerificationDir.isBlank()) {
+            Path dir = Path.of("build/generated/verification").toAbsolutePath().normalize();
+            if (!Files.isDirectory(dir)) {
+                dir = Path.of("../build/generated/verification")
+                        .toAbsolutePath()
+                        .normalize();
+            }
+            System.setProperty(VERIFICATION_DIR_PROP, dir.toString());
+        }
+    }
+
+    @AfterAll
+    static void restoreVerificationDir() {
+        if (previousVerificationDir == null) {
+            System.clearProperty(VERIFICATION_DIR_PROP);
+        } else {
+            System.setProperty(VERIFICATION_DIR_PROP, previousVerificationDir);
+        }
+    }
 
     private static final HistoryEditContext OBJECT_CONTEXT =
             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
@@ -369,6 +410,286 @@ final class SwingUndoLazyPostStateCacheTest {
                         .orElseThrow()
                         .detail()
                         .detailLevel());
+    }
+
+    @Test
+    void legacyUiDecoderBeforeOnlyCacheHitsPreUndoInvalidatesPostUndoAndMergesComplementaryToFull() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final Class<?> paramIdClass = defineSubclassBean(
+                loader,
+                colorTargetSel
+                        .descriptor()
+                        .substring(1, colorTargetSel.descriptor().length() - 1),
+                idValueSel.ownerInternalName());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        paramIdClass.getSuperclass().getField(idValueSel.memberName()).set(paramId, "ParamLegacyColor");
+
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
+        setField(beforeColor, redSel.memberName() + "_val", 1.0f);
+        setField(beforeColor, greenSel.memberName() + "_val", 0.25f);
+        setField(beforeColor, blueSel.memberName() + "_val", 0.0f);
+        setField(beforeColor, alphaSel.memberName() + "_val", 1.0f);
+        final Object afterColor = colorType.getDeclaredConstructor().newInstance();
+        setField(afterColor, redSel.memberName() + "_val", 0.0f);
+        setField(afterColor, greenSel.memberName() + "_val", 0.5f);
+        setField(afterColor, blueSel.memberName() + "_val", 1.0f);
+        setField(afterColor, alphaSel.memberName() + "_val", 1.0f);
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Legacy Color Edit",
+                List.of(colorAfterSel, colorBeforeSel, colorTargetSel));
+
+        // 1) Pre-undo before-only -> cache hit while canUndo() && !canRedo() -> undo() invalidates -> complementary
+        // after-only merges to FULL and stays FULL across redo()/undo()
+        final Object edit = colorEditClass.getDeclaredConstructor().newInstance();
+        final UndoableEdit undoable = (UndoableEdit) edit;
+        setField(edit, colorTargetSel.memberName(), paramId);
+        setField(edit, colorBeforeSel.memberName(), beforeColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult beforeOnly =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeOnly.detail().detailLevel());
+        assertTrue(beforeOnly.lazyPostStatePending());
+        assertEquals(
+                Optional.of("rgba(1.0,0.25,0.0,1.0)"),
+                beforeOnly.detail().changes().get(0).before());
+        assertTrue(beforeOnly.detail().changes().get(0).after().isEmpty());
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(edit, beforeOnly);
+        final EditorHistoryMetadataRegistry.EntryMetadata preUndoMeta = EditorHistoryMetadataRegistry.metadata(edit);
+        assertTrue(undoable.canUndo());
+        assertFalse(undoable.canRedo());
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, edit, preUndoMeta.observedSwing().orElseThrow(), false, false),
+                "before-only legacy-ui PARTIAL cache must be usable before undo()");
+
+        // Host undo() transitions to canUndo=false, canRedo=true and swaps before/after
+        undoable.undo();
+        assertFalse(undoable.canUndo());
+        assertTrue(undoable.canRedo());
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, edit, preUndoMeta.observedSwing().orElseThrow(), false, false),
+                "before-only legacy-ui PARTIAL cache must invalidate after undo() via canRedo()");
+
+        setField(edit, colorBeforeSel.memberName(), null);
+        setField(edit, colorAfterSel.memberName(), afterColor);
+        final SwingUndoDecoderRegistry.SwingDecodeResult afterOnly =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, afterOnly.detail().detailLevel());
+        assertTrue(afterOnly.lazyPostStatePending());
+        assertTrue(afterOnly.detail().changes().get(0).before().isEmpty());
+        assertEquals(
+                Optional.of("rgba(0.0,0.5,1.0,1.0)"),
+                afterOnly.detail().changes().get(0).after());
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(edit, afterOnly);
+        final SwingUndoDecoderRegistry.SwingDecodeResult merged =
+                EditorHistoryMetadataRegistry.observedSwing(edit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, merged.detail().detailLevel());
+        assertFalse(merged.lazyPostStatePending());
+        assertTrue(merged.detail().degradationCode().isEmpty());
+        assertEquals(
+                Optional.of("rgba(1.0,0.25,0.0,1.0)"),
+                merged.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.0,0.5,1.0,1.0)"),
+                merged.detail().changes().get(0).after());
+
+        // Subsequent redo() must retain FULL
+        undoable.redo();
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(edit, beforeOnly);
+        final SwingUndoDecoderRegistry.SwingDecodeResult retained =
+                EditorHistoryMetadataRegistry.observedSwing(edit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, retained.detail().detailLevel());
+        assertFalse(retained.lazyPostStatePending());
+
+        // 2) Reverse observation order: first observed while already undone (after-only) -> usable while undone ->
+        // invalidated on redo() -> merges with before-only to FULL
+        final Object undoneFirst = colorEditClass.getDeclaredConstructor().newInstance();
+        final UndoableEdit undoneFirstEditable = (UndoableEdit) undoneFirst;
+        undoneFirstEditable.undo();
+        setField(undoneFirst, colorTargetSel.memberName(), paramId);
+        setField(undoneFirst, colorAfterSel.memberName(), afterColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult initialAfterOnly =
+                registry.decode(resolver, undoneFirst, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, initialAfterOnly.detail().detailLevel());
+        assertTrue(initialAfterOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.cacheSwingDecode(undoneFirst, initialAfterOnly);
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, undoneFirst, initialAfterOnly, false, false),
+                "after-only legacy-ui PARTIAL cache must remain usable while undone");
+
+        undoneFirstEditable.redo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, undoneFirst, initialAfterOnly, false, false),
+                "after-only legacy-ui PARTIAL cache must invalidate on redo() via canUndo()");
+
+        setField(undoneFirst, colorBeforeSel.memberName(), beforeColor);
+        setField(undoneFirst, colorAfterSel.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult redoBeforeOnly =
+                registry.decode(resolver, undoneFirst, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(undoneFirst, redoBeforeOnly);
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedReverse =
+                EditorHistoryMetadataRegistry.observedSwing(undoneFirst).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedReverse.detail().detailLevel());
+        assertFalse(mergedReverse.lazyPostStatePending());
+        assertEquals(
+                Optional.of("rgba(1.0,0.25,0.0,1.0)"),
+                mergedReverse.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.0,0.5,1.0,1.0)"),
+                mergedReverse.detail().changes().get(0).after());
+    }
+
+    private static Class<?> defineUndoEditWithFields(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String presentationName,
+            final List<StaticSelector> fields) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        final String superName = AbstractUndoableEdit.class.getName().replace('.', '/');
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        for (final StaticSelector field : fields) {
+            cw.visitField(Opcodes.ACC_PUBLIC, field.memberName(), field.descriptor(), null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor pres =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getPresentationName", "()Ljava/lang/String;", null, null);
+        pres.visitCode();
+        pres.visitLdcInsn(presentationName);
+        pres.visitInsn(Opcodes.ARETURN);
+        pres.visitMaxs(0, 0);
+        pres.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBeanWithFields(
+            final DynamicClassLoader loader, final String internalName, final List<StaticSelector> fields) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (final StaticSelector field : fields) {
+            cw.visitField(Opcodes.ACC_PUBLIC, field.memberName(), field.descriptor(), null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineSubclassBean(
+            final DynamicClassLoader loader, final String internalName, final String superInternalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternalName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBeanWithMethods(
+            final DynamicClassLoader loader, final String internalName, final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = desc.substring(desc.indexOf(')') + 1);
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", retDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", retDesc);
+            if ("I".equals(retDesc) || "Z".equals(retDesc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else if ("F".equals(retDesc)) {
+                mv.visitInsn(Opcodes.FRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static void setField(final Object target, final String name, final Object value) throws Exception {
+        final Field field = target.getClass().getField(name);
+        field.set(target, value);
+    }
+
+    private static final class DynamicClassLoader extends ClassLoader {
+        DynamicClassLoader() {
+            super(SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+        }
+
+        Class<?> define(final String binaryName, final byte[] bytecode) {
+            return defineClass(binaryName, bytecode, 0, bytecode.length);
+        }
     }
 
     private static HistoryEntryDetail partialSetDetail(

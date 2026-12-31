@@ -597,7 +597,7 @@ when the operation confirms state change:
   `REPLACE_WARP_DEFORMER_GRID` (`PermissionCheckedWarpDeformer.replaceBezierGrid`).
 - **Model settings, clip masks, and textures**:
   `UPDATE_MODEL_SETTINGS` (`PermissionCheckedModel` metadata/version/edit-level setters),
-  `REPLACE_CLIP_MASKS` (`PermissionCheckedModel.replaceArtMeshClipMasks`), and
+  `REPLACE_CLIP_MASKS` (`PermissionCheckedModel.replaceArtMeshClipMasks` and `PermissionCheckedDrawable.setClippingMaskIds`), and
   `UPDATE_MODEL_TEXTURES` (`PermissionCheckedModel.textures()` atlas, image group, raw-image, and PSD replacement writes).
 - **Parameters, parameter groups, and interpolation**:
   `MANAGE_PARAMETERS` (`PermissionCheckedModel.parameters()` create/copy/remove/reorder),
@@ -612,7 +612,7 @@ when the operation confirms state change:
   `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),
   `UPDATE_PART_COMPOSITING` (`PermissionCheckedPart` masks, alpha composition, offscreen, invert clipping mask, draw-order group, multiply/screen color),
   `MANAGE_DRAWABLES` (`PermissionCheckedModel.drawables()` create/remove),
-  `UPDATE_DRAWABLE_PROPERTIES` (`PermissionCheckedDrawable` name/id/culling/blendMode/clipMasks/invertMask/defaultOrder/editColor/sketch/mesh),
+  `UPDATE_DRAWABLE_PROPERTIES` (`PermissionCheckedDrawable` name/id/culling/blendMode/invertMask/defaultOrder/editColor/sketch/mesh),
   `AUTO_GENERATE_DRAWABLE_MESH` (`PermissionCheckedDrawable.autoGenerateMesh`, confirming `On` only when the delegate returns `true`),
   `MANAGE_DEFORMERS` (`PermissionCheckedModel.deformers()` create/remove and `renameDeformers`),
   `UPDATE_DEFORMER_PROPERTIES` (`PermissionCheckedDeformer` and `PermissionCheckedWarpDeformer` property and global Bezier edit type setters),

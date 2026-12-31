@@ -653,6 +653,66 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void exportPhysicsSettingsSchemaAndIgnorePhysicsFpsForwardCleanlyToSdk() {
+        var def = McpDocumentFileSchemas.definition(McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS);
+        @SuppressWarnings("unchecked")
+        var props = (Map<String, Object>) ((Map<String, Object>) def.get("inputSchema")).get("properties");
+        assertTrue(props.containsKey("ignorePhysicsFps"));
+
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_PHYSICS_SETTINGS;
+        f.commandId = EditorFileCommand.EXPORT_PHYSICS_SETTINGS.id();
+
+        var defaultOut = f.call(
+                McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                Map.of(
+                        "operationId",
+                        "export-physics-default",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("json")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING"));
+        assertEquals("EXECUTED", defaultOut.get("outcome"), defaultOut.toString());
+        assertEquals(Optional.empty(), f.lastRequest.options());
+
+        var ignoreTrueOut = f.call(
+                McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                Map.of(
+                        "operationId",
+                        "export-physics-ignore-true",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("json")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "ignorePhysicsFps",
+                        true));
+        assertEquals("EXECUTED", ignoreTrueOut.get("outcome"), ignoreTrueOut.toString());
+        assertEquals(
+                Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(true)), f.lastRequest.options());
+
+        var ignoreFalseOut = f.call(
+                McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                Map.of(
+                        "operationId",
+                        "export-physics-ignore-false",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("json")),
+                        "expectedState",
+                        f.state,
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "ignorePhysicsFps",
+                        false));
+        assertEquals("EXECUTED", ignoreFalseOut.get("outcome"), ignoreFalseOut.toString());
+        assertEquals(
+                Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(false)), f.lastRequest.options());
+    }
+
+    @Test
     void importSceneFromAnimationSchemaAndOptionsForwardCleanlyToSdk() {
         var def = McpDocumentFileSchemas.definition(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION);
         String description = String.valueOf(def.get("description"));

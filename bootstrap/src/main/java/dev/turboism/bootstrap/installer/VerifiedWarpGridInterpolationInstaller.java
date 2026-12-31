@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
@@ -12,7 +11,6 @@ import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.ReviewedTargetContractSupport;
 import dev.turboism.bootstrap.VerifiedHookHandle;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveEffects;
 import dev.turboism.bootstrap.WeavePlan;
@@ -44,7 +42,6 @@ public final class VerifiedWarpGridInterpolationInstaller implements VerifiedHoo
     public static final int EXPECTED_OWNERS = 3;
 
     private static final String FEATURE_NAME = "warp grid interpolation";
-    private static final String DEP_SOURCE_MISMATCH = "warp grid dependency loader/source mismatch";
 
     private static final List<ReviewedHostContract.Candidate<Object>> CANDIDATES =
             ReviewedTargetContractSupport.candidates(
@@ -118,17 +115,14 @@ public final class VerifiedWarpGridInterpolationInstaller implements VerifiedHoo
 
     private static List<WeaveTarget> targets(final WarpGridInterpolationTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> owner = source.load(WarpGridInterpolationTarget.OWNER);
-        final Class<?> simpleGridOwner = source.load(WarpGridInterpolationTarget.SIMPLE_GRID_OWNER);
-        final Class<?> borderGridOwner = source.load(WarpGridInterpolationTarget.BORDER_GRID_OWNER);
-        source.load(WarpGridInterpolationTarget.BORDER_GRID_ITEM_OWNER);
-        source.load(WarpGridInterpolationTarget.GRECTF_OWNER);
-        source.load(WarpGridInterpolationTarget.GVECTOR2_OWNER);
+        final String owner = WarpGridInterpolationTarget.OWNER;
+        final String simpleGridOwner = WarpGridInterpolationTarget.SIMPLE_GRID_OWNER;
+        final String borderGridOwner = WarpGridInterpolationTarget.BORDER_GRID_OWNER;
+        source.verifyClass(WarpGridInterpolationTarget.BORDER_GRID_ITEM_OWNER);
+        source.verifyClass(WarpGridInterpolationTarget.GRECTF_OWNER);
+        source.verifyClass(WarpGridInterpolationTarget.GVECTOR2_OWNER);
         for (final WarpGridInterpolationTarget.Dep dep : target.dependencies()) {
-            final Class<?> depOwner = source.load(dep.owner());
-            VerifiedHookInstallerSupport.attestClassSource(
-                    depOwner, source.loader(), source.artifact(), DEP_SOURCE_MISMATCH);
-            HostMemberVerifier.requireMethod(depOwner, dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final WarpGridInterpolationTransformer transformer = new WarpGridInterpolationTransformer(
                 source.loader(),
@@ -138,10 +132,10 @@ public final class VerifiedWarpGridInterpolationInstaller implements VerifiedHoo
                 source.referenceBytes(borderGridOwner),
                 target);
         return List.of(
-                WeaveTarget.single(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                WeaveTarget.single(
+                source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
                         simpleGridOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                WeaveTarget.single(
+                source.target(
                         borderGridOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 

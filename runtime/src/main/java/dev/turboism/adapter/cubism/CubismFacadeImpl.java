@@ -19,7 +19,6 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
-import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.edit.EditSessionService;
@@ -31,6 +30,7 @@ import dev.turboism.sdk.cubism.model.PartPackageService;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
+import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -207,7 +207,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     /** Edit permission. */
     public static final String EDIT_PERMISSION = PermissionIds.TURBOISM_CUBISM_EDIT;
 
-    private static final HostSnapshotSource.HostSelection EMPTY_SELECTION =
+    static final HostSnapshotSource.HostSelection EMPTY_SELECTION =
             new HostSnapshotSource.HostSelection(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
     final HostSnapshotSource source;
@@ -226,6 +226,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush;
+    final ModelingTempSnapshotService tempSnapshots;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -277,6 +278,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.externalAppLink = builder.externalAppLink;
         this.shapeCopyPaste = builder.shapeCopyPaste;
         this.deformBrush = builder.deformBrush;
+        this.tempSnapshots = builder.tempSnapshots;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -316,6 +318,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         this.externalAppLink = parent.externalAppLink;
         this.shapeCopyPaste = parent.shapeCopyPaste;
         this.deformBrush = parent.deformBrush;
+        this.tempSnapshots = parent.tempSnapshots;
         this.psdExportService = parent.psdExportService;
         this.psdReplaceService = parent.psdReplaceService;
         this.pluginScope = parent.pluginScope;
@@ -386,6 +389,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         private ExternalAppLinkService externalAppLink = ExternalAppLinkService.unavailable();
         private ShapeCopyPasteService shapeCopyPaste = ShapeCopyPasteService.unavailable();
         private DeformBrushService deformBrush = DeformBrushService.unavailable();
+        private ModelingTempSnapshotService tempSnapshots = ModelingTempSnapshotService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -698,6 +702,17 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
         }
 
         /**
+         * Sets the modeling-view temporary snapshot service.
+         *
+         * @param tempSnapshots modeling temporary snapshot service
+         * @return this builder
+         */
+        public Builder tempSnapshots(final ModelingTempSnapshotService tempSnapshots) {
+            this.tempSnapshots = Objects.requireNonNull(tempSnapshots, "tempSnapshots");
+            return this;
+        }
+
+        /**
          * Sets the editor-backed native bridge services port.
          *
          * @param editorBridgeServices editor bridge port
@@ -816,6 +831,11 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     }
 
     @Override
+    public ModelingTempSnapshotService tempSnapshots() {
+        return workspaceAndAtlasDelegate.tempSnapshots();
+    }
+
+    @Override
     public boolean isHostPresent() {
         requireActiveScope();
         return source.isHostPresent();
@@ -855,29 +875,25 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     public CubismHistory history() {
         requireActiveScope();
         permissionGate.require(MODEL_READ_PERMISSION, "history");
-        final CubismHistory delegate = history;
-        return CubismFacadeAdapters.historyView(this, delegate);
+        return CubismFacadeAdapters.historyView(this, history);
     }
 
     @Override
     public AuthoringTransactionService authoringTransactions() {
         requireActiveScope();
-        final AuthoringTransactionService delegate = authoringTransactions;
-        return CubismFacadeAdapters.authoringTransactionsView(this, delegate);
+        return CubismFacadeAdapters.authoringTransactionsView(this, authoringTransactions);
     }
 
     @Override
     public dev.turboism.sdk.cubism.edit.EditSessionService edit() {
         requireActiveScope();
-        final dev.turboism.sdk.cubism.edit.EditSessionService delegate = editSessions;
-        return CubismFacadeAdapters.editSessionServiceView(this, delegate);
+        return CubismFacadeAdapters.editSessionServiceView(this, editSessions);
     }
 
     @Override
     public TextureAtlasLayoutService textureAtlasLayouts() {
         requireActiveScope();
-        final TextureAtlasLayoutService delegate = textureAtlasLayouts;
-        return CubismFacadeAdapters.layoutServiceView(this, delegate);
+        return CubismFacadeAdapters.layoutServiceView(this, textureAtlasLayouts);
     }
 
     @Override
@@ -888,8 +904,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
     @Override
     public dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession textureAtlasEditorSession() {
         requireActiveScope();
-        final dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession delegate = textureAtlasEditorSession;
-        return CubismFacadeAdapters.editorSessionView(this, delegate);
+        return CubismFacadeAdapters.editorSessionView(this, textureAtlasEditorSession);
     }
 
     @Override
@@ -901,25 +916,10 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
      * The snapshot used when no host state is observable: no project, document or model, an empty
      * selection, and empty collections throughout.
      *
-     * <p>Returned instead of null or an exception so callers can render a consistent empty state. It
-     * requires neither permission nor an active scope, since it reads nothing from the host.
-     *
      * @return a fully empty runtime snapshot
      */
     public static CubismRuntimeSnapshot emptyRuntimeSnapshot() {
-        return new CubismRuntimeSnapshot(
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                new SelectionSnapshot(
-                        EMPTY_SELECTION.selectedObjectIds(),
-                        EMPTY_SELECTION.activeParameterId(),
-                        EMPTY_SELECTION.activeArtMeshId(),
-                        EMPTY_SELECTION.activeDeformerId()),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of());
+        return CubismFacadeWorkspaceAndAtlasDelegate.emptyRuntimeSnapshot();
     }
 
     boolean textureAtlasOwnerLive() {

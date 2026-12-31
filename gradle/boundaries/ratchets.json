@@ -373,13 +373,13 @@
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
-        "HostVerificationEvidence.java": 1076,
+        "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1036,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1059,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1385,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1368,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1283,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -395,7 +395,7 @@
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
-        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
+        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1134,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
@@ -408,11 +408,11 @@
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
-        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1579,
+        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1587,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1581,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1018,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
@@ -432,9 +432,9 @@
         "cubism/optimization/FastPngEncoder.java": 1388,
         "cubism/optimization/RuntimeExportScope.java": 1041,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
-        "cubism/optimization/animation/AnimationMethodEmitters.java": 1146,
+        "cubism/optimization/animation/AnimationMethodEmitters.java": 1139,
         "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1227,
-        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1446,
+        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1443,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderTransformer.java": 1228,
         "cubism/optimization/baking/AnimationBakingBridge.java": 1188,
@@ -443,7 +443,7 @@
         "cubism/optimization/drag/DeformerSelectorAccelerator.java": 1132,
         "cubism/optimization/drag/EditDragResponsivenessBridge.java": 1530,
         "cubism/optimization/drag/EditDragResponsivenessTransformer.java": 1160,
-        "cubism/optimization/export/ExportCloneBypassPatcher.java": 1283,
+        "cubism/optimization/export/ExportCloneBypassPatcher.java": 1158,
         "cubism/optimization/export/FastPngExporter.java": 1041,
         "cubism/optimization/export/MocBuilderPatcher.java": 1106,
         "cubism/optimization/export/MotionExportPatcher.java": 1219,
@@ -456,7 +456,7 @@
         "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1798,
         "cubism/optimization/meshedit/SubdivisionUtilsAccelerator.java": 1094,
         "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1566,
-        "cubism/optimization/modelopen/ImageDecodeBridge.java": 1285,
+        "cubism/optimization/modelopen/ImageDecodeBridge.java": 1278,
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1156,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1801,
@@ -489,7 +489,7 @@
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1420,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
-        "host/VerifiedHostAdapterConnector.java": 1480
+        "host/VerifiedHostAdapterConnector.java": 1478
       }
     },
     "automesh": {
@@ -513,7 +513,7 @@
     "distribution": { },
     "exportsettings": {
       "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1158,
+        "ProtectedExportHardener.java": 1156,
         "ProtectedExportOrchestrator.java": 1399,
         "ProtectedExportStaging.java": 1632,
         "RuntimeExportSettingsAuthority.java": 1159,
@@ -575,8 +575,8 @@
       "legacyFileLimits": {
         "FrameworkUpdatesWindow.java": 1454,
         "KeybindingsWindow.java": 1453,
-        "PluginManagementWindows.java": 1152,
-        "PluginMarketWindow.java": 1179,
+        "PluginManagementWindows.java": 1146,
+        "PluginMarketWindow.java": 1177,
         "PluginSettingsWindow.java": 1152,
         "ProfileTransferController.java": 1002,
         "market/MarketDetailPresenter.java": 1238,
@@ -626,7 +626,7 @@
   "packageEdgeRatchets": {
     ":sdk": {
       "dev.turboism.sdk.cubism": {
-        "maxOutgoing": 27,
+        "maxOutgoing": 28,
         "maxIncoming": 12
       },
       "dev.turboism.sdk.cubism.model": {
@@ -656,17 +656,12 @@
     ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
-    ":plugins:history-panel": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/historypanel/service/HistoryPanelService.java": 1273
-      }
-    },
+    ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1493,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1056,
@@ -677,7 +672,7 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1133,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1126,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,
