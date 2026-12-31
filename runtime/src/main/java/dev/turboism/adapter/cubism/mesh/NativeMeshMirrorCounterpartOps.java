@@ -143,7 +143,7 @@ final class NativeMeshMirrorCounterpartOps {
             final MeshFrameIndex index)
             throws ReflectiveOperationException {
         if (Float.isNaN(tolerance) || tolerance <= 0.0f) return null;
-        final Object position = pointPos(source);
+        final Object position = MeshFrameIndex.pointPos(source);
         final Object target = mirrorPoint(context, mirror, position);
         if (target == null) return null;
         final Class<?> vector = target.getClass();
@@ -152,7 +152,7 @@ final class NativeMeshMirrorCounterpartOps {
         }
 
         return MeshMirrorVertexResolver.nearest(index.points(), tolerance, candidate -> {
-            final Object candidatePosition = pointPos(candidate);
+            final Object candidatePosition = MeshFrameIndex.pointPos(candidate);
             if (candidatePosition == null) return Double.NaN;
             final Object distance = call(candidatePosition, "distance", new Class<?>[] {vector}, target);
             return distance instanceof Number number ? number.doubleValue() : Double.NaN;
@@ -177,8 +177,8 @@ final class NativeMeshMirrorCounterpartOps {
             final float tolerance,
             final MeshFrameIndex index)
             throws ReflectiveOperationException {
-        final Integer firstIndex = edgeIndex1(edge);
-        final Integer secondIndex = edgeIndex2(edge);
+        final Integer firstIndex = MeshFrameIndex.edgeIndex1(edge);
+        final Integer secondIndex = MeshFrameIndex.edgeIndex2(edge);
         if (firstIndex == null || secondIndex == null) return null;
         final Object start = index.pointsById().get(firstIndex);
         final Object end = index.pointsById().get(secondIndex);
@@ -190,10 +190,10 @@ final class NativeMeshMirrorCounterpartOps {
         final int endId = pointId(mirroredEnd);
         if (startId == endId) return null;
 
-        final Object type = edgeType(edge);
+        final Object type = MeshFrameIndex.edgeType(edge);
         final int orderedStart = Math.min(startId, endId);
         final int orderedEnd = Math.max(startId, endId);
-        final Object rebuilt = newEdge(edge.getClass(), type, orderedStart, orderedEnd);
+        final Object rebuilt = MeshFrameIndex.newEdge(edge.getClass(), type, orderedStart, orderedEnd);
         if (rebuilt == null) return null;
         return index.findMatchingEdge(orderedStart, orderedEnd, rebuilt);
     }

@@ -44,13 +44,12 @@ final class NativeMeshMirrorReflectionOps {
     private static final String HOST_NATIVE_SEGMENT_COMPLETE_PACK = hostSymbol("nativeSegment.completePack");
     private static final String HOST_NATIVE_SEGMENT_DRAWER = hostSymbol("nativeSegment.drawer");
     private static final String HOST_NATIVE_SEGMENT_VIEW_CONTEXT = hostSymbol("nativeSegment.viewContext");
-    private static final String HOST_POINT_ID_VALUE = hostSymbol("pointId.value");
     private static final String HOST_POINT_MESH_MESH = hostSymbol("pointMesh.mesh");
     private static final String HOST_SORTING_LAYER = hostSymbol("sortingLayer");
     private static final String HOST_SORTING_LAYER2 = hostSymbol("sortingLayer2");
     static final Class<?>[] NO_PARAMS = new Class<?>[0];
 
-    private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
+    static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
     private static final MethodType OBJ_TO_FLOAT = MethodType.methodType(float.class, Object.class);
     private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
     private static final MethodType OBJ_TO_BOOL = MethodType.methodType(boolean.class, Object.class);
@@ -59,8 +58,6 @@ final class NativeMeshMirrorReflectionOps {
     private static final MethodType OBJ_INT_TO_VOID = MethodType.methodType(void.class, Object.class, int.class);
     private static final MethodType FLOAT_FLOAT_TO_OBJ = MethodType.methodType(Object.class, float.class, float.class);
     private static final MethodType INT_INT_TO_OBJ = MethodType.methodType(Object.class, int.class, int.class);
-    private static final MethodType INT_INT_OBJ_TO_OBJ =
-            MethodType.methodType(Object.class, int.class, int.class, Object.class);
     private static final MethodType DRAW_LINE_TYPE = MethodType.methodType(
             void.class, Object.class, Object.class, Object.class, Object.class, float.class, float.class);
     private static final MethodType LEGACY_DRAW_TYPE = MethodType.methodType(
@@ -80,12 +77,6 @@ final class NativeMeshMirrorReflectionOps {
 
     private static final ReflectCaches.PerClassCache<VectorOps> VECTOR_OPS =
             ReflectCaches.perClass(NativeMeshMirrorReflectionOps::resolveVectorOps);
-
-    private static final ReflectCaches.PerClassCache<PointOps> POINT_OPS =
-            ReflectCaches.perClass(NativeMeshMirrorReflectionOps::resolvePointOps);
-
-    private static final ReflectCaches.PerClassCache<EdgeOps> EDGE_OPS =
-            ReflectCaches.perClass(NativeMeshMirrorReflectionOps::resolveEdgeOps);
 
     private static final ReflectCaches.PerClassCache<LegacyDrawOps> LEGACY_DRAW_OPS =
             ReflectCaches.perClass(NativeMeshMirrorReflectionOps::resolveLegacyDrawOps);
@@ -144,16 +135,6 @@ final class NativeMeshMirrorReflectionOps {
 
     private record VectorOps(
             MethodHandle getX, MethodHandle getY, Constructor<?> ctorFloatFloat, MethodHandle newFloatFloat) {}
-
-    private record PointOps(MethodHandle getPos, MethodHandle pointIdInt, MethodHandle pointIdObj) {}
-
-    private record EdgeOps(
-            MethodHandle getIndex1Int,
-            MethodHandle getIndex1Obj,
-            MethodHandle getIndex2Int,
-            MethodHandle getIndex2Obj,
-            MethodHandle getType,
-            MethodHandle threeArgCtor) {}
 
     private record LegacyDrawOps(List<MethodHandle> overloads) {}
 
@@ -223,7 +204,7 @@ final class NativeMeshMirrorReflectionOps {
         return Boolean.TRUE.equals(value);
     }
 
-    private static ReflectiveOperationException handleFailure(final Throwable failure) {
+    static ReflectiveOperationException handleFailure(final Throwable failure) {
         FatalErrors.rethrowIfFatal(failure);
         if (failure instanceof ReflectiveOperationException reflective) {
             return reflective;
@@ -255,7 +236,7 @@ final class NativeMeshMirrorReflectionOps {
         return MethodHandles.filterReturnValue(handle.asType(OBJ_TO_OBJ), NUMBER_TO_FLOAT);
     }
 
-    private static MethodHandle adaptToInt(final MethodHandle handle) {
+    static MethodHandle adaptToInt(final MethodHandle handle) {
         final Class<?> ret = handle.type().returnType();
         if (ret == int.class) {
             return handle.asType(OBJ_TO_INT);
@@ -333,69 +314,6 @@ final class NativeMeshMirrorReflectionOps {
             newFloatFloat = null;
         }
         return new VectorOps(getX, getY, ctor, newFloatFloat);
-    }
-
-    private static boolean isPrimitiveNumber(final Class<?> type) {
-        return type == int.class
-                || type == short.class
-                || type == byte.class
-                || type == long.class
-                || type == float.class
-                || type == double.class;
-    }
-
-    private static MethodHandle unreflectDeclaredZeroArgObject(final Class<?> owner, final String name) {
-        try {
-            final Method method = declaredMethod(owner, name);
-            if (method == null || method.getParameterCount() != 0) return null;
-            HostHandleBinder.open(method);
-            return HostMemberReflector.unreflectMethod(method).asType(OBJ_TO_OBJ);
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            return null;
-        }
-    }
-
-    private static MethodHandle[] unreflectDeclaredIntOrObject(final Class<?> owner, final String name) {
-        try {
-            final Method method = declaredMethod(owner, name);
-            if (method == null || method.getParameterCount() != 0) return new MethodHandle[] {null, null};
-            HostHandleBinder.open(method);
-            final MethodHandle handle = HostMemberReflector.unreflectMethod(method);
-            if (isPrimitiveNumber(method.getReturnType())) {
-                return new MethodHandle[] {adaptToInt(handle), null};
-            }
-            return new MethodHandle[] {null, handle.asType(OBJ_TO_OBJ)};
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            return new MethodHandle[] {null, null};
-        }
-    }
-
-    private static PointOps resolvePointOps(final Class<?> type) {
-        final MethodHandle getPos = unreflectDeclaredZeroArgObject(type, "getPos");
-        final MethodHandle[] idHandles = unreflectDeclaredIntOrObject(type, HOST_POINT_ID_VALUE);
-        return new PointOps(getPos, idHandles[0], idHandles[1]);
-    }
-
-    private static EdgeOps resolveEdgeOps(final Class<?> type) {
-        final MethodHandle[] idx1 = unreflectDeclaredIntOrObject(type, "getIndex1");
-        final MethodHandle[] idx2 = unreflectDeclaredIntOrObject(type, "getIndex2");
-        final MethodHandle getType = unreflectDeclaredZeroArgObject(type, "getType");
-        MethodHandle threeArgCtor = null;
-        for (Constructor<?> candidate : type.getDeclaredConstructors()) {
-            final Class<?>[] parameters = candidate.getParameterTypes();
-            if (parameters.length != 3 || parameters[0] != int.class || parameters[1] != int.class) {
-                continue;
-            }
-            try {
-                HostHandleBinder.open(candidate);
-                threeArgCtor =
-                        HostMemberReflector.unreflectConstructor(candidate).asType(INT_INT_OBJ_TO_OBJ);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                threeArgCtor = null;
-            }
-            break;
-        }
-        return new EdgeOps(idx1[0], idx1[1], idx2[0], idx2[1], getType, threeArgCtor);
     }
 
     private static LegacyDrawOps resolveLegacyDrawOps(final Class<?> drawerType) {
@@ -584,9 +502,8 @@ final class NativeMeshMirrorReflectionOps {
     // ------------------------------------------------------------------
 
     static boolean hasVectorCoordinates(final Class<?> vectorType) {
-        if (vectorType == null) return false;
-        final VectorOps ops = VECTOR_OPS.get(vectorType);
-        return ops.getX() != null && ops.getY() != null;
+        final VectorOps ops = vectorType == null ? null : VECTOR_OPS.get(vectorType);
+        return ops != null && ops.getX() != null && ops.getY() != null;
     }
 
     static float vectorX(final Object point) throws ReflectiveOperationException {
@@ -1182,145 +1099,8 @@ final class NativeMeshMirrorReflectionOps {
         return value instanceof Iterable<?> iterable ? iterable : List.of();
     }
 
-    static Object pointById(final Object mesh, final int id) throws ReflectiveOperationException {
-        for (Object candidate : points(mesh)) {
-            if (pointId(candidate) == id) return candidate;
-        }
-        return null;
-    }
-
-    static Object pointPos(final Object point) throws ReflectiveOperationException {
-        if (point == null) return null;
-        final MethodHandle handle = POINT_OPS.get(point.getClass()).getPos();
-        if (handle == null) return null;
-        try {
-            return handle.invokeExact(point);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
     static int pointId(final Object point) throws ReflectiveOperationException {
-        if (point == null) return Integer.MIN_VALUE;
-        final PointOps ops = POINT_OPS.get(point.getClass());
-        try {
-            if (ops.pointIdInt() != null) {
-                return (int) ops.pointIdInt().invokeExact(point);
-            }
-            if (ops.pointIdObj() != null) {
-                final Object value = ops.pointIdObj().invokeExact(point);
-                return value instanceof Number number ? number.intValue() : Integer.MIN_VALUE;
-            }
-            return Integer.MIN_VALUE;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    static Integer edgeIndex1(final Object edge) throws ReflectiveOperationException {
-        if (edge == null) return null;
-        final EdgeOps ops = EDGE_OPS.get(edge.getClass());
-        try {
-            if (ops.getIndex1Int() != null) {
-                return (int) ops.getIndex1Int().invokeExact(edge);
-            }
-            if (ops.getIndex1Obj() != null) {
-                final Object value = ops.getIndex1Obj().invokeExact(edge);
-                return value instanceof Number number ? number.intValue() : null;
-            }
-            return null;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    static Integer edgeIndex2(final Object edge) throws ReflectiveOperationException {
-        if (edge == null) return null;
-        final EdgeOps ops = EDGE_OPS.get(edge.getClass());
-        try {
-            if (ops.getIndex2Int() != null) {
-                return (int) ops.getIndex2Int().invokeExact(edge);
-            }
-            if (ops.getIndex2Obj() != null) {
-                final Object value = ops.getIndex2Obj().invokeExact(edge);
-                return value instanceof Number number ? number.intValue() : null;
-            }
-            return null;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    /** Zero-boxing unordered endpoint-pair key for a live edge, or {@code -1} when unreadable. */
-    static long edgeKey(final Object edge) throws ReflectiveOperationException {
-        if (edge == null) return -1L;
-        final EdgeOps ops = EDGE_OPS.get(edge.getClass());
-        try {
-            final int start;
-            if (ops.getIndex1Int() != null) {
-                start = (int) ops.getIndex1Int().invokeExact(edge);
-            } else if (ops.getIndex1Obj() != null) {
-                final Object first = ops.getIndex1Obj().invokeExact(edge);
-                if (!(first instanceof Number number)) return -1L;
-                start = number.intValue();
-            } else {
-                return -1L;
-            }
-            final int end;
-            if (ops.getIndex2Int() != null) {
-                end = (int) ops.getIndex2Int().invokeExact(edge);
-            } else if (ops.getIndex2Obj() != null) {
-                final Object second = ops.getIndex2Obj().invokeExact(edge);
-                if (!(second instanceof Number number)) return -1L;
-                end = number.intValue();
-            } else {
-                return -1L;
-            }
-            final long low = Math.min(start, end) & 0xffffffffL;
-            final long high = Math.max(start, end) & 0xffffffffL;
-            return high << 32 | low;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    static Object edgeType(final Object edge) throws ReflectiveOperationException {
-        if (edge == null) return null;
-        final MethodHandle handle = EDGE_OPS.get(edge.getClass()).getType();
-        if (handle == null) return null;
-        try {
-            return handle.invokeExact(edge);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    static Object newEdge(final Class<?> sourceType, final Object edgeType, final int firstId, final int secondId)
-            throws ReflectiveOperationException {
-        final MethodHandle handle = edgeConstructorHandle(sourceType, edgeType);
-        if (handle == null) return null;
-        try {
-            return handle.invokeExact(firstId, secondId, edgeType);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
-    }
-
-    private static MethodHandle edgeConstructorHandle(final Class<?> sourceType, final Object edgeType) {
-        final Class<?> edgeClass = edgeType == null ? null : edgeType.getClass().getEnclosingClass();
-        for (final Class<?> current : HostHandleBinder.hierarchy(sourceType)) {
-            if (edgeClass != null && current == edgeClass) break;
-            final MethodHandle handle = EDGE_OPS.get(current).threeArgCtor();
-            if (handle != null) return handle;
-        }
-        return edgeClass == null ? null : EDGE_OPS.get(edgeClass).threeArgCtor();
+        return MeshFrameIndex.pointId(point);
     }
 
     static Object pointMesh(final Object point) throws ReflectiveOperationException {
