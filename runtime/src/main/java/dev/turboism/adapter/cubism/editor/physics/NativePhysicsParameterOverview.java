@@ -163,8 +163,13 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         this.loader = parameterPanel.getClass().getClassLoader();
         this.palette = paletteFor(UIManager.getColor(PANEL_BACKGROUND_KEY));
         this.messages = Messages.load(locale);
-        this.eventBridge =
-                new PanelEventBridge(() -> closed, () -> rendering, () -> true, this::refreshSafely, this::close);
+        this.eventBridge = new PanelEventBridge(
+                () -> closed,
+                () -> rendering,
+                () -> true,
+                this::refreshSafely,
+                this::syncRowsOnDragSafely,
+                this::close);
     }
 
     /**
@@ -262,6 +267,22 @@ public final class NativePhysicsParameterOverview implements AutoCloseable {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REMOVE_FAILED, failure);
+        }
+    }
+
+    private void syncRowsOnDragSafely() {
+        if (closed || rendering || rows.isEmpty() || !SwingUtilities.isEventDispatchThread()) {
+            return;
+        }
+        try {
+            repaintChangedRows(rows);
+            failureReported = false;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (!failureReported) {
+                failureReported = true;
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REFRESH_FAILED, failure);
+            }
         }
     }
 
