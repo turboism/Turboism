@@ -36,7 +36,6 @@ import javax.swing.SwingUtilities;
  */
 public final class PaletteFlyoutPlugin implements TurboismPlugin {
 
-    static final String TOOLBAR_ID = "palette.flyout.toolstrip";
     static final String GROUP_TOOLBAR_ID_PREFIX = "palette.flyout.group.";
     static final String ACTION_ID_PREFIX = "palette.flyout.toggle.";
     static final String ACTION_FORMAT_KEY = "palette.flyout.action.format";

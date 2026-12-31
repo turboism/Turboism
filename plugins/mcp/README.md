@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.51` |
+| Version | `0.68.52` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 244 tools · 27 resources · 2 templates · 11 prompts |
+| Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -412,6 +412,8 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
 | `turboism.deform_brush.get` | Reads native Cubism Editor deformation brush capabilities and current settings snapshots for one brush kind or all supported kinds (`DEFORM`, `RESHAPE_WARP_DEFORMER`, `EXPANSION` on `5.3.00+`, `MESH_EDITOR_DEFORM` on `5.3.04+`), including `5.3.00+` shape and rotation. |
 | `turboism.deform_brush.update` | Partially updates one native Cubism Editor deformation brush setting (`size`, `hardness`, `level`, `pressureAdjustsSize`, and `5.3.00+` `shape`/`rotationDegrees`), with optional `EditorCommand.TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` activation when `kind` is `MESH_EDITOR_DEFORM`. |
+| `turboism.temp_snapshot.get` | Reads the current state of the 4 native Cubism Editor modeling-view temporary snapshot slots (`0..3`), including saved/visible/save-pending flags; fails closed outside modeling views. |
+| `turboism.temp_snapshot.control` | Saves, shows, toggles, or hides native Cubism Editor modeling-view temporary snapshots across slots `0..3` (`SAVE`, `SHOW`, `TOGGLE`, `HIDE`); fails closed outside modeling views. |
 | `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
 | `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
 | `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
@@ -624,7 +626,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 244 typed tool workflows. |
+| `mcp.tools` | Publishes 246 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -710,9 +712,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.51
+### 0.68.52
 
 - Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, and `ArtMeshMirrorLifecycleEvent` families and their intercept permissions (`88` canonical `PermissionIds`).
+
+### 0.68.51
+
+- Add modeling-view temporary snapshot inspection (`turboism.temp_snapshot.get`) and slot control (`turboism.temp_snapshot.control`) tools supporting all 4 native temporary snapshot slots (`save`, `show`, `toggle`, `hide`) across all 21 reviewed Cubism Editor versions (`5.0.00`–`5.3.05`).
 
 ### 0.68.50
 
@@ -721,6 +727,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.49
 
 - Add modeling-view solo mode tools (`turboism.modeling.solo.read`, `turboism.modeling.solo.write`) and read-only resource `turboism://active/modeling/solo`, including Cubism 5.3.00+ solo opacity/color display controls.
+- Add atomic read-only batch tool (`turboism.transaction.read_batch`) running up to 32 eligible read-only tools in one UI-thread snapshot with backward `$ref` resolution, and extend `turboism.render.pick` to support rectangular region hit-testing and optional detached pose overrides.
 
 ### 0.68.48
 

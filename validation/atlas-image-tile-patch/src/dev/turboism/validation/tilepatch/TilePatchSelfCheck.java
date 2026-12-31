@@ -1,5 +1,6 @@
 package dev.turboism.validation.tilepatch;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.io.InputStream;
 
 /**
@@ -9,7 +10,12 @@ import java.io.InputStream;
 public final class TilePatchSelfCheck {
 
     public static void main(String[] args) throws Exception {
-        byte[] fixture = readClass("com/live2d/util/f/g");
+        ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
+        String owner53 = TilePatchTransformer.OWNER;
+        String owner52 = TilePatchTransformer.OWNER_5203;
+        String neighborOwner = mappings.resolveClassInternalOrThrow("atlasImage.tiledDrawNeighbor", "5.3.03");
+        String alienOwner = owner53.substring(0, owner53.lastIndexOf('/') + 1) + "Alien";
+        byte[] fixture = readClass(owner53);
 
         TilePatchTransformer.Outcome out = TilePatchTransformer.patch(fixture, TilePatchTransformer.OWNER);
         check(out.patched(), "fixture g must patch");
@@ -37,17 +43,17 @@ public final class TilePatchSelfCheck {
         // under OWNER_5203; the allowlist itself still gates (the transformer's
         // dispatch supplies the class's own internal name, so a non-allowlisted
         // owner can never reach the shape scan).
-        byte[] fixture52 = readClass("com/live2d/util/e/g");
+        byte[] fixture52 = readClass(owner52);
         check(fixture52 != null, "e/g fixture missing");
-        TilePatchTransformer.Outcome out52 = TilePatchTransformer.patch(fixture52, TilePatchTransformer.OWNER_5203);
+        TilePatchTransformer.Outcome out52 = TilePatchTransformer.patch(fixture52, owner52);
         check(out52.patched(), "5203 e/g fixture must patch");
         check(out52.anchors().equals(out.anchors()), "5203 e/g anchors must equal the 5303 anchor map");
         check(
-                TilePatchTransformer.patch(fixture52, "com/live2d/util/f/h").bytes() == null,
+                TilePatchTransformer.patch(fixture52, neighborOwner).bytes() == null,
                 "a neighbouring non-allowlisted owner must pass through");
 
         // a class whose method lacks the anchors fails closed
-        byte[] alien = readClass("com/live2d/util/f/Alien");
+        byte[] alien = readClass(alienOwner);
         check(
                 !TilePatchTransformer.patch(alien, TilePatchTransformer.OWNER).patched(),
                 "anchor-missing class must NOT patch");

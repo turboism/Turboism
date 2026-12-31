@@ -668,6 +668,8 @@ _PYTHON_SHARED_SHA256_NAMES = frozenset(
 )
 _PYTHON_SHARED_STRIP_NAMES = frozenset(
     {
+        "mask_java_source",
+        "_mask_java_source",
         "strip_java_noise",
         "strip_java",
         "_strip_java",

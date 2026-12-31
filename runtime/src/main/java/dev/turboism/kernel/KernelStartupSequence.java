@@ -368,6 +368,18 @@ final class KernelStartupSequence {
                         hostResolution,
                         dev.turboism.mapping.verification.CompatibilityResolution.DEFORM_BRUSH_SLICE));
             }
+            if (editorCommandSliceRecords.tempSnapshot().isPresent()) {
+                evidence = evidence.addingTempSnapshot(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .tempSnapshot()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        dev.turboism.mapping.verification.CompatibilityResolution.TEMP_SNAPSHOT_SLICE));
+            }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord
                     .map(record -> record.toAbsolutePath().normalize())

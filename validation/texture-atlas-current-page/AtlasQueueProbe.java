@@ -9,9 +9,16 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Fixed, single-invocation auxiliary Agent. No process/network/launcher or plugin discovery. */
 public final class AtlasQueueProbe {
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static Path evidence;
 
@@ -89,7 +96,7 @@ public final class AtlasQueueProbe {
                 () -> {
                     try {
                         for (int sample = 1; sample <= 10; sample++) {
-                            Thread.sleep(30_000);
+                            awaitDelayMillis(30_000L);
                             if (Files.exists(evidence.resolve("layout-started.txt"))) return;
                             dumpThreads("loading-threads-" + sample + ".txt");
                         }
@@ -165,7 +172,7 @@ public final class AtlasQueueProbe {
                     break;
                 }
             }
-            Thread.sleep(500);
+            awaitDelayMillis(500L);
         }
         require(ready, "Fixture/timer readiness timeout");
         click("编辑纹理集...", false, false);
@@ -198,7 +205,7 @@ public final class AtlasQueueProbe {
             combos = algorithmSelectors();
             if (combos.size() == 1 && (pluginLabel.isEmpty() || combos.get(0)[3].contains(pluginLabel))) break;
             click("Cancel", true, true);
-            Thread.sleep(500);
+            awaitDelayMillis(500L);
             click("自动排版...", true, false);
         }
         require(
@@ -262,7 +269,7 @@ public final class AtlasQueueProbe {
                     () -> {
                         try {
                             for (int sample = 1; sample <= 24; sample++) {
-                                Thread.sleep(5_000);
+                                awaitDelayMillis(5_000L);
                                 if (Files.exists(evidence.resolve("timing-001.json"))) return;
                                 dumpThreads("layout-threads-" + sample + ".txt");
                             }
@@ -290,7 +297,7 @@ public final class AtlasQueueProbe {
                 }
                 if (result != null) break;
             }
-            Thread.sleep(200);
+            awaitDelayMillis(200L);
         }
         require(result != null, "Layout timing timeout");
         sampler.stop();
@@ -323,7 +330,7 @@ public final class AtlasQueueProbe {
             Files.writeString(evidence.resolve("heavy-screenshot-ready"), "ready");
             long captureDeadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
             while (!Files.exists(evidence.resolve("heavy-screenshot-captured")) && System.nanoTime() < captureDeadline)
-                Thread.sleep(200);
+                awaitDelayMillis(200L);
         }
         // Cancel atlas editing rather than saving the source/project. Native application lifecycle only.
         click("Cancel", true, false); // Observed native atlas label, even in the Chinese locale.
@@ -432,7 +439,7 @@ public final class AtlasQueueProbe {
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         while (System.nanoTime() < deadline) {
             if (tree().stream().anyMatch(row -> row[3].equals("自动排版"))) return;
-            Thread.sleep(250);
+            awaitDelayMillis(250L);
         }
         throw new IllegalStateException("Automatic layout dialog did not open");
     }
@@ -450,7 +457,7 @@ public final class AtlasQueueProbe {
     private static void request(String value) throws Exception {
         require(!Files.exists(evidence.resolve("ui-request.txt")), "Previous UI request not consumed");
         atomic("ui-request.txt", value);
-        Thread.sleep(300);
+        awaitDelayMillis(300L);
         checkErrors();
     }
 
@@ -472,7 +479,7 @@ public final class AtlasQueueProbe {
                         .toList();
                 if (!rows.isEmpty()) return rows;
             }
-            Thread.sleep(100);
+            awaitDelayMillis(100L);
         }
         throw new IllegalStateException("UI tree timeout");
     }
@@ -491,7 +498,7 @@ public final class AtlasQueueProbe {
                 request(command + "\t" + rows.get(last ? rows.size() - 1 : 0)[0] + "\t" + label);
                 return;
             }
-            Thread.sleep(250);
+            awaitDelayMillis(250L);
         }
         throw new IllegalStateException("Control unavailable: " + label);
     }
@@ -570,7 +577,7 @@ public final class AtlasQueueProbe {
             try {
                 while (running) {
                     sample();
-                    Thread.sleep(INTERVAL_MS);
+                    awaitDelayMillis(INTERVAL_MS);
                 }
                 sample();
             } catch (InterruptedException ignored) {

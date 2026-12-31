@@ -62,6 +62,7 @@ public enum McpCapabilityScope {
             "rig",
             "rotate_3d",
             "shape",
+            "temp_snapshot",
             "templates",
             "textures",
             "transaction",
@@ -106,6 +107,7 @@ public enum McpCapabilityScope {
             "parameters",
             "rig",
             "shape",
+            "temp_snapshot",
             "textures",
             "transaction",
             "validation");

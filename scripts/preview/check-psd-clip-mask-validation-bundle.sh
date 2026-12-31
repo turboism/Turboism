@@ -35,6 +35,9 @@ production_catalogs=(
 probe_entries=(
   META-INF/turboism/plugin.json
   META-INF/turboism/i18n/messages.properties
+  dev/turboism/tests/plugin/WindowsPsdClipMaskValidationProbe.class
+  dev/turboism/plugin/psdclipmaskimport/model/PsdClipMaskPlanner.class
+  dev/turboism/plugin/psdclipmaskimport/model/PsdClipMaskPlan.class
 )
 
 check_entries() {

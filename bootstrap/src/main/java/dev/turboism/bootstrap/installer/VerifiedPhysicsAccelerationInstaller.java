@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTarget;
@@ -163,12 +162,12 @@ public final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable
     private static List<WeaveTarget> targets(final PhysicsAccelerationTarget target, final WeaveSource source)
             throws Exception {
         verifyDependencies(target, source);
-        final Class<?> evaluatorClass = source.load(target.evaluatorOwner());
-        final byte[] reference = source.referenceBytes(evaluatorClass);
+        final String evaluatorOwner = target.evaluatorOwner();
+        final byte[] reference = source.referenceBytes(evaluatorOwner);
         final PhysicsAccelerationTransformer transformer =
                 new PhysicsAccelerationTransformer(source.loader(), source.artifact(), reference, target);
-        return List.of(WeaveTarget.single(
-                evaluatorClass, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(source.target(
+                evaluatorOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static void verifyDependencies(final PhysicsAccelerationTarget target, final WeaveSource source)
@@ -178,110 +177,106 @@ public final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable
         final String arrayListDesc = "()L" + PhysicsAccelerationTarget.ARRAY_LIST_OWNER + ";";
         final String srcTypeDesc = "L" + PhysicsAccelerationTarget.SOURCE_TYPE_OWNER + ";";
 
-        final Class<?> evalClass = source.load(target.evaluatorOwner());
-        HostMemberVerifier.requireField(
-                evalClass,
+        final String evalOwner = target.evaluatorOwner();
+        source.verifyField(
+                evalOwner,
                 PhysicsAccelerationTarget.GRAVITY_DEFAULT_FIELD,
                 "L" + PhysicsAccelerationTarget.VECTOR2_OWNER + ";");
-        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.STIFFNESS_DIVISOR_FIELD, "F");
-        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.FPS_SCALE_FIELD, "F");
-        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.THRESHOLD_SCALE_FIELD, "F");
-        HostMemberVerifier.requireField(evalClass, PhysicsAccelerationTarget.CHAIN_ANGLE_BIAS_FIELD, "Z");
-        HostMemberVerifier.requireMethod(
-                evalClass,
+        source.verifyField(evalOwner, PhysicsAccelerationTarget.STIFFNESS_DIVISOR_FIELD, "F");
+        source.verifyField(evalOwner, PhysicsAccelerationTarget.FPS_SCALE_FIELD, "F");
+        source.verifyField(evalOwner, PhysicsAccelerationTarget.THRESHOLD_SCALE_FIELD, "F");
+        source.verifyField(evalOwner, PhysicsAccelerationTarget.CHAIN_ANGLE_BIAS_FIELD, "Z");
+        source.verifyMethod(
+                evalOwner,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.APPLY_INPUT_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                evalClass,
+        source.verifyMethod(
+                evalOwner,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.APPLY_OUTPUT_DESCRIPTOR);
 
-        final Class<?> mathClass = source.load(target.mathUtilsOwner());
-        HostMemberVerifier.requireField(
-                mathClass, PhysicsAccelerationTarget.MATH_SINGLETON_FIELD, "L" + target.mathUtilsOwner() + ";");
-        HostMemberVerifier.requireMethod(mathClass, PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD, "(FF)F");
-        HostMemberVerifier.requireMethod(mathClass, PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD, "()F");
+        final String mathOwner = target.mathUtilsOwner();
+        source.verifyField(
+                mathOwner, PhysicsAccelerationTarget.MATH_SINGLETON_FIELD, "L" + target.mathUtilsOwner() + ";");
+        source.verifyMethod(mathOwner, PhysicsAccelerationTarget.MATH_WRAP_ANGLE_METHOD, "(FF)F");
+        source.verifyMethod(mathOwner, PhysicsAccelerationTarget.MATH_SINGLETON_ANGLE_METHOD, "()F");
 
-        final Class<?> settingsClass = source.load(PhysicsAccelerationTarget.SETTINGS_SOURCE_OWNER);
-        HostMemberVerifier.requireMethod(settingsClass, "getInputs", arrayListDesc);
-        HostMemberVerifier.requireMethod(settingsClass, "getVertices", arrayListDesc);
-        HostMemberVerifier.requireMethod(settingsClass, "getOutputs", arrayListDesc);
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedPositionValueMax", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedPositionValueMin", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedPositionDefaultValue", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedAngleValueMax", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedAngleValueMin", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "getNormalizedAngleDefaultValue", "()F");
-        HostMemberVerifier.requireMethod(settingsClass, "setTotalAngle", "(F)V");
+        final String settingsOwner = PhysicsAccelerationTarget.SETTINGS_SOURCE_OWNER;
+        source.verifyMethod(settingsOwner, "getInputs", arrayListDesc);
+        source.verifyMethod(settingsOwner, "getVertices", arrayListDesc);
+        source.verifyMethod(settingsOwner, "getOutputs", arrayListDesc);
+        source.verifyMethod(settingsOwner, "getNormalizedPositionValueMax", "()F");
+        source.verifyMethod(settingsOwner, "getNormalizedPositionValueMin", "()F");
+        source.verifyMethod(settingsOwner, "getNormalizedPositionDefaultValue", "()F");
+        source.verifyMethod(settingsOwner, "getNormalizedAngleValueMax", "()F");
+        source.verifyMethod(settingsOwner, "getNormalizedAngleValueMin", "()F");
+        source.verifyMethod(settingsOwner, "getNormalizedAngleDefaultValue", "()F");
+        source.verifyMethod(settingsOwner, "setTotalAngle", "(F)V");
 
-        final Class<?> vertexClass = source.load(PhysicsAccelerationTarget.VERTEX_OWNER);
-        HostMemberVerifier.requireMethod(vertexClass, "getPosition", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setPosition", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getLocalPosition", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setLocalPosition", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getOldPosition", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setOldPosition", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getOldGravity", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setOldGravity", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getVelocity", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setVelocity", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getForce", vecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "setForce", setVecDesc);
-        HostMemberVerifier.requireMethod(vertexClass, "getRadius", "()F");
-        HostMemberVerifier.requireMethod(vertexClass, "getAcceleration", "()F");
-        HostMemberVerifier.requireMethod(vertexClass, "getDelay", "()F");
-        HostMemberVerifier.requireMethod(vertexClass, "getMobility", "()F");
+        final String vertexOwner = PhysicsAccelerationTarget.VERTEX_OWNER;
+        source.verifyMethod(vertexOwner, "getPosition", vecDesc);
+        source.verifyMethod(vertexOwner, "setPosition", setVecDesc);
+        source.verifyMethod(vertexOwner, "getLocalPosition", vecDesc);
+        source.verifyMethod(vertexOwner, "setLocalPosition", setVecDesc);
+        source.verifyMethod(vertexOwner, "getOldPosition", vecDesc);
+        source.verifyMethod(vertexOwner, "setOldPosition", setVecDesc);
+        source.verifyMethod(vertexOwner, "getOldGravity", vecDesc);
+        source.verifyMethod(vertexOwner, "setOldGravity", setVecDesc);
+        source.verifyMethod(vertexOwner, "getVelocity", vecDesc);
+        source.verifyMethod(vertexOwner, "setVelocity", setVecDesc);
+        source.verifyMethod(vertexOwner, "getForce", vecDesc);
+        source.verifyMethod(vertexOwner, "setForce", setVecDesc);
+        source.verifyMethod(vertexOwner, "getRadius", "()F");
+        source.verifyMethod(vertexOwner, "getAcceleration", "()F");
+        source.verifyMethod(vertexOwner, "getDelay", "()F");
+        source.verifyMethod(vertexOwner, "getMobility", "()F");
 
-        final Class<?> inputClass = source.load(PhysicsAccelerationTarget.INPUT_OWNER);
-        HostMemberVerifier.requireMethod(
-                inputClass, "getSource", "()L" + PhysicsAccelerationTarget.PARAM_GUID_OWNER + ";");
-        HostMemberVerifier.requireMethod(inputClass, "getWeight", "()F");
-        HostMemberVerifier.requireMethod(inputClass, "getType", "()" + srcTypeDesc);
-        HostMemberVerifier.requireMethod(inputClass, "isReverse", "()Z");
+        final String inputOwner = PhysicsAccelerationTarget.INPUT_OWNER;
+        source.verifyMethod(inputOwner, "getSource", "()L" + PhysicsAccelerationTarget.PARAM_GUID_OWNER + ";");
+        source.verifyMethod(inputOwner, "getWeight", "()F");
+        source.verifyMethod(inputOwner, "getType", "()" + srcTypeDesc);
+        source.verifyMethod(inputOwner, "isReverse", "()Z");
 
-        final Class<?> outputClass = source.load(PhysicsAccelerationTarget.OUTPUT_OWNER);
-        HostMemberVerifier.requireMethod(outputClass, "getVertexIndex", "()I");
-        HostMemberVerifier.requireMethod(
-                outputClass, "getDestination", "()L" + PhysicsAccelerationTarget.PARAM_GUID_OWNER + ";");
-        HostMemberVerifier.requireMethod(
-                outputClass, "getGuid", "()L" + PhysicsAccelerationTarget.PHYSICS_DATA_GUID_OWNER + ";");
-        HostMemberVerifier.requireMethod(outputClass, "getType", "()" + srcTypeDesc);
-        HostMemberVerifier.requireMethod(outputClass, "isReverse", "()Z");
+        final String outputOwner = PhysicsAccelerationTarget.OUTPUT_OWNER;
+        source.verifyMethod(outputOwner, "getVertexIndex", "()I");
+        source.verifyMethod(outputOwner, "getDestination", "()L" + PhysicsAccelerationTarget.PARAM_GUID_OWNER + ";");
+        source.verifyMethod(outputOwner, "getGuid", "()L" + PhysicsAccelerationTarget.PHYSICS_DATA_GUID_OWNER + ";");
+        source.verifyMethod(outputOwner, "getType", "()" + srcTypeDesc);
+        source.verifyMethod(outputOwner, "isReverse", "()Z");
 
-        HostMemberVerifier.requireMethod(
-                source.load(PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER),
+        source.verifyMethod(
+                PhysicsAccelerationTarget.CONTROLLER_COMPANION_OWNER,
                 PhysicsAccelerationTarget.WEIGHT_MAX_METHOD,
                 "()F");
-        HostMemberVerifier.requireMethod(source.load(PhysicsAccelerationTarget.SOURCE_TYPE_OWNER), "ordinal", "()I");
-        HostMemberVerifier.requireMethod(
-                source.load(PhysicsAccelerationTarget.PARAMETER_SET_OWNER),
+        source.verifyMethod(PhysicsAccelerationTarget.SOURCE_TYPE_OWNER, "ordinal", "()I");
+        source.verifyMethod(
+                PhysicsAccelerationTarget.PARAMETER_SET_OWNER,
                 "get",
                 "(L" + PhysicsAccelerationTarget.PARAM_GUID_OWNER + ";)L" + PhysicsAccelerationTarget.PARAMETER_OWNER
                         + ";");
-        final Class<?> paramClass = source.load(PhysicsAccelerationTarget.PARAMETER_OWNER);
-        HostMemberVerifier.requireMethod(
-                paramClass, "getId", "()L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";");
-        HostMemberVerifier.requireMethod(paramClass, "getValue", "()F");
+        final String paramOwner = PhysicsAccelerationTarget.PARAMETER_OWNER;
+        source.verifyMethod(paramOwner, "getId", "()L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";");
+        source.verifyMethod(paramOwner, "getValue", "()F");
 
-        final Class<?> viewerClass = source.load(PhysicsAccelerationTarget.VIEWER_MASK_OWNER);
-        HostMemberVerifier.requireMethod(
-                viewerClass,
+        final String viewerOwner = PhysicsAccelerationTarget.VIEWER_MASK_OWNER;
+        source.verifyMethod(
+                viewerOwner,
                 PhysicsAccelerationTarget.VIEWER_SECONDARY_MASK_METHOD,
                 "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
-        HostMemberVerifier.requireMethod(
-                viewerClass,
+        source.verifyMethod(
+                viewerOwner,
                 PhysicsAccelerationTarget.VIEWER_PRIMARY_MASK_METHOD,
                 "(L" + PhysicsAccelerationTarget.PARAMETER_ID_OWNER + ";)Z");
 
-        final Class<?> vecClass = source.load(PhysicsAccelerationTarget.VECTOR2_OWNER);
-        HostMemberVerifier.requireMethod(vecClass, "getX", "()F");
-        HostMemberVerifier.requireMethod(vecClass, "getY", "()F");
-        HostMemberVerifier.requireMethod(vecClass, "setX", "(F)V");
-        HostMemberVerifier.requireMethod(vecClass, "setY", "(F)V");
+        final String vecOwner = PhysicsAccelerationTarget.VECTOR2_OWNER;
+        source.verifyMethod(vecOwner, "getX", "()F");
+        source.verifyMethod(vecOwner, "getY", "()F");
+        source.verifyMethod(vecOwner, "setX", "(F)V");
+        source.verifyMethod(vecOwner, "setY", "(F)V");
 
-        final Class<?> listClass = source.load(PhysicsAccelerationTarget.ARRAY_LIST_OWNER);
-        HostMemberVerifier.requireMethod(listClass, "size", "()I");
-        HostMemberVerifier.requireMethod(listClass, "get", "(I)Ljava/lang/Object;");
+        final String listOwner = PhysicsAccelerationTarget.ARRAY_LIST_OWNER;
+        source.verifyMethod(listOwner, "size", "()I");
+        source.verifyMethod(listOwner, "get", "(I)Ljava/lang/Object;");
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

@@ -139,6 +139,7 @@ dev.turboism.sdk.cubism.model.RotationDeformers
 dev.turboism.sdk.cubism.model.WarpDeformers
 dev.turboism.sdk.cubism.physics.PhysicsEditorContribution
 dev.turboism.sdk.cubism.physics.PhysicsEditorService
+dev.turboism.sdk.cubism.preview.PreviewFrame
 dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget

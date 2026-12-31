@@ -1145,6 +1145,252 @@ final class AcpChatWindowTest {
         });
     }
 
+    @Test
+    void rebuildComposerOptionsReadsDeepSeekSnapshotWithoutSynchronousDiscovery() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final String current = "[\"deepseek-official\",\"deepseek-v4-flash\"]";
+        final AcpConfigOption modelOption = new AcpConfigOption(
+                "model",
+                "Model",
+                "model",
+                "",
+                current,
+                java.util.List.of(new AcpConfigOption.Choice(current, "DeepSeek Flash")));
+        final var discoveredModel = new NativeCustomModelDiscovery.DiscoveredModel(
+                "my-gateway/custom-a", "Custom A", "My Gateway/custom-a");
+        final var queuedTasks = new java.util.ArrayDeque<Runnable>();
+        final var discoveryCalls = new AtomicInteger();
+        final var nextModels = new java.util.concurrent.atomic.AtomicReference<
+                java.util.List<NativeCustomModelDiscovery.DiscoveredModel>>(java.util.List.of(discoveredModel));
+        final var windowRef = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
+        final var beforeButtonRef = new java.util.concurrent.atomic.AtomicReference<javax.swing.JButton>();
+        final var afterButtonRef = new java.util.concurrent.atomic.AtomicReference<javax.swing.JButton>();
+
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "deepseek", "", "");
+                windowRef.set(window);
+                window.composerOptionsPresenter.configureDeepSeekDiscoveryForTest(queuedTasks::add, () -> {
+                    discoveryCalls.incrementAndGet();
+                    return nextModels.get();
+                });
+                window.currentConfigOptions = java.util.List.of(modelOption);
+                window.composerOptionsPresenter.rebuildComposerOptions(window.currentConfigOptions);
+                assertEquals(0, discoveryCalls.get(), "EDT rebuild must not trigger synchronous DeepSeek discovery");
+                assertTrue(queuedTasks.isEmpty(), "direct rebuild must not schedule background discovery");
+
+                // High-frequency UI rebuilds read the memory snapshot without scheduling disk I/O.
+                window.showPermissionMode(dev.turboism.plugin.acp.session.AcpChatController.PermissionMode.AUTO);
+                window.showTargetSdk(
+                        dev.turboism.plugin.acp.support.AcpTargetSdk.SDK_5_3,
+                        java.util.List.of(
+                                dev.turboism.plugin.acp.support.AcpTargetSdk.AUTO,
+                                dev.turboism.plugin.acp.support.AcpTargetSdk.SDK_5_3));
+                assertEquals(0, discoveryCalls.get());
+                assertTrue(queuedTasks.isEmpty());
+
+                // Event-driven config update queues background refresh without blocking EDT.
+                window.showConfigOptions(java.util.List.of(modelOption));
+                assertEquals(0, discoveryCalls.get());
+                assertEquals(1, queuedTasks.size());
+                beforeButtonRef.set(window.composerOptionButtons.get("model"));
+                assertNotNull(beforeButtonRef.get());
+            });
+
+            // Execute background task off-EDT, then flush EDT to apply snapshot and rebuild.
+            final Runnable firstTask = queuedTasks.poll();
+            assertNotNull(firstTask);
+            firstTask.run();
+
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = windowRef.get();
+                assertEquals(1, discoveryCalls.get());
+                assertEquals(
+                        java.util.List.of(discoveredModel), window.composerOptionsPresenter.discoveredDeepSeekModels);
+                final javax.swing.JButton rebuiltButton = window.composerOptionButtons.get("model");
+                assertNotNull(rebuiltButton);
+                org.junit.jupiter.api.Assertions.assertNotSame(beforeButtonRef.get(), rebuiltButton);
+                afterButtonRef.set(rebuiltButton);
+
+                final Object popupObj = rebuiltButton.getClientProperty(AcpThemeControls.POPUP_PROPERTY);
+                assertTrue(popupObj instanceof javax.swing.JPopupMenu);
+                final var menuTexts = new java.util.ArrayList<String>();
+                for (java.awt.Component child : ((javax.swing.JPopupMenu) popupObj).getComponents()) {
+                    if (child instanceof javax.swing.AbstractButton item) {
+                        menuTexts.add(item.getText());
+                    }
+                }
+                assertTrue(
+                        menuTexts.contains("Custom A"), "rebuilt model popup should expose discovered DeepSeek model");
+
+                // Refreshing again with an equal snapshot must not trigger a redundant rebuild.
+                window.composerOptionsPresenter.refreshDeepSeekModelsAsync();
+                assertEquals(1, queuedTasks.size());
+            });
+
+            final Runnable secondTask = queuedTasks.poll();
+            assertNotNull(secondTask);
+            secondTask.run();
+
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = windowRef.get();
+                assertEquals(2, discoveryCalls.get());
+                org.junit.jupiter.api.Assertions.assertSame(
+                        afterButtonRef.get(),
+                        window.composerOptionButtons.get("model"),
+                        "unchanged DeepSeek snapshot must not rebuild composer options");
+            });
+        } finally {
+            final AcpChatWindow window = windowRef.get();
+            if (window != null) {
+                javax.swing.SwingUtilities.invokeAndWait(window::dispose);
+            }
+        }
+    }
+
+    @Test
+    void deepSeekAsyncRefreshDiscardsStaleResultsWhenAgentChangesOrWindowDisposes() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final String current = "[\"deepseek-official\",\"deepseek-v4-flash\"]";
+        final AcpConfigOption modelOption = new AcpConfigOption(
+                "model",
+                "Model",
+                "model",
+                "",
+                current,
+                java.util.List.of(new AcpConfigOption.Choice(current, "DeepSeek Flash")));
+        final var discoveredModel = new NativeCustomModelDiscovery.DiscoveredModel(
+                "my-gateway/stale-model", "Stale Model", "My Gateway/stale-model");
+
+        // Case 1: switching away from deepseek while background discovery is in flight discards the result.
+        final var started1 = new java.util.concurrent.CountDownLatch(1);
+        final var release1 = new java.util.concurrent.CountDownLatch(1);
+        final var finished1 = new java.util.concurrent.CountDownLatch(1);
+        final var executor1 = java.util.concurrent.Executors.newSingleThreadExecutor();
+        final var window1Ref = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
+        final var buttonBeforeSwitch = new java.util.concurrent.atomic.AtomicReference<javax.swing.JButton>();
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "deepseek", "", "");
+                window1Ref.set(window);
+                window.composerOptionsPresenter.configureDeepSeekDiscoveryForTest(executor1, () -> {
+                    started1.countDown();
+                    try {
+                        release1.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        finished1.countDown();
+                    }
+                    return java.util.List.of(discoveredModel);
+                });
+                window.showConfigOptions(java.util.List.of(modelOption));
+                buttonBeforeSwitch.set(window.composerOptionButtons.get("model"));
+            });
+            assertTrue(started1.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            javax.swing.SwingUtilities.invokeAndWait(() -> window1Ref.get().showAgentSelected("codex"));
+            release1.countDown();
+            assertTrue(finished1.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = window1Ref.get();
+                assertTrue(window.composerOptionsPresenter.discoveredDeepSeekModels.isEmpty());
+                org.junit.jupiter.api.Assertions.assertSame(
+                        buttonBeforeSwitch.get(), window.composerOptionButtons.get("model"));
+            });
+        } finally {
+            release1.countDown();
+            final AcpChatWindow window = window1Ref.get();
+            if (window != null) {
+                javax.swing.SwingUtilities.invokeAndWait(window::dispose);
+            }
+            executor1.shutdownNow();
+        }
+
+        // Case 2: disposing the window while background discovery is in flight discards the result and shuts down.
+        final var started2 = new java.util.concurrent.CountDownLatch(1);
+        final var release2 = new java.util.concurrent.CountDownLatch(1);
+        final var finished2 = new java.util.concurrent.CountDownLatch(1);
+        final var executor2 = java.util.concurrent.Executors.newSingleThreadExecutor();
+        final var window2Ref = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "deepseek", "", "");
+                window2Ref.set(window);
+                window.composerOptionsPresenter.configureDeepSeekDiscoveryForTest(executor2, () -> {
+                    started2.countDown();
+                    try {
+                        release2.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        finished2.countDown();
+                    }
+                    return java.util.List.of(discoveredModel);
+                });
+                window.showConfigOptions(java.util.List.of(modelOption));
+            });
+            assertTrue(started2.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            javax.swing.SwingUtilities.invokeAndWait(() -> window2Ref.get().dispose());
+            release2.countDown();
+            assertTrue(finished2.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                assertTrue(executor2.isShutdown(), "dispose() must shut down the DeepSeek discovery executor");
+                assertTrue(window2Ref
+                        .get()
+                        .composerOptionsPresenter
+                        .discoveredDeepSeekModels
+                        .isEmpty());
+            });
+        } finally {
+            release2.countDown();
+            executor2.shutdownNow();
+        }
+    }
+
+    @Test
+    void deepSeekAsyncRefreshCoalescesBurstEvents() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var queuedTasks = new java.util.ArrayDeque<Runnable>();
+        final var discoveryCalls = new AtomicInteger();
+        final var windowRef = new java.util.concurrent.atomic.AtomicReference<AcpChatWindow>();
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "deepseek", "", "");
+                windowRef.set(window);
+                window.composerOptionsPresenter.configureDeepSeekDiscoveryForTest(queuedTasks::add, () -> {
+                    final int call = discoveryCalls.incrementAndGet();
+                    if (call == 1) {
+                        // Trigger another refresh while the first discovery is still running.
+                        window.composerOptionsPresenter.refreshDeepSeekModelsAsync();
+                    }
+                    return java.util.List.of();
+                });
+
+                for (int i = 0; i < 5; i++) {
+                    window.composerOptionsPresenter.refreshDeepSeekModelsAsync();
+                }
+                assertEquals(1, queuedTasks.size(), "burst refresh requests must coalesce to one queued task");
+            });
+
+            final Runnable first = queuedTasks.poll();
+            assertNotNull(first);
+            first.run();
+            assertEquals(1, discoveryCalls.get());
+            assertEquals(1, queuedTasks.size(), "a refresh requested mid-flight must schedule one follow-up pass");
+
+            final Runnable followUp = queuedTasks.poll();
+            assertNotNull(followUp);
+            followUp.run();
+            assertEquals(2, discoveryCalls.get());
+            assertTrue(queuedTasks.isEmpty());
+        } finally {
+            final AcpChatWindow window = windowRef.get();
+            if (window != null) {
+                javax.swing.SwingUtilities.invokeAndWait(window::dispose);
+            }
+        }
+    }
+
     private static java.util.List<javax.swing.JLabel> collectLabels(final java.awt.Component root) {
         final var result = new java.util.ArrayList<javax.swing.JLabel>();
         if (root instanceof javax.swing.JLabel label) result.add(label);

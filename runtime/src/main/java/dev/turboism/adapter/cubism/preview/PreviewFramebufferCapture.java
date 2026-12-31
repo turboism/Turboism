@@ -2,78 +2,217 @@ package dev.turboism.adapter.cubism.preview;
 
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferByte;
+import java.awt.image.DataBufferInt;
+import java.lang.invoke.MethodHandle;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Reads the preview framebuffer on its own JOGL context; never captures the desktop. */
-final class PreviewFramebufferCapture implements AutoCloseable {
-    private final Object drawable;
-    private final Class<?> runnableType;
-    private final Class<?> drawableType;
-    private final Object reader;
-    private final Class<?> glType;
+/**
+ * Reads the preview framebuffer on its own JOGL context; never captures the desktop.
+ *
+ * <p>Caches JOGL {@link MethodHandle}s and the {@code GLRunnable} proxy factory per concrete
+ * drawable class so a session can reuse one {@code AWTGLReadBufferUtil} and one proxy callback
+ * across frames without per-frame reflection lookup or off-heap buffer churn.</p>
+ */
+final class PreviewFramebufferCapture implements RuntimePreviewSurfaceRegistry.CaptureSession {
 
-    PreviewFramebufferCapture(final Object panel) throws Exception {
-        final Object wrapper = invoke(panel, "getViewPanel");
-        drawable = invoke(wrapper, "getRaw_glJPanel");
-        final ClassLoader loader = drawable.getClass().getClassLoader();
-        runnableType = HostClassCache.load(loader, "com.jogamp.opengl.GLRunnable", false);
-        drawableType = HostClassCache.load(loader, "com.jogamp.opengl.GLAutoDrawable", false);
-        glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
-        final Class<?> profileType = HostClassCache.load(loader, "com.jogamp.opengl.GLProfile", false);
-        final Object profile = invoke(wrapper, "getGlProfile");
-        reader = HostHandleBinder.newInstance(
-                HostHandleBinder.publicConstructor(
-                        HostClassCache.load(loader, "com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true),
-                        profileType,
-                        boolean.class),
-                profile,
-                false);
+    private static final AtomicLong BINDING_INITS = new AtomicLong();
+
+    private static final ReflectCaches.PerClassCache<JoglBindings> JOGL_BINDINGS = ReflectCaches.perClass(type -> {
+        BINDING_INITS.incrementAndGet();
+        return JoglBindings.bind(type);
+    });
+
+    private final Object drawable;
+    private final JoglBindings bindings;
+    private final Object reader;
+    private final Object runnableProxy;
+    private final AtomicReference<GlAction> pendingAction = new AtomicReference<>();
+    private final AtomicReference<Exception> pendingFailure = new AtomicReference<>();
+    private final AtomicBoolean closed = new AtomicBoolean();
+
+    static PreviewFramebufferCapture open(final Object panel) throws Exception {
+        final Object wrapper = resolveViewPanel(panel);
+        return new PreviewFramebufferCapture(wrapper, resolveDrawable(wrapper));
     }
 
-    BufferedImage capture() throws Exception {
+    PreviewFramebufferCapture(final Object wrapper, final Object drawable) throws Exception {
+        this.drawable = Objects.requireNonNull(drawable, "drawable");
+        this.bindings = JOGL_BINDINGS.get(drawable.getClass()).requireReady();
+        final Object profile = invoke(wrapper, "getGlProfile");
+        this.reader = bindings.newReader(profile);
+        this.runnableProxy = bindings.newRunnableProxy(this::handleRunnableCallback);
+    }
+
+    @Override
+    public Object drawable() {
+        return drawable;
+    }
+
+    @Override
+    public BufferedImage capture() throws Exception {
+        if (closed.get()) {
+            throw new IllegalStateException("Preview framebuffer capture is closed");
+        }
         final AtomicReference<BufferedImage> pixels = new AtomicReference<>();
-        withContext(gl -> pixels.set((BufferedImage) HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(reader.getClass(), "readPixelsToBufferedImage", glType, boolean.class),
-                reader,
-                gl,
-                true)));
-        if (pixels.get() == null) throw new IllegalStateException("Preview framebuffer unavailable");
-        return pixels.get();
+        withContext(gl -> pixels.set(bindings.readPixelsToBufferedImage(reader, gl)));
+        final BufferedImage image = pixels.get();
+        if (image == null) {
+            throw new IllegalStateException("Preview framebuffer unavailable");
+        }
+        return image;
+    }
+
+    @Override
+    public PreviewRawFrame captureRaw() throws Exception {
+        return toRawFrame(capture());
     }
 
     @Override
     public void close() throws Exception {
-        withContext(gl -> HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(reader.getClass(), "dispose", glType), reader, gl));
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        withContext(gl -> bindings.disposeReader(reader, gl));
+    }
+
+    private Object handleRunnableCallback(
+            final Object proxy, final java.lang.reflect.Method method, final Object[] arguments) {
+        final String name = method.getName();
+        if ("run".equals(name)) {
+            final GlAction action = pendingAction.get();
+            if (action != null) {
+                try {
+                    final Object gl = bindings.getGl(arguments[0]);
+                    action.run(gl);
+                } catch (Exception failure) {
+                    pendingFailure.set(failure);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    pendingFailure.set(new IllegalStateException("Preview GL callback failed", failure));
+                }
+            }
+            return Boolean.TRUE;
+        }
+        if ("toString".equals(name)) {
+            return "Turboism preview capture";
+        }
+        if ("hashCode".equals(name)) {
+            return System.identityHashCode(proxy);
+        }
+        return arguments != null && arguments.length == 1 && proxy == arguments[0];
     }
 
     private void withContext(final GlAction action) throws Exception {
-        final AtomicReference<Exception> failure = new AtomicReference<>();
-        final Object callback = Proxy.newProxyInstance(
-                runnableType.getClassLoader(), new Class<?>[] {runnableType}, (proxy, method, arguments) -> {
-                    if ("run".equals(method.getName())) {
-                        try {
-                            final Object gl = HostHandleBinder.invokeMethod(
-                                    HostHandleBinder.publicMethod(drawableType, "getGL"), arguments[0]);
-                            action.run(gl);
-                        } catch (Exception exception) {
-                            failure.set(exception);
-                        }
-                        return true;
-                    }
-                    if ("toString".equals(method.getName())) return "Turboism preview capture";
-                    if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
-                    return arguments != null && arguments.length == 1 && proxy == arguments[0];
-                });
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(drawableType, "invoke", boolean.class, runnableType),
-                drawable,
-                true,
-                callback);
-        if (failure.get() != null) throw failure.get();
+        pendingFailure.set(null);
+        pendingAction.set(action);
+        try {
+            bindings.invokeDrawable(drawable, runnableProxy);
+        } finally {
+            pendingAction.set(null);
+        }
+        final Exception failure = pendingFailure.getAndSet(null);
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    static PreviewRawFrame toRawFrame(final BufferedImage image) {
+        Objects.requireNonNull(image, "image");
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        final boolean hasAlpha = image.getColorModel().hasAlpha();
+        final PreviewRawFrame.PixelFormat format =
+                hasAlpha ? PreviewRawFrame.PixelFormat.RGBA : PreviewRawFrame.PixelFormat.RGB;
+        final long expectedBytes = (long) width * (long) height * format.bytesPerPixel();
+        if (expectedBytes > PreviewRawFrame.MAX_PIXEL_BYTES) {
+            throw new IllegalArgumentException(
+                    "Preview frame size " + expectedBytes + " exceeds maximum " + PreviewRawFrame.MAX_PIXEL_BYTES);
+        }
+        final byte[] out = new byte[(int) expectedBytes];
+        final DataBuffer buffer = image.getRaster().getDataBuffer();
+        if (image.getType() == BufferedImage.TYPE_3BYTE_BGR && buffer instanceof DataBufferByte byteBuf) {
+            final byte[] src = byteBuf.getData();
+            for (int i = 0; i < out.length; i += 3) {
+                out[i] = src[i + 2];
+                out[i + 1] = src[i + 1];
+                out[i + 2] = src[i];
+            }
+        } else if (image.getType() == BufferedImage.TYPE_4BYTE_ABGR && buffer instanceof DataBufferByte byteBuf) {
+            final byte[] src = byteBuf.getData();
+            for (int i = 0; i < out.length; i += 4) {
+                out[i] = src[i + 3];
+                out[i + 1] = src[i + 2];
+                out[i + 2] = src[i + 1];
+                out[i + 3] = src[i];
+            }
+        } else if (image.getType() == BufferedImage.TYPE_INT_RGB && buffer instanceof DataBufferInt intBuf) {
+            final int[] src = intBuf.getData();
+            int dst = 0;
+            for (int argb : src) {
+                out[dst++] = (byte) ((argb >>> 16) & 0xFF);
+                out[dst++] = (byte) ((argb >>> 8) & 0xFF);
+                out[dst++] = (byte) (argb & 0xFF);
+            }
+        } else if (image.getType() == BufferedImage.TYPE_INT_ARGB && buffer instanceof DataBufferInt intBuf) {
+            final int[] src = intBuf.getData();
+            int dst = 0;
+            for (int argb : src) {
+                out[dst++] = (byte) ((argb >>> 16) & 0xFF);
+                out[dst++] = (byte) ((argb >>> 8) & 0xFF);
+                out[dst++] = (byte) (argb & 0xFF);
+                out[dst++] = (byte) ((argb >>> 24) & 0xFF);
+            }
+        } else {
+            final int[] argb = image.getRGB(0, 0, width, height, null, 0, width);
+            int dst = 0;
+            if (hasAlpha) {
+                for (int pixel : argb) {
+                    out[dst++] = (byte) ((pixel >>> 16) & 0xFF);
+                    out[dst++] = (byte) ((pixel >>> 8) & 0xFF);
+                    out[dst++] = (byte) (pixel & 0xFF);
+                    out[dst++] = (byte) ((pixel >>> 24) & 0xFF);
+                }
+            } else {
+                for (int pixel : argb) {
+                    out[dst++] = (byte) ((pixel >>> 16) & 0xFF);
+                    out[dst++] = (byte) ((pixel >>> 8) & 0xFF);
+                    out[dst++] = (byte) (pixel & 0xFF);
+                }
+            }
+        }
+        return new PreviewRawFrame(width, height, format, out);
+    }
+
+    static Object resolveViewPanel(final Object panel) throws Exception {
+        return invoke(panel, "getViewPanel");
+    }
+
+    static Object resolveDrawable(final Object wrapper) throws Exception {
+        return invoke(wrapper, "getRaw_glJPanel");
+    }
+
+    static Object invoke(final Object target, final String name) throws Exception {
+        final var candidates = HostHandleBinder.declaredCandidates(target.getClass(), name, 0);
+        if (candidates.isEmpty()) {
+            throw new NoSuchMethodException(target.getClass().getName() + "#" + name);
+        }
+        return candidates.get(0).invoke(target);
+    }
+
+    /** Cold-init count of per-class JOGL readback bindings (for unit tests). */
+    static long bindingInitCount() {
+        return BINDING_INITS.get();
     }
 
     @FunctionalInterface
@@ -81,9 +220,134 @@ final class PreviewFramebufferCapture implements AutoCloseable {
         void run(Object gl) throws Exception;
     }
 
-    static Object invoke(final Object target, final String name) throws Exception {
-        final var method = MethodHandleCache.declaredByArity(target.getClass(), name, 0);
-        HostHandleBinder.open(method);
-        return HostHandleBinder.invokeMethod(method, target);
+    private static final class JoglBindings {
+        private final MethodHandle drawableInvoke;
+        private final MethodHandle drawableGetGl;
+        private final MethodHandle readerConstructor;
+        private final MethodHandle readPixelsToBufferedImage;
+        private final MethodHandle disposeReader;
+        private final MethodHandle runnableProxyFactory;
+        private final Exception failure;
+
+        private JoglBindings(
+                final MethodHandle drawableInvoke,
+                final MethodHandle drawableGetGl,
+                final MethodHandle readerConstructor,
+                final MethodHandle readPixelsToBufferedImage,
+                final MethodHandle disposeReader,
+                final MethodHandle runnableProxyFactory,
+                final Exception failure) {
+            this.drawableInvoke = drawableInvoke;
+            this.drawableGetGl = drawableGetGl;
+            this.readerConstructor = readerConstructor;
+            this.readPixelsToBufferedImage = readPixelsToBufferedImage;
+            this.disposeReader = disposeReader;
+            this.runnableProxyFactory = runnableProxyFactory;
+            this.failure = failure;
+        }
+
+        static JoglBindings bind(final Class<?> drawableClass) {
+            try {
+                final ClassLoader loader = drawableClass.getClassLoader();
+                final Class<?> runnableType = HostClassCache.load(loader, "com.jogamp.opengl.GLRunnable", false);
+                final Class<?> drawableType = HostClassCache.load(loader, "com.jogamp.opengl.GLAutoDrawable", false);
+                final Class<?> glType = HostClassCache.load(loader, "com.jogamp.opengl.GL", false);
+                final Class<?> profileType = HostClassCache.load(loader, "com.jogamp.opengl.GLProfile", false);
+                final Class<?> readerType =
+                        HostClassCache.load(loader, "com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true);
+
+                final MethodHandle invokeHandle =
+                        HostHandleBinder.method(drawableType, "invoke", boolean.class, runnableType);
+                final MethodHandle getGlHandle = HostHandleBinder.method(drawableType, "getGL");
+                final MethodHandle readerCtor = HostHandleBinder.constructor(readerType, profileType, boolean.class);
+                final MethodHandle readPixelsHandle =
+                        HostHandleBinder.method(readerType, "readPixelsToBufferedImage", glType, boolean.class);
+                final MethodHandle disposeHandle = HostHandleBinder.method(readerType, "dispose", glType);
+
+                final InvocationHandler seed = (proxy, method, args) -> Boolean.TRUE;
+                final Class<?> proxyClass = Proxy.newProxyInstance(
+                                runnableType.getClassLoader(), new Class<?>[] {runnableType}, seed)
+                        .getClass();
+                final MethodHandle proxyFactory = HostHandleBinder.constructor(proxyClass, InvocationHandler.class);
+
+                return new JoglBindings(
+                        invokeHandle, getGlHandle, readerCtor, readPixelsHandle, disposeHandle, proxyFactory, null);
+            } catch (Exception failure) {
+                return new JoglBindings(null, null, null, null, null, null, failure);
+            }
+        }
+
+        JoglBindings requireReady() throws Exception {
+            if (failure != null) {
+                throw failure;
+            }
+            return this;
+        }
+
+        Object newReader(final Object profile) throws Exception {
+            try {
+                return readerConstructor.invoke(profile, false);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("Failed to construct AWTGLReadBufferUtil", failure);
+            }
+        }
+
+        Object newRunnableProxy(final InvocationHandler handler) throws Exception {
+            try {
+                return runnableProxyFactory.invoke(handler);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("Failed to instantiate GLRunnable proxy", failure);
+            }
+        }
+
+        void invokeDrawable(final Object drawable, final Object callback) throws Exception {
+            try {
+                drawableInvoke.invoke(drawable, true, callback);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("GLAutoDrawable.invoke failed", failure);
+            }
+        }
+
+        Object getGl(final Object drawable) throws Exception {
+            try {
+                return drawableGetGl.invoke(drawable);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("GLAutoDrawable.getGL failed", failure);
+            }
+        }
+
+        BufferedImage readPixelsToBufferedImage(final Object reader, final Object gl) throws Exception {
+            try {
+                return (BufferedImage) readPixelsToBufferedImage.invoke(reader, gl, true);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("AWTGLReadBufferUtil.readPixelsToBufferedImage failed", failure);
+            }
+        }
+
+        void disposeReader(final Object reader, final Object gl) throws Exception {
+            try {
+                disposeReader.invoke(reader, gl);
+            } catch (Exception failure) {
+                throw failure;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw new IllegalStateException("AWTGLReadBufferUtil.dispose failed", failure);
+            }
+        }
     }
 }

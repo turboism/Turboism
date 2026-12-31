@@ -136,9 +136,7 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     public void setClippingMaskIds(final List<dev.turboism.sdk.cubism.id.ArtMeshId> maskIds) {
         facade.requireModelWrite("artMesh.setClippingMaskIds");
         facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setClippingMaskIds(maskIds));
+                CubismOperation.REPLACE_CLIP_MASKS, delegate.id().value(), () -> delegate.setClippingMaskIds(maskIds));
     }
 
     @Override

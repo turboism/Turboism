@@ -199,6 +199,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "tempSnapshots",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "templates",
     "readOnly": true
   }, {
@@ -5158,6 +5162,30 @@
     "method": "updateModelImageLayerInputs",
     "readOnly": false
   }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "hide",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "save",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "show",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "state",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "toggle",
+    "readOnly": false
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/MorphTarget",
     "method": "index",
     "readOnly": true
@@ -6442,6 +6470,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFrameSource",
     "method": "capture",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/preview/PreviewFrameSource",
+    "method": "captureRaw",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFrameSource",

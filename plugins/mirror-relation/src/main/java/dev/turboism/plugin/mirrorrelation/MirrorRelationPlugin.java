@@ -72,7 +72,6 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private static final int MENU_PRIORITY_LINK = 211;
     private static final int MENU_PRIORITY_EDIT = 212;
     private static final int MENU_PRIORITY_UNBIND = 213;
-    private static final char MODEL_SCOPE_SEPARATOR = '@';
 
     private static final Set<ObjectKind> SUPPORTED_MENU_KINDS =
             Set.of(ObjectKind.ART_MESH, ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER);

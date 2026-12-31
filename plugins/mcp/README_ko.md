@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.51` |
+| 버전 | `0.68.52` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 244 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 246 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -396,6 +396,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.validation.vts_audit` | `.vtube.json` 기반 결정론적 60Hz VTube Studio 폐루프 얼굴 추적 감사(끄덕임 입 열림 누설, 16가지 극단 포즈 단안 흰자 누설, 시선 극성, 고속 눈 깜빡임/발화 응답, 피치/눈썹 게인 G-VTS1..G-VTS5)를 실행하는 읽기 전용 도구입니다. |
 | `turboism.deform_brush.get` | 네이티브 Cubism Editor 변형 브러시 기능과 현재 설정 스냅샷(단일 또는 지원되는 모든 종류: `DEFORM`, `RESHAPE_WARP_DEFORMER`, `5.3.00+`의 `EXPANSION`, `5.3.04+`의 `MESH_EDITOR_DEFORM`, `5.3.00+` 모양·회전 포함)을 조회합니다. |
 | `turboism.deform_brush.update` | 지정한 변형 브러시 설정(`size`, `hardness`, `level`, `pressureAdjustsSize`, `5.3.00+`의 `shape`/`rotationDegrees`)을 부분 업데이트하며, `kind`가 `MESH_EDITOR_DEFORM`이고 `activateTool=true`이면 메시 편집 변형 브러시 도구도 활성화합니다. |
+| `turboism.temp_snapshot.get` | 네이티브 Cubism Editor 모델링 뷰의 임시 스냅샷 4개 슬롯(`0..3`)의 저장/표시/저장 대기 상태를 조회합니다(모델링 뷰 외부에서는 fail-closed). |
+| `turboism.temp_snapshot.control` | 모델링 뷰 임시 스냅샷(슬롯 `0..3`)에 대해 `SAVE`, `SHOW`, `TOGGLE`, `HIDE` 동작을 실행합니다(모델링 뷰 외부에서는 fail-closed). |
 | `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
 | `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
 | `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
@@ -542,7 +544,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 244개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 246개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -626,9 +628,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.51
+### 0.68.52
 
 - `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, `ArtMeshMirrorLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 88개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+
+### 0.68.51
+
+- 모델링 뷰 임시 스냅샷 상태 조회 도구(`turboism.temp_snapshot.get`)와 슬롯 제어 도구(`turboism.temp_snapshot.control`)를 추가하여 검토된 21개 모든 Cubism Editor 버전(`5.0.00`–`5.3.05`)에서 4개의 네이티브 임시 스냅샷 슬롯 제어(`save`, `show`, `toggle`, `hide`)를 지원합니다.
 
 ### 0.68.50
 
@@ -637,6 +643,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.49
 
 - 모델링 뷰 솔로 모드 도구(`turboism.modeling.solo.read`, `turboism.modeling.solo.write`)와 읽기 전용 리소스 `turboism://active/modeling/solo`(Cubism 5.3.00+ 솔로 불투명도 및 색상 표시 제어 포함)를 추가했습니다.
+- 단일 UI 스레드 스냅샷에서 최대 32개의 대상 읽기 전용 도구와 후방 `$ref` 해석을 원자적으로 실행하는 도구(`turboism.transaction.read_batch`)를 추가하고, `turboism.render.pick`을 사각형 영역 히트 테스트 및 선택적 분리 포즈 오버라이드 지원으로 확장했습니다.
 
 ### 0.68.48
 
@@ -909,7 +916,7 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 ## 승인된 MOC 패키지
 
-`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,32)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
+`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,432)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
 
 ### 파라미터 구조 읽기
 
