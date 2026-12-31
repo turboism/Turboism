@@ -4,16 +4,13 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -29,6 +26,7 @@ public final class EditableMeshRenderOptimizer {
     private static final int COORDS_PER_VERTEX = 2;
     private static final int PACK_MIX_SHIFT = 16;
     private static final long LOW_INT_MASK = HashMix64.LOW_INT_MASK;
+    private static final String HOST_BINDINGS = "editable-mesh-render";
     private static final String MESH_EDITOR_MODE_CLASS = "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor";
     private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
 
@@ -68,9 +66,9 @@ public final class EditableMeshRenderOptimizer {
     });
     private static final ReflectCaches.PerClassCache<MethodHandle> ENTITY_SET_ENABLED = ReflectCaches.perClass(type -> {
         try {
-            return MethodHandles.publicLookup()
-                    .findVirtual(type, "setEnabled", MethodType.methodType(void.class, boolean.class))
-                    .asType(MethodType.methodType(void.class, Object.class, boolean.class));
+            return HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader())
+                    .optionalVirtual(
+                            type, "entity.setEnabled", MethodType.methodType(void.class, Object.class, boolean.class));
         } catch (final ReflectiveOperationException failure) {
             return null;
         }
@@ -993,16 +991,15 @@ public final class EditableMeshRenderOptimizer {
 
         static MeshAccess resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader());
+                final MethodType listUnary = MethodType.methodType(List.class, Object.class);
+                final MethodType intUnary = MethodType.methodType(int.class, Object.class);
                 return new MeshAccess(
-                        lookup.findVirtual(type, "getPoints", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "getEdges", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)),
-                        lookup.findVirtual(type, "get_postion_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "get_edge_edit_version", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)));
+                        binder.virtual(type, "mesh.getPoints", listUnary),
+                        binder.virtual(type, "mesh.getEdges", listUnary),
+                        binder.virtual(type, "mesh.posVersion", intUnary),
+                        binder.virtual(type, "mesh.edgeVersion", intUnary));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh accessors for " + type, failure);
             }
@@ -1023,14 +1020,13 @@ public final class EditableMeshRenderOptimizer {
 
         static PointAccess resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader());
+                final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
                 return new PointAccess(
-                        lookup.findVirtual(type, "getIndex", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
-                                .asType(MethodType.methodType(float.class, Object.class)));
+                        binder.virtual(type, "point.getIndex", MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(type, "point.getX", floatUnary),
+                        binder.virtual(type, "point.getY", floatUnary));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh point accessors for " + type, failure);
             }
@@ -1051,16 +1047,15 @@ public final class EditableMeshRenderOptimizer {
 
         static EdgeAccess resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> edgeTypeClass = HostClassCache.load(
-                        type.getClassLoader(), "com.live2d.graphics3d.editableMesh.MEdge$EdgeType", false);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader());
+                final MethodType intUnary = MethodType.methodType(int.class, Object.class);
                 return new EdgeAccess(
-                        lookup.findVirtual(type, "getIndex1", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getIndex2", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(type, "getType", MethodType.methodType(edgeTypeClass))
-                                .asType(MethodType.methodType(Object.class, Object.class)));
+                        binder.virtual(type, "edge.getIndex1", intUnary),
+                        binder.virtual(type, "edge.getIndex2", intUnary),
+                        binder.virtualZeroArgReference(
+                                        type, "edge.getType", MethodType.methodType(Object.class, Object.class), false)
+                                .handle());
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind editable mesh edge accessors for " + type, failure);
             }
@@ -1108,20 +1103,10 @@ public final class EditableMeshRenderOptimizer {
 
         static FieldSnapshotter resolve(final Class<?> type) {
             final Class<?> cColorClass = resolveCColorClass(type.getClassLoader());
-            final MethodHandles.Lookup lookup = MethodHandles.lookup();
-            final List<Field> declared = HostHandleBinder.declaredFields(type);
+            final List<HostHandles.HostField> declared = HostHandles.declaredInstanceFields(type);
             final List<FieldSlot> compiled = new ArrayList<>(declared.size());
-            for (final Field field : declared) {
-                if (Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                final MethodHandle getter;
-                try {
-                    getter = lookup.unreflectGetter(HostHandleBinder.open(field));
-                } catch (final IllegalAccessException failure) {
-                    throw new IllegalStateException("Failed to compile field getter for " + field, failure);
-                }
-                compiled.add(compileSlot(field.getType(), getter, cColorClass));
+            for (final HostHandles.HostField field : declared) {
+                compiled.add(compileSlot(field, cColorClass));
             }
             return new FieldSnapshotter(compiled.toArray(new FieldSlot[0]));
         }
@@ -1137,52 +1122,72 @@ public final class EditableMeshRenderOptimizer {
             }
         }
 
-        private static FieldSlot compileSlot(
-                final Class<?> ft, final MethodHandle rawGetter, final Class<?> cColorClass) {
-            if (ft == int.class) {
-                return new FieldSlot(
-                        FieldKind.INT, rawGetter.asType(MethodType.methodType(int.class, Object.class)), null);
-            }
-            if (ft == float.class) {
-                return new FieldSlot(
-                        FieldKind.FLOAT, rawGetter.asType(MethodType.methodType(float.class, Object.class)), null);
-            }
-            if (ft == boolean.class) {
-                return new FieldSlot(
-                        FieldKind.BOOLEAN, rawGetter.asType(MethodType.methodType(boolean.class, Object.class)), null);
-            }
-            if (ft == long.class) {
-                return new FieldSlot(
-                        FieldKind.LONG, rawGetter.asType(MethodType.methodType(long.class, Object.class)), null);
-            }
-            if (ft == double.class) {
-                return new FieldSlot(
-                        FieldKind.DOUBLE, rawGetter.asType(MethodType.methodType(double.class, Object.class)), null);
-            }
-            if (ft == short.class) {
-                return new FieldSlot(
-                        FieldKind.SHORT, rawGetter.asType(MethodType.methodType(short.class, Object.class)), null);
-            }
-            if (ft == byte.class) {
-                return new FieldSlot(
-                        FieldKind.BYTE, rawGetter.asType(MethodType.methodType(byte.class, Object.class)), null);
-            }
-            if (ft == char.class) {
-                return new FieldSlot(
-                        FieldKind.CHAR, rawGetter.asType(MethodType.methodType(char.class, Object.class)), null);
-            }
-            final MethodHandle erased = rawGetter.asType(MethodType.methodType(Object.class, Object.class));
-            if (CCOLOR_CLASS.equals(ft.getName()) || (cColorClass != null && cColorClass.isAssignableFrom(ft))) {
-                final ColorAccess colorAccess = OPTIONAL_COLOR_ACCESS.get(ft);
-                if (colorAccess != null) {
-                    return new FieldSlot(FieldKind.CCOLOR, erased, colorAccess);
+        private static FieldSlot compileSlot(final HostHandles.HostField field, final Class<?> cColorClass) {
+            final Class<?> ft = field.type();
+            try {
+                if (ft == int.class) {
+                    return new FieldSlot(
+                            FieldKind.INT,
+                            field.unreflectGetter(MethodType.methodType(int.class, Object.class)),
+                            null);
+                }
+                if (ft == float.class) {
+                    return new FieldSlot(
+                            FieldKind.FLOAT,
+                            field.unreflectGetter(MethodType.methodType(float.class, Object.class)),
+                            null);
+                }
+                if (ft == boolean.class) {
+                    return new FieldSlot(
+                            FieldKind.BOOLEAN,
+                            field.unreflectGetter(MethodType.methodType(boolean.class, Object.class)),
+                            null);
+                }
+                if (ft == long.class) {
+                    return new FieldSlot(
+                            FieldKind.LONG,
+                            field.unreflectGetter(MethodType.methodType(long.class, Object.class)),
+                            null);
+                }
+                if (ft == double.class) {
+                    return new FieldSlot(
+                            FieldKind.DOUBLE,
+                            field.unreflectGetter(MethodType.methodType(double.class, Object.class)),
+                            null);
+                }
+                if (ft == short.class) {
+                    return new FieldSlot(
+                            FieldKind.SHORT,
+                            field.unreflectGetter(MethodType.methodType(short.class, Object.class)),
+                            null);
+                }
+                if (ft == byte.class) {
+                    return new FieldSlot(
+                            FieldKind.BYTE,
+                            field.unreflectGetter(MethodType.methodType(byte.class, Object.class)),
+                            null);
+                }
+                if (ft == char.class) {
+                    return new FieldSlot(
+                            FieldKind.CHAR,
+                            field.unreflectGetter(MethodType.methodType(char.class, Object.class)),
+                            null);
+                }
+                final MethodHandle erased = field.unreflectGetter(MethodType.methodType(Object.class, Object.class));
+                if (CCOLOR_CLASS.equals(ft.getName()) || (cColorClass != null && cColorClass.isAssignableFrom(ft))) {
+                    final ColorAccess colorAccess = OPTIONAL_COLOR_ACCESS.get(ft);
+                    if (colorAccess != null) {
+                        return new FieldSlot(FieldKind.CCOLOR, erased, colorAccess);
+                    }
+                    return new FieldSlot(FieldKind.OBJECT_IDENTITY, erased, null);
+                }
+                if (ft == Object.class || (cColorClass != null && ft.isAssignableFrom(cColorClass))) {
+                    return new FieldSlot(FieldKind.OBJECT_MAYBE_CCOLOR, erased, null);
                 }
                 return new FieldSlot(FieldKind.OBJECT_IDENTITY, erased, null);
+            } catch (final ReflectiveOperationException failure) {
+                throw new IllegalStateException("Failed to compile field getter for " + field.name(), failure);
             }
-            if (ft == Object.class || (cColorClass != null && ft.isAssignableFrom(cColorClass))) {
-                return new FieldSlot(FieldKind.OBJECT_MAYBE_CCOLOR, erased, null);
-            }
-            return new FieldSlot(FieldKind.OBJECT_IDENTITY, erased, null);
         }
 
         long digest(final Object instance) throws Throwable {
@@ -1249,17 +1254,14 @@ public final class EditableMeshRenderOptimizer {
 
         static ColorAccess resolveOrNull(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader());
                 final MethodType erasedFloat = MethodType.methodType(float.class, Object.class);
                 return new ColorAccess(
-                        lookup.findVirtual(type, "getRed", MethodType.methodType(float.class))
-                                .asType(erasedFloat),
-                        lookup.findVirtual(type, "getGreen", MethodType.methodType(float.class))
-                                .asType(erasedFloat),
-                        lookup.findVirtual(type, "getBlue", MethodType.methodType(float.class))
-                                .asType(erasedFloat),
-                        lookup.findVirtual(type, "getAlpha", MethodType.methodType(float.class))
-                                .asType(erasedFloat));
+                        binder.virtual(type, "color.getRed", erasedFloat),
+                        binder.virtual(type, "color.getGreen", erasedFloat),
+                        binder.virtual(type, "color.getBlue", erasedFloat),
+                        binder.virtual(type, "color.getAlpha", erasedFloat));
             } catch (final ReflectiveOperationException failure) {
                 return null;
             }
@@ -1300,16 +1302,21 @@ public final class EditableMeshRenderOptimizer {
 
         static SelectionAccess resolve(final Class<?> type) {
             try {
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> psClass =
-                        HostClassCache.load(type.getClassLoader(), "com.live2d.doc.selection.PointSelector", false);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(HOST_BINDINGS, type.getClassLoader());
+                final HostHandles.ResolvedMethod selectorGetter = binder.virtualZeroArgReference(
+                        type, "selection.getPointSelector", MethodType.methodType(Object.class, Object.class), false);
+                final Class<?> psClass = selectorGetter.returnType();
                 return new SelectionAccess(
-                        lookup.findVirtual(type, "getPointSelector", MethodType.methodType(psClass))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
-                        lookup.findVirtual(psClass, "getSelectedCount", MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)),
-                        lookup.findVirtual(psClass, "getSelectedPointWithWeight", MethodType.methodType(List.class))
-                                .asType(MethodType.methodType(List.class, Object.class)));
+                        selectorGetter.handle(),
+                        binder.virtual(
+                                psClass,
+                                "pointSelector.getSelectedCount",
+                                MethodType.methodType(int.class, Object.class)),
+                        binder.virtual(
+                                psClass,
+                                "pointSelector.getSelectedWithWeight",
+                                MethodType.methodType(List.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind selection accessors for " + type, failure);
             }
@@ -1318,14 +1325,14 @@ public final class EditableMeshRenderOptimizer {
         Object resolveRef(final Object weightEntry) throws Throwable {
             MethodHandle mh = entryGetRef;
             if (mh == null) {
-                final Class<?> ipr = HostClassCache.load(
-                        weightEntry.getClass().getClassLoader(), "com.live2d.doc.selection.IPointRef", false);
-                mh = MethodHandles.publicLookup()
-                        .findVirtual(
-                                weightEntry.getClass(),
-                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_A,
-                                MethodType.methodType(ipr))
-                        .asType(MethodType.methodType(Object.class, Object.class));
+                final Class<?> entryClass = weightEntry.getClass();
+                mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, entryClass.getClassLoader())
+                        .virtualZeroArgReference(
+                                entryClass,
+                                "weightEntry.getRef",
+                                MethodType.methodType(Object.class, Object.class),
+                                false)
+                        .handle();
                 entryGetRef = mh;
             }
             return mh.invokeExact(weightEntry);
@@ -1334,12 +1341,12 @@ public final class EditableMeshRenderOptimizer {
         float resolveWeight(final Object weightEntry) throws Throwable {
             MethodHandle mh = entryGetWeight;
             if (mh == null) {
-                mh = MethodHandles.publicLookup()
-                        .findVirtual(
-                                weightEntry.getClass(),
-                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_B,
-                                MethodType.methodType(float.class))
-                        .asType(MethodType.methodType(float.class, Object.class));
+                final Class<?> entryClass = weightEntry.getClass();
+                mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, entryClass.getClassLoader())
+                        .virtual(
+                                entryClass,
+                                "weightEntry.getWeight",
+                                MethodType.methodType(float.class, Object.class));
                 entryGetWeight = mh;
             }
             return (float) mh.invokeExact(weightEntry);
@@ -1353,12 +1360,12 @@ public final class EditableMeshRenderOptimizer {
             if (OptimizationMeshHostNames.RESOLVE_HOST_CLASS.equals(name)) {
                 MethodHandle mh = refGetIndexEditable;
                 if (mh == null) {
-                    mh = MethodHandles.publicLookup()
-                            .findVirtual(
-                                    ref.getClass(),
-                                    OptimizationMeshHostNames.EDITABLE_REF_INDEX_METHOD_B,
-                                    MethodType.methodType(int.class))
-                            .asType(MethodType.methodType(int.class, Object.class));
+                    final Class<?> refClass = ref.getClass();
+                    mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, refClass.getClassLoader())
+                            .virtual(
+                                    refClass,
+                                    "editablePointRef.getIndex",
+                                    MethodType.methodType(int.class, Object.class));
                     refGetIndexEditable = mh;
                 }
                 return (int) mh.invokeExact(ref);
@@ -1366,12 +1373,12 @@ public final class EditableMeshRenderOptimizer {
             if (OptimizationMeshHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
                 MethodHandle mh = refGetIndexAction;
                 if (mh == null) {
-                    mh = MethodHandles.publicLookup()
-                            .findVirtual(
-                                    ref.getClass(),
-                                    OptimizationMeshHostNames.ACTION_REF_INDEX_METHOD_B,
-                                    MethodType.methodType(int.class))
-                            .asType(MethodType.methodType(int.class, Object.class));
+                    final Class<?> refClass = ref.getClass();
+                    mh = HostTableHandleBinder.forLoader(HOST_BINDINGS, refClass.getClassLoader())
+                            .virtual(
+                                    refClass,
+                                    "actionPointRef.getIndex",
+                                    MethodType.methodType(int.class, Object.class));
                     refGetIndexAction = mh;
                 }
                 return (int) mh.invokeExact(ref);

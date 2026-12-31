@@ -1152,10 +1152,15 @@ class MemoryLeakMitigationTest {
             }
         }
 
-        assertNull(TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyDeformerHandler.class, "h"));
-        final Method deformerTreeSync =
-                TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyDeformerHandler.class, "g");
-        assertNotNull(deformerTreeSync);
+        final dev.turboism.mapping.verification.HostTableHandleBinder deformerBinder =
+                dev.turboism.mapping.verification.HostTableHandleBinder.forLoader(
+                        "deformer-palette", LegacyDeformerHandler.class.getClassLoader());
+        assertFalse(deformerBinder.hasPublicVirtualMethod(LegacyDeformerHandler.class, "handlerSyncSelection"));
+        assertTrue(deformerBinder.hasPublicVirtualMethod(LegacyDeformerHandler.class, "handlerSyncTreeSelection"));
+        final java.lang.invoke.MethodHandle deformerTreeSync = deformerBinder.virtual(
+                LegacyDeformerHandler.class,
+                "handlerSyncTreeSelection",
+                java.lang.invoke.MethodType.methodType(void.class, Object.class));
 
         final LegacyDeformerHandler deformerHandler = new LegacyDeformerHandler();
         final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
@@ -1168,7 +1173,7 @@ class MemoryLeakMitigationTest {
         jTree.setSelectionPath(new javax.swing.tree.TreePath(new Object[] {root, activeNode}));
         deformerHandler.j.add(staleNode);
 
-        deformerTreeSync.invoke(deformerHandler);
+        deformerTreeSync.invokeExact((Object) deformerHandler);
         final dev.turboism.core.reflect.HostHandles.HostField listField =
                 TreeTableSupport.findOptionalUniqueFieldByAssignableType(LegacyDeformerHandler.class, ArrayList.class);
         assertNotNull(listField);
@@ -1179,11 +1184,17 @@ class MemoryLeakMitigationTest {
         assertTrue(deformerHandler.publicGCalled);
         assertEquals(List.of(activeNode), deformerHandler.j);
 
-        assertNull(TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyPartsHandler.class, "f"));
-        final Method partsSync = TreeTableSupport.findOptionalPublicNoArgVoidMethod(LegacyPartsHandler.class, "e");
-        assertNotNull(partsSync);
+        final dev.turboism.mapping.verification.HostTableHandleBinder partsBinder =
+                dev.turboism.mapping.verification.HostTableHandleBinder.forLoader(
+                        "parts-palette", LegacyPartsHandler.class.getClassLoader());
+        assertFalse(partsBinder.hasPublicVirtualMethod(LegacyPartsHandler.class, "interactionFullSync"));
+        assertTrue(partsBinder.hasPublicVirtualMethod(LegacyPartsHandler.class, "interactionLegacySync"));
+        final java.lang.invoke.MethodHandle partsSync = partsBinder.virtual(
+                LegacyPartsHandler.class,
+                "interactionLegacySync",
+                java.lang.invoke.MethodType.methodType(void.class, Object.class));
         final LegacyPartsHandler partsHandler = new LegacyPartsHandler();
-        partsSync.invoke(partsHandler);
+        partsSync.invokeExact((Object) partsHandler);
         assertFalse(partsHandler.privateFCalled);
         assertTrue(partsHandler.publicECalled);
     }

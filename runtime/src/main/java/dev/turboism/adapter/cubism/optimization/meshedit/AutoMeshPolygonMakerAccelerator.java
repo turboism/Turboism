@@ -509,10 +509,16 @@ public final class AutoMeshPolygonMakerAccelerator {
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
             final MethodHandle labelMap = binder.optionalGetter(type, "polygonMaker.labelMap", OBJ_TO_OBJ);
             if (labelMap != null) {
-                return new PolygonMakerBindings(labelMap, null);
+                return new PolygonMakerBindings(labelMap);
             }
-            return new PolygonMakerBindings(null, binder.field(type, "polygonMaker.labelMapField"));
-        } catch (final HostHandles.HostMemberRefused failure) {
+            final String memberName = binder.memberName("polygonMaker.labelMap");
+            for (final HostHandles.HostField field : HostHandles.declaredInstanceFields(type)) {
+                if (field.name().equals(memberName) && !field.type().isPrimitive()) {
+                    return new PolygonMakerBindings(field.unreflectGetter(OBJ_TO_OBJ));
+                }
+            }
+            return null;
+        } catch (final ReflectiveOperationException failure) {
             return null;
         }
     }
@@ -538,9 +544,9 @@ public final class AutoMeshPolygonMakerAccelerator {
             MethodHandle height,
             int maxDistance) {}
 
-    private record PolygonMakerBindings(MethodHandle labelMap, HostHandles.HostField labelMapField) {
+    private record PolygonMakerBindings(MethodHandle labelMap) {
         Object readLabelMap(final Object polygonMaker) throws Throwable {
-            return labelMap != null ? labelMap.invokeExact(polygonMaker) : labelMapField.get(polygonMaker);
+            return labelMap.invokeExact(polygonMaker);
         }
     }
 
