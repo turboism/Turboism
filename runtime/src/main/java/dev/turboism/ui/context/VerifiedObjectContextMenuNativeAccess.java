@@ -2,6 +2,7 @@ package dev.turboism.ui.context;
 
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ObjectKind;
@@ -30,6 +31,10 @@ import javax.swing.SwingConstants;
 public final class VerifiedObjectContextMenuNativeAccess
         implements VerifiedObjectContextMenuHostOperations.SelectionResolver,
                 VerifiedObjectContextMenuHostOperations.NativeAppender {
+    private static final CallSiteScope<GeneratedObjectContextMenuCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedObjectContextMenuCallSites::bind,
+            GeneratedObjectContextMenuCallSites::isClosed,
+            GeneratedObjectContextMenuCallSites::close);
 
     private static final String PARAMETER_GROUP_ROW = "object-context-menu.parameter.group-row.class";
     private static final String PARAMETER_GROUP_SOURCE = "object-context-menu.parameter.group-row.source";
@@ -98,8 +103,10 @@ public final class VerifiedObjectContextMenuNativeAccess
         }
         if (location != Location.WORKSPACE_OBJECT || menu instanceof List<?>) return;
         final String title = TopMenuText.pluginOptionsLabel(locale.get());
-        final Object heading = resolver.construct(MENU_ITEM_CREATE, title, null, null);
-        final Object separator = resolver.construct(MENU_SEPARATOR_CREATE);
+        final Object heading = CALL_SITE_SCOPE.instantiate(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuItemCreate, title, null, null);
+        final Object separator = CALL_SITE_SCOPE.instantiate(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuSeparatorCreate);
         appendWorkspaceHeading(menu, heading, title);
         appendWorkspaceRow(menu, separator);
     }
@@ -140,8 +147,9 @@ public final class VerifiedObjectContextMenuNativeAccess
      */
     public ContextMenuSelection resolveParameterPoint(final Object context) {
         Objects.requireNonNull(context, "context");
-        final Object value = resolver.invoke(PARAMETER_POINT_GUID_VALUE, context);
-        final Object id = resolver.invoke("cubism.editor-model.guid.value", value);
+        final Object value = CALL_SITE_SCOPE.call(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterPointGuidValue, context);
+        final Object id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::guidValue, value);
         if (!(id instanceof String text) || text.isBlank()) {
             throw new IllegalStateException("parameter-point GUID is unavailable");
         }
@@ -182,11 +190,17 @@ public final class VerifiedObjectContextMenuNativeAccess
     }
 
     private void appendWorkspaceRow(final Object menu, final Object item) {
-        resolver.invoke(WORKSPACE_MENU_APPEND, menu, item, workspaceRowConstraints());
+        CALL_SITE_SCOPE.call(
+                resolver,
+                GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceMenuAppend,
+                menu,
+                item,
+                workspaceRowConstraints());
     }
 
     private void appendWorkspaceHeading(final Object menu, final Object item, final String title) {
-        if (!(resolver.invoke(MENU_COMPONENT, item) instanceof Component component)) {
+        if (!(CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuComponent, item)
+                instanceof Component component)) {
             throw new IllegalStateException(WORKSPACE_HEADING_UNAVAILABLE);
         }
         final JLabel label = new JLabel(title, SwingConstants.CENTER);
@@ -196,7 +210,8 @@ public final class VerifiedObjectContextMenuNativeAccess
         if (font != null) label.setFont(font.deriveFont(Font.BOLD));
         final GridBagConstraints row = workspaceRowConstraints();
         row.fill = GridBagConstraints.BOTH;
-        resolver.invoke(WORKSPACE_MENU_APPEND, menu, item, row);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceMenuAppend, menu, item, row);
         final Container popup = component.getParent();
         if (popup == null) throw new IllegalStateException(WORKSPACE_HEADING_UNAVAILABLE);
         final int index = popup.getComponentZOrder(component);
@@ -229,7 +244,8 @@ public final class VerifiedObjectContextMenuNativeAccess
             final java.util.function.Consumer<String> action) {
         final Object item = nativeEntry(contribution.entry(), action);
         place(menu, item, contribution.placement());
-        final Object component = resolver.invoke(MENU_COMPONENT, item);
+        final Object component = CALL_SITE_SCOPE.call(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuComponent, item);
         if (!(component instanceof java.awt.Component awt)) {
             throw new IllegalStateException("persistent context-menu component is unavailable");
         }
@@ -247,7 +263,8 @@ public final class VerifiedObjectContextMenuNativeAccess
 
     private String attachment(final Object item) {
         try {
-            final Object component = resolver.invoke(MENU_COMPONENT, item);
+            final Object component = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuComponent, item);
             final java.awt.Container parent = component instanceof java.awt.Component awt ? awt.getParent() : null;
             return "component="
                     + (component == null ? "null" : component.getClass().getName())
@@ -321,16 +338,29 @@ public final class VerifiedObjectContextMenuNativeAccess
                             action.accept(entry.actionId());
                             return kotlinUnit();
                         });
-                yield resolver.construct(MENU_ITEM_CREATE, entry.label(), null, callback);
+                yield CALL_SITE_SCOPE.instantiate(
+                        resolver,
+                        GeneratedObjectContextMenuCallSites::objectContextMenuMenuItemCreate,
+                        entry.label(),
+                        null,
+                        callback);
             }
-            case SEPARATOR -> resolver.construct(MENU_SEPARATOR_CREATE);
+            case SEPARATOR ->
+                CALL_SITE_SCOPE.instantiate(
+                        resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuSeparatorCreate);
             case SUBMENU -> {
-                final Object submenu = resolver.construct(SUBMENU_CREATE, entry.label());
+                final Object submenu = CALL_SITE_SCOPE.instantiate(
+                        resolver, GeneratedObjectContextMenuCallSites::objectContextMenuSubmenuCreate, entry.label());
                 final List<Object> children = new ArrayList<>();
                 for (var child : entry.children()) {
                     placeInList(children, nativeEntry(child, action), child.placement());
                 }
-                for (Object child : children) resolver.invoke(SUBMENU_APPEND, submenu, child);
+                for (Object child : children)
+                    CALL_SITE_SCOPE.call(
+                            resolver,
+                            GeneratedObjectContextMenuCallSites::objectContextMenuSubmenuAppend,
+                            submenu,
+                            child);
                 yield submenu;
             }
         };
@@ -349,10 +379,12 @@ public final class VerifiedObjectContextMenuNativeAccess
         }
         if (placement.kind() == dev.turboism.sdk.ui.context.ContextMenuRegistry.PlacementKind.FIRST
                 || placement.kind() == dev.turboism.sdk.ui.context.ContextMenuRegistry.PlacementKind.LAST) {
-            resolver.invoke(MENU_APPEND, menu, item);
+            CALL_SITE_SCOPE.call(
+                    resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuAppend, menu, item);
             return;
         }
-        final Object value = resolver.invoke(MENU_ITEMS, menu);
+        final Object value =
+                CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuItems, menu);
         if (!(value instanceof List<?> raw)) {
             throw new IllegalStateException("context-menu items are unavailable");
         }
@@ -385,62 +417,92 @@ public final class VerifiedObjectContextMenuNativeAccess
 
     private int anchorIndex(final List<Object> items, final String anchorId) {
         for (int index = 0; index < items.size(); index++) {
-            final Object label = resolver.invoke(MENU_ITEM_LABEL, items.get(index));
+            final Object label = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedObjectContextMenuCallSites::objectContextMenuMenuItemLabel, items.get(index));
             if (anchorId.equals(label)) return index;
         }
         return -1;
     }
 
     private List<?> parameterSources(final Object row) {
-        if (resolver.isInstance(PARAMETER_GROUP_ROW, row)) {
-            return List.of(Objects.requireNonNull(resolver.invoke(PARAMETER_GROUP_SOURCE, row), "parameter group"));
+        if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterGroupRowClass, row)) {
+            return List.of(Objects.requireNonNull(
+                    CALL_SITE_SCOPE.call(
+                            resolver,
+                            GeneratedObjectContextMenuCallSites::objectContextMenuParameterGroupRowSource,
+                            row),
+                    "parameter group"));
         }
-        return list(resolver.invoke(PARAMETER_ROW_PARAMETERS, row), "parameter row sources");
+        return list(
+                CALL_SITE_SCOPE.call(
+                        resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterRowParameters, row),
+                "parameter row sources");
     }
 
     private List<?> workspaceSources(final Object source) {
-        final Object selector = resolver.invoke(WORKSPACE_SELECTOR, source);
-        final List<?> selected = list(resolver.invoke(WORKSPACE_SELECTED, selector), "workspace selections");
+        final Object selector = CALL_SITE_SCOPE.call(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceSelector, source);
+        final List<?> selected = list(
+                CALL_SITE_SCOPE.call(
+                        resolver, GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceSelected, selector),
+                "workspace selections");
         final List<Object> values = new ArrayList<>(selected.size());
         for (Object selection : selected) {
-            if (!resolver.isInstance(WORKSPACE_SELECTION, selection)) {
+            if (!CALL_SITE_SCOPE.matchesType(
+                    resolver,
+                    GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceSelectionClass,
+                    selection)) {
                 throw new IllegalStateException("workspace selection type is unsupported");
             }
             values.add(Objects.requireNonNull(
-                    resolver.invoke(WORKSPACE_SELECTION_SOURCE, selection), "workspace selection source"));
+                    CALL_SITE_SCOPE.call(
+                            resolver,
+                            GeneratedObjectContextMenuCallSites::objectContextMenuWorkspaceSelectionSource,
+                            selection),
+                    "workspace selection source"));
         }
         return values;
     }
 
     private ContextMenuSelection.Item item(final Object source) {
         final ObjectKind kind;
-        final String idAlias;
-        if (resolver.isInstance("object-context-menu.warp.class", source)) {
+        final Object id;
+        if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuWarpClass, source)) {
             kind = ObjectKind.WARP_DEFORMER;
-            idAlias = OBJECT_ID;
-        } else if (resolver.isInstance("object-context-menu.rotation.class", source)) {
+            id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuObjectId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuRotationClass, source)) {
             kind = ObjectKind.ROTATION_DEFORMER;
-            idAlias = OBJECT_ID;
-        } else if (resolver.isInstance("object-context-menu.art-mesh.class", source)) {
+            id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuObjectId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuArtMeshClass, source)) {
             kind = ObjectKind.ART_MESH;
-            idAlias = OBJECT_ID;
-        } else if (resolver.isInstance("object-context-menu.part.class", source)) {
+            id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuObjectId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuPartClass, source)) {
             kind = ObjectKind.PART;
-            idAlias = OBJECT_ID;
-        } else if (resolver.isInstance("object-context-menu.glue.class", source)) {
+            id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuObjectId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuGlueClass, source)) {
             kind = ObjectKind.GLUE;
-            idAlias = OBJECT_ID;
-        } else if (resolver.isInstance("object-context-menu.parameter.class", source)) {
+            id = CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuObjectId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterClass, source)) {
             kind = ObjectKind.PARAMETER;
-            idAlias = PARAMETER_ID;
-        } else if (resolver.isInstance("object-context-menu.parameter-group.class", source)) {
+            id = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterId, source);
+        } else if (CALL_SITE_SCOPE.matchesType(
+                resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterGroupClass, source)) {
             kind = ObjectKind.PARAMETER_FOLDER;
-            idAlias = PARAMETER_GROUP_ID;
+            id = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedObjectContextMenuCallSites::objectContextMenuParameterGroupId, source);
         } else {
             throw new IllegalStateException("context-menu object type is unsupported");
         }
-        final Object id = resolver.invoke(idAlias, source);
-        final Object value = resolver.invoke(ID_VALUE, id);
+        final Object value =
+                CALL_SITE_SCOPE.call(resolver, GeneratedObjectContextMenuCallSites::objectContextMenuIdValue, id);
         if (!(value instanceof String text) || text.isBlank()) {
             throw new IllegalStateException("context-menu object ID is unavailable");
         }

@@ -1,0 +1,50 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelinePointCurveCallSites",
+  "description": "Prebound call-site handles for timeline pointCurve operations.",
+  "strictAccessors": true,
+  "entries": {
+    "attrPtValueData": {
+      "kind": "method",
+      "alias": "cubism.editor-model.attr-pt.value-data",
+      "optional": true
+    },
+    "ptTnsClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.pt-tns.class",
+      "optional": true
+    },
+    "ptTnsCorner": {
+      "kind": "method",
+      "alias": "cubism.editor-model.pt-tns.corner",
+      "optional": true
+    },
+    "ptTnsPos": {
+      "kind": "method",
+      "alias": "cubism.editor-model.pt-tns.pos",
+      "optional": true
+    },
+    "ptTnsSetCorner": {
+      "kind": "method",
+      "alias": "cubism.editor-model.pt-tns.set-corner",
+      "optional": true
+    },
+    "xyTnsSequenceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.xy-tns-sequence.class",
+      "optional": true
+    },
+    "xyTnsSequencePoints": {
+      "kind": "method",
+      "alias": "cubism.editor-model.xy-tns-sequence.points",
+      "optional": true
+    },
+    "xyTnsSequenceSetDirty": {
+      "kind": "method",
+      "alias": "cubism.editor-model.xy-tns-sequence.set-dirty",
+      "optional": true
+    }
+  }
+}

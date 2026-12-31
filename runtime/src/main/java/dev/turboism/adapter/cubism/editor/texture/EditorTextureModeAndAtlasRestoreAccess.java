@@ -69,7 +69,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private static final String UU_UNDO_CREATE = "cubism.editor-model.uu-undo.local-simple-create";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
@@ -86,10 +86,11 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
     }

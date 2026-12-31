@@ -133,8 +133,9 @@ final class TimelineProjectionValues {
         }
     }
 
-    static Point2 point2Value(final EditorTimelineCallSites handles, final Object rawVector, final String label) {
-        if (!handles.classCheck("cubism.editor-model.vector2.class").isInstance(rawVector)) {
+    static Point2 point2Value(
+            final GeneratedEditorTimelineCallSites handles, final Object rawVector, final String label) {
+        if (!handles.sceneMovie().vector2Class().isInstance(rawVector)) {
             throw new IllegalStateException(label + " is invalid.");
         }
         final float x = floatValue(handles.sceneMovie().vector2X().invoke(rawVector), label + " X");
@@ -142,7 +143,8 @@ final class TimelineProjectionValues {
         return new Point2(x, y);
     }
 
-    static float[] pointValueOf(final EditorTimelineCallSites handles, final Object attribute, final int frame) {
+    static float[] pointValueOf(
+            final GeneratedEditorTimelineCallSites handles, final Object attribute, final int frame) {
         final Object rawValue = handles.trackCurve().attrValue().invoke(attribute, frame);
         if (handles.sceneMovie().vector2Class().isInstance(rawValue)) {
             return new float[] {
@@ -153,7 +155,7 @@ final class TimelineProjectionValues {
         throw new IllegalStateException("Editor animation keyframe point value is invalid.");
     }
 
-    static AnimationCurveType curveType(final EditorTimelineCallSites handles, final Object rawType) {
+    static AnimationCurveType curveType(final GeneratedEditorTimelineCallSites handles, final Object rawType) {
         if (sameInstance(handles, rawType, "cubism.editor-model.curve-type.linear")) {
             return AnimationCurveType.LINEAR;
         }
@@ -173,7 +175,7 @@ final class TimelineProjectionValues {
     }
 
     static AnimationTargetVersion animationTargetVersion(
-            final EditorTimelineCallSites handles, final Object rawVersion) {
+            final GeneratedEditorTimelineCallSites handles, final Object rawVersion) {
         if (sameInstance(handles, rawVersion, "cubism.editor-model.anim-target-version.unselected")) {
             return AnimationTargetVersion.UNSELECTED;
         }
@@ -192,7 +194,8 @@ final class TimelineProjectionValues {
         throw new IllegalStateException("Editor animation target version is invalid.");
     }
 
-    static AnimationFrameIndexType frameIndexType(final EditorTimelineCallSites handles, final Object rawType) {
+    static AnimationFrameIndexType frameIndexType(
+            final GeneratedEditorTimelineCallSites handles, final Object rawType) {
         if (sameInstance(handles, rawType, "cubism.editor-model.frame-index-type.zero-index")) {
             return AnimationFrameIndexType.ZERO_INDEX;
         }
@@ -202,7 +205,7 @@ final class TimelineProjectionValues {
         throw new IllegalStateException("Editor animation frame index type is invalid.");
     }
 
-    static Color colorValue(final EditorTimelineCallSites handles, final Object rawColor, final String label) {
+    static Color colorValue(final GeneratedEditorTimelineCallSites handles, final Object rawColor, final String label) {
         if (!handles.sceneMovie().colorClass().isInstance(rawColor)) {
             throw new IllegalStateException(label + " is invalid.");
         }
@@ -213,7 +216,7 @@ final class TimelineProjectionValues {
         return new Color(red, green, blue, alpha);
     }
 
-    static Object hostColor(final EditorTimelineCallSites handles, final Color color) {
+    static Object hostColor(final GeneratedEditorTimelineCallSites handles, final Color color) {
         validateUnitColor(color);
         return handles.animation().newColorCreate().construct(color.red(), color.green(), color.blue(), color.alpha());
     }
@@ -240,8 +243,12 @@ final class TimelineProjectionValues {
                 && Math.abs(actual.alpha() - expected.alpha()) <= tolerance;
     }
 
-    static boolean sameInstance(final EditorTimelineCallSites handles, final Object value, final String fieldAlias) {
-        return value != null && value == handles.staticFieldHandle(fieldAlias).readStatic();
+    static boolean sameInstance(
+            final GeneratedEditorTimelineCallSites handles, final Object value, final String fieldAlias) {
+        return value != null
+                && value
+                        == TimelineCallSiteRouting.staticFieldHandle(handles, fieldAlias)
+                                .readStatic();
     }
 
     static List<?> list(final Object value, final String label) {

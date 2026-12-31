@@ -96,7 +96,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
     private static final Map<String, List<String>> TABLE_CLASSES = TargetClassTable.load(TABLE_NAME);
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final VerifiedMemberResolver conflictPolygonResolver;
     private final HostConflictPolygonCallSites conflictPolygonCallSites;
@@ -123,7 +123,7 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
     public EditorHostConflictPolygonAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this(resolver, null, currentGuard, sharedCallSites);
     }
 
@@ -153,10 +153,10 @@ public final class EditorHostConflictPolygonAccess implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver conflictPolygonResolver,
             final EditorCurrentGuard currentGuard,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.conflictPolygonResolver = conflictPolygonResolver;
         this.conflictPolygonCallSites = this.conflictPolygonResolver == null
                 ? null

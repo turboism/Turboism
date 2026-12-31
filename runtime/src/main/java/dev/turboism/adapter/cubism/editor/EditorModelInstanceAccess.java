@@ -23,7 +23,7 @@ import java.util.Set;
 final class EditorModelInstanceAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
@@ -34,10 +34,10 @@ final class EditorModelInstanceAccess implements AutoCloseable {
     EditorModelInstanceAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -118,7 +118,22 @@ final class EditorModelInstanceAccess implements AutoCloseable {
     }
 
     private boolean sameInstance(final Object value, final String fieldAlias) {
-        return value != null && value == callSites.fieldByAlias(fieldAlias).readStatic();
+        return value != null
+                && value
+                        == (switch (fieldAlias) {
+                                    case "cubism.editor-model.render-type.normal" -> callSites.renderTypeNormalField();
+                                    case "cubism.editor-model.render-type.psd-export" ->
+                                        callSites.renderTypePsdExportField();
+                                    case "cubism.editor-model.render-type.art-path" ->
+                                        callSites.renderTypeArtPathField();
+                                    case "cubism.editor-model.render-type.art-path-illegal" ->
+                                        callSites.renderTypeArtPathIllegalField();
+                                    case "cubism.editor-model.render-type.onion-skin-for-modeling" ->
+                                        callSites.renderTypeOnionSkinForModelingField();
+                                    default ->
+                                        throw new IllegalArgumentException("Unknown render-type alias: " + fieldAlias);
+                                })
+                                .readStatic();
     }
 
     private void requireAuthorization() {

@@ -312,7 +312,7 @@ interface VerifiedParameterizedCommandExecutor {
                 animationResourceLifecycleEventsSupplier;
         private final Object initLock = new Object();
         private volatile boolean closed;
-        private volatile VerifiedCommandCallSites callSites;
+        private volatile GeneratedCommandCallSites callSites;
         private volatile VerifiedTypedEditorCommandOperations typed;
         private volatile VerifiedTypedEditorCommandOperations typedFileCommands;
         private volatile PsdTextureReplaceLifecycleEvents boundPsdLifecycleEvents;
@@ -378,7 +378,7 @@ interface VerifiedParameterizedCommandExecutor {
             return typedFileCommands != null;
         }
 
-        VerifiedCommandCallSites requireCallSites() {
+        GeneratedCommandCallSites requireCallSites() {
             if (closed) {
                 throw new VerifiedAccessException(
                         appInstanceAlias,
@@ -386,7 +386,7 @@ interface VerifiedParameterizedCommandExecutor {
                         "VerifiedEditorCommandAdapter has been closed.",
                         null);
             }
-            VerifiedCommandCallSites current = callSites;
+            GeneratedCommandCallSites current = callSites;
             if (current != null) return current;
             synchronized (initLock) {
                 if (closed) {
@@ -398,7 +398,7 @@ interface VerifiedParameterizedCommandExecutor {
                 }
                 current = callSites;
                 if (current == null) {
-                    current = VerifiedCommandCallSites.open(resolver);
+                    current = GeneratedCommandCallSites.bind(resolver);
                     callSites = current;
                 }
                 return current;
@@ -551,7 +551,7 @@ interface VerifiedParameterizedCommandExecutor {
 
         @Override
         public void close() {
-            final VerifiedCommandCallSites currentCallSites;
+            final GeneratedCommandCallSites currentCallSites;
             final VerifiedTypedEditorCommandOperations currentTyped;
             final VerifiedTypedEditorCommandOperations currentTypedFileCommands;
             synchronized (initLock) {
@@ -593,7 +593,7 @@ interface VerifiedParameterizedCommandExecutor {
     final class MenuSupport {
         private MenuSupport() {}
 
-        static Set<EditorCommand> available(final VerifiedCommandCallSites sites, final Set<EditorCommand> supported) {
+        static Set<EditorCommand> available(final GeneratedCommandCallSites sites, final Set<EditorCommand> supported) {
             final JMenuBar bar = menuBar(sites);
             if (bar == null) return Set.of();
             final EnumSet<EditorCommand> result = EnumSet.noneOf(EditorCommand.class);
@@ -604,7 +604,7 @@ interface VerifiedParameterizedCommandExecutor {
             return Set.copyOf(result);
         }
 
-        static EditorCommandResult invoke(final VerifiedCommandCallSites sites, final EditorCommand command) {
+        static EditorCommandResult invoke(final GeneratedCommandCallSites sites, final EditorCommand command) {
             final JMenuBar bar = menuBar(sites);
             if (bar == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
             final JMenuItem item = find(bar, NativeEditorCommandIds.id(command));
@@ -616,7 +616,7 @@ interface VerifiedParameterizedCommandExecutor {
             return new EditorCommandResult(RuntimeEditorCommandService.executedOrRejected(), command.id());
         }
 
-        static JMenuBar menuBar(final VerifiedCommandCallSites sites) {
+        static JMenuBar menuBar(final GeneratedCommandCallSites sites) {
             final Object app = sites.appControllerInstanceStatic3().invokeStatic();
             final Object mainFrame = sites.appControllerMainFrame().invoke(app);
             if (mainFrame == null) return null;

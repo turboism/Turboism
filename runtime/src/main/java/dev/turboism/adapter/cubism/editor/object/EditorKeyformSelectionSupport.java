@@ -257,8 +257,9 @@ public final class EditorKeyformSelectionSupport {
             final String keyformsAlias,
             final String formGuid,
             final Supplier<IllegalStateException> stale) {
-        return EditorObjectCallSites.withHandles(resolver, handles -> {
-            final Object raw = handles.methodByAlias(keyformsAlias).invoke(source);
+        return EditorObjectCallSiteScope.withHandles(resolver, handles -> {
+            final Object raw =
+                    EditorObjectCallSiteRouting.method(handles, keyformsAlias).invoke(source);
             if (!(raw instanceof List<?> forms)) {
                 throw stale.get();
             }
@@ -320,10 +321,11 @@ public final class EditorKeyformSelectionSupport {
             final String keyformsAlias,
             final boolean filterByGrid,
             final Supplier<IllegalStateException> stale) {
-        return EditorObjectCallSites.withHandles(resolver, handles -> {
+        return EditorObjectCallSiteScope.withHandles(resolver, handles -> {
             final Object grid =
                     filterByGrid ? handles.parameterControllableKeyformGrid().invoke(source) : null;
-            final Object raw = handles.methodByAlias(keyformsAlias).invoke(source);
+            final Object raw =
+                    EditorObjectCallSiteRouting.method(handles, keyformsAlias).invoke(source);
             if (!(raw instanceof List<?> forms)) {
                 throw stale.get();
             }
@@ -426,8 +428,9 @@ public final class EditorKeyformSelectionSupport {
             final Object target,
             final Color color,
             final String nullColorMessage) {
-        EditorObjectCallSites.withHandles(resolver, handles -> {
-            final Object nativeColor = handles.methodByAlias(colorAlias).invoke(target);
+        EditorObjectCallSiteScope.withHandles(resolver, handles -> {
+            final Object nativeColor =
+                    EditorObjectCallSiteRouting.method(handles, colorAlias).invoke(target);
             if (nativeColor == null) {
                 throw new IllegalStateException(nullColorMessage);
             }

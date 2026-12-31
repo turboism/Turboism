@@ -230,25 +230,22 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
                 final Object baseGroup =
                         bundle.modelingAutoBlendSettingBaseGroup().invoke(setting);
-                final String baseTypeAlias =
-                        switch (request.baseType()) {
-                            case USE_DEFAULT_VALUE_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_DEFAULT_VALUE;
-                            case USE_CENTER_OF_PARAM -> Aliases.MODELING_AUTO_BLEND_BASE_TYPE_USE_CENTER;
-                        };
-                final Object baseType = bundle.staticFieldByAlias(baseTypeAlias).readStatic();
+                final Object baseType = (switch (request.baseType()) {
+                            case USE_DEFAULT_VALUE_OF_PARAM -> bundle.modelingAutoBlendBaseTypeUseDefaultValue();
+                            case USE_CENTER_OF_PARAM -> bundle.modelingAutoBlendBaseTypeUseCenter();
+                        })
+                        .readStatic();
                 bundle.modelingAutoBlendBaseGroupSetBaseSelection().invoke(baseGroup, baseType);
 
                 final Object optionGroup =
                         bundle.modelingAutoBlendSettingOptionGroup().invoke(setting);
-                final String targetTypeAlias =
-                        switch (request.targetScope()) {
-                            case SELECTED_OBJECT -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT;
-                            case ALL_OBJECT -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_OBJECT;
-                            case ALL_DRAWABLE -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE;
-                            case ALL_DEFORMER -> Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER;
-                        };
-                final Object targetType =
-                        bundle.staticFieldByAlias(targetTypeAlias).readStatic();
+                final Object targetType = (switch (request.targetScope()) {
+                            case SELECTED_OBJECT -> bundle.modelingAutoBlendTargetTypeSelectedObject();
+                            case ALL_OBJECT -> bundle.modelingAutoBlendTargetTypeAllObject();
+                            case ALL_DRAWABLE -> bundle.modelingAutoBlendTargetTypeAllDrawable();
+                            case ALL_DEFORMER -> bundle.modelingAutoBlendTargetTypeAllDeformer();
+                        })
+                        .readStatic();
                 bundle.modelingAutoBlendOptionGroupSetTargetType().invoke(optionGroup, targetType);
                 bundle.modelingAutoBlendOptionGroupSetIgnoreLocked().invoke(optionGroup, request.ignoreLocked());
                 bundle.modelingAutoBlendOptionGroupSetIgnoreInvisible().invoke(optionGroup, request.ignoreInvisible());
@@ -472,14 +469,12 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (paramGuid == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String hostTypeAlias =
-                switch (request.interpolationType()) {
-                    case LINEAR -> Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR;
-                    case ELLIPTICAL -> Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE;
-                    case SNS_CURVE -> Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE;
-                };
-        final Object hostType = support.callSites(modelingCommandResolver)
-                .staticFieldByAlias(hostTypeAlias)
+        final GeneratedCommandCallSites modelingSites = support.callSites(modelingCommandResolver);
+        final Object hostType = (switch (request.interpolationType()) {
+                    case LINEAR -> modelingSites.modelingExtendedInterpTypeLinearStaticField();
+                    case ELLIPTICAL -> modelingSites.modelingExtendedInterpTypeEllipseDynSF();
+                    case SNS_CURVE -> modelingSites.modelingExtendedInterpTypeSnsCurveDynSF();
+                })
                 .readStatic();
         if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());

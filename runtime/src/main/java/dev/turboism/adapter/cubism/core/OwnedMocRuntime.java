@@ -43,13 +43,13 @@ import java.util.Objects;
 final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
 
     private final CorePublicApiProvider provider;
-    private final CoreCallSiteTable callSites;
+    private final CoreStructuralProjector callSites;
     private final Runnable freshness;
     private final int mocByteQuota;
 
     private OwnedMocRuntime(
             final CorePublicApiProvider provider,
-            final CoreCallSiteTable callSites,
+            final CoreStructuralProjector callSites,
             final Runnable freshness,
             final int mocByteQuota) {
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -81,7 +81,8 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
                     "Verified resolver does not authorize the owned-Moc selector contract.");
         }
         try {
-            final CoreCallSiteTable callSites = CoreCallSiteTable.bind(resolver, provider.artifactProfile());
+            final CoreStructuralProjector callSites =
+                    CoreStructuralProjector.bind(resolver, provider.artifactProfile());
             return CoreProviderResult.success(new OwnedMocRuntime(provider, callSites, freshness, mocByteQuota));
         } catch (VerifiedAccessException exception) {
             return failed(
@@ -128,15 +129,13 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
         }
         synchronized (impl.parent) {
             impl.requireOpen();
-            final Object parameters = requireObject(
-                    callSites.invokeRaw(CorePublicApiSelectorContract.MODEL_GET_PARAMETERS, impl.rawModel),
-                    "Core parameters are unavailable.");
-            final Object idsValue = callSites.invokeRaw(CorePublicApiSelectorContract.PARAMETERS_GET_IDS, parameters);
+            final Object parameters =
+                    requireObject(callSites.readModelParameters(impl.rawModel), "Core parameters are unavailable.");
+            final Object idsValue = callSites.readParameterIds(parameters);
             if (!(idsValue instanceof String[] ids)) {
                 throw new IllegalStateException("Core parameter identifiers have an invalid representation.");
             }
-            final Object valuesValue =
-                    callSites.invokeRaw(CorePublicApiSelectorContract.PARAMETERS_GET_VALUES, parameters);
+            final Object valuesValue = callSites.readParameterValues(parameters);
             if (!(valuesValue instanceof float[] values) || values.length != ids.length) {
                 throw new IllegalStateException("Core parameter current values have an invalid representation.");
             }

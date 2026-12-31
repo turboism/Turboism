@@ -336,7 +336,8 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
             final Object source, final Object form, final Object modelSource, final String keyformsAlias) {
         final Object formGuid = handles().constructors().newFormGuidCreate().construct();
         handles().formSetGuid().invoke(form, formGuid);
-        final Object keyforms = handles().keyformsSite(keyformsAlias).invoke(source);
+        final Object keyforms = EditorObjectCallSiteRouting.keyformsSite(handles(), keyformsAlias)
+                .invoke(source);
         handles().cArrayListAdd().invoke(keyforms, form);
         final Object keyformGrid =
                 handles().constructors().newKeyformGridSourceCreate().construct(source);

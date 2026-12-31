@@ -1,0 +1,40 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.host",
+  "className": "GeneratedHostShapeCopyPasteModelCallSites",
+  "description": "Prebound verified editor-model call-site handle table for HostShapeCopyPasteModelingSessionAccess.",
+  "strictAccessors": true,
+  "entries": {
+    "modelGetObject": {
+      "alias": "cubism.editor-model.model.get-object",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceGetObject": {
+      "alias": "cubism.editor-model.model-source.get-object",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSetConstraints": {
+      "alias": "cubism.editor-model.morph-target-set.constraints",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableMorphTargetSet": {
+      "alias": "cubism.editor-model.parameter-controllable.morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSource": {
+      "alias": "cubism.editor-model.parameter-controllable.source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

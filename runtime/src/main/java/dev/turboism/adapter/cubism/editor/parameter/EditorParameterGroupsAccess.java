@@ -25,7 +25,7 @@ import java.util.function.BiConsumer;
 public final class EditorParameterGroupsAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final BiConsumer<String, Object> modelGuard;
     private final EditorParameterStructureAccess structureAccess;
@@ -56,9 +56,10 @@ public final class EditorParameterGroupsAccess implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final BiConsumer<String, Object> modelGuard,
             final EditorParameterStructureAccess structureAccess,
-            final EditorParameterCallSites sharedCallSites) {
+            final GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.structureAccess = Objects.requireNonNull(structureAccess, "structureAccess");

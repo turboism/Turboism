@@ -191,12 +191,9 @@ final class ProjectedSceneTemplateSupport {
             final List<?> typeList = nullableList(
                     core.handles().editLifecycle().selectedAttrRowInfoTypes().invoke(rowInfo),
                     "Editor animation template curve types");
-            final List<?> handleList = nullableList(
-                    core.handles()
-                            .editLifecycle()
-                            .selectedAttrRowInfoBezierHandles()
-                            .invoke(rowInfo),
-                    "Editor animation template bezier handles");
+            final var bezierHandlesGetter = core.handles().editLifecycle().selectedAttrRowInfoBezierHandles();
+            final List<?> handleList =
+                    nullableList(bezierHandlesGetter.invoke(rowInfo), "Editor animation template bezier handles");
             final Object rawMin =
                     core.handles().editLifecycle().selectedAttrRowInfoRangeMin().invoke(rowInfo);
             final Object rawMax =
