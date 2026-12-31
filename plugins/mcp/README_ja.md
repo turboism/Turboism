@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.49` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 246 ツール · 28 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -300,6 +300,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.external_app.write` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの起動・停止・再起動およびクライアント認可エントリ（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）を管理します。 |
 | `turboism.modeling.solo.read` | アクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、一時ロック概要、および Cubism `5.3.00+` 表示制御フラグ（`applyOpacity`、`applyColor`）を読み取ります。 |
 | `turboism.modeling.solo.write` | モデルファイルや Undo 履歴を変更せず、Swing EDT 上でアクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、および Cubism `5.3.00+` 表示制御フラグを更新します。 |
+| `turboism.modeling.temp_snapshot.read` | アクティブな Cubism モデリングビューの 4 スロット（`0..3`）一時スナップショットの利用可否、各スロットの保存・表示・保留状態、および現在表示中/保留中のスロット番号を読み取ります。 |
+| `turboism.modeling.temp_snapshot.write` | モデルファイルや Undo 履歴を変更せず、Swing EDT 上でアクティブな Cubism モデリングビューの一時スナップショットスロット（`0..3`）を保存・表示・非表示にします（表示・非表示は決定的かつべき等）。 |
 | `turboism.plugins.list` | インストール済みプラグインの実行状態、アクティブ世代、`hotReloadSafe` フラグ、パス秘匿済み診断一覧を取得します。 |
 | `turboism.plugins.details` | 指定 `pluginId` の詳細メタデータ、権限、機能、依存関係、パス秘匿済み診断を取得します。 |
 | `turboism.plugins.dev_contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）を返します。 |
@@ -537,6 +539,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部アプリケーション WebSocket サーバーのライブ状態、アクティブセッション、認可済みクライアント概要（トークンはマスク済み）。 |
 | `turboism://active/modeling/solo` | アクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、一時ロック概要、および Cubism 5.3.00+ 表示制御フラグ。 |
+| `turboism://active/modeling/temp_snapshot` | アクティブな Cubism モデリングビューの 4 スロット（`0..3`）一時スナップショットの利用可否および各スロットの保存・表示・保留状態。 |
 | `turboism://plugins/catalog` | インストール済みプラグインカタログのライブスナップショット（パス秘匿、`PluginLifecycleEvent` により自動通知）。 |
 | `turboism://plugins/dev-contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）。 |
 | `turboism://guides/modeling-reference` | 同梱の Live2D Cubism リギング階層、命名規約、顔/頭/体ワークフロー、物理演算ルール、および MCP 実行ガイド（`text/markdown`）。 |
@@ -577,7 +580,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 244 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 246 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |

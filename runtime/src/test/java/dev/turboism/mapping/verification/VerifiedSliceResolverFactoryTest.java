@@ -40,6 +40,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.HOST_CONFLICT_POLYGONS, "host-conflict-polygons"),
             Map.entry(SliceRegistry.MAIN_TOOLBAR, "ui-main-toolbar"),
             Map.entry(SliceRegistry.MODELING_SOLO, "modeling-solo"),
+            Map.entry(SliceRegistry.MODELING_TEMP_SNAPSHOT, "modeling-temp-snapshot"),
             Map.entry(SliceRegistry.PROJECT_WORKSPACE, "project-workspace"),
             Map.entry(SliceRegistry.PROTECTED_EXPORT, "protected-export"),
             Map.entry(SliceRegistry.SHAPE_COPY_PASTE, "shape-copy-paste"),

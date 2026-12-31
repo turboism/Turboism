@@ -100,6 +100,7 @@ class HostSessionCompositionApiTest {
                         "meshEditUiService():dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService",
                         "meshToolCoordinator():dev.turboism.adapter.cubism.mesh.MeshToolCoordinator",
                         "modelingSoloCoordinator():dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator",
+                        "modelingTempSnapshotCoordinator():dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator",
                         "modelingToolCoordinator():dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator",
                         "temporaryDeformCoordinator():dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator",
                         "paletteAppearanceCoordinator():dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator",

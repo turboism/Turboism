@@ -893,20 +893,13 @@ public interface CubismModel {
     }
 
     /**
-     * Performs event-driven asynchronous non-dialog programmatic MotionSync baking using an opaque
+     * Performs asynchronous non-dialog programmatic MotionSync baking using an opaque
      * {@code UserFileHandle} read grant instead of a raw filesystem path.
      *
-     * <p>Stage 1 resolves the grant and snapshots the model and setting briefly on the Swing EDT,
-     * Stage 2 runs CRI audio analysis, resampling, and frame stepping off-EDT, and Stage 3 commits
-     * the baked keyframes on the EDT when an animation target is present.</p>
-     *
-     * @param request capability-safe baking request specifying setting ID, active read grant, FPS,
-     *     options, and optional timeline target
+     * @param request capability-safe baking request with setting ID, read grant, FPS, options, and target
      * @return completion stage yielding baked parameter keyframes and write summary
-     * @throws IllegalArgumentException when {@code request} is null, references an unknown setting
-     *     or parameter, or carries an invalid, revoked, or unreadable file grant
-     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
-     *     MotionSync baking
+     * @throws IllegalArgumentException when {@code request} is invalid or carries an unreadable grant
+     * @throws UnsupportedOperationException when non-dialog MotionSync baking is unavailable
      */
     @CubismEditor(from = "5.0.00")
     default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
@@ -919,16 +912,11 @@ public interface CubismModel {
      * Performs non-dialog programmatic physics-to-animation baking using Cubism's native two-loop
      * physics simulation and optional curve reduction hooks.
      *
-     * @param request baking request specifying target animation track, frame range, physics group
-     *     or output parameter filters, FPS, {@code ParamBreath} inclusion, curve mode, and optional
-     *     scene backup
-     * @return summary of baked output parameters, resulting keyframe counts, and optional backup scene GUID
-     * @throws IllegalArgumentException when {@code request} is null or references an unknown
-     *     animation document, scene, track, physics group, or output parameter
-     * @throws IllegalStateException when invoked synchronously on the Swing EDT instead of
-     *     {@link #bakePhysicsAsync(PhysicsSettings.PhysicsBakeRequest)}
-     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
-     *     physics baking
+     * @param request baking request specifying target track, frame range, filters, FPS, and curve mode
+     * @return summary of baked output parameters, keyframe counts, and optional backup scene GUID
+     * @throws IllegalArgumentException when {@code request} is null or references an unknown target
+     * @throws IllegalStateException when invoked synchronously on the Swing EDT
+     * @throws UnsupportedOperationException when non-dialog physics baking is unavailable
      */
     @CubismEditor(from = "5.0.00")
     default PhysicsSettings.PhysicsBakeResult bakePhysics(final PhysicsSettings.PhysicsBakeRequest request) {
@@ -937,22 +925,13 @@ public interface CubismModel {
     }
 
     /**
-     * Performs event-driven asynchronous non-dialog physics-to-animation baking using Cubism's
-     * native two-loop physics simulation and optional curve reduction hooks.
+     * Performs asynchronous non-dialog physics-to-animation baking using Cubism's native two-loop
+     * physics simulation off-EDT and commits the baked keyframes in one Undo step on the EDT.
      *
-     * <p>Stage 1 snapshots the model and timeline briefly on the Swing EDT, Stage 2 executes the
-     * two-pass physics simulation off-EDT, and Stage 3 commits the baked keyframes in one native
-     * Undo step on the EDT without blocking the UI thread during simulation.</p>
-     *
-     * @param request baking request specifying target animation track, frame range, physics group
-     *     or output parameter filters, FPS, {@code ParamBreath} inclusion, curve mode, and optional
-     *     scene backup
-     * @return completion stage yielding the summary of baked output parameters, resulting keyframe
-     *     counts, and optional backup scene GUID
-     * @throws IllegalArgumentException when {@code request} is null or references an unknown
-     *     animation document, scene, track, physics group, or output parameter
-     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
-     *     physics baking
+     * @param request baking request specifying target track, frame range, filters, FPS, and curve mode
+     * @return completion stage yielding baked output parameters, keyframe counts, and backup scene GUID
+     * @throws IllegalArgumentException when {@code request} is null or references an unknown target
+     * @throws UnsupportedOperationException when non-dialog physics baking is unavailable
      */
     @CubismEditor(from = "5.0.00")
     default CompletionStage<PhysicsSettings.PhysicsBakeResult> bakePhysicsAsync(
@@ -961,12 +940,8 @@ public interface CubismModel {
         throw new UnsupportedOperationException("Cubism physics baking is unavailable.");
     }
 
-    /**
-     * Thread-confined read-snapshot scope closed with try-with-resources; caches validated
-     * collection snapshots on the calling thread until closed or invalidated by a model write.
-     */
+    /** Thread-confined read-snapshot scope closed with try-with-resources. */
     interface ReadScope extends AutoCloseable {
-
         /** No-op scope returned by backends that do not cache read snapshots. */
         ReadScope NOOP = () -> {};
 
@@ -975,8 +950,7 @@ public interface CubismModel {
     }
 
     /**
-     * Opens a thread-confined read-snapshot scope for synchronous multi-object reads on the
-     * calling thread; any write performed while open invalidates cached snapshots immediately.
+     * Opens a thread-confined read-snapshot scope; any write while open invalidates cached snapshots.
      *
      * @return a closeable scope handle (never {@code null})
      */
@@ -988,11 +962,22 @@ public interface CubismModel {
      * Returns the modeling-view solo mode inspection and control service for this model.
      *
      * @return the modeling solo service
-     * @throws UnsupportedOperationException when the backend does not expose modeling solo access
+     * @throws UnsupportedOperationException when modeling solo access is unavailable
      */
     @CubismEditor(from = "5.0.00")
     default dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
         throw new UnsupportedOperationException("Cubism modeling solo access is unavailable.");
+    }
+
+    /**
+     * Returns the modeling-view 4-slot temporary snapshot inspection and control service.
+     *
+     * @return the modeling temporary snapshot service
+     * @throws UnsupportedOperationException when modeling temporary snapshot access is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshots() {
+        throw new UnsupportedOperationException("Cubism modeling temporary snapshot access is unavailable.");
     }
 
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */

@@ -72023,6 +72023,14 @@
                 "return_annotation": "_sdk_cubism_modeling.ModelingSoloService"
               }
             ],
+            "modeling_temp_snapshots": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_modeling.ModelingTempSnapshotService"
+              }
+            ],
             "motion_sync_settings": [
               {
                 "is_async": false,
@@ -91646,6 +91654,339 @@
             ]
           }
         },
+        "ModelingTempSnapshotOperationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "state": {
+              "annotation": "ModelingTempSnapshotState",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "status": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "succeeded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "ModelingTempSnapshotOperationStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "HIDDEN": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "HIDDEN"
+              ]
+            },
+            "INVALID_SLOT": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "INVALID_SLOT"
+              ]
+            },
+            "NOT_MODELING_VIEW": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "NOT_MODELING_VIEW"
+              ]
+            },
+            "NO_OP": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "NO_OP"
+              ]
+            },
+            "SAVED": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "SAVED"
+              ]
+            },
+            "SHOWN": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "SHOWN"
+              ]
+            },
+            "SLOT_EMPTY": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "SLOT_EMPTY"
+              ]
+            },
+            "UNAVAILABLE": {
+              "annotation": "ModelingTempSnapshotOperationStatus",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus",
+                "UNAVAILABLE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelingTempSnapshotService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "SLOT_COUNT": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0,
+              "value": 4
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "hide": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "ModelingTempSnapshotOperationResult"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "save": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "ModelingTempSnapshotOperationResult"
+              }
+            ],
+            "set_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "ModelingTempSnapshotOperationResult"
+              }
+            ],
+            "show": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "slot_index"
+                  }
+                ],
+                "return_annotation": "ModelingTempSnapshotOperationResult"
+              }
+            ],
+            "state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelingTempSnapshotState"
+              }
+            ]
+          }
+        },
+        "ModelingTempSnapshotSlotState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "save_pending": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "saved": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingTempSnapshotState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "modeling_view_active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "pending_save_slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "slots": {
+              "annotation": "list[ModelingTempSnapshotSlotState]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "visible_slot_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "modeling_view_active"
+                  }
+                ],
+                "return_annotation": "ModelingTempSnapshotState"
+              }
+            ]
+          }
+        },
         "ModelingTool": {
           "bases": [
             "SdkObject"
@@ -91914,6 +92255,11 @@
         "ModelingSoloState",
         "ModelingSoloStateChangedEvent",
         "ModelingSoloUpdateRequest",
+        "ModelingTempSnapshotOperationResult",
+        "ModelingTempSnapshotOperationStatus",
+        "ModelingTempSnapshotService",
+        "ModelingTempSnapshotSlotState",
+        "ModelingTempSnapshotState",
         "ModelingTool",
         "ModelingToolContext",
         "ModelingToolRegistry",

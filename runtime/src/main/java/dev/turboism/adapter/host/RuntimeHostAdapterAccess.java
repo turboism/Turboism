@@ -256,6 +256,15 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * Returns the independently owned modeling-view temporary snapshot coordinator.
+     *
+     * @return the modeling temporary snapshot coordinator
+     */
+    default dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator() {
+        throw new UnsupportedOperationException("modeling temporary snapshots are unavailable");
+    }
+
+    /**
      * Returns the coordinator owning custom temporary deform tools and native sessions.
      *
      * @return the temporary deform coordinator
@@ -415,6 +424,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator;
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator;
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator;
+    private final dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator;
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator;
     private final EditorUiHostLifecycle editorUiLifecycle;
     private final EditorUiContributionAuthority editorUiContributions;
@@ -484,6 +494,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator,
             final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator,
             final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator,
+            final dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator,
             final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator,
             final EditorUiHostLifecycle editorUiLifecycle,
             final EditorUiContributionAuthority editorUiContributions,
@@ -556,6 +567,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(modelingToolCoordinator, "modelingToolCoordinator");
         this.modelingSoloCoordinator =
                 java.util.Objects.requireNonNull(modelingSoloCoordinator, "modelingSoloCoordinator");
+        this.modelingTempSnapshotCoordinator =
+                java.util.Objects.requireNonNull(modelingTempSnapshotCoordinator, "modelingTempSnapshotCoordinator");
         this.temporaryDeformCoordinator =
                 java.util.Objects.requireNonNull(temporaryDeformCoordinator, "temporaryDeformCoordinator");
         this.editorUiLifecycle = java.util.Objects.requireNonNull(editorUiLifecycle, "editorUiLifecycle");
@@ -749,6 +762,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator() {
         return modelingSoloCoordinator;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator() {
+        return modelingTempSnapshotCoordinator;
     }
 
     @Override

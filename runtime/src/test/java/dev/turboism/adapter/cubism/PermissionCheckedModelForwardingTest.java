@@ -1330,6 +1330,63 @@ class PermissionCheckedModelForwardingTest {
         assertTrue(calls.isEmpty(), "inactive scope must block all model image input operations");
     }
 
+    @Test
+    void modelingTempSnapshotsChecksReadWritePermissionsAndActiveScope() {
+        final var calls = new ArrayList<String>();
+        final boolean[] read = {true}, write = {true}, active = {true};
+        final var recording = new RecordingModel(calls);
+        final var model = facade(recording, List.of(readPermission(read), writePermission(write)), () -> active[0])
+                .model()
+                .active();
+        final var service = model.modelingTempSnapshots();
+        assertTrue(service.isAvailable());
+        assertTrue(service.state().modelingViewActive());
+        assertEquals(
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.SAVED,
+                service.save(0).status());
+        assertEquals(
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.SHOWN,
+                service.show(0).status());
+        assertEquals(
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.HIDDEN,
+                service.hide(0).status());
+        assertEquals(
+                List.of(
+                        "tempSnapshot.isAvailable",
+                        "tempSnapshot.state",
+                        "tempSnapshot.save:0",
+                        "tempSnapshot.show:0",
+                        "tempSnapshot.hide:0"),
+                calls);
+        calls.clear();
+
+        write[0] = false;
+        assertTrue(service.isAvailable());
+        assertTrue(service.state().modelingViewActive());
+        assertThrows(CubismPermissionException.class, () -> service.save(1));
+        assertThrows(CubismPermissionException.class, () -> service.show(1));
+        assertThrows(CubismPermissionException.class, () -> service.hide(1));
+        assertEquals(List.of("tempSnapshot.isAvailable", "tempSnapshot.state"), calls);
+        calls.clear();
+
+        write[0] = true;
+        read[0] = false;
+        assertThrows(CubismPermissionException.class, model::modelingTempSnapshots);
+        assertThrows(CubismPermissionException.class, service::isAvailable);
+        assertThrows(CubismPermissionException.class, service::state);
+        assertTrue(calls.isEmpty());
+
+        read[0] = true;
+        active[0] = false;
+        assertThrows(IllegalStateException.class, model::modelingTempSnapshots);
+        assertThrows(IllegalStateException.class, service::isAvailable);
+        assertThrows(IllegalStateException.class, service::state);
+        assertThrows(IllegalStateException.class, () -> service.save(0));
+        assertThrows(IllegalStateException.class, () -> service.show(0));
+        assertThrows(IllegalStateException.class, () -> service.hide(0));
+        assertTrue(calls.isEmpty());
+    }
+
     // ---------------------------------------------------------------- fixtures
 
 }

@@ -349,6 +349,7 @@ final class HostConnectionBinding {
                     coordinators.animationParameterGroupLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
             editorAccess.bindModelingSoloService(coordinators.modelingSoloCoordinator());
+            editorAccess.bindModelingTempSnapshotService(coordinators.modelingTempSnapshotCoordinator());
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
             if (resolver != null) {
@@ -356,8 +357,13 @@ final class HostConnectionBinding {
                         .ifPresentOrElse(
                                 coordinators.modelingSoloCoordinator()::connect,
                                 coordinators.modelingSoloCoordinator()::disconnect);
+                dev.turboism.mapping.verification.modeling.ModelingTempSnapshotSliceLoader.resolveFor(resolver)
+                        .ifPresentOrElse(
+                                coordinators.modelingTempSnapshotCoordinator()::connect,
+                                coordinators.modelingTempSnapshotCoordinator()::disconnect);
             } else {
                 coordinators.modelingSoloCoordinator().disconnect();
+                coordinators.modelingTempSnapshotCoordinator().disconnect();
             }
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);
@@ -368,6 +374,7 @@ final class HostConnectionBinding {
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
             coordinators.modelingSoloCoordinator().disconnect();
+            coordinators.modelingTempSnapshotCoordinator().disconnect();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
             coordinators.mirrorRelations().disconnectAuthoringWriter();

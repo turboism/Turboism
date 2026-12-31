@@ -46,6 +46,7 @@ class CompleteCubismModelReadApiContractTest {
                 "modelEditing",
                 "modelInstances",
                 "modelingSolo",
+                "modelingTempSnapshots",
                 "motionSyncSettings",
                 "name",
                 "namingIndex",

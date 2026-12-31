@@ -684,6 +684,38 @@ final class SessionModel
     }
 
     @Override
+    public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshots() {
+        final dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService service =
+                host.current(generation, CubismModel::modelingTempSnapshots, delegate);
+        return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService() {
+            @Override
+            public boolean isAvailable() {
+                return host.current(generation, ignored -> service.isAvailable(), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState state() {
+                return host.current(generation, ignored -> service.state(), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult save(final int slotIndex) {
+                return host.current(generation, ignored -> service.save(slotIndex), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult show(final int slotIndex) {
+                return host.current(generation, ignored -> service.show(slotIndex), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult hide(final int slotIndex) {
+                return host.current(generation, ignored -> service.hide(slotIndex), delegate);
+            }
+        };
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.CubismRenderedPixels renderPixels(final int width, final int height) {
         return host.current(generation, model -> model.renderPixels(width, height), delegate);
     }

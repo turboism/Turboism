@@ -1226,6 +1226,53 @@ final class CubismFacadeTestFixtures {
         List<Object> initializedWarpArgs;
 
         @Override
+        public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshots() {
+            return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService() {
+                @Override
+                public boolean isAvailable() {
+                    calls.add("tempSnapshot.isAvailable");
+                    return true;
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState state() {
+                    calls.add("tempSnapshot.state");
+                    return dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(true);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult save(final int slotIndex) {
+                    calls.add("tempSnapshot.save:" + slotIndex);
+                    return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult(
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.SAVED,
+                            slotIndex,
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(true),
+                            "saved");
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult show(final int slotIndex) {
+                    calls.add("tempSnapshot.show:" + slotIndex);
+                    return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult(
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.SHOWN,
+                            slotIndex,
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(true),
+                            "shown");
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult hide(final int slotIndex) {
+                    calls.add("tempSnapshot.hide:" + slotIndex);
+                    return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult(
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.HIDDEN,
+                            slotIndex,
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(true),
+                            "hidden");
+                }
+            };
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations parameterBindingBatch() {
             return new dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations() {
                 public void invert(List<ParameterBindingTarget> targets) {

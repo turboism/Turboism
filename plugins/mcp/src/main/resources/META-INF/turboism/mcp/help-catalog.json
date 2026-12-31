@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 244,
+  "operationCount": 246,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -46,9 +46,9 @@
     "scopes": [ "all", "read_only" ]
   }, {
     "domain": "modeling",
-    "toolCount": 2,
-    "readCount": 1,
-    "writeCount": 1,
+    "toolCount": 4,
+    "readCount": 2,
+    "writeCount": 2,
     "scopes": [ "all", "read_only", "modeling", "authoring" ]
   }, {
     "domain": "glues",
@@ -10313,6 +10313,390 @@
           },
           "required": [ "nonTargetObjectsLocked", "persistedToModel", "recordedInUndoHistory", "targetObjectCount", "temporaryLocksActive" ],
           "type": "object"
+        }
+      },
+      "required": [ "available", "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.modeling.temp_snapshot.read",
+    "portableName": "turboism_modeling_temp_snapshot_read",
+    "domain": "modeling",
+    "op": "temp_snapshot.read",
+    "familyTool": "turboism.family.modeling",
+    "title": "Read Modeling-View Temporary Snapshots",
+    "description": "Reads the active Cubism modeling view's temporary snapshot availability and all 4 slot states (0..3: saved, visible, savePending) on demand.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ],
+    "inputFields": [ ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "detail",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slotIndex",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.modelingViewActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.pendingSaveSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slotCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.savePending",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.saved",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.visible",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.visibleSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "status",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": { },
+      "required": [ ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "slotIndex": {
+          "type": "integer"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "modelingViewActive": {
+              "type": "boolean"
+            },
+            "pendingSaveSlotIndex": {
+              "type": "integer"
+            },
+            "slotCount": {
+              "type": "integer"
+            },
+            "slots": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "savePending": {
+                    "type": "boolean"
+                  },
+                  "saved": {
+                    "type": "boolean"
+                  },
+                  "slotIndex": {
+                    "type": "integer"
+                  },
+                  "visible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "savePending", "saved", "slotIndex", "visible" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "visibleSlotIndex": {
+              "type": "integer"
+            }
+          },
+          "required": [ "available", "modelingViewActive", "pendingSaveSlotIndex", "slotCount", "slots", "visibleSlotIndex" ],
+          "type": "object"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [ "available", "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.modeling.temp_snapshot.write",
+    "portableName": "turboism_modeling_temp_snapshot_write",
+    "domain": "modeling",
+    "op": "temp_snapshot.write",
+    "familyTool": "turboism.family.modeling",
+    "title": "Control Modeling-View Temporary Snapshots",
+    "description": "Saves the current modeling canvas deformation into a temporary snapshot slot (0..3), or deterministically shows or hides a slot's overlay without accidental toggle flips.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "authoring" ],
+    "inputFields": [ {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    } ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "detail",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "slotIndex",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.modelingViewActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.pendingSaveSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slotCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.savePending",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.saved",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.slotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.slots.visible",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.visibleSlotIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "status",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [ "save", "show", "hide" ],
+          "type": "string"
+        },
+        "slotIndex": {
+          "maximum": 3,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [ "action", "slotIndex" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "slotIndex": {
+          "type": "integer"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "modelingViewActive": {
+              "type": "boolean"
+            },
+            "pendingSaveSlotIndex": {
+              "type": "integer"
+            },
+            "slotCount": {
+              "type": "integer"
+            },
+            "slots": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "savePending": {
+                    "type": "boolean"
+                  },
+                  "saved": {
+                    "type": "boolean"
+                  },
+                  "slotIndex": {
+                    "type": "integer"
+                  },
+                  "visible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [ "savePending", "saved", "slotIndex", "visible" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "visibleSlotIndex": {
+              "type": "integer"
+            }
+          },
+          "required": [ "available", "modelingViewActive", "pendingSaveSlotIndex", "slotCount", "slots", "visibleSlotIndex" ],
+          "type": "object"
+        },
+        "status": {
+          "type": "string"
         }
       },
       "required": [ "available", "ok" ],

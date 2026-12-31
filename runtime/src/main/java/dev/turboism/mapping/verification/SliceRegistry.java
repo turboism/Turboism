@@ -101,6 +101,11 @@ public final class SliceRegistry {
     public static final SliceDescriptor MODELING_SOLO = new SliceDescriptor(
             ModelingSoloVerificationManifest.ADAPTER_SLICE_ID, ModelingSoloVerificationManifest::forArtifact);
 
+    /** Modeling-view temporary snapshot slice descriptor. */
+    public static final SliceDescriptor MODELING_TEMP_SNAPSHOT = new SliceDescriptor(
+            ModelingTempSnapshotVerificationManifest.ADAPTER_SLICE_ID,
+            ModelingTempSnapshotVerificationManifest::forArtifact);
+
     /** Project workspace slice descriptor. */
     public static final SliceDescriptor PROJECT_WORKSPACE = new SliceDescriptor(
             ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID, ProjectWorkspaceVerificationManifest::forArtifact);
@@ -150,6 +155,7 @@ public final class SliceRegistry {
             HOST_CONFLICT_POLYGONS,
             MAIN_TOOLBAR,
             MODELING_SOLO,
+            MODELING_TEMP_SNAPSHOT,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,
             SHAPE_COPY_PASTE,

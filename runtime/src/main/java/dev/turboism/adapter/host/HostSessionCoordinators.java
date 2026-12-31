@@ -114,6 +114,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator();
+    private final dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator =
+            new dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator();
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
     private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
@@ -580,6 +582,10 @@ final class HostSessionCoordinators {
         return modelingSoloCoordinator;
     }
 
+    dev.turboism.adapter.cubism.modeling.ModelingTempSnapshotCoordinator modelingTempSnapshotCoordinator() {
+        return modelingTempSnapshotCoordinator;
+    }
+
     dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator() {
         return temporaryDeformCoordinator;
     }
@@ -681,6 +687,8 @@ final class HostSessionCoordinators {
         recordDetachStep(timeline, mark, "modelingTool");
         modelingSoloCoordinator.disconnect();
         recordDetachStep(timeline, mark, "modelingSolo");
+        modelingTempSnapshotCoordinator.disconnect();
+        recordDetachStep(timeline, mark, "modelingTempSnapshot");
         temporaryDeformCoordinator.disconnect();
         recordDetachStep(timeline, mark, "temporaryDeform");
         meshToolCoordinator.endSession();
@@ -779,6 +787,7 @@ final class HostSessionCoordinators {
         outcome = outcome.combine(Outcome.attempt(meshMirrorAxisService::resetSession));
         outcome = outcome.combine(Outcome.attempt(modelingToolCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(modelingSoloCoordinator::close));
+        outcome = outcome.combine(Outcome.attempt(modelingTempSnapshotCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(temporaryDeformCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(meshToolCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(editorUiPluginResources::close));

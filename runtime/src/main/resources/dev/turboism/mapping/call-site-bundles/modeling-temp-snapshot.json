@@ -1,0 +1,57 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.modeling",
+  "className": "GeneratedModelingTempSnapshotCallSites",
+  "description": "Prebound verified call-site handle table for EditorModelingTempSnapshotAccess.",
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.modeling-temp-snapshot.app-controller.instance",
+      "kind": "staticMethod"
+    },
+    "appControllerCurrentView": {
+      "alias": "cubism.modeling-temp-snapshot.app-controller.current-view",
+      "kind": "method"
+    },
+    "modelingViewClass": {
+      "alias": "cubism.modeling-temp-snapshot.modeling-view.class",
+      "kind": "class"
+    },
+    "viewGetTempSnapshotData": {
+      "alias": "cubism.modeling-temp-snapshot.view.get-temp-snapshot-data",
+      "kind": "method"
+    },
+    "dataGetSlots": {
+      "alias": "cubism.modeling-temp-snapshot.data.get-slots",
+      "kind": "method"
+    },
+    "dataIsSavePending": {
+      "alias": "cubism.modeling-temp-snapshot.data.is-save-pending",
+      "kind": "method"
+    },
+    "dataGetPendingSlot": {
+      "alias": "cubism.modeling-temp-snapshot.data.get-pending-slot",
+      "kind": "method"
+    },
+    "slotGetEntity": {
+      "alias": "cubism.modeling-temp-snapshot.slot.get-entity",
+      "kind": "method"
+    },
+    "entityGetEnabled": {
+      "alias": "cubism.modeling-temp-snapshot.entity.get-enabled",
+      "kind": "method"
+    },
+    "managerInstance": {
+      "alias": "cubism.modeling-temp-snapshot.manager.instance",
+      "kind": "staticField"
+    },
+    "managerSave": {
+      "alias": "cubism.modeling-temp-snapshot.manager.save",
+      "kind": "method"
+    },
+    "managerToggleShow": {
+      "alias": "cubism.modeling-temp-snapshot.manager.toggle-show",
+      "kind": "method"
+    }
+  }
+}

@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.49` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 244 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 246 도구 · 28 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -300,6 +300,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.external_app.write` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버를 시작·중지·재시작하고 클라이언트 승인 항목을 관리합니다. |
 | `turboism.modeling.solo.read` | 활성 Cubism 모델링 뷰의 솔로 상태, 대상 오브젝트 ID, 마스크 색상, 임시 잠금 요약 및 Cubism `5.3.00+` 표시 제어 플래그(`applyOpacity`, `applyColor`)를 조회합니다. |
 | `turboism.modeling.solo.write` | 모델 파일이나 실행 취소 기록을 변경하지 않고 Swing EDT에서 활성 Cubism 모델링 뷰의 솔로 상태, 대상 오브젝트 ID, 마스크 색상 및 Cubism `5.3.00+` 표시 제어 플래그를 업데이트합니다. |
+| `turboism.modeling.temp_snapshot.read` | 활성 Cubism 모델링 뷰의 4슬롯(`0..3`) 임시 스냅샷 사용 가능 여부, 슬롯별 저장/표시/보류 상태 및 현재 표시/보류 슬롯 인덱스를 조회합니다. |
+| `turboism.modeling.temp_snapshot.write` | 모델 파일이나 실행 취소 기록을 변경하지 않고 Swing EDT에서 활성 Cubism 모델링 뷰의 임시 스냅샷 슬롯(`0..3`)을 저장·표시·숨김 처리합니다(표시/숨김은 결정적이고 멱등적). |
 | `turboism.plugins.list` | 설치된 플러그인의 런타임 상태, 활성 세대, `hotReloadSafe` 플래그 및 경로가 가려진 진단을 조회합니다. |
 | `turboism.plugins.details` | 지정한 `pluginId`의 상세 메타데이터, 권한, 기능, 의존성 및 경로가 가려진 진단을 조회합니다. |
 | `turboism.plugins.dev_contract` | 기계 판독 가능한 호스트 플러그인 개발 계약(SDK/호스트 버전, 권한 ID, 서비스 유형, 핫 리로드 전제 조건)을 반환합니다. |
@@ -504,6 +506,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism://host/editor-commands` | 현재 사용 가능한 지원 Editor 명령과 타입화 요청 스키마. |
 | `turboism://external-app/status` | Cubism 5.1.00+ 외부 애플리케이션 WebSocket 서버 실시간 상태, 활성 세션 및 승인된 클라이언트 요약(토큰 마스킹됨). |
 | `turboism://active/modeling/solo` | 활성 Cubism 모델링 뷰의 실시간 솔로 상태, 대상 오브젝트 ID, 마스크 색상, 임시 잠금 요약 및 Cubism 5.3.00+ 표시 제어 플래그. |
+| `turboism://active/modeling/temp_snapshot` | 활성 Cubism 모델링 뷰의 4슬롯(`0..3`) 임시 스냅샷 사용 가능 여부 및 슬롯별 저장/표시/보류 상태. |
 | `turboism://plugins/catalog` | 설치된 플러그인 카탈로그 실시간 스냅샷(경로 마스킹, `PluginLifecycleEvent` 기반 자동 알림). |
 | `turboism://plugins/dev-contract` | 기계 판독 가능한 호스트 플러그인 개발 계약(SDK/호스트 버전, 권한 ID, 서비스 유형, 핫 리로드 전제 조건). |
 | `turboism://guides/modeling-reference` | 번들 Live2D Cubism 리깅 계층, 명명 규칙, 얼굴/머리/몸 워크플로우, 물리 규칙 및 MCP 실행 가이드(`text/markdown`). |
@@ -542,7 +545,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 244개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 246개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |

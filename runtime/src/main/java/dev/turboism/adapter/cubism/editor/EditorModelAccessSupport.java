@@ -119,8 +119,47 @@ abstract class EditorModelAccessSupport {
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    private static final dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService UNBOUND_TEMP_SNAPSHOT_SERVICE =
+            new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService() {
+                @Override
+                public boolean isAvailable() {
+                    return false;
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState state() {
+                    return dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(false);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult save(final int slotIndex) {
+                    return unavailableResult(slotIndex);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult show(final int slotIndex) {
+                    return unavailableResult(slotIndex);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult hide(final int slotIndex) {
+                    return unavailableResult(slotIndex);
+                }
+
+                private dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult unavailableResult(
+                        final int slotIndex) {
+                    return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult(
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationStatus.UNAVAILABLE,
+                            slotIndex,
+                            dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState.empty(false),
+                            "Modeling temporary snapshot service is not connected.");
+                }
+            };
+
     volatile dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSoloService =
             dev.turboism.sdk.cubism.modeling.ModelingSoloService.unavailable();
+    volatile dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshotService =
+            UNBOUND_TEMP_SNAPSHOT_SERVICE;
 
     EditorDocumentReadAccess documentReadAccess;
     EditorModelInstanceAccess modelInstanceAccess;
@@ -146,6 +185,17 @@ abstract class EditorModelAccessSupport {
      */
     public void bindModelingSoloService(final dev.turboism.sdk.cubism.modeling.ModelingSoloService service) {
         this.modelingSoloService = Objects.requireNonNull(service, "service");
+    }
+
+    /**
+     * Binds the session modeling temporary snapshot service for
+     * {@link CubismModel#modelingTempSnapshots()}.
+     *
+     * @param service the session-scoped modeling temporary snapshot service
+     */
+    public void bindModelingTempSnapshotService(
+            final dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService service) {
+        this.modelingTempSnapshotService = Objects.requireNonNull(service, "service");
     }
 
     /**
@@ -706,6 +756,43 @@ abstract class EditorModelAccessSupport {
         public dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
             current();
             return modelingSoloService;
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshots() {
+            current();
+            final dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService service = modelingTempSnapshotService;
+            return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService() {
+                @Override
+                public boolean isAvailable() {
+                    current();
+                    return service.isAvailable();
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState state() {
+                    current();
+                    return service.state();
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult save(final int slotIndex) {
+                    current();
+                    return service.save(slotIndex);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult show(final int slotIndex) {
+                    current();
+                    return service.show(slotIndex);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult hide(final int slotIndex) {
+                    current();
+                    return service.hide(slotIndex);
+                }
+            };
         }
 
         @Override

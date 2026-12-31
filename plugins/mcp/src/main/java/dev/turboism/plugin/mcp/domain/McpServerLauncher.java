@@ -70,6 +70,7 @@ import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
 import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
 import dev.turboism.plugin.mcp.domain.session.McpTools;
 import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingSoloDomain;
+import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingTempSnapshotDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpValidationDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
@@ -469,32 +470,29 @@ public final class McpServerLauncher {
                 checked.autoMeshAlgorithms(),
                 execution,
                 storedAuthoring::context);
-        final McpAutoMeshAlgorithmDomain autoMeshAlgorithms =
-                new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
+        final var autoMeshAlgorithms = new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
         final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
-        final McpMeshEditDomain meshEdit =
+        final var meshEdit =
                 new McpMeshEditDomain(checked.meshEdit(), authoringTransactions, execution, storedAuthoring::context);
         final var blendShapes = new McpBlendShapeDomain(cubism, execution, storedAuthoring::context);
-        final McpParameterInterpolationDomain parameterInterpolation =
+        final var parameterInterpolation =
                 new McpParameterInterpolationDomain(cubism, execution, storedAuthoring::context);
-        final McpSkinningDomain skinning = new McpSkinningDomain(cubism, execution);
-        final McpDeformPathDomain deformPaths =
-                new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpModelTemplateDomain templates =
-                new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
-        final McpMaskDomain masks =
+        final var skinning = new McpSkinningDomain(cubism, execution);
+        final var deformPaths = new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
+        final var templates = new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
+        final var masks =
                 new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context, System::nanoTime, fileGrants);
-        final McpMirrorDomain mirror = new McpMirrorDomain(
+        final var mirror = new McpMirrorDomain(
                 checked.cubism(), checked.objectMirror(), checked.artMeshMirror(), execution, storedAuthoring::context);
-        final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
+        final var keyforms = new McpKeyformWriteDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
-        final McpRotationChainDomain rotationChains = new McpRotationChainDomain(
+        final var rotationChains = new McpRotationChainDomain(
                 checked.cubism(), checked.hierarchyQuery(), authoringSnapshots, execution, storedAuthoring::context);
-        final McpHistoryCommandDomain historyCommands =
-                new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
-        final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
-        final McpModelingSoloDomain modelingSolo = new McpModelingSoloDomain(checked.cubism(), execution);
-        final McpPluginDevDomain pluginDev =
+        final var historyCommands = new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
+        final var externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final var modelingSolo = new McpModelingSoloDomain(checked.cubism(), execution);
+        final var modelingTempSnapshot = new McpModelingTempSnapshotDomain(checked.cubism(), execution);
+        final var pluginDev =
                 new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
         final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
@@ -525,6 +523,7 @@ public final class McpServerLauncher {
                         historyCommands.tools(),
                         externalAppLink.tools(),
                         modelingSolo.tools(),
+                        modelingTempSnapshot.tools(),
                         glues.tools(),
                         artPaths.tools(),
                         textures.tools(execution),
@@ -596,6 +595,7 @@ public final class McpServerLauncher {
                 historyCommands.resources(),
                 externalAppLink.resources(),
                 modelingSolo.resources(),
+                modelingTempSnapshot.resources(),
                 pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();

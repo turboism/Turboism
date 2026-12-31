@@ -564,6 +564,55 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService modelingTempSnapshots() {
+        facade.requireModelRead("model.modelingTempSnapshots");
+        final dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService service = delegate.modelingTempSnapshots();
+        return new dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotService() {
+            @Override
+            public boolean isAvailable() {
+                facade.requireModelRead("model.modelingTempSnapshots.isAvailable");
+                return service.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotState state() {
+                facade.requireModelRead("model.modelingTempSnapshots.state");
+                return service.state();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult save(final int slotIndex) {
+                facade.requireModelWrite("model.modelingTempSnapshots.save");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        delegate.id().value(),
+                        () -> service.save(slotIndex),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult show(final int slotIndex) {
+                facade.requireModelWrite("model.modelingTempSnapshots.show");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        delegate.id().value(),
+                        () -> service.show(slotIndex),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotOperationResult hide(final int slotIndex) {
+                facade.requireModelWrite("model.modelingTempSnapshots.hide");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_EDITOR_UI_STATE,
+                        delegate.id().value(),
+                        () -> service.hide(slotIndex),
+                        Objects::nonNull);
+            }
+        };
+    }
+
+    @Override
     public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
         facade.requireModelWrite("model.shiftDrawOrders");
         final List<dev.turboism.sdk.cubism.model.DrawOrderShift> checked =

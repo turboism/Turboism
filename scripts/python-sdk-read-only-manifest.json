@@ -4131,6 +4131,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "modelingTempSnapshots",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
     "method": "motionSyncSettings",
     "readOnly": true
   }, {
@@ -5845,6 +5849,38 @@
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
     "method": "update",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotOperationResult",
+    "method": "succeeded",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "hide",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "save",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "setVisible",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "show",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotService",
+    "method": "state",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingTempSnapshotState",
+    "method": "empty",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingTool",
     "method": "activeIconResourcePath",
