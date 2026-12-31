@@ -1411,6 +1411,128 @@ final class McpVisualInspectDomainTest {
     }
 
     @Test
+    void pickRectsHandlesFullyOccludedAndSemiTransparentMaskedMeshes() {
+        final Fixture fixture = new Fixture();
+
+        // Semi-transparent 8x8 mask texture (alpha = 128/255)
+        final int[] semiArgb = new int[64];
+        Arrays.fill(semiArgb, (128 << 24) | 0x00FFFFFF);
+        final TexturePixels semiTexture = new TexturePixels(8, 8, semiArgb);
+
+        // Opaque mask mesh over [5..9, 5..9]
+        fixture.drawables.put(
+                "mask_opaque_box",
+                fixture.drawable(
+                        "mask_opaque_box",
+                        "Opaque Mask Box",
+                        "arm_root",
+                        "part_body",
+                        10,
+                        1.0F,
+                        true,
+                        new float[] {5.0F, 5.0F, 9.0F, 5.0F, 9.0F, 9.0F, 5.0F, 9.0F},
+                        new float[] {0.55F, 0.5F, 0.95F, 0.5F, 0.95F, 0.9F, 0.55F, 0.9F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+
+        // Semi-transparent mask mesh over [10..14, 5..9]
+        fixture.atlasByMesh.put("mask_semi_box", "atlas-semi");
+        fixture.rasterByMesh.put("mask_semi_box", semiTexture);
+        fixture.drawables.put(
+                "mask_semi_box",
+                fixture.drawable(
+                        "mask_semi_box",
+                        "Semi Mask Box",
+                        "arm_root",
+                        "part_body",
+                        11,
+                        1.0F,
+                        true,
+                        new float[] {10.0F, 5.0F, 14.0F, 5.0F, 14.0F, 9.0F, 10.0F, 9.0F},
+                        new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+
+        // ArtMesh fully occluded by inverted opaque mask over [5.5..8.5, 5.5..8.5]
+        fixture.maskIdsByMesh.put("mesh_occluded", List.of(new ArtMeshId("mask_opaque_box")));
+        fixture.invertedMaskByMesh.put("mesh_occluded", true);
+        fixture.drawables.put(
+                "mesh_occluded",
+                fixture.drawable(
+                        "mesh_occluded",
+                        "Occluded Mesh",
+                        "arm_root",
+                        "part_body",
+                        300,
+                        1.0F,
+                        true,
+                        new float[] {5.5F, 5.5F, 8.5F, 5.5F, 8.5F, 8.5F, 5.5F, 8.5F},
+                        new float[] {0.55F, 0.5F, 0.95F, 0.5F, 0.95F, 0.9F, 0.55F, 0.9F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+
+        // ArtMesh modulated by semi-transparent mask over [10.5..13.5, 5.5..8.5]
+        fixture.maskIdsByMesh.put("mesh_semi_masked", List.of(new ArtMeshId("mask_semi_box")));
+        fixture.drawables.put(
+                "mesh_semi_masked",
+                fixture.drawable(
+                        "mesh_semi_masked",
+                        "Semi Masked Mesh",
+                        "arm_root",
+                        "part_body",
+                        301,
+                        0.5F,
+                        true,
+                        new float[] {10.5F, 5.5F, 13.5F, 5.5F, 13.5F, 8.5F, 10.5F, 8.5F},
+                        new float[] {0.55F, 0.5F, 0.95F, 0.5F, 0.95F, 0.9F, 0.55F, 0.9F},
+                        new int[] {0, 1, 2, 0, 2, 3}));
+
+        // 1. includeTransparent=false filters out fully occluded mesh_occluded
+        final Map<String, Object> filteredRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "includeTransparent",
+                        false,
+                        "targetIds",
+                        List.of("mesh_occluded", "mesh_semi_masked"),
+                        "rects",
+                        List.of(
+                                Map.of("minX", 6.0, "minY", 6.0, "maxX", 8.0, "maxY", 8.0),
+                                Map.of("minX", 11.0, "minY", 6.0, "maxX", 13.0, "maxY", 8.0))));
+        assertEquals(false, filteredRes.get("isError"), "Unexpected error: " + filteredRes);
+        final List<?> filteredRects = (List<?>) ((Map<?, ?>) filteredRes.get("structuredContent")).get("rectResults");
+        assertEquals(0, ((Number) ((Map<?, ?>) filteredRects.get(0)).get("hitCount")).intValue());
+
+        final List<?> semiHits = (List<?>) ((Map<?, ?>) filteredRects.get(1)).get("hits");
+        assertEquals(1, semiHits.size());
+        final Map<?, ?> semiHit = (Map<?, ?>) semiHits.get(0);
+        assertEquals("mesh_semi_masked", semiHit.get("artMeshId"));
+        assertEquals(0.5 * (128.0 / 255.0), ((Number) semiHit.get("effectiveAlpha")).doubleValue(), 1.0e-6);
+        assertEquals(2, ((Number) semiHit.get("intersectingTriangleCount")).intValue());
+
+        // 2. includeTransparent=true includes fully occluded mesh_occluded with effectiveAlpha == 0.0
+        final Map<String, Object> transparentRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "includeTransparent",
+                        true,
+                        "targetIds",
+                        List.of("mesh_occluded"),
+                        "rects",
+                        List.of(Map.of("minX", 6.0, "minY", 6.0, "maxX", 8.0, "maxY", 8.0))));
+        assertEquals(false, transparentRes.get("isError"), "Unexpected error: " + transparentRes);
+        final List<?> occludedHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) transparentRes.get("structuredContent")).get("rectResults")).get(0))
+                .get("hits");
+        assertEquals(1, occludedHits.size());
+        final Map<?, ?> occludedHit = (Map<?, ?>) occludedHits.get(0);
+        assertEquals("mesh_occluded", occludedHit.get("artMeshId"));
+        assertEquals(0.0, ((Number) occludedHit.get("effectiveAlpha")).doubleValue(), 0.0);
+        assertEquals(2, ((Number) occludedHit.get("intersectingTriangleCount")).intValue());
+    }
+
+    @Test
     void pickWithDetachedParametersEvaluatesPoseWithoutMutatingLiveModel() {
         final AtomicInteger paramSetCalls = new AtomicInteger();
         final float[] liveParamValue = {0.0F};
@@ -1600,6 +1722,8 @@ final class McpVisualInspectDomainTest {
         final Map<String, AtomicInteger> textureReadCounts = new LinkedHashMap<>();
         final Map<String, String> atlasByMesh = new LinkedHashMap<>();
         final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
+        final Map<String, List<ArtMeshId>> maskIdsByMesh = new LinkedHashMap<>();
+        final Map<String, Boolean> invertedMaskByMesh = new LinkedHashMap<>();
         final List<Glue> glues = new ArrayList<>();
         Optional<String> glueProviderVersion = null;
         boolean throwUnsupportedOnProviderVersion = false;
@@ -1927,8 +2051,8 @@ final class McpVisualInspectDomainTest {
                 case "blendMode" -> BlendMode.NORMAL;
                 case "multiplyColor" -> new Color(1, 1, 1, 1);
                 case "screenColor" -> new Color(0, 0, 0, 1);
-                case "maskIds" -> List.of();
-                case "invertedMask" -> false;
+                case "maskIds" -> maskIdsByMesh.getOrDefault(id, List.of());
+                case "invertedMask" -> invertedMaskByMesh.getOrDefault(id, false);
                 case "textureIndex" -> 0;
                 case "texturePixels" -> {
                     textureReadCounts
