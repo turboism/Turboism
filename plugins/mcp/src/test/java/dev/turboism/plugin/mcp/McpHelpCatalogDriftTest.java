@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
@@ -80,13 +81,8 @@ final class McpHelpCatalogDriftTest {
                 "Missing checked-in help-catalog.json. Run :plugins:mcp:generateMcpHelpCatalog.");
 
         final byte[] checkedInBytes = Files.readAllBytes(snapshotFile);
-        final McpHelpCatalog checkedInCatalog = McpHelpSnapshotCodec.decode(checkedInBytes);
         final McpHelpCatalog liveCatalog = McpHelpCatalogGenerator.buildLiveHelpCatalog(tempDir.resolve("gen"));
-        assertEquals(
-                McpHelpSnapshotCodec.encode(liveCatalog),
-                McpHelpSnapshotCodec.encode(checkedInCatalog),
-                "Checked-in help-catalog.json drifted from the live headless MCP catalog. "
-                        + "Re-run :plugins:mcp:generateMcpHelpCatalog.");
+        assertCheckedInSnapshotMatchesLiveCatalog(checkedInBytes, liveCatalog);
 
         // Also verify against a live started McpHttpServer over HTTP JSON-RPC.
         final Path serverStateDir = Files.createDirectories(tempDir.resolve("live-server"));
@@ -406,6 +402,77 @@ final class McpHelpCatalogDriftTest {
                         + violations.size()
                         + " unknown/removed turboism.* tool reference(s):\n - "
                         + String.join("\n - ", violations));
+    }
+
+    @Test
+    void rawSnapshotDriftCheckRejectsTamperedTopLevelOperationCountAndGuideCount() throws Exception {
+        final McpHelpCatalog liveCatalog = McpHelpCatalogGenerator.buildLiveHelpCatalog(tempDir.resolve("tamper"));
+        final String canonicalJson = McpHelpSnapshotCodec.encode(liveCatalog);
+
+        // CRLF-normalized canonical bytes must still pass without false positives on Windows checkouts.
+        final byte[] crlfBytes = canonicalJson.replace("\n", "\r\n").getBytes(StandardCharsets.UTF_8);
+        assertCheckedInSnapshotMatchesLiveCatalog(crlfBytes, liveCatalog);
+
+        // Tamper top-level operationCount without changing the operations array.
+        final int expectedOpCount = liveCatalog.operations().size();
+        final String tamperedOpJson = canonicalJson.replaceFirst(
+                "\"operationCount\":" + expectedOpCount, "\"operationCount\":" + (expectedOpCount - 2));
+        assertFalse(canonicalJson.equals(tamperedOpJson), "Expected operationCount tamper to mutate snapshot");
+        final byte[] tamperedOpBytes = tamperedOpJson.getBytes(StandardCharsets.UTF_8);
+        assertEquals(
+                canonicalJson,
+                McpHelpSnapshotCodec.encode(McpHelpSnapshotCodec.decode(tamperedOpBytes)),
+                "Codec decode-then-encode remains backward-compatible and recomputes counts");
+        assertThrows(
+                AssertionError.class,
+                () -> assertCheckedInSnapshotMatchesLiveCatalog(tamperedOpBytes, liveCatalog),
+                "Raw drift check must reject stale top-level operationCount");
+
+        // Tamper top-level guideCount without changing the guides array.
+        final int expectedGuideCount = liveCatalog.guides().size();
+        final String tamperedGuideJson = canonicalJson.replaceFirst(
+                "\"guideCount\":" + expectedGuideCount, "\"guideCount\":" + (expectedGuideCount - 1));
+        assertFalse(canonicalJson.equals(tamperedGuideJson), "Expected guideCount tamper to mutate snapshot");
+        final byte[] tamperedGuideBytes = tamperedGuideJson.getBytes(StandardCharsets.UTF_8);
+        assertEquals(
+                canonicalJson,
+                McpHelpSnapshotCodec.encode(McpHelpSnapshotCodec.decode(tamperedGuideBytes)),
+                "Codec decode-then-encode remains backward-compatible and recomputes counts");
+        assertThrows(
+                AssertionError.class,
+                () -> assertCheckedInSnapshotMatchesLiveCatalog(tamperedGuideBytes, liveCatalog),
+                "Raw drift check must reject stale top-level guideCount");
+    }
+
+    static void assertCheckedInSnapshotMatchesLiveCatalog(final byte[] checkedInBytes, final McpHelpCatalog liveCatalog)
+            throws IOException {
+        final String normalizedRawJson = new String(checkedInBytes, StandardCharsets.UTF_8).replace("\r\n", "\n");
+        final Map<String, ?> rawRoot = Json.parseObject(normalizedRawJson);
+        assertEquals(
+                liveCatalog.operations().size(),
+                asInt(rawRoot.get("operationCount")),
+                "Checked-in help-catalog.json top-level operationCount drifted from the live headless MCP catalog. "
+                        + "Re-run :plugins:mcp:generateMcpHelpCatalog.");
+        assertEquals(
+                liveCatalog.guides().size(),
+                asInt(rawRoot.get("guideCount")),
+                "Checked-in help-catalog.json top-level guideCount drifted from the live headless MCP catalog. "
+                        + "Re-run :plugins:mcp:generateMcpHelpCatalog.");
+
+        final String expectedCanonical = McpHelpSnapshotCodec.encode(liveCatalog);
+        assertEquals(
+                Json.stringify(Json.parseObject(expectedCanonical)) + "\n",
+                Json.stringify(rawRoot) + "\n",
+                "Checked-in help-catalog.json raw JSON drifted from the live headless MCP catalog. "
+                        + "Re-run :plugins:mcp:generateMcpHelpCatalog.");
+
+        // Keep codec decode path covered without allowing decode-then-encode to mask raw snapshot drift.
+        final McpHelpCatalog checkedInCatalog = McpHelpSnapshotCodec.decode(checkedInBytes);
+        assertEquals(
+                expectedCanonical,
+                McpHelpSnapshotCodec.encode(checkedInCatalog),
+                "Decoded help-catalog.json drifted from the live headless MCP catalog. "
+                        + "Re-run :plugins:mcp:generateMcpHelpCatalog.");
     }
 
     private static boolean isAllowedGuideTurboismReference(final String ref, final Set<String> liveTools) {

@@ -196,8 +196,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.atlas.result` | ホストにアクセスせず、保持されたアトラスジョブ結果を読み取ります。 |
 | `turboism.atlas.cancel` | ネイティブ投入前のキャンセルを要求します。 |
 | `turboism.atlas.window` | テクスチャアトラス編集セッションの概要を検査し、ネイティブおよびサードパーティのパッキングアルゴリズム一覧を取得してアクティブな自動配置アルゴリズムを選択します。 |
-| `turboism.export.moc.plan` | エクスポート設定とソースメタデータ（Cubism 5.0.00–5.3.05、任意の `settings.targetFormat`、`includePhysics`、`includeUserData`、`includeHitAreas`、`includePose`/`poseGroups`、`expressions`、`settings.includeArtMeshDisplayInfo`）を検査し、エクスポートやグラント消費なしで不変セッション計画を発行します。 |
-| `turboism.export.moc.execute` | 公式 MOC/Core 検証、PNG・正規化済みネイティブ `model3.json`（任意の `.cdi3.json`・`.physics3.json`・`.userdata3.json`・`.pose3.json`・`expressions/*.exp3.json`・`HitAreas` を含む）ZIP 生成、および承認済みアトミックファイル書き込みを開始します。 |
+| `turboism.export.moc.plan` | エクスポート設定とソースメタデータ（Cubism 5.0.00–5.3.05、任意の `settings.targetFormat`、`settings.exportType`（`SDK`/`NIZIMA`）、`settings.nizimaModelName`、`settings.nizimaPreviewTextureScale`、`includePhysics`、`includeUserData`、`includeHitAreas`、`includePose`/`poseGroups`、`expressions`、`settings.includeArtMeshDisplayInfo`）を検査し、`NIZIMA` モードでは保存済み `.cmo3` の利用可否と統合デュアル解像度ピクセル予算を検証して、エクスポートやグラント消費なしで不変セッション計画を発行します。 |
+| `turboism.export.moc.execute` | 公式 MOC/Core 検証、ZIP 生成——既定の `SDK` 単一バンドル（`MOC_STATIC_PACKAGE`：PNG・正規化済みネイティブ `model3.json`、任意の `.cdi3.json`・`.physics3.json`・`.userdata3.json`・`.pose3.json`・`expressions/*.exp3.json`・`HitAreas`）または `NIZIMA` デュアル解像度 3 バンドル（`MOC_NIZIMA_PACKAGE`：`export.zip`・`preview.zip`・`original.zip`・`export-fidelity-report.json`・`export-manifest.json`）——および承認済みアトミックファイル書き込みを開始します。 |
 | `turboism.export.moc.result` | ホストを読み取らずに保持されたエクスポート/ファイル結果とアーティファクトハッシュを読み取ります。 |
 | `turboism.export.moc.cancel` | ファイル書き込み投入前のキャンセルを要求します。 |
 | `turboism.history.read` | 不変のネイティブ Undo 履歴スナップショットを読み取ります。 |
@@ -996,9 +996,9 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 
 ## 承認済み MOC パッケージ
 
-`turboism.export.moc.plan` は `documentId`/`modelId`、`operationId`、`["zip"]` フィルター限定の同一セッション `WRITE` `grantId`、`writePolicy=REPLACE_AUTHORIZED_FILE`、ネイティブエクスポート設定、および予算（`maxMocBytes` 64..67108864、`maxArchiveBytes` 1..134217728、`maxTotalPixels` 1..33554432）を検証し、不変の `executeRequest` を返します（5 分有効、最大 16 件）。
+`turboism.export.moc.plan` は `documentId`/`modelId`、`operationId`、`["zip"]` フィルター限定の同一セッション `WRITE` `grantId`、`writePolicy=REPLACE_AUTHORIZED_FILE`、ネイティブエクスポート設定（任意の `settings.targetFormat`、`settings.textureScale`、`settings.exportType`（既定の `SDK` または `NIZIMA`）、`settings.nizimaModelName`（既定 `model`）、`settings.nizimaPreviewTextureScale` を含む）、および予算（`maxMocBytes` 64..67108864、`maxArchiveBytes` 1..134217728、`maxTotalPixels` 1..33554432）を検証し、`NIZIMA` モードでは保存済み `.cmo3` の利用可否と統合デュアル解像度ピクセル予算も検証した上で不変の `executeRequest` を返します（5 分有効、最大 16 件）。
 
-発行された `executeRequest` をそのまま `turboism.export.moc.execute` へ送信し、`turboism.export.moc.result` でポーリング、ファイル書き込み投入前のキャンセルには `turboism.export.moc.cancel` を使用します。非同期ジョブは Cubism 5.0.00–5.3.05 全般で公式 MOC エクスポートと Core 検査を実行し、`model.moc3`、`textures/texture_NN.png`、正規化 `model.model3.json`（任意の `.cdi3.json`、`.physics3.json`、`.userdata3.json`、`.pose3.json`、`expressions/<name>.exp3.json`、`HitAreas` を含む）、および `export-manifest.json` を含む ZIP をアトミックに書き込みます。Undo や自動再試行はなく、結果にはハッシュとメタデータのみが含まれます。
+発行された `executeRequest` をそのまま `turboism.export.moc.execute` へ送信し、`turboism.export.moc.result` でポーリング、ファイル書き込み投入前のキャンセルには `turboism.export.moc.cancel` を使用します。非同期ジョブは Cubism 5.0.00–5.3.05 全般で公式 MOC エクスポートと Core 検査を実行して ZIP をアトミックに書き込みます。既定の `SDK` 単一バンドルモードは変更なく（`export-manifest.json` 形式 `MOC_STATIC_PACKAGE`）、`model.moc3`、`textures/texture_NN.png`、正規化 `model.model3.json`（任意の `.cdi3.json`、`.physics3.json`、`.userdata3.json`、`.pose3.json`、`expressions/<name>.exp3.json`、`HitAreas` を含む）、`export-fidelity-report.json`、および `export-manifest.json` を出力します。`settings.exportType` が `NIZIMA` の場合は、`settings.nizimaModelName`（既定 `model`）を使用して決定的な 3 バンドルアーカイブ（`export-manifest.json` 形式 `MOC_NIZIMA_PACKAGE`：`export.zip`（メイン `textureScale`）、`preview.zip`（`settings.nizimaPreviewTextureScale`）、`original.zip`（保存済み `.cmo3`）、`export-fidelity-report.json`、`export-manifest.json`）を出力します。Undo や自動再試行はなく、結果にはハッシュとメタデータのみが含まれます。
 
 ### パラメーター構造の読み取り
 
