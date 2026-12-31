@@ -60,7 +60,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final int MAX_IN_FLIGHT_POINTS = 256_000;
     private static final int MAX_TOTAL_PREPARED_POINTS = 4_000_000;
     private static final int TRIANGLE_EDGES = 3;
-    static final long DEFAULT_IN_FLIGHT_WAIT_MILLIS = 8L;
+    static final long DEFAULT_IN_FLIGHT_WAIT_MILLIS = 30_000L;
     private static volatile long inFlightWaitMillis = DEFAULT_IN_FLIGHT_WAIT_MILLIS;
     private static final String WORKER_NAME = "turboism-texture-atlas-mesh";
     private static final String LOG_COMPONENT = "texture-atlas-mesh";
