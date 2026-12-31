@@ -7,7 +7,6 @@ import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.util.Objects;
 import java.util.function.LongSupplier;
-import javax.swing.Timer;
 
 /**
  * Shared Swing motion primitives implementing desktop continuity curves, interruptible tracks,
@@ -56,8 +55,6 @@ final class AcpMotion {
     private static final String WIN_ANIMATION_PROPERTY = "win.clientarea.animation";
     private static final String ENV_REDUCE_MOTION = "REDUCE_MOTION";
     private static final String ENV_PREFERS_REDUCED = "PREFERS_REDUCED_MOTION";
-    private static final long NANOS_PER_MILLI = 1_000_000L;
-    private static final double VALUE_EPSILON = 1e-4;
     private static final double SOLVER_EPSILON = 1e-6;
     private static final int NEWTON_ITERATIONS = 6;
     private static final int BISECTION_ITERATIONS = 16;
@@ -218,33 +215,21 @@ final class AcpMotion {
     }
 
     /**
-     * Interruptible scalar track driven by a Swing timer on the EDT. Retargeting mid-flight starts
-     * from the current interpolated value so animations never wait or lock input.
+     * Event-driven scalar track that settles immediately to its target value without Swing timers,
+     * keeping all ACP UI transitions strictly event-driven with zero periodic EDT wakeups.
      */
     static final class Track {
-        private final LongSupplier clock;
-        private final Timer timer;
-        private double startValue;
         private double currentValue;
         private double targetValue;
-        private long startNanos;
-        private long durationNanos;
-        private Curve curve = EMPHASIZED;
-        private Runnable onTick = () -> {};
-        private Runnable onFinish = () -> {};
 
         Track(final double initialValue) {
             this(initialValue, System::nanoTime);
         }
 
         Track(final double initialValue, final LongSupplier clock) {
-            this.clock = Objects.requireNonNull(clock, "clock");
-            this.startValue = initialValue;
+            Objects.requireNonNull(clock, "clock");
             this.currentValue = initialValue;
             this.targetValue = initialValue;
-            // ast-grep-ignore: no-repeating-swing-timer (UI motion frame interpolation timer)
-            this.timer = new Timer(FRAME_INTERVAL_MS, ignored -> step());
-            this.timer.setCoalesce(true);
         }
 
         double value() {
@@ -256,72 +241,38 @@ final class AcpMotion {
         }
 
         boolean isRunning() {
-            return timer.isRunning();
+            return false;
         }
 
         long elapsedMillis() {
-            if (durationNanos <= 0L) return 0L;
-            return Math.max(0L, (clock.getAsLong() - startNanos) / NANOS_PER_MILLI);
+            return 0L;
         }
 
-        /** Jumps immediately to {@code value} and cancels any active timer. */
+        /** Jumps immediately to {@code value}. */
         void snapTo(final double value) {
-            timer.stop();
-            startValue = value;
             currentValue = value;
             targetValue = value;
-            durationNanos = 0L;
         }
 
-        /** Stops any active timer while retaining the current interpolated value. */
-        void stop() {
-            timer.stop();
-        }
+        /** No-op retained for caller lifecycle hooks; tracks do not own timers. */
+        void stop() {}
 
-        /** Animates from the current value to {@code target}, seamlessly interrupting prior motion. */
+        /** Settles immediately to {@code target} and fires the tick and finish callbacks once. */
         void animateTo(
                 final double target,
                 final int durationMs,
                 final Curve curve,
                 final Runnable onTick,
                 final Runnable onFinish) {
-            this.curve = Objects.requireNonNull(curve, "curve");
-            this.onTick = Objects.requireNonNull(onTick, "onTick");
-            this.onFinish = Objects.requireNonNull(onFinish, "onFinish");
-            if (durationMs <= 0 || Math.abs(target - currentValue) < VALUE_EPSILON) {
-                snapTo(target);
-                this.onTick.run();
-                this.onFinish.run();
-                return;
-            }
-            this.startValue = currentValue;
-            this.targetValue = target;
-            this.startNanos = clock.getAsLong();
-            this.durationNanos = durationMs * NANOS_PER_MILLI;
-            if (!timer.isRunning()) {
-                timer.start();
-            }
-            this.onTick.run();
+            Objects.requireNonNull(curve, "curve");
+            Objects.requireNonNull(onTick, "onTick");
+            Objects.requireNonNull(onFinish, "onFinish");
+            snapTo(target);
+            onTick.run();
+            onFinish.run();
         }
 
-        /** Advances one frame based on the injected clock; safe to invoke directly in tests. */
-        void step() {
-            if (durationNanos <= 0L) {
-                timer.stop();
-                return;
-            }
-            final double raw = clamp01((double) (clock.getAsLong() - startNanos) / (double) durationNanos);
-            final double eased = curve.sample(raw);
-            currentValue = lerp(startValue, targetValue, eased);
-            if (raw >= 1.0) {
-                currentValue = targetValue;
-                durationNanos = 0L;
-                timer.stop();
-                onTick.run();
-                onFinish.run();
-            } else {
-                onTick.run();
-            }
-        }
+        /** No-op retained for test compatibility; tracks settle immediately on {@link #animateTo}. */
+        void step() {}
     }
 }
