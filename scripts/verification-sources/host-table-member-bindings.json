@@ -8843,6 +8843,22 @@
         "descriptor": "()Lcom/live2d/ui/CWidget;"
       } ]
     },
+    "cubism.view.palette.timeline.effectBake": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V"
+      }, {
+        "memberKind": "method",
+        "name": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V"
+      }, {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Ljava/util/List;Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;Lcom/live2d/cubism/doc/animation/movie/effect/ICMvEffect_Calculation;)V"
+      } ]
+    },
     "cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {

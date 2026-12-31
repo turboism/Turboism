@@ -1,0 +1,746 @@
+from __future__ import annotations
+
+from python_event_subscription_tests.common import (
+    RT,
+    Any,
+    ClassVar,
+    Path,
+    PythonEventSubscriptionBase,
+    _FakeAppearanceChangedEvent,
+    _FakeNonEventSdkType,
+    _FakeSelectionChangedEvent,
+    dataclass,
+    threading,
+    warnings,
+)
+
+
+class PythonEventSubscriptionTestPart1(PythonEventSubscriptionBase):
+    def test_subscribe_event_accepts_valid_typed_and_custom_handlers(self) -> None:
+        @RT.subscribe_event(
+            _FakeSelectionChangedEvent,
+            priority="HIGH",
+            failure_boundary="my.boundary",
+            no_failure_interception=True,
+        )
+        def on_sel(event: Any) -> None:
+            pass
+
+        @RT.subscribe_event(
+            provider_id="dev.example.provider", event_id="demo.alert", priority="LOW"
+        )
+        def on_custom(event: Any) -> None:
+            pass
+
+        self.assertEqual(
+            on_sel.__turboism_subscribe_event__,
+            "dev.turboism.sdk.cubism.event.SelectionChangedEvent",
+        )
+        self.assertEqual(on_sel.__turboism_subscribe_priority__, "HIGH")
+        self.assertEqual(on_sel.__turboism_failure_boundary__, "my.boundary")
+        self.assertTrue(on_sel.__turboism_no_failure_interception__)
+
+        self.assertEqual(
+            on_custom.__turboism_subscribe_custom__,
+            ("dev.example.provider", "demo.alert"),
+        )
+        self.assertEqual(on_custom.__turboism_subscribe_priority__, "LOW")
+
+    def test_subscribe_event_rejects_invalid_event_targets(self) -> None:
+        with self.assertRaisesRegex(TypeError, "TurboismEvent"):
+            RT.subscribe_event(int)
+
+        with self.assertRaisesRegex(TypeError, "TurboismEvent"):
+            RT.subscribe_event(_FakeNonEventSdkType)
+
+        with self.assertRaisesRegex(ValueError, "event_id"):
+            RT.subscribe_event(provider_id="dev.example.provider")
+
+        with self.assertRaisesRegex(ValueError, "provider_id"):
+            RT.subscribe_event(event_id="demo.alert")
+
+        with self.assertRaisesRegex(TypeError, "TurboismEvent"):
+            RT.subscribe_event()
+
+    def test_subscribe_event_rejects_async_and_wrong_arity_callables(self) -> None:
+        with self.assertRaisesRegex(TypeError, "synchronous callable"):
+
+            @RT.subscribe_event(_FakeSelectionChangedEvent)
+            async def async_handler(event: Any) -> None:
+                pass
+
+        with self.assertRaisesRegex(TypeError, "synchronous callable"):
+
+            @RT.subscribe_event(_FakeSelectionChangedEvent)
+            async def async_gen_handler(event: Any):
+                yield event
+
+        with self.assertRaisesRegex(TypeError, "exactly one event parameter"):
+
+            @RT.subscribe_event(_FakeSelectionChangedEvent)
+            def zero_arg() -> None:
+                pass
+
+        with self.assertRaisesRegex(TypeError, "exactly one event parameter"):
+
+            @RT.subscribe_event(_FakeSelectionChangedEvent)
+            def two_arg(event: Any, extra: Any) -> None:
+                pass
+
+    def test_subscribe_event_validates_class_methods_excluding_self(self) -> None:
+        class GoodPlugin:
+            @RT.subscribe_event(_FakeSelectionChangedEvent)
+            def on_sel(self, event: Any) -> None:
+                pass
+
+            @RT.subscribe_event(_FakeAppearanceChangedEvent)
+            def on_app(self, event: Any) -> None:
+                pass
+
+        discovered = RT._discover_subscribed_events(GoodPlugin())
+        self.assertEqual(len(discovered), 2)
+
+        with self.assertRaisesRegex(TypeError, r"\(self, event\)"):
+
+            class BadZeroArgMethod:
+                @RT.subscribe_event(_FakeSelectionChangedEvent)
+                def on_sel(self) -> None:
+                    pass
+
+            RT._discover_subscribed_events(BadZeroArgMethod())
+
+        with self.assertRaisesRegex(TypeError, r"\(self, event\)"):
+
+            class BadTwoArgMethod:
+                @RT.subscribe_event(_FakeSelectionChangedEvent)
+                def on_sel(self, event: Any, extra: Any) -> None:
+                    pass
+
+            RT._discover_subscribed_events(BadTwoArgMethod())
+
+    def test_register_event_subscribers_passes_priority_on_non_sdk_bus_and_rolls_back_on_failure(
+        self,
+    ) -> None:
+        closed: list[str] = []
+        calls: list[tuple[str, tuple[Any, ...]]] = []
+
+        class FakeReg:
+            def __init__(self, label: str) -> None:
+                self.label = label
+
+            def close(self) -> None:
+                closed.append(self.label)
+
+        class FakeBus:
+            def __init__(self, fail_on_custom: bool = False) -> None:
+                self.fail_on_custom = fail_on_custom
+
+            def subscribe(self, cls_ref: Any, priority: Any, fn: Any) -> FakeReg:
+                calls.append(("subscribe", (cls_ref, priority, fn)))
+                return FakeReg(f"sub:{cls_ref.class_name}")
+
+            def subscribe_custom(
+                self, provider_id: str, event_id: str, priority: Any, fn: Any
+            ) -> FakeReg:
+                calls.append(("subscribe_custom", (provider_id, event_id, priority, fn)))
+                if self.fail_on_custom:
+                    raise PermissionError("custom topic denied")
+                return FakeReg(f"custom:{provider_id}:{event_id}")
+
+        class FakeCtx:
+            def __init__(self, bus: FakeBus) -> None:
+                self._bus = bus
+
+            def event_bus(self) -> FakeBus:
+                return self._bus
+
+        class Target:
+            @RT.subscribe_event(_FakeSelectionChangedEvent, priority="HIGH")
+            def a_first(self, event: Any) -> None:
+                pass
+
+            @RT.subscribe_event(provider_id="dev.example.p", event_id="topic.one", priority="LOW")
+            def b_second(self, event: Any) -> None:
+                pass
+
+        # Success case: priority must be forwarded to non-SdkObject fallback bus.subscribe & subscribe_custom
+        regs = RT.register_event_subscribers(FakeCtx(FakeBus(fail_on_custom=False)), Target())
+        self.assertEqual(len(regs), 2)
+        self.assertEqual(calls[0][0], "subscribe")
+        self.assertEqual(
+            calls[0][1][0],
+            RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent"),
+        )
+        self.assertEqual(calls[0][1][1], "HIGH")
+        self.assertEqual(calls[1][0], "subscribe_custom")
+        self.assertEqual(calls[1][1][:3], ("dev.example.p", "topic.one", "LOW"))
+
+        # Failure case: second registration fails -> first handle must be rolled back (closed)
+        closed.clear()
+        with self.assertRaisesRegex(PermissionError, "custom topic denied"):
+            RT.register_event_subscribers(FakeCtx(FakeBus(fail_on_custom=True)), Target())
+        self.assertEqual(closed, ["sub:dev.turboism.sdk.cubism.event.SelectionChangedEvent"])
+
+    def test_handle_callback_frame_closes_returned_coroutine_and_sends_error_cbr(
+        self,
+    ) -> None:
+        sent_frames: list[dict[str, Any]] = []
+
+        async def _sample_coro() -> int:
+            return 42
+
+        def returns_coro() -> Any:
+            return _sample_coro()
+
+        class CustomAwaitable:
+            def __await__(self):
+                yield None
+                return 1
+
+        def returns_awaitable() -> Any:
+            return CustomAwaitable()
+
+        fake_client = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        fake_client._cb_lock = threading.Lock()
+        fake_client._callbacks = {1: returns_coro, 2: returns_awaitable}
+        fake_client.send_frame = lambda frame: sent_frames.append(frame)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fake_client._handle_callback_frame({"cb": 1, "id": 101, "async": False, "args": []})
+            fake_client._handle_callback_frame({"cb": 2, "id": 102, "async": False, "args": []})
+
+        unawaited_warnings = [
+            w
+            for w in caught
+            if issubclass(w.category, RuntimeWarning) and "never awaited" in str(w.message)
+        ]
+        self.assertFalse(
+            unawaited_warnings,
+            f"Coroutine must be closed without RuntimeWarning: {unawaited_warnings}",
+        )
+
+        self.assertEqual(len(sent_frames), 2)
+        for idx, expected_req in enumerate((101, 102)):
+            frame = sent_frames[idx]
+            self.assertEqual(frame["t"], "CBR")
+            self.assertEqual(frame["id"], expected_req)
+            self.assertIs(frame["ok"], False)
+            self.assertIn("async callbacks are not supported", frame["msg"])
+
+    def test_interface_inheriting_record_wire_serialization_and_tx_checks(self) -> None:
+        class _FakeTurboismEvent(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.EventBus$TurboismEvent"
+
+        class _FakeParamEvent(_FakeTurboismEvent):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.cubism.event.ParameterValueEvent"
+
+        @dataclass(frozen=True)
+        class _FakeParamEventOn(RT.SdkRecord, _FakeParamEvent):
+            __turboism_type__: ClassVar[str] = (
+                "dev.turboism.sdk.cubism.event.ParameterValueEvent$On"
+            )
+            parameter: Any = None
+            old_value: float = 0.0
+            new_value: float = 1.0
+
+        class _FakeParamHandle(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.cubism.model.Parameter"
+
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+        conn._handle_lock = threading.Lock()
+        conn._handle_proxies = {}
+        conn.enqueue_release = lambda _hid: None
+
+        # Classification helpers must exclude SdkRecord subclasses that inherit SdkObject interfaces
+        self.assertFalse(RT._is_handle_proxy_class(_FakeParamEventOn))
+        self.assertTrue(RT._is_handle_proxy_class(_FakeParamHandle))
+
+        live_param = _FakeParamHandle(42, conn)
+        ev = _FakeParamEventOn(parameter=live_param, old_value=0.25, new_value=0.75)
+        self.assertIsInstance(ev, RT.SdkRecord)
+        self.assertIsInstance(ev, _FakeParamEvent)
+        self.assertIsInstance(ev, _FakeTurboismEvent)
+        self.assertFalse(RT._is_handle_proxy(ev))
+        self.assertTrue(RT._is_handle_proxy(live_param))
+        self.assertIs(_FakeParamEventOn._invoke, RT.SdkRecord._invoke)
+        self.assertIs(_FakeParamEventOn._invoke_overload, RT.SdkRecord._invoke_overload)
+
+        # to_wire must encode the record as {"$r": ..., "f": ...}, never as a handle {"$h": ...}
+        wire = conn.to_wire(ev)
+        self.assertEqual(
+            wire,
+            {
+                "$r": "dev.turboism.sdk.cubism.event.ParameterValueEvent$On",
+                "f": {
+                    "parameter": {
+                        "$h": 42,
+                        "$t": "dev.turboism.sdk.cubism.model.Parameter",
+                    },
+                    "old_value": 0.25,
+                    "new_value": 0.75,
+                },
+            },
+        )
+
+        # _extract_handle must reject interface-inheriting SdkRecord instances
+        with self.assertRaises(TypeError):
+            RT._extract_handle(ev)
+
+        # _contains_uncommitted_tx_ref must recurse into SdkRecord fields even when record inherits SdkObject
+        tx = RT.DeferredAuthoringTransaction("Test Tx", conn)
+        pending_param = _FakeParamHandle._create_pending(0, tx)
+        ev_with_pending = _FakeParamEventOn(parameter=pending_param, old_value=0.0, new_value=1.0)
+        self.assertFalse(RT._contains_uncommitted_tx_ref(ev))
+        self.assertTrue(RT._contains_uncommitted_tx_ref(ev_with_pending))
+        self.assertEqual(
+            conn.to_wire(ev_with_pending)["f"]["parameter"],
+            {"$tx_ref": 0},
+        )
+
+        # _make_pending_handle & from_wire("$h") must not instantiate SdkRecord classes as handle proxies
+        prev_reg = RT._GENERATED_CLASSES.get(_FakeParamEventOn.__turboism_type__)
+        RT._GENERATED_CLASSES[_FakeParamEventOn.__turboism_type__] = _FakeParamEventOn
+        try:
+            pending = tx._make_pending_handle(1, _FakeParamEventOn.__turboism_type__)
+            self.assertIs(type(pending), RT.SdkObject)
+            decoded_h = conn.from_wire({"$h": 99, "$t": _FakeParamEventOn.__turboism_type__})
+            self.assertIs(type(decoded_h), RT.SdkObject)
+        finally:
+            if prev_reg is None:
+                RT._GENERATED_CLASSES.pop(_FakeParamEventOn.__turboism_type__, None)
+            else:
+                RT._GENERATED_CLASSES[_FakeParamEventOn.__turboism_type__] = prev_reg
+
+        # MRO fallback event type validation must accept interface-inheriting record events
+        old_cache = RT._KNOWN_EVENT_TYPES_CACHE
+        RT._KNOWN_EVENT_TYPES_CACHE = None
+        try:
+            self.assertTrue(
+                RT._is_valid_event_type_class(
+                    _FakeParamEventOn, _FakeParamEventOn.__turboism_type__
+                )
+            )
+        finally:
+            RT._KNOWN_EVENT_TYPES_CACHE = old_cache
+
+    def test_subscribe_event_supports_thread_affinity_and_validates_values(self) -> None:
+        @RT.subscribe_event(_FakeSelectionChangedEvent)
+        def default_typed(event: Any) -> None:
+            pass
+
+        @RT.subscribe_event(_FakeSelectionChangedEvent, priority="HIGH", thread_affinity="UI")
+        def ui_typed(event: Any) -> None:
+            pass
+
+        @RT.subscribe_event(
+            provider_id="dev.example.provider",
+            event_id="demo.alert",
+            priority="LOW",
+            thread_affinity=RT.SdkEnumValue("dev.turboism.sdk.event.EventThreadAffinity", "ASYNC"),
+        )
+        def async_custom(event: Any) -> None:
+            pass
+
+        self.assertEqual(default_typed.__turboism_subscribe_thread_affinity__, "ASYNC")
+        self.assertEqual(ui_typed.__turboism_subscribe_thread_affinity__, "UI")
+        self.assertEqual(async_custom.__turboism_subscribe_thread_affinity__, "ASYNC")
+
+        class PluginObj:
+            @RT.subscribe_event(_FakeSelectionChangedEvent, thread_affinity="UI")
+            def on_sel(self, event: Any) -> None:
+                pass
+
+        descriptors = RT._discover_subscribed_event_descriptors(PluginObj())
+        self.assertEqual(len(descriptors), 1)
+        self.assertEqual(descriptors[0]["thread_affinity"].name, "UI")
+
+        with self.assertRaisesRegex(ValueError, "EventThreadAffinity"):
+            RT.subscribe_event(_FakeSelectionChangedEvent, thread_affinity="INVALID")
+
+        with self.assertRaisesRegex(ValueError, "EventThreadAffinity"):
+            RT.subscribe_event(
+                _FakeSelectionChangedEvent,
+                thread_affinity=RT.SdkEnumValue("dev.turboism.sdk.event.EventPriority", "HIGH"),
+            )
+
+    def test_handle_callback_frame_tracks_route_id_and_emits_ok_reset_after_slow(self) -> None:
+        import time
+
+        sent_frames: list[dict[str, Any]] = []
+        should_sleep = [False]
+
+        def handler() -> None:
+            if should_sleep[0]:
+                time.sleep(0.025)
+
+        def failing_handler() -> None:
+            raise ValueError("bad event payload")
+
+        fake_client = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        fake_client._cb_lock = threading.Lock()
+        fake_client._callbacks = {1: handler, 2: failing_handler}
+        fake_client._slow_routes = set()
+        fake_client.send_frame = lambda frame: sent_frames.append(frame)
+
+        base_frame = {
+            "cb": 1,
+            "async": True,
+            "evt": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$Before",
+            "slowNs": 15_000_000,
+            "routeId": 77,
+            "a": [],
+        }
+
+        # 1. Fast callback with no prior slow streak emits no CB_DIAG.
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(sent_frames, [])
+
+        # 2. Slow callback emits CB_DIAG(status="slow", routeId=77).
+        should_sleep[0] = True
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 1)
+        self.assertEqual(sent_frames[0]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[0]["status"], "slow")
+        self.assertEqual(sent_frames[0]["routeId"], 77)
+
+        # 3. Timely callback on same routeId emits CB_DIAG(status="ok", routeId=77) to reset host streak.
+        should_sleep[0] = False
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 2)
+        self.assertEqual(sent_frames[1]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[1]["status"], "ok")
+        self.assertEqual(sent_frames[1]["routeId"], 77)
+
+        # 4. Subsequent timely callback emits no CB_DIAG once streak is cleared.
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 2)
+
+        # 5. Failing callback emits CB_DIAG(status="failed", routeId=88, errType="ValueError").
+        fake_client._handle_callback_frame(
+            {
+                "cb": 2,
+                "async": True,
+                "evt": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$Before",
+                "routeId": 88,
+                "a": [],
+            }
+        )
+        self.assertEqual(len(sent_frames), 3)
+        self.assertEqual(sent_frames[2]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[2]["status"], "failed")
+        self.assertEqual(sent_frames[2]["routeId"], 88)
+        self.assertEqual(sent_frames[2]["errType"], "ValueError")
+        self.assertIn("bad event payload", sent_frames[2]["msg"])
+
+    def test_to_wire_escapes_all_reserved_wire_tags_and_preserves_general_conversions(
+        self,
+    ) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+
+        # Internal _WireClassRef encodes as {"$cls": ...}
+        self.assertEqual(
+            conn.to_wire(RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent")),
+            {"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"},
+        )
+
+        # Every single one of the 15 reserved wire tags in user dicts must be $map-escaped
+        self.assertEqual(len(RT._RESERVED_WIRE_TAGS), 15)
+        for tag in sorted(RT._RESERVED_WIRE_TAGS):
+            with self.subTest(tag=tag):
+                self.assertEqual(conn.to_wire({tag: "val"}), {"$map": [[tag, "val"]]})
+                self.assertEqual(
+                    conn.to_wire({"nested": {tag: 1}}),
+                    {"nested": {"$map": [[tag, 1]]}},
+                )
+
+        # General non-custom-event to_wire conversions must remain intact
+        self.assertEqual(conn.to_wire(Path("/tmp/a")), "/tmp/a")
+        self.assertEqual(conn.to_wire((1, 2)), [1, 2])
+        self.assertEqual(sorted(conn.to_wire({1, 2})), [1, 2])
+
+        active_host_path = RT._HostPathStr("/tmp/host", conn, "tok-1")
+        self.assertEqual(conn.to_wire(active_host_path), {"$p": "tok-1"})
+        conn._closed = True
+        self.assertEqual(conn.to_wire(active_host_path), "/tmp/host")
+
+    def test_custom_event_payload_encoder_pure_data_reserved_tags_and_depth(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+        conn._handle_lock = threading.Lock()
+        conn._handle_proxies = {}
+        conn.enqueue_release = lambda _hid: None
+
+        # None and empty dict
+        self.assertIsNone(RT._encode_custom_event_payload(None))
+        self.assertIsNone(conn.to_wire(RT._wrap_custom_event_payload(None)))
+        self.assertEqual(RT._encode_custom_event_payload({}), {})
+
+        # Valid pure-data scalars, bytearray -> bytes, lists, and nested dicts
+        encoded = RT._encode_custom_event_payload(
+            {
+                "none": None,
+                "bool": True,
+                "int": 42,
+                "float": 3.5,
+                "str": "hello",
+                "bytes": b"\x01\x02",
+                "bytearray": bytearray(b"\x03\x04"),
+                "list": [None, True, 1, "a", b"x", bytearray(b"y"), {"k": "v"}],
+            }
+        )
+        assert encoded is not None
+        self.assertIs(type(encoded["bytearray"]), bytes)
+        self.assertEqual(encoded["bytearray"], b"\x03\x04")
+        self.assertIs(type(encoded["list"][5]), bytes)
+        self.assertEqual(encoded["list"][5], b"y")
+
+        # All 15 reserved wire tags must be $map-escaped and NOT double-wrapped by to_wire
+        for tag in sorted(RT._RESERVED_WIRE_TAGS):
+            with self.subTest(tag=tag):
+                top_expected = {"$map": [[tag, "v"]]}
+                self.assertEqual(RT._encode_custom_event_payload({tag: "v"}), top_expected)
+                self.assertEqual(
+                    conn.to_wire(RT._wrap_custom_event_payload({tag: "v"})),
+                    top_expected,
+                )
+                nested_expected = {"outer": {"$map": [[tag, "v"]]}}
+                self.assertEqual(
+                    RT._encode_custom_event_payload({"outer": {tag: "v"}}),
+                    nested_expected,
+                )
+                self.assertEqual(
+                    conn.to_wire(RT._wrap_custom_event_payload({"outer": {tag: "v"}})),
+                    nested_expected,
+                )
+
+        # Fail-closed rejections: Path, active/closed _HostPathStr (value & key), set, tuple,
+        # handle proxy, SdkEnum, SdkRecord, callable, arbitrary object, non-str key, non-dict root
+        active_host_path = RT._HostPathStr("/tmp/live", conn, "tok-live")
+        closed_conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        closed_conn._closed = True
+        closed_host_path = RT._HostPathStr("/tmp/closed", closed_conn, "tok-closed")
+
+        class _FakeHandle(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.plugin.PluginContext"
+
+        @dataclass(frozen=True)
+        class _FakeRecord(RT.SdkRecord):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.ExampleRecord"
+            x: int = 1
+
+        class _Arbitrary:
+            pass
+
+        invalid_payloads: list[tuple[str, Any]] = [
+            ("non_dict_root_list", [1, 2]),
+            ("non_dict_root_str", "hello"),
+            ("path_value", {"p": Path("/tmp/a")}),
+            ("active_host_path_value", {"p": active_host_path}),
+            ("closed_host_path_value", {"p": closed_host_path}),
+            ("active_host_path_key", {active_host_path: "v"}),
+            ("closed_host_path_key", {closed_host_path: "v"}),
+            ("int_key", {1: "v"}),
+            ("set_value", {"s": {1, 2}}),
+            ("tuple_value", {"t": (1, 2)}),
+            ("nested_tuple_in_list", {"items": [(1, 2)]}),
+            ("handle_proxy", {"ctx": _FakeHandle(7, conn)}),
+            ("sdk_enum", {"prio": RT.SdkEnumValue("dev.turboism.sdk.event.EventPriority", "HIGH")}),
+            ("sdk_record", {"rec": _FakeRecord(1)}),
+            ("callable", {"fn": lambda: None}),
+            ("arbitrary_object", {"obj": _Arbitrary()}),
+        ]
+        for label, bad_payload in invalid_payloads:
+            with self.subTest(case=label):
+                with self.assertRaises(TypeError):
+                    RT._encode_custom_event_payload(bad_payload)
+
+        # Depth limit: 16 nested containers allowed, 17 rejected
+        ok_nested: Any = "leaf"
+        for _ in range(15):
+            ok_nested = {"n": ok_nested}
+        ok_root = {"n": ok_nested}  # 16 nested dicts
+        self.assertIsInstance(RT._encode_custom_event_payload(ok_root), dict)
+
+        too_deep_dict = {"n": ok_root}  # 17 nested dicts
+        with self.assertRaisesRegex(ValueError, "nesting depth"):
+            RT._encode_custom_event_payload(too_deep_dict)
+
+        too_deep_list: Any = ["leaf"]
+        for _ in range(15):
+            too_deep_list = [too_deep_list]
+        with self.assertRaisesRegex(ValueError, "nesting depth"):
+            RT._encode_custom_event_payload({"items": too_deep_list})
+
+    def test_bridge_connection_phase_aware_callback_ownership_and_cb_release(self) -> None:
+        sent_frames: list[dict[str, Any]] = []
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._next_cb_id = 1
+        conn._slow_routes = set()
+        conn.send_frame = lambda frame: sent_frames.append(frame)
+
+        cb_init = conn.register_callback(lambda: "init", owner_id="plugin:a", phase="init")
+        cb_en1 = conn.register_callback(lambda: "en1", owner_id="plugin:a", phase="enable")
+        cb_en2 = conn.register_callback(lambda: "en2", owner_id="plugin:a", phase="enable")
+        cb_other = conn.register_callback(lambda: "other", owner_id="plugin:b", phase="enable")
+
+        self.assertEqual(len(conn._callbacks), 4)
+        self.assertEqual(conn._owner_phase_callbacks[("plugin:a", "init")], {cb_init})
+        self.assertEqual(conn._owner_phase_callbacks[("plugin:a", "enable")], {cb_en1, cb_en2})
+
+        # Releasing enable phase for plugin:a only removes cb_en1 and cb_en2
+        conn.release_owner_phase_callbacks("plugin:a", "enable")
+        self.assertNotIn(cb_en1, conn._callbacks)
+        self.assertNotIn(cb_en2, conn._callbacks)
+        self.assertIn(cb_init, conn._callbacks)
+        self.assertIn(cb_other, conn._callbacks)
+        self.assertNotIn(("plugin:a", "enable"), conn._owner_phase_callbacks)
+
+        # CB_RELEASE frame removes specific callbacks idempotently and ignores unknown IDs
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init, 99999]}
+        )
+        self.assertNotIn(cb_init, conn._callbacks)
+        self.assertNotIn("plugin:a", conn._owner_callbacks)
+        self.assertNotIn(("plugin:a", "init"), conn._owner_phase_callbacks)
+
+        # Duplicate CB_RELEASE is a safe no-op
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init]}
+        )
+
+        # Invoking a released sync callback sends error CBR; async callback is a safe no-op
+        conn._handle_callback_frame({"cb": cb_init, "id": 501, "async": False, "args": []})
+        self.assertEqual(len(sent_frames), 1)
+        self.assertEqual(sent_frames[0]["t"], "CBR")
+        self.assertIs(sent_frames[0]["ok"], False)
+        conn._handle_callback_frame({"cb": cb_init, "async": True, "args": []})
+        self.assertEqual(len(sent_frames), 1)
+
+        # Releasing entire owner removes all remaining callbacks for plugin:b
+        conn.release_owner_callbacks("plugin:b")
+        self.assertEqual(conn._callbacks, {})
+        self.assertEqual(conn._owner_callbacks, {})
+        self.assertEqual(conn._owner_phase_callbacks, {})
+        self.assertEqual(conn._callback_owners, {})
+
+    def test_register_event_subscribers_uses_subscribe_descriptor_on_sdk_handle_bus(self) -> None:
+        closed: list[str] = []
+        overload_calls: list[tuple[str, str, int, tuple[Any, ...]]] = []
+
+        class FakeReg:
+            def __init__(self, label: str) -> None:
+                self.label = label
+
+            def close(self) -> None:
+                closed.append(self.label)
+
+        class FakeConn:
+            def __init__(self, fail_on_custom: bool = False) -> None:
+                self._fail_on_custom = fail_on_custom
+
+            def has_capability(self, name: str) -> bool:
+                return name == "event_bus.subscribe_descriptor"
+
+            def invoke_overload(
+                self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
+            ) -> Any:
+                overload_calls.append((owner, member, handle_id, args))
+                payload = args[0]
+                if self._fail_on_custom and "providerId" in payload:
+                    raise PermissionError("custom descriptor denied")
+                return FakeReg(f"{member}:{payload.get('eventType') or payload.get('eventId')}")
+
+        class FakeSdkBus(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.EventBus"
+
+            def __init__(self, conn: Any) -> None:
+                self._handle_id = 10
+                self._conn = conn
+
+        class FakeCtx:
+            def __init__(self, bus: FakeSdkBus) -> None:
+                self._bus = bus
+
+            def event_bus(self) -> FakeSdkBus:
+                return self._bus
+
+        class Target:
+            @RT.subscribe_event(
+                _FakeSelectionChangedEvent,
+                priority="HIGH",
+                thread_affinity="UI",
+                failure_boundary="my.typed.boundary",
+                no_failure_interception=True,
+            )
+            def a_first(self, event: Any) -> None:
+                pass
+
+            @RT.subscribe_event(
+                provider_id="dev.example.p",
+                event_id="topic.one",
+                priority="LOW",
+                failure_boundary="my.custom.boundary",
+                no_failure_interception=False,
+            )
+            def b_second(self, event: Any) -> None:
+                pass
+
+        prev_conn = getattr(RT._THREAD_STATE, "connection", None)
+        try:
+            conn_ok = FakeConn(fail_on_custom=False)
+            RT._THREAD_STATE.connection = conn_ok
+            regs = RT.register_event_subscribers(FakeCtx(FakeSdkBus(conn_ok)), Target())
+            self.assertEqual(len(regs), 2)
+            self.assertEqual(len(overload_calls), 2)
+
+            owner0, method0, hid0, args0 = overload_calls[0]
+            self.assertEqual(owner0, "dev.turboism.sdk.event.EventBus")
+            self.assertEqual(method0, "subscribeDescriptor")
+            self.assertEqual(hid0, 10)
+            payload0 = args0[0]
+            self.assertEqual(
+                payload0["eventType"],
+                "dev.turboism.sdk.cubism.event.SelectionChangedEvent",
+            )
+            self.assertEqual(payload0["priority"].name, "HIGH")
+            self.assertEqual(payload0["threadAffinity"].name, "UI")
+            self.assertEqual(payload0["failureBoundary"], "my.typed.boundary")
+            self.assertIs(payload0["noFailureInterception"], True)
+            self.assertIn("a_first", payload0["signature"])
+            self.assertTrue(callable(payload0["listener"]))
+
+            owner1, method1, hid1, args1 = overload_calls[1]
+            self.assertEqual(owner1, "dev.turboism.sdk.event.EventBus")
+            self.assertEqual(method1, "subscribeDescriptor")
+            self.assertEqual(hid1, 10)
+            payload1 = args1[0]
+            self.assertEqual(payload1["providerId"], "dev.example.p")
+            self.assertEqual(payload1["eventId"], "topic.one")
+            self.assertEqual(payload1["priority"].name, "LOW")
+            self.assertEqual(payload1["threadAffinity"].name, "ASYNC")
+            self.assertEqual(payload1["failureBoundary"], "my.custom.boundary")
+            self.assertIs(payload1["noFailureInterception"], False)
+            self.assertIn("b_second", payload1["signature"])
+            self.assertTrue(callable(payload1["listener"]))
+
+            # Rollback on second descriptor failure
+            closed.clear()
+            conn_fail = FakeConn(fail_on_custom=True)
+            RT._THREAD_STATE.connection = conn_fail
+            with self.assertRaisesRegex(PermissionError, "custom descriptor denied"):
+                RT.register_event_subscribers(FakeCtx(FakeSdkBus(conn_fail)), Target())
+            self.assertEqual(len(closed), 1)
+        finally:
+            if prev_conn is None:
+                if hasattr(RT._THREAD_STATE, "connection"):
+                    delattr(RT._THREAD_STATE, "connection")
+            else:
+                RT._THREAD_STATE.connection = prev_conn

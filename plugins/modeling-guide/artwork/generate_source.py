@@ -21,10 +21,12 @@ OUT = Path(__file__).resolve().parent
 
 
 def draw_glyph(color, enabled):
+    """Render one unbadged direction-constraint strip button glyph at target size."""
     canvas = Image.new("RGBA", (WIDTH * SCALE, HEIGHT * SCALE), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
 
     def p(x, y):
+        """Scale a logical coordinate pair into the oversampled working canvas."""
         return (x * SCALE, y * SCALE)
 
     width = 6 * SCALE
@@ -47,6 +49,7 @@ def draw_glyph(color, enabled):
 
 
 def main():
+    """Write the unbadged on/off modeling-guide source PNGs to the artwork directory."""
     OUT.mkdir(parents=True, exist_ok=True)
     for stem, color in STATES:
         image = draw_glyph(color, "off" not in stem)

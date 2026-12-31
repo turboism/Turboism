@@ -160,7 +160,7 @@ class GeneratePythonSdkPart3Test(_GeneratePythonSdkBase):
             dispatch_mod_path = pkg_out / "turboism" / "_dispatch_table.py"
             self.assertTrue(dispatch_mod_path.is_file())
             ns: dict[str, object] = {}
-            exec(dispatch_mod_path.read_text(encoding="utf-8"), ns, ns)  # noqa: S102
+            exec(dispatch_mod_path.read_text(encoding="utf-8"), ns, ns)
             self.assertEqual(ns["TABLE_HASH"], h1)
             self.assertEqual(
                 ns["MEMBER_KEYS"],

@@ -24,7 +24,7 @@ _SCRIPTS_DIR = str(ROOT / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-import sync_downstream_rulesets as sdr  # noqa: E402
+import sync_downstream_rulesets as sdr
 
 
 class MockGitHubState:
@@ -51,7 +51,7 @@ class MockGitHubState:
 
 def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTPServer, str]:
     class Handler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
         def _send_json(self, status: int, body: Any) -> None:
@@ -67,7 +67,7 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
             raw = self.rfile.read(length).decode("utf-8") if length else ""
             return json.loads(raw) if raw else None
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             state.requests.append(("GET", self.path))
             parts = self.path.strip("/").split("/")
             if len(parts) < 4 or parts[0] != "repos":
@@ -115,7 +115,7 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
 
             self._send_json(404, {"message": "Not Found"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             state.requests.append(("POST", self.path))
             parts = self.path.strip("/").split("/")
             if len(parts) == 4 and parts[0] == "repos" and parts[3] == "rulesets":
@@ -131,7 +131,7 @@ def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTP
                 return
             self._send_json(404, {"message": "Not Found"})
 
-        def do_PUT(self) -> None:  # noqa: N802
+        def do_PUT(self) -> None:
             state.requests.append(("PUT", self.path))
             parts = self.path.strip("/").split("/")
             if len(parts) == 5 and parts[0] == "repos" and parts[3] == "rulesets":

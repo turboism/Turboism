@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 def digest(path):
+    """Compute the SHA-256 hex digest of ``path``."""
     h = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -16,6 +17,7 @@ def digest(path):
 
 
 def archive(root, build, sources, output):
+    """Bundle allowlisted hotspot experiment artifacts into a verified local ZIP archive."""
     receipt = json.loads((sources / "observations/screening.json").read_text(encoding="utf-8"))
     files, model_checks = {}, {}
     for path in sorted(root.glob("*/envelope.json")):

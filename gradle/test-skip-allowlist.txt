@@ -26,6 +26,7 @@ dev.turboism.bootstrap.VerifiedCanvasOverlayHookInstallerTest.staticVerification
 dev.turboism.bootstrap.VerifiedExternalAppCallbackHookInstallerTest.staticVerificationSkips50xAndVerifiesSetCallbackWeavingAcrossAll21ReviewedReleases() # requires TURBOISM_CUBISM_REF / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.bootstrap.VerifiedModelingSoloHookInstallerTest.staticVerificationWeavesModelingViewAcrossAll21ReviewedReleasesAndGatesDisplayControls() # requires TURBOISM_CUBISM_REF / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.bootstrap.VerifiedDocumentArchiveHookInstallerTest.contributorAdmitsEveryReviewedCubismArtifactWhenReferenceJarsArePresent() # requires TURBOISM_CUBISM_REF / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
+dev.turboism.bootstrap.installer.LazyWeavingMigrationTest.migratedInstallersPrepareLazyTargetsWithoutLoadingTargetClassesAgainstReviewedHostJar() # requires TURBOISM_CUBISM_REF / local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.bootstrap.VerifiedElisionInstallerRollbackTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedFloatArrayParseCacheInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedImageArchiveReuseInstallerTest.* # exact reference artifact not supplied
