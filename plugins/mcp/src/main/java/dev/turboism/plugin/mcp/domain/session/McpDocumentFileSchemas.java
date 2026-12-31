@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain.session;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.command.PsdBlendModePolicy;
@@ -301,10 +302,35 @@ public final class McpDocumentFileSchemas {
                 input.put("grantId", text(128));
                 input.put("expectedState", state());
                 input.put("overwritePolicy", overwritePolicy());
+                input.put("ignorePhysicsFps", booleanSchema());
                 required.addAll(List.of("grantId", "expectedState", "overwritePolicy"));
                 title = "Export physics3.json from active model";
                 description =
-                        "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+                        "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Optional ignorePhysicsFps (default false) ignores model FPS settings matching CubismMocExportSettings.ignorePhysicsFps semantics. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+            }
+            case McpDocumentFileDomain.EXPORT_MODEL_AS_PNG -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put("overwritePolicy", overwritePolicy());
+                input.put("widthPixels", exportDimensionPixels());
+                input.put("heightPixels", exportDimensionPixels());
+                input.put("backgroundColor", backgroundColorSchema());
+                required.addAll(List.of("grantId", "expectedState", "overwritePolicy", "widthPixels", "heightPixels"));
+                title = "Export active model preview as PNG";
+                description =
+                        "Invokes typed EXPORT_MODEL_AS_PNG on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[png]. Optional backgroundColor accepts #RRGGBB, #RRGGBBAA, or normalized RGBA {red, green, blue, alpha?} in [0.0, 1.0] (default transparent). Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+            }
+            case McpDocumentFileDomain.EXPORT_MODEL_AS_PSD -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put("overwritePolicy", overwritePolicy());
+                input.put("widthPixels", exportDimensionPixels());
+                input.put("heightPixels", exportDimensionPixels());
+                input.put("backgroundColor", backgroundColorSchema());
+                required.addAll(List.of("grantId", "expectedState", "overwritePolicy", "widthPixels", "heightPixels"));
+                title = "Export active model as layered PSD";
+                description =
+                        "Invokes typed EXPORT_MODEL_AS_PSD on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[psd]. Optional backgroundColor accepts #RRGGBB, #RRGGBBAA, or normalized RGBA {red, green, blue, alpha?} in [0.0, 1.0] (default transparent). Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.APPLY_MODELING_TEMPLATE -> {
                 input.put("grantId", text(128));
@@ -456,5 +482,27 @@ public final class McpDocumentFileSchemas {
 
     private static Map<String, Object> overwritePolicy() {
         return Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING"));
+    }
+
+    private static Map<String, Object> exportDimensionPixels() {
+        return Map.of(
+                "type",
+                "integer",
+                "minimum",
+                EditorExportModelAsPngRequest.MIN_DIMENSION_PIXELS,
+                "maximum",
+                EditorExportModelAsPngRequest.MAX_DIMENSION_PIXELS);
+    }
+
+    private static Map<String, Object> backgroundColorSchema() {
+        var unit = Map.<String, Object>of("type", "number", "minimum", 0, "maximum", 1);
+        var rgbaFields = new LinkedHashMap<String, Object>();
+        rgbaFields.put("red", unit);
+        rgbaFields.put("green", unit);
+        rgbaFields.put("blue", unit);
+        rgbaFields.put("alpha", unit);
+        var rgbaObject = object(rgbaFields, List.of("red", "green", "blue"));
+        var hexString = Map.<String, Object>of("type", "string", "minLength", 7, "maxLength", 9);
+        return oneOf(hexString, rgbaObject);
     }
 }

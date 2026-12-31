@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.model.Color;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -106,7 +107,7 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
             if (modelSource == null || parameterSet == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object background = transparentBackground(export);
+            final Object background = resolveBackground(export, request.backgroundColor());
             final Object rendered = support.domainCallSites(export)
                     .exportRenderImage()
                     .invokeStatic(
@@ -163,7 +164,7 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
             if (modelSource == null || parameterSet == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            final Object background = transparentBackground(export);
+            final Object background = resolveBackground(export, request.backgroundColor());
             final Object psdDocument = support.domainCallSites(export)
                     .exportRenderPsd()
                     .invoke(
@@ -219,7 +220,13 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         return outcome;
     }
 
-    private Object transparentBackground(final VerifiedMemberResolver export) {
+    private Object resolveBackground(final VerifiedMemberResolver export, final Optional<Color> backgroundColor) {
+        if (backgroundColor.isPresent()) {
+            final Color color = backgroundColor.get();
+            return support.domainCallSites(export)
+                    .exportColorCtor()
+                    .construct(color.red(), color.green(), color.blue(), color.alpha());
+        }
         return support.domainCallSites(export).exportColorCtor().construct(0.0f, 0.0f, 0.0f, 0.0f);
     }
 

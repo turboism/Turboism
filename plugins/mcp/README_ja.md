@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.50` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -245,7 +245,9 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.documents.export_embedded_model` | バンドルスコープ WRITE グラントと型付きエクスポートオプションで組み込み MOC3 モデルアーティファクトをエクスポートします。 |
 | `turboism.documents.export_motion` | 承認済み WRITE グラントと型付きエクスポートオプションで `.motion3.json` モーションファイルをエクスポートします。 |
 | `turboism.documents.import_motion` | 承認済み READ グラントと型付きインポートオプションで `.motion3.json` または旧形式 `.mtn` モーションファイルを Live2D モデルトラックへインポートします。 |
-| `turboism.documents.export_physics_settings` | 承認済み WRITE グラント経由で `.physics3.json` 設定をエクスポートします。 |
+| `turboism.documents.export_physics_settings` | 承認済み WRITE グラント経由で `.physics3.json` 設定をエクスポートします（任意の `ignorePhysicsFps` に対応）。 |
+| `turboism.documents.export_model_as_png` | 承認済み WRITE グラント経由で現在のモデルを PNG 画像としてエクスポートします（`widthPixels`、`heightPixels`、任意の `backgroundColor`）。 |
+| `turboism.documents.export_model_as_psd` | 承認済み WRITE グラント経由で現在のモデルをレイヤー付き PSD 画像としてエクスポートします（`widthPixels`、`heightPixels`、任意の `backgroundColor`）。 |
 | `turboism.documents.apply_modeling_template` | 承認済み READ グラント経由で `.cmo3` モデリングテンプレートを適用します。 |
 | `turboism.documents.replace_model` | 承認済み READ グラント経由でアニメーショントラックのモデル参照を置換します。 |
 | `turboism.documents.replace_model_resource` | 承認済み READ グラント経由でモデルリソースを置換します。 |
@@ -577,7 +579,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 244 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 246 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -666,6 +668,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 ### 0.68.50
 
 - `turboism.motion_sync.apply`（`operation="bake"`）の入力スキーマに `options`（`makingCurve`、`adjustTrackLength`、`audioLevelLimit`、`audioLevelEffectRatio`）および `target`（`animationName`、`sceneGuid`、`trackGuid`）を明示し、ネイティブのカーブフィッティング・線形簡略化およびトラック／シーン／ワークエリア境界同期と整合させました。
+- `turboism.documents.export_physics_settings` に任意の `ignorePhysicsFps` パラメータを追加し、任意の `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 16 進文字列または正規化 RGBA オブジェクト）を指定できる `turboism.documents.export_model_as_png` および `turboism.documents.export_model_as_psd` ツールを追加しました。
 
 ### 0.68.49
 
