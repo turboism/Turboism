@@ -1153,6 +1153,310 @@ final class SwingUndoLazyPostStateDecoderTest {
                 textSnap.detail().degradationCode());
     }
 
+    @Test
+    void coreStateLazyPostStateFormatsCoreStateFamiliesInTipAndSnapshotContexts() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector stateClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.class");
+        final StaticSelector stateTargetSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.target");
+        final StaticSelector stateBeforeSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.before");
+        final StaticSelector stateAfterSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after");
+        final String coreIfaceName = stateTargetSel
+                .descriptor()
+                .substring(1, stateTargetSel.descriptor().length() - 1);
+        defineInterface(loader, coreIfaceName);
+        final Class<?> stateEditClass = defineUndoEditWithFields(
+                loader,
+                stateClassSel.ownerInternalName(),
+                "Core State",
+                List.of(stateTargetSel, stateBeforeSel, stateAfterSel));
+
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final Class<?> baseIdType = defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+
+        // 1) IDrawData in ADD_EDIT_TIP (after falls back to live target) vs SNAPSHOT_PROJECTION (lazy pending)
+        final StaticSelector ddIdSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.draw-data-id");
+        final StaticSelector ddOrderSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.draw-order");
+        final StaticSelector ddBaseSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data.target-base-data-id");
+        final String ddIdInternal = ddIdSel.descriptor()
+                .substring(
+                        ddIdSel.descriptor().indexOf(')') + 2,
+                        ddIdSel.descriptor().length() - 1);
+        final String ddBaseInternal = ddBaseSel
+                .descriptor()
+                .substring(
+                        ddBaseSel.descriptor().indexOf(')') + 2,
+                        ddBaseSel.descriptor().length() - 1);
+        final Class<?> ddIdType =
+                defineSubclassBean(loader, ddIdInternal, baseIdType.getName().replace('.', '/'));
+        final Class<?> ddBaseType =
+                defineSubclassBean(loader, ddBaseInternal, baseIdType.getName().replace('.', '/'));
+        defineInterfaceWithMethods(
+                loader,
+                ddIdSel.ownerInternalName(),
+                Map.of(
+                        ddIdSel.memberName(),
+                        ddIdSel.descriptor(),
+                        ddOrderSel.memberName(),
+                        ddOrderSel.descriptor(),
+                        ddBaseSel.memberName(),
+                        ddBaseSel.descriptor()));
+        final Class<?> drawDataImpl = defineBeanImplementingWithMethods(
+                loader,
+                "dev/turboism/test/LazyDrawDataStub",
+                new String[] {ddIdSel.ownerInternalName(), coreIfaceName},
+                Map.of(
+                        ddIdSel.memberName(),
+                        ddIdSel.descriptor(),
+                        ddOrderSel.memberName(),
+                        ddOrderSel.descriptor(),
+                        ddBaseSel.memberName(),
+                        ddBaseSel.descriptor()));
+        final Object ddBefore = drawDataImpl.getDeclaredConstructor().newInstance();
+        setField(ddBefore, ddIdSel.memberName() + "_val", newHostId(ddIdType, idValueSel.memberName(), "ArtMesh_Eye"));
+        setField(ddBefore, ddOrderSel.memberName() + "_val", 300);
+        setField(ddBefore, ddBaseSel.memberName() + "_val", newHostId(ddBaseType, idValueSel.memberName(), "Def_Head"));
+        final Object ddLive = drawDataImpl.getDeclaredConstructor().newInstance();
+        setField(ddLive, ddIdSel.memberName() + "_val", newHostId(ddIdType, idValueSel.memberName(), "ArtMesh_Eye"));
+        setField(ddLive, ddOrderSel.memberName() + "_val", 520);
+        setField(ddLive, ddBaseSel.memberName() + "_val", newHostId(ddBaseType, idValueSel.memberName(), "Def_Head"));
+        final Object ddEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(ddEdit, stateTargetSel.memberName(), ddLive);
+        setField(ddEdit, stateBeforeSel.memberName(), ddBefore);
+
+        final String expectedDdBefore =
+                HistoryVocabulary.encodeValueToken("DRAW_DATA_SUMMARY", "ArtMesh_Eye", "300", "Def_Head");
+        final String expectedDdLive =
+                HistoryVocabulary.encodeValueToken("DRAW_DATA_SUMMARY", "ArtMesh_Eye", "520", "Def_Head");
+        final SwingUndoDecoderRegistry.SwingDecodeResult ddTip =
+                registry.decode(resolver, ddEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, ddTip.detail().detailLevel());
+        assertFalse(ddTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(expectedDdLive), ddTip.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(expectedDdBefore), ddTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(expectedDdLive), ddTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult ddSnap =
+                registry.decode(resolver, ddEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, ddSnap.detail().detailLevel());
+        assertTrue(ddSnap.lazyPostStatePending());
+        assertEquals(
+                Optional.of(expectedDdLive), ddSnap.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(expectedDdBefore), ddSnap.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), ddSnap.detail().changes().get(0).after());
+
+        // 2) IMvAttr, IMvTrack, and BasicMorph under ADD_EDIT_TIP
+        final StaticSelector attrIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.id");
+        final StaticSelector attrNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.name");
+        final StaticSelector attrKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.key-frames");
+        final String attrIdInternal = attrIdSel
+                .descriptor()
+                .substring(
+                        attrIdSel.descriptor().indexOf(')') + 2,
+                        attrIdSel.descriptor().length() - 1);
+        final Class<?> attrIdType =
+                defineSubclassBean(loader, attrIdInternal, baseIdType.getName().replace('.', '/'));
+        final Class<?> attrImpl = defineBeanImplementingWithMethods(
+                loader,
+                attrIdSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(
+                        attrIdSel.memberName(),
+                        attrIdSel.descriptor(),
+                        attrNameSel.memberName(),
+                        attrNameSel.descriptor(),
+                        attrKeysSel.memberName(),
+                        attrKeysSel.descriptor()));
+        final Object attrBefore = attrImpl.getDeclaredConstructor().newInstance();
+        setField(attrBefore, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(attrBefore, attrNameSel.memberName() + "_val", "Alpha");
+        setField(attrBefore, attrKeysSel.memberName() + "_val", new int[] {0});
+        final Object attrLive = attrImpl.getDeclaredConstructor().newInstance();
+        setField(attrLive, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(attrLive, attrNameSel.memberName() + "_val", "Alpha");
+        setField(attrLive, attrKeysSel.memberName() + "_val", new int[] {0, 10, 20});
+        final Object attrEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(attrEdit, stateTargetSel.memberName(), attrLive);
+        setField(attrEdit, stateBeforeSel.memberName(), attrBefore);
+        final SwingUndoDecoderRegistry.SwingDecodeResult attrTip =
+                registry.decode(resolver, attrEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, attrTip.detail().detailLevel());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Alpha", "Attr_1", "1")),
+                attrTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_ATTR_SUMMARY", "Alpha", "Attr_1", "3")),
+                attrTip.detail().changes().get(0).after());
+
+        final StaticSelector trackIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.id");
+        final StaticSelector trackNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.name");
+        final StaticSelector trackStartSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.start");
+        final StaticSelector trackDurationSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-track.duration");
+        final String trackIdInternal = trackIdSel
+                .descriptor()
+                .substring(
+                        trackIdSel.descriptor().indexOf(')') + 2,
+                        trackIdSel.descriptor().length() - 1);
+        final Class<?> trackIdType =
+                defineSubclassBean(loader, trackIdInternal, baseIdType.getName().replace('.', '/'));
+        final Class<?> trackImpl = defineBeanImplementingWithMethods(
+                loader,
+                trackIdSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(
+                        trackIdSel.memberName(),
+                        trackIdSel.descriptor(),
+                        trackNameSel.memberName(),
+                        trackNameSel.descriptor(),
+                        trackStartSel.memberName(),
+                        trackStartSel.descriptor(),
+                        trackDurationSel.memberName(),
+                        trackDurationSel.descriptor()));
+        final Object trackBefore = trackImpl.getDeclaredConstructor().newInstance();
+        setField(
+                trackBefore,
+                trackIdSel.memberName() + "_val",
+                newHostId(trackIdType, idValueSel.memberName(), "Track_2"));
+        setField(trackBefore, trackNameSel.memberName() + "_val", "Audio");
+        setField(trackBefore, trackStartSel.memberName() + "_val", 0);
+        setField(trackBefore, trackDurationSel.memberName() + "_val", 120);
+        final Object trackLive = trackImpl.getDeclaredConstructor().newInstance();
+        setField(
+                trackLive,
+                trackIdSel.memberName() + "_val",
+                newHostId(trackIdType, idValueSel.memberName(), "Track_2"));
+        setField(trackLive, trackNameSel.memberName() + "_val", "Audio");
+        setField(trackLive, trackStartSel.memberName() + "_val", 15);
+        setField(trackLive, trackDurationSel.memberName() + "_val", 120);
+        final Object trackEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(trackEdit, stateTargetSel.memberName(), trackLive);
+        setField(trackEdit, stateBeforeSel.memberName(), trackBefore);
+        final SwingUndoDecoderRegistry.SwingDecodeResult trackTip =
+                registry.decode(resolver, trackEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, trackTip.detail().detailLevel());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_TRACK_SUMMARY", "Audio", "Track_2", "0", "120")),
+                trackTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MV_TRACK_SUMMARY", "Audio", "Track_2", "15", "120")),
+                trackTip.detail().changes().get(0).after());
+
+        final StaticSelector morphPointsSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.basic-morph.point-count");
+        final Class<?> morphImpl = defineBeanImplementingWithMethods(
+                loader,
+                morphPointsSel.ownerInternalName(),
+                new String[] {coreIfaceName},
+                Map.of(morphPointsSel.memberName(), morphPointsSel.descriptor()));
+        final Object morphBefore = morphImpl.getDeclaredConstructor().newInstance();
+        setField(morphBefore, morphPointsSel.memberName() + "_val", 8);
+        final Object morphLive = morphImpl.getDeclaredConstructor().newInstance();
+        setField(morphLive, morphPointsSel.memberName() + "_val", 14);
+        final Object morphEdit = stateEditClass.getDeclaredConstructor().newInstance();
+        setField(morphEdit, stateTargetSel.memberName(), morphLive);
+        setField(morphEdit, stateBeforeSel.memberName(), morphBefore);
+        final SwingUndoDecoderRegistry.SwingDecodeResult morphTip =
+                registry.decode(resolver, morphEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, morphTip.detail().detailLevel());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", "8")),
+                morphTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", "14")),
+                morphTip.detail().changes().get(0).after());
+    }
+
+    private static Object newHostId(final Class<?> idType, final String fieldName, final String value)
+            throws Exception {
+        final Object instance = idType.getDeclaredConstructor().newInstance();
+        setField(instance, fieldName, value);
+        return instance;
+    }
+
+    private static Class<?> defineInterfaceWithMethods(
+            final DynamicClassLoader loader, final String internalName, final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                internalName,
+                null,
+                "java/lang/Object",
+                null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, entry.getKey(), entry.getValue(), null, null)
+                    .visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBeanImplementingWithMethods(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String[] interfaces,
+            final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                internalName,
+                null,
+                "java/lang/Object",
+                interfaces.length == 0 ? null : interfaces);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = desc.substring(desc.indexOf(')') + 1);
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", retDesc, null, null)
+                    .visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", retDesc);
+            if ("I".equals(retDesc) || "Z".equals(retDesc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else if ("F".equals(retDesc)) {
+                mv.visitInsn(Opcodes.FRETURN);
+            } else if ("D".equals(retDesc)) {
+                mv.visitInsn(Opcodes.DRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
     private static Class<?> defineSubclassBean(
             final DynamicClassLoader loader, final String internalName, final String superInternalName) {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);

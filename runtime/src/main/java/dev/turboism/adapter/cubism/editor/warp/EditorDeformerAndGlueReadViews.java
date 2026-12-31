@@ -492,24 +492,19 @@ public final class EditorDeformerAndGlueReadViews {
             final ModelObjectKind kind =
                     value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             return EditorModelObjectLifecycleSupport.runDeleteAndReflect(
-                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), () -> {
-                        final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters =
-                                getParameterBindings().stream()
-                                        .map(ParameterBinding::parameterId)
-                                        .distinct()
-                                        .toList();
-                        return NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
-                                resolver,
-                                currentGuard,
-                                authoringCoordinator,
-                                authoringBinding,
-                                identity,
-                                modelSource,
-                                model,
-                                value.id(),
-                                value.source(),
-                                boundParameters);
-                    });
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    () -> NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                            resolver,
+                            currentGuard,
+                            authoringCoordinator,
+                            authoringBinding,
+                            identity,
+                            modelSource,
+                            model,
+                            value.id(),
+                            value.source()));
         }
 
         @Override
