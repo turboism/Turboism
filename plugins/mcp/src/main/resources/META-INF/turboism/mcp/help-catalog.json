@@ -8134,10 +8134,21 @@
       }, {
         "additionalProperties": false,
         "properties": {
+          "densityScale": {
+            "description": "Global density scale multiplier (must be finite and > 0).",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
           "innerDensity": {
             "description": "Inner polygon density.",
             "maximum": 1000,
-            "minimum": 1,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "innerMargin": {
+            "description": "Inner polygon margin in pixels.",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "kind": {
@@ -8149,22 +8160,56 @@
             "minimum": 0,
             "type": "integer"
           },
+          "minBoundsPt": {
+            "description": "Minimum bounding polygon vertex count.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minMargin": {
+            "description": "Minimum contour margin in pixels.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "outerDensity": {
             "description": "Outer polygon density.",
             "maximum": 1000,
             "minimum": 1,
             "type": "integer"
+          },
+          "preset": {
+            "description": "Optional auto-mesh preset baseline (light, standard, heavy, or deformation). Explicit fields override preset defaults.",
+            "enum": [ "light", "standard", "heavy", "deformation" ],
+            "type": "string"
+          },
+          "thresholdAlpha": {
+            "description": "Alpha threshold for opaque contour detection.",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "innerDensity", "kind", "margin", "outerDensity" ],
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
         "properties": {
+          "densityScale": {
+            "description": "Global density scale multiplier (must be finite and > 0).",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
           "innerDensity": {
             "description": "Inner polygon density.",
             "maximum": 1000,
-            "minimum": 1,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "innerMargin": {
+            "description": "Inner polygon margin in pixels.",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "kind": {
@@ -8176,14 +8221,37 @@
             "minimum": 0,
             "type": "integer"
           },
+          "minBoundsPt": {
+            "description": "Minimum bounding polygon vertex count.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minMargin": {
+            "description": "Minimum contour margin in pixels.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "outerDensity": {
             "description": "Outer polygon density.",
             "maximum": 1000,
             "minimum": 1,
             "type": "integer"
+          },
+          "preset": {
+            "description": "Optional auto-mesh preset baseline (light, standard, heavy, or deformation). Explicit fields override preset defaults.",
+            "enum": [ "light", "standard", "heavy", "deformation" ],
+            "type": "string"
+          },
+          "thresholdAlpha": {
+            "description": "Alpha threshold for opaque contour detection.",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
           }
         },
-        "required": [ "innerDensity", "kind", "margin", "outerDensity" ],
+        "required": [ "kind" ],
         "type": "object"
       }, {
         "additionalProperties": false,
