@@ -64954,6 +64954,27 @@
                 "return_annotation": "list[AnimationAttribute]"
               }
             ],
+            "bake_eye_blink_to_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "clear_source_effect"
+                  }
+                ],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              }
+            ],
             "bake_lip_sync_keyframes": [
               {
                 "is_async": false,
@@ -65047,6 +65068,27 @@
                   }
                 ],
                 "return_annotation": "int"
+              }
+            ],
+            "bake_lip_sync_to_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "clear_source_effect"
+                  }
+                ],
+                "return_annotation": "AnimationTrack.EffectParameterBakeResult"
               }
             ],
             "bake_motion_sync_async": [
@@ -65726,6 +65768,50 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AnimationAttribute | None"
+              }
+            ]
+          }
+        },
+        "AnimationTrack.EffectParameterBakeResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "baked_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "cleared_source_effect": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "keyframe_counts_by_parameter": {
+              "annotation": "dict[_sdk_cubism_id.ParameterId, int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "total_keyframes_written": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -91155,6 +91241,9 @@
         "EditIssueCode": {
           "annotation": null
         },
+        "EffectParameterBakeResult": {
+          "annotation": null
+        },
         "EntryKind": {
           "annotation": null
         },
@@ -91583,6 +91672,7 @@
         "DrawableEvaluationState",
         "Drawables",
         "EditIssueCode",
+        "EffectParameterBakeResult",
         "EffectParameterGroups",
         "EntryKind",
         "EventMove",

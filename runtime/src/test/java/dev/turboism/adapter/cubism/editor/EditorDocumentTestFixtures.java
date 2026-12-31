@@ -616,6 +616,8 @@ public final class EditorDocumentTestFixtures {
                 this.snapshot = info.snapshot();
             } else if (target instanceof TrackSource track) {
                 this.snapshot = track.snapshot();
+            } else if (target instanceof Effect effect) {
+                this.snapshot = effect.snapshotAttrs();
             } else {
                 this.snapshot = null;
             }
@@ -635,6 +637,9 @@ public final class EditorDocumentTestFixtures {
             } else if (target instanceof TrackSource track) {
                 this.afterSnapshot = track.snapshot();
                 track.restore(snapshot);
+            } else if (target instanceof Effect effect) {
+                this.afterSnapshot = effect.snapshotAttrs();
+                effect.restoreAttrs(snapshot);
             }
         }
 
@@ -651,6 +656,8 @@ public final class EditorDocumentTestFixtures {
                 info.restore(afterSnapshot);
             } else if (target instanceof TrackSource track) {
                 track.restore(afterSnapshot);
+            } else if (target instanceof Effect effect) {
+                effect.restoreAttrs(afterSnapshot);
             }
         }
     }
@@ -1601,6 +1608,56 @@ public final class EditorDocumentTestFixtures {
         EyeBlinkEffect eyeBlink();
 
         LipSyncEffect lipSync();
+
+        ParamEffect keyParam();
+    }
+
+    public static final class TimelineEffectBaker {
+        public static final TimelineEffectBaker INSTANCE = new TimelineEffectBaker();
+
+        private TimelineEffectBaker() {}
+
+        public void bakeLipSync(final MotionExportableTrack track) {
+            final LipSyncEffect effect = track.lipSync();
+            final ParamEffect keyParam = track.keyParam();
+            if (effect == null || keyParam == null) {
+                return;
+            }
+            bakeFromSourceAttr(effect.soundLevelAttr, effect.paramAttrIds(), keyParam);
+        }
+
+        public void bakeEyeBlink(final MotionExportableTrack track) {
+            final EyeBlinkEffect effect = track.eyeBlink();
+            final ParamEffect keyParam = track.keyParam();
+            if (effect == null || keyParam == null) {
+                return;
+            }
+            final AttrF source = effect.blinkAttr;
+            bakeFromSourceAttr(source, effect.paramAttrIds(), keyParam);
+        }
+
+        private static void bakeFromSourceAttr(
+                final AttrF source, final List<Id> targetAttrIds, final ParamEffect keyParam) {
+            if (source == null || targetAttrIds == null) {
+                return;
+            }
+            final int[] frames = source.keyFrames();
+            for (final Id attrId : targetAttrIds) {
+                if (attrId == null) {
+                    continue;
+                }
+                final Attr target = keyParam.getAttr(attrId.value());
+                if (target instanceof AttrF targetF) {
+                    targetF.clearValue();
+                    for (final int frame : frames) {
+                        final double val = source.valueData != null && source.valueData.doubleValues.containsKey(frame)
+                                ? source.valueData.getDoubleValue(frame)
+                                : ((Number) source.values.getOrDefault(frame, 0.0)).doubleValue();
+                        targetF.setValueAuto(frame, val);
+                    }
+                }
+            }
+        }
     }
 
     public static final class ModelTrack extends TrackSource implements MotionExportableTrack {
@@ -1651,6 +1708,16 @@ public final class EditorDocumentTestFixtures {
             for (Effect e : effectManager.effectList()) {
                 if (e instanceof LipSyncEffect ls) {
                     return ls;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public ParamEffect keyParam() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof ParamEffect pe) {
+                    return pe;
                 }
             }
             return null;
@@ -3128,6 +3195,16 @@ public final class EditorDocumentTestFixtures {
             return null;
         }
 
+        @Override
+        public ParamEffect keyParam() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof ParamEffect pe) {
+                    return pe;
+                }
+            }
+            return null;
+        }
+
         public void setMoc3(final ResourceLinkedMoc3 resource) {
             this.resource = resource;
         }
@@ -3284,6 +3361,27 @@ public final class EditorDocumentTestFixtures {
             return attrList;
         }
 
+        Object snapshotAttrs() {
+            final Attr[] current = attrList();
+            final Object[] snaps = new Object[current.length];
+            for (int i = 0; i < current.length; i++) {
+                snaps[i] = current[i] == null ? null : current[i].snapshot();
+            }
+            return snaps;
+        }
+
+        void restoreAttrs(final Object raw) {
+            if (!(raw instanceof Object[] snaps)) {
+                return;
+            }
+            final Attr[] current = attrList();
+            for (int i = 0; i < Math.min(current.length, snaps.length); i++) {
+                if (current[i] != null && snaps[i] != null) {
+                    current[i].restore(snaps[i]);
+                }
+            }
+        }
+
         public Attr getAttr(final String attrId) {
             if (attrId == null) {
                 return null;
@@ -3343,6 +3441,7 @@ public final class EditorDocumentTestFixtures {
         List<Id> paramAttrIds;
         public boolean invert;
         public boolean relative;
+        AttrF blinkAttr;
 
         EyeBlinkEffect(
                 final String id,
@@ -3354,6 +3453,11 @@ public final class EditorDocumentTestFixtures {
             this.paramAttrIds = new ArrayList<>(paramAttrIds);
             this.invert = invert;
             this.relative = relative;
+        }
+
+        @Override
+        public Attr[] attrList() {
+            return blinkAttr != null ? new Attr[] {blinkAttr} : super.attrList();
         }
 
         public List<Id> paramAttrIds() {
@@ -3381,6 +3485,7 @@ public final class EditorDocumentTestFixtures {
         boolean invert;
         boolean relative;
         final AttrF soundLevelAttr;
+        boolean exposeSoundLevelInAttrList;
 
         LipSyncEffect(
                 final String id,
@@ -3419,6 +3524,11 @@ public final class EditorDocumentTestFixtures {
             this.invert = invert;
             this.relative = relative;
             this.soundLevelAttr = soundLevelAttr;
+        }
+
+        @Override
+        public Attr[] attrList() {
+            return exposeSoundLevelInAttrList ? new Attr[] {soundLevelAttr} : super.attrList();
         }
 
         @Override
@@ -3647,6 +3757,11 @@ public final class EditorDocumentTestFixtures {
             optionParam.put(key, val);
         }
 
+        public void clearValue() {
+            failIfRequested();
+            values.clear();
+        }
+
         public Id id() {
             return id;
         }
@@ -3770,6 +3885,14 @@ public final class EditorDocumentTestFixtures {
 
         public MutableSequence valueData() {
             return valueData;
+        }
+
+        @Override
+        public void clearValue() {
+            super.clearValue();
+            if (valueData != null) {
+                valueData.clear();
+            }
         }
 
         @Override
