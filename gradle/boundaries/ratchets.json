@@ -672,7 +672,7 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1110,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1090,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,

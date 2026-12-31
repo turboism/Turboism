@@ -8808,6 +8808,37 @@
             "minLength": 1,
             "type": "string"
           },
+          "autoInsertType": {
+            "description": "Initial model-image insertion mode when creating the first texture atlas.",
+            "enum": [ "VISIBLE", "ALL", "NONE" ],
+            "type": "string"
+          },
+          "autoLayout": {
+            "additionalProperties": false,
+            "properties": {
+              "allowRotation": {
+                "type": "boolean"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "margin": {
+                "description": "Non-negative pixel margin between packed items.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "scale": {
+                "description": "Finite positive auto-layout scale factor.",
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "useModelImageBounds": {
+                "type": "boolean"
+              }
+            },
+            "required": [ ],
+            "type": "object"
+          },
           "height": {
             "description": "Texture atlas height in pixels.",
             "maximum": 16384,
