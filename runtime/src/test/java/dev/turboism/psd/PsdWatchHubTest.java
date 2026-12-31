@@ -65,13 +65,12 @@ class PsdWatchHubTest {
                 true,
                 (alloc, lastVerified) -> {
                     try {
-                        return PsdStableSnapshot.digestIfMetadataChanged(
+                        return PsdStableSnapshot.captureIfMetadataChanged(
                                 alloc, lastVerified, fileReads::incrementAndGet);
                     } finally {
                         initialMetadataCheckDone.countDown();
                     }
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), s -> published.add(s.sha256()));
 
             awaitLatch(initialMetadataCheckDone);
@@ -109,15 +108,14 @@ class PsdWatchHubTest {
                 (alloc, lastVerified) -> {
                     final int call = digestChecks.incrementAndGet();
                     try {
-                        return PsdStableSnapshot.digestIfMetadataChanged(
+                        return PsdStableSnapshot.captureIfMetadataChanged(
                                 alloc, lastVerified, fileReads::incrementAndGet);
                     } finally {
                         if (call == 1) initialCheckDone.countDown();
                         if (call == 3) identicalTouchChecked.countDown();
                         if (call == 4) unchangedMetaChecked.countDown();
                     }
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
                 published.add(snapshot.sha256());
                 firstPublish.countDown();
@@ -212,12 +210,11 @@ class PsdWatchHubTest {
                 (alloc, lastVerified) -> {
                     digestChecks.incrementAndGet();
                     try {
-                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                     } finally {
                         initialCheckDone.countDown();
                     }
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), s -> published.add(s.sha256()));
             awaitLatch(initialCheckDone);
             watchService.awaitTake();
@@ -259,12 +256,11 @@ class PsdWatchHubTest {
                 true,
                 (alloc, lastVerified) -> {
                     try {
-                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                     } finally {
                         initialCheckDone.countDown();
                     }
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
                 published.add(snapshot.sha256());
                 atomicPublished.countDown();
@@ -332,8 +328,8 @@ class PsdWatchHubTest {
                 pool,
                 true,
                 (alloc, lastVerified) -> {
-                    final Optional<PsdStableSnapshot.VerifiedDigest> result =
-                            PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                    final Optional<PsdStableSnapshot.Snapshot> result =
+                            PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                     if (result.isEmpty()) {
                         initialChecks.countDown();
                         return result;
@@ -343,8 +339,7 @@ class PsdWatchHubTest {
                         awaitLatchUnchecked(releaseLargeHash);
                     }
                     return result;
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(largeAllocation, largeBaseline.sha256(), largeBaseline.sourceMetadata(), snapshot -> {
                 largeResults.add(snapshot.sha256());
                 largePublished.countDown();
@@ -414,8 +409,7 @@ class PsdWatchHubTest {
                 PsdWatchHub.DEFAULT_QUIET_WINDOW,
                 Executors.newFixedThreadPool(2),
                 true,
-                PsdStableSnapshot::digestIfMetadataChanged,
-                PsdStableSnapshot::capture)) {
+                PsdStableSnapshot::captureIfMetadataChanged)) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
                 published.add(snapshot.sha256());
                 publishedLatch.countDown();
@@ -450,13 +444,12 @@ class PsdWatchHubTest {
                 (alloc, lastVerified) -> {
                     final int call = checkCounter.incrementAndGet();
                     try {
-                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                     } finally {
                         if (call == 1) initialCheckDone.countDown();
                         if (call == 2) missingChecked.countDown();
                     }
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
                 if (failPublisher.get()) {
                     failedPublishAttempted.countDown();
@@ -526,8 +519,7 @@ class PsdWatchHubTest {
                 PsdWatchHub.DEFAULT_QUIET_WINDOW,
                 Executors.newFixedThreadPool(2),
                 true,
-                PsdStableSnapshot::digestIfMetadataChanged,
-                PsdStableSnapshot::capture);
+                PsdStableSnapshot::captureIfMetadataChanged);
         final PsdWatchHub.WatchRegistration firstReg =
                 hub.register(first, firstBase.sha256(), firstBase.sourceMetadata(), s -> published.add(s.sha256()));
         hub.register(second, secondBase.sha256(), secondBase.sourceMetadata(), s -> published.add(s.sha256()));
@@ -573,7 +565,7 @@ class PsdWatchHubTest {
                     final int attempt = checkAttempts.incrementAndGet();
                     if (attempt == 1) {
                         try {
-                            return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                            return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                         } finally {
                             initialCheckDone.countDown();
                         }
@@ -586,9 +578,8 @@ class PsdWatchHubTest {
                         secondFailureObserved.countDown();
                         throw new IOException("simulated Windows sharing violation 2");
                     }
-                    return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
-                },
-                PsdStableSnapshot::capture)) {
+                    return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
+                })) {
             hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
                 published.add(snapshot.sha256());
                 recoveredPublish.countDown();
@@ -651,15 +642,14 @@ class PsdWatchHubTest {
                     final int attempt = checkAttempts.incrementAndGet();
                     if (attempt == 1) {
                         try {
-                            return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                            return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
                         } finally {
                             initialCheckDone.countDown();
                         }
                     }
                     allFailuresDone.countDown();
                     throw new IOException("persistent unreadable file");
-                },
-                PsdStableSnapshot::capture)) {
+                })) {
             hub.register(
                     allocation,
                     baseline.sha256(),
@@ -687,6 +677,79 @@ class PsdWatchHubTest {
             watchService.awaitTake();
             assertEquals(1 + 1 + PsdWatchHub.MAX_TRANSIENT_IO_RETRIES, checkAttempts.get());
             assertEquals(List.of(), published);
+        }
+    }
+
+    @Test
+    void concurrentModificationDuringSinglePassCaptureRetriesAndPublishesOnceStable() throws Exception {
+        final PsdTemporaryFile allocation = allocation("first");
+        final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation);
+        final FakeWatchService watchService = new FakeWatchService();
+        final AtomicLong clock = new AtomicLong(0L);
+        final AtomicInteger checkAttempts = new AtomicInteger();
+        final CountDownLatch initialCheckDone = new CountDownLatch(1);
+        final CountDownLatch raceTriggered = new CountDownLatch(1);
+        final CountDownLatch recoveredPublish = new CountDownLatch(1);
+        final List<String> published = new CopyOnWriteArrayList<>();
+
+        try (PsdWatchHub hub = new PsdWatchHub(
+                "test.plugin",
+                dir -> watchService,
+                (dir, ws) -> watchService.register(dir),
+                clock::get,
+                PsdWatchHub.DEFAULT_QUIET_WINDOW,
+                Executors.newFixedThreadPool(2),
+                true,
+                (alloc, lastVerified) -> {
+                    final int attempt = checkAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        try {
+                            return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
+                        } finally {
+                            initialCheckDone.countDown();
+                        }
+                    }
+                    if (attempt == 2) {
+                        return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified, () -> {
+                            try {
+                                Files.writeString(alloc.validatedPath(), "mutated-mid-capture-final-bytes");
+                            } catch (IOException e) {
+                                throw new java.io.UncheckedIOException(e);
+                            } finally {
+                                raceTriggered.countDown();
+                            }
+                        });
+                    }
+                    return PsdStableSnapshot.captureIfMetadataChanged(alloc, lastVerified);
+                })) {
+            hub.register(allocation, baseline.sha256(), baseline.sourceMetadata(), snapshot -> {
+                published.add(snapshot.sha256());
+                recoveredPublish.countDown();
+            });
+            awaitLatch(initialCheckDone);
+            watchService.awaitTake();
+
+            final FakeWatchKey key = watchService.keyFor(allocation.validatedDirectory());
+            Files.writeString(allocation.validatedPath(), "save-in-progress");
+            watchService.resetTimedPollLatch();
+            watchService.emit(key, event(StandardWatchEventKinds.ENTRY_MODIFY, Path.of(allocation.fileName())));
+            watchService.awaitTimedPoll();
+
+            // Attempt 2 observes mid-capture concurrent mutation -> requireSame throws IOException and retries.
+            clock.addAndGet(QUIET_NANOS);
+            watchService.resetTimedPollLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(raceTriggered);
+            watchService.awaitTimedPoll();
+            assertEquals(List.of(), published, "half-written snapshot must never be published");
+
+            // Backoff retry (attempt 3) sees stable file and publishes exactly once.
+            clock.addAndGet(PsdWatchHub.retryBackoffNanos(0));
+            watchService.resetTakeLatch();
+            watchService.expirePollTimeout();
+            awaitLatch(recoveredPublish);
+            watchService.awaitTake();
+            assertEquals(List.of(PsdStableSnapshot.digestOf(allocation)), published);
         }
     }
 
