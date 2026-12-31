@@ -603,6 +603,20 @@
         "message": "canvasbreadcrumbbar.ui must not import plugin entrypoint"
       } ]
     },
+    ":plugins:viewport-solo-bar": {
+      "rootPackage": "dev.turboism.plugin.viewportsolobar",
+      "allowedRootFiles": [ "ViewportSoloBarPlugin.java" ],
+      "classifiedSubPackages": [ "model", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "model/",
+        "forbiddenPrefixes": [ "ui/", "ViewportSoloBarPlugin" ],
+        "message": "viewportsolobar.model must stay a headless leaf package without importing ui or plugin entrypoint"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "ViewportSoloBarPlugin" ],
+        "message": "viewportsolobar.ui must not import plugin entrypoint"
+      } ]
+    },
     ":plugins:parameter-lock": {
       "rootPackage": "dev.turboism.plugin.parameterlock",
       "allowedRootFiles": [ "ParameterLockPlugin.java" ],

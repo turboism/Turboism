@@ -905,7 +905,8 @@
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
     ":plugins:webdav-backup": 1000,
-    ":plugins:canvas-breadcrumb-bar": 1000
+    ":plugins:canvas-breadcrumb-bar": 1000,
+    ":plugins:viewport-solo-bar": 1000
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,

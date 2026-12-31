@@ -1,0 +1,60 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.viewport-solo-bar",
+  "name": "Viewport Solo Bar",
+  "version": "0.70.20",
+  "description": "Adds an event-driven solo toggle bar above the modeling canvas with live target counts and Dim/Hide background presets.",
+  "entrypoints": [ "dev.turboism.plugin.viewportsolobar.ViewportSoloBarPlugin" ],
+  "turboismApi": "[0.70.20,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register global solo toggle, target update, and Dim/Hide preset actions and shortcuts."
+  }, {
+    "id": "turboism.ui.toolbar.main.contribute",
+    "scope": "application",
+    "reason": "Mount the declarative viewport solo strip above the modeling canvas."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read active modeling-view solo state and display-control availability."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Update modeling-view solo activation, target object set, mask color, and display controls."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Observe selection changes and read selected model object IDs when entering or updating solo mode."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Observe document switches and closes to refresh or hide the viewport solo strip."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to solo-state, selection, and document lifecycle events for purely event-driven refresh."
+  } ],
+  "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.toolbar.main.contribute" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "solo", "isolate", "viewport", "canvas", "modeling" ],
+  "category": "workflow"
+}
