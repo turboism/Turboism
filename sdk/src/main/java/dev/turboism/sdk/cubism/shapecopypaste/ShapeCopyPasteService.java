@@ -200,15 +200,177 @@ public interface ShapeCopyPasteService {
     }
 
     /**
+     * Mirror reflection axis for headless mirrored-position shape pasting ({@code 5.2.00+}).
+     */
+    @CubismEditor(from = "5.2.00")
+    enum MirrorAxis {
+        /** No mirroring applied. */
+        NONE,
+        /** Reflect coordinates horizontally across the vertical mirror line ({@code x = axisPosition}). */
+        HORIZONTAL,
+        /** Reflect coordinates vertically across the horizontal mirror line ({@code y = axisPosition}). */
+        VERTICAL
+    }
+
+    /**
+     * Immutable selective attribute filter controlling which native Cubism form attributes are
+     * pasted during headless blend paste or mapped paste ({@code 5.2.00+}).
+     *
+     * <p>Each boolean corresponds directly to a native {@code PasteSettingDialog} /
+     * {@code com.live2d.cubism.doc.model.t} property key. Attributes not applicable to a given
+     * {@link ShapeObjectKind} are safely ignored for that object.</p>
+     *
+     * @param positions vertex/control-point positions ({@code POSITIONS}) or rotation deformer origin ({@code ORIGIN})
+     * @param opacity drawable, deformer, part, or alias opacity ({@code OPACITY})
+     * @param drawOrder drawable, part, or alias draw order ({@code DRAW_ORDER})
+     * @param multiplyColor multiply color ({@code COLOR_MULTIPLY})
+     * @param screenColor screen color ({@code COLOR_SCREEN})
+     * @param rotationAngle rotation deformer angle ({@code ANGLE})
+     * @param rotationScale rotation deformer scale ({@code SCALE})
+     * @param artPathWidth ArtPath stroke point width ({@code POINT_WIDTH})
+     * @param artPathColor ArtPath stroke point color ({@code POINT_COLOR})
+     * @param artPathOpacity ArtPath stroke point opacity ({@code POINT_OPACITY})
+     * @param artPathCorner ArtPath stroke point corner flag ({@code POINT_IS_CORNER})
+     */
+    @CubismEditor(from = "5.2.00")
+    record ShapePasteAttributeFilter(
+            boolean positions,
+            boolean opacity,
+            boolean drawOrder,
+            boolean multiplyColor,
+            boolean screenColor,
+            boolean rotationAngle,
+            boolean rotationScale,
+            boolean artPathWidth,
+            boolean artPathColor,
+            boolean artPathOpacity,
+            boolean artPathCorner) {
+
+        private static final ShapePasteAttributeFilter ALL =
+                new ShapePasteAttributeFilter(true, true, true, true, true, true, true, true, true, true, true);
+
+        /**
+         * Returns a filter with every pasteable attribute enabled (default full-attribute paste).
+         *
+         * @return filter enabling all attributes
+         */
+        public static ShapePasteAttributeFilter all() {
+            return ALL;
+        }
+
+        /**
+         * Returns {@code true} when every attribute flag is enabled.
+         *
+         * @return {@code true} if all attributes are enabled
+         */
+        public boolean isAllEnabled() {
+            return positions
+                    && opacity
+                    && drawOrder
+                    && multiplyColor
+                    && screenColor
+                    && rotationAngle
+                    && rotationScale
+                    && artPathWidth
+                    && artPathColor
+                    && artPathOpacity
+                    && artPathCorner;
+        }
+    }
+
+    /**
+     * Immutable mirrored-position pasting configuration for headless shape paste ({@code 5.2.00+}).
+     *
+     * @param enabled whether mirrored-position pasting is enabled
+     * @param axis reflection axis ({@link MirrorAxis#HORIZONTAL} or {@link MirrorAxis#VERTICAL} when enabled)
+     * @param axisPosition finite coordinate of the mirror axis center/offset (default {@code 0.0f})
+     * @param adjustPointOrder whether to reorder warp deformer control points when mirroring
+     * @param reflectAngle whether to reflect rotation deformer angles when mirroring
+     */
+    @CubismEditor(from = "5.2.00")
+    record ShapeMirrorPasteConfig(
+            boolean enabled, MirrorAxis axis, float axisPosition, boolean adjustPointOrder, boolean reflectAngle) {
+
+        private static final ShapeMirrorPasteConfig DISABLED =
+                new ShapeMirrorPasteConfig(false, MirrorAxis.NONE, 0.0f, false, false);
+
+        /**
+         * Validates a mirrored-position paste configuration.
+         *
+         * @param enabled whether mirroring is enabled
+         * @param axis reflection axis
+         * @param axisPosition finite mirror axis center/offset
+         * @param adjustPointOrder whether to adjust warp deformer point order
+         * @param reflectAngle whether to reflect rotation deformer angle
+         */
+        public ShapeMirrorPasteConfig {
+            Objects.requireNonNull(axis, "axis");
+            if (!Float.isFinite(axisPosition)) {
+                throw new IllegalArgumentException("axisPosition must be finite: " + axisPosition);
+            }
+            if (enabled && axis == MirrorAxis.NONE) {
+                throw new IllegalArgumentException("axis must be HORIZONTAL or VERTICAL when mirror is enabled");
+            }
+        }
+
+        /**
+         * Returns a disabled mirror configuration (default non-mirrored paste).
+         *
+         * @return disabled mirror configuration
+         */
+        public static ShapeMirrorPasteConfig disabled() {
+            return DISABLED;
+        }
+
+        /**
+         * Returns {@code true} when mirroring is active and requires native mirror option descriptors.
+         *
+         * @return {@code true} when enabled with a non-{@link MirrorAxis#NONE} axis
+         */
+        public boolean isActive() {
+            return enabled && axis != MirrorAxis.NONE;
+        }
+    }
+
+    /**
      * Request to apply blend paste from a copied shape session onto one or more target objects.
      *
      * @param sessionId session identifier from {@link #copyShapes(List)}
      * @param targetObjectIds ordered non-empty list of target model object IDs
      * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
      * @param overwriteKeyform whether to overwrite existing keyform values
+     * @param attributeFilter selective attribute filter ({@code 5.2.00+} when non-default)
+     * @param mirrorConfig mirrored-position paste configuration ({@code 5.2.00+} when active)
      */
     record ShapeBlendPasteRequest(
-            String sessionId, List<String> targetObjectIds, float blendWeight, boolean overwriteKeyform) {
+            String sessionId,
+            List<String> targetObjectIds,
+            float blendWeight,
+            boolean overwriteKeyform,
+            ShapePasteAttributeFilter attributeFilter,
+            ShapeMirrorPasteConfig mirrorConfig) {
+
+        /**
+         * Backward-compatible constructor defaulting to full-attribute, non-mirrored paste.
+         *
+         * @param sessionId session identifier from {@link #copyShapes(List)}
+         * @param targetObjectIds ordered non-empty list of target model object IDs
+         * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+         * @param overwriteKeyform whether to overwrite existing keyform values
+         */
+        public ShapeBlendPasteRequest(
+                final String sessionId,
+                final List<String> targetObjectIds,
+                final float blendWeight,
+                final boolean overwriteKeyform) {
+            this(
+                    sessionId,
+                    targetObjectIds,
+                    blendWeight,
+                    overwriteKeyform,
+                    ShapePasteAttributeFilter.all(),
+                    ShapeMirrorPasteConfig.disabled());
+        }
 
         /**
          * Validates a blend paste request.
@@ -217,10 +379,14 @@ public interface ShapeCopyPasteService {
          * @param targetObjectIds target model object IDs
          * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
          * @param overwriteKeyform whether to overwrite existing keyform values
+         * @param attributeFilter selective attribute filter
+         * @param mirrorConfig mirrored-position paste configuration
          */
         public ShapeBlendPasteRequest {
             Objects.requireNonNull(sessionId, "sessionId");
             Objects.requireNonNull(targetObjectIds, "targetObjectIds");
+            Objects.requireNonNull(attributeFilter, "attributeFilter");
+            Objects.requireNonNull(mirrorConfig, "mirrorConfig");
             if (sessionId.isBlank()) {
                 throw new IllegalArgumentException("sessionId must not be blank");
             }
@@ -236,6 +402,16 @@ public interface ShapeCopyPasteService {
             if (!Float.isFinite(blendWeight) || blendWeight < 0.0f || blendWeight > 1.0f) {
                 throw new IllegalArgumentException("blendWeight must be finite in [0.0, 1.0]: " + blendWeight);
             }
+        }
+
+        /**
+         * Returns {@code true} when this request specifies non-default attribute filtering or
+         * mirrored-position pasting (requiring Cubism {@code 5.2.00+}).
+         *
+         * @return {@code true} if custom paste option descriptors are required
+         */
+        public boolean usesPasteOptions() {
+            return !attributeFilter.isAllEnabled() || mirrorConfig.isActive();
         }
     }
 
@@ -272,9 +448,38 @@ public interface ShapeCopyPasteService {
      * @param mappings ordered non-empty list of source-to-target object mappings
      * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
      * @param overwriteKeyform whether to overwrite existing keyform values
+     * @param attributeFilter selective attribute filter ({@code 5.2.00+} when non-default)
+     * @param mirrorConfig mirrored-position paste configuration ({@code 5.2.00+} when active)
      */
     record ShapeMappedPasteRequest(
-            String sessionId, List<ShapeMappedPastePair> mappings, float blendWeight, boolean overwriteKeyform) {
+            String sessionId,
+            List<ShapeMappedPastePair> mappings,
+            float blendWeight,
+            boolean overwriteKeyform,
+            ShapePasteAttributeFilter attributeFilter,
+            ShapeMirrorPasteConfig mirrorConfig) {
+
+        /**
+         * Backward-compatible constructor defaulting to full-attribute, non-mirrored paste.
+         *
+         * @param sessionId session identifier from {@link #copyShapes(List)}
+         * @param mappings ordered non-empty list of source-to-target object mappings
+         * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+         * @param overwriteKeyform whether to overwrite existing keyform values
+         */
+        public ShapeMappedPasteRequest(
+                final String sessionId,
+                final List<ShapeMappedPastePair> mappings,
+                final float blendWeight,
+                final boolean overwriteKeyform) {
+            this(
+                    sessionId,
+                    mappings,
+                    blendWeight,
+                    overwriteKeyform,
+                    ShapePasteAttributeFilter.all(),
+                    ShapeMirrorPasteConfig.disabled());
+        }
 
         /**
          * Validates a mapped paste request.
@@ -283,10 +488,14 @@ public interface ShapeCopyPasteService {
          * @param mappings source-to-target mappings
          * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
          * @param overwriteKeyform whether to overwrite existing keyform values
+         * @param attributeFilter selective attribute filter
+         * @param mirrorConfig mirrored-position paste configuration
          */
         public ShapeMappedPasteRequest {
             Objects.requireNonNull(sessionId, "sessionId");
             Objects.requireNonNull(mappings, "mappings");
+            Objects.requireNonNull(attributeFilter, "attributeFilter");
+            Objects.requireNonNull(mirrorConfig, "mirrorConfig");
             if (sessionId.isBlank()) {
                 throw new IllegalArgumentException("sessionId must not be blank");
             }
@@ -297,6 +506,16 @@ public interface ShapeCopyPasteService {
             if (!Float.isFinite(blendWeight) || blendWeight < 0.0f || blendWeight > 1.0f) {
                 throw new IllegalArgumentException("blendWeight must be finite in [0.0, 1.0]: " + blendWeight);
             }
+        }
+
+        /**
+         * Returns {@code true} when this request specifies non-default attribute filtering or
+         * mirrored-position pasting (requiring Cubism {@code 5.2.00+}).
+         *
+         * @return {@code true} if custom paste option descriptors are required
+         */
+        public boolean usesPasteOptions() {
+            return !attributeFilter.isAllEnabled() || mirrorConfig.isActive();
         }
     }
 

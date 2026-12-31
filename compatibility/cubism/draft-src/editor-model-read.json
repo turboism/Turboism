@@ -16854,6 +16854,36 @@
         "versions": "5.2.00-5.3.05",
         "template": 6
       }
+    ],
+    "cubism.editor-model.timeline-effect-bake.singleton": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.timeline-effect-bake.bake-lip-sync": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.timeline-effect-bake.bake-eye-blink": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.attr.clear-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.track-motion-exportable.key-param": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
     ]
   },
   "envelopes": [

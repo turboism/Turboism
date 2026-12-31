@@ -10,20 +10,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import generate_verification_sources as gen  # noqa: E402
-from turboism_dev.manifest_renderer import (  # noqa: E402
+import generate_verification_sources as gen
+from turboism_dev.manifest_renderer import (
     ManifestRenderError,
     manifest_relpaths,
     manifest_specs,
     render_manifest,
     render_slice_catalog,
 )
-from turboism_dev.selector_contract_renderer import (  # noqa: E402
+from turboism_dev.selector_contract_renderer import (
     load_selector_contracts,
     render_selector_contract,
     selector_contract_relpath,
 )
-from turboism_dev.version_sets import shared_version_sets, version_set_methods  # noqa: E402
+from turboism_dev.version_sets import shared_version_sets, version_set_methods
 
 
 def _fake_record(

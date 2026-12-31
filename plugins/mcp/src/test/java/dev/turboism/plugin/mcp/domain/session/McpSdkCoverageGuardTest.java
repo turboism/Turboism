@@ -317,7 +317,7 @@ final class McpSdkCoverageGuardTest {
                         McpMotionSyncDomain.APPLY,
                         Set.of("bake"),
                         McpAnimationDomain.BAKE,
-                        Set.of("animation_physics_bake"),
+                        Set.of("animation_physics_bake", "animation_lip_sync_bake", "animation_eye_blink_bake"),
                         McpSkinningDomain.APPLY,
                         Set.of("apply"),
                         McpSkinningDomain.APPLY_FROM_DEFORM_PATH,

@@ -373,37 +373,12 @@ def check_structural_baseline(
     return errors
 
 
-def validate_repository_matrix(
+def _validate_structure_and_ordering(
     root: Path,
-    matrix_rel: Path = DEFAULT_MATRIX,
-    schema_rel: Path = DEFAULT_SCHEMA,
-    doc_rel: Path = DEFAULT_DOC,
-    settings_rel: Path = DEFAULT_SETTINGS,
-) -> tuple[dict[str, Any] | None, list[str]]:
-    """Run full schema, referential, path, inventory, and algebraic validation."""
+    matrix: dict[str, Any],
+    included_modules: set[str],
+) -> tuple[set[str], list[str], list[str], list[str]]:
     errors: list[str] = []
-    for rel, label in (
-        (schema_rel, "schema"),
-        (matrix_rel, "matrix"),
-        (doc_rel, "doc"),
-        (settings_rel, "settings"),
-    ):
-        if not (root / rel).is_file():
-            errors.append(f"missing required {label} file: {rel.as_posix()}")
-    if errors:
-        return None, errors
-
-    try:
-        schema = json.loads((root / schema_rel).read_text(encoding="utf-8"))
-        matrix = json.loads((root / matrix_rel).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return None, [f"invalid JSON: {exc}"]
-
-    schema_errors = validate_json_schema(matrix, schema)
-    if schema_errors:
-        return matrix, schema_errors
-
-    included_modules = parse_included_modules(root / settings_rel)
     errors.extend(check_structural_baseline(root, matrix["structuralBaseline"], included_modules))
 
     constraint_ids: set[str] = set()
@@ -478,21 +453,28 @@ def validate_repository_matrix(
             errors.append(
                 f"ordering index {item['index']} pairs {item['frId']} with {item['dpId']} (satisfies {dp['satisfiesFrId']})"
             )
+    return constraint_ids, ordered_frs, ordered_dps, errors
 
-    if errors:
-        return matrix, errors
 
+def _validate_grid_and_entries(
+    root: Path,
+    matrix: dict[str, Any],
+    ordered_frs: list[str],
+    ordered_dps: list[str],
+) -> tuple[list[list[str]] | None, dict[str, int], tuple[int, int, int, int], list[str]]:
+    errors: list[str] = []
+    size = len(ordered_frs)
     grid_obj = matrix["grid"]
     if set(grid_obj.keys()) != set(ordered_frs):
         errors.append("grid keys must match ordering.frId exactly")
-        return matrix, errors
+        return None, {}, (0, 0, 0, 0), errors
 
     square_grid: list[list[str]] = []
     for row_idx, fr_id in enumerate(ordered_frs):
         row = grid_obj[fr_id]
         if len(row) != size:
             errors.append(f"grid[{fr_id}] has length {len(row)}, expected {size}")
-            return matrix, errors
+            return None, {}, (0, 0, 0, 0), errors
         for col_idx, cell in enumerate(row):
             if row_idx == col_idx and cell != SYMBOL_DIAGONAL:
                 errors.append(
@@ -577,7 +559,23 @@ def validate_repository_matrix(
                             upper_obs += 1
                         else:
                             upper_hyp += 1
+    return square_grid, dp_pos, (lower_obs, lower_hyp, upper_obs, upper_hyp), errors
 
+
+def _validate_analysis_process_and_doc(
+    root: Path,
+    matrix: dict[str, Any],
+    square_grid: list[list[str]],
+    ordered_frs: list[str],
+    ordered_dps: list[str],
+    dp_pos: dict[str, int],
+    effect_counts: tuple[int, int, int, int],
+    constraint_ids: set[str],
+    matrix_rel: Path,
+    doc_rel: Path,
+) -> list[str]:
+    errors: list[str] = []
+    lower_obs, lower_hyp, upper_obs, upper_hyp = effect_counts
     pair_labels = [f"{fr}/{dp}" for fr, dp in zip(ordered_frs, ordered_dps, strict=False)]
     obs_class, overall_class, obs_sccs, pot_sccs, counts = classify_square_grid(
         square_grid, pair_labels
@@ -694,7 +692,68 @@ def validate_repository_matrix(
     for token in sorted(required_doc_tokens):
         if token not in doc_text:
             errors.append(f"{doc_rel.as_posix()} omits required identifier {token!r}")
+    return errors
 
+
+def validate_repository_matrix(
+    root: Path,
+    matrix_rel: Path = DEFAULT_MATRIX,
+    schema_rel: Path = DEFAULT_SCHEMA,
+    doc_rel: Path = DEFAULT_DOC,
+    settings_rel: Path = DEFAULT_SETTINGS,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Run full schema, referential, path, inventory, and algebraic validation."""
+    errors: list[str] = []
+    for rel, label in (
+        (schema_rel, "schema"),
+        (matrix_rel, "matrix"),
+        (doc_rel, "doc"),
+        (settings_rel, "settings"),
+    ):
+        if not (root / rel).is_file():
+            errors.append(f"missing required {label} file: {rel.as_posix()}")
+    if errors:
+        return None, errors
+
+    try:
+        schema = json.loads((root / schema_rel).read_text(encoding="utf-8"))
+        matrix = json.loads((root / matrix_rel).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return None, [f"invalid JSON: {exc}"]
+
+    schema_errors = validate_json_schema(matrix, schema)
+    if schema_errors:
+        return matrix, schema_errors
+
+    included_modules = parse_included_modules(root / settings_rel)
+    constraint_ids, ordered_frs, ordered_dps, structure_errors = _validate_structure_and_ordering(
+        root, matrix, included_modules
+    )
+    errors.extend(structure_errors)
+    if errors:
+        return matrix, errors
+
+    square_grid, dp_pos, effect_counts, grid_errors = _validate_grid_and_entries(
+        root, matrix, ordered_frs, ordered_dps
+    )
+    errors.extend(grid_errors)
+    if square_grid is None:
+        return matrix, errors
+
+    errors.extend(
+        _validate_analysis_process_and_doc(
+            root,
+            matrix,
+            square_grid,
+            ordered_frs,
+            ordered_dps,
+            dp_pos,
+            effect_counts,
+            constraint_ids,
+            matrix_rel,
+            doc_rel,
+        )
+    )
     return matrix, errors
 
 

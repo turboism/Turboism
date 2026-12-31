@@ -290,6 +290,23 @@ public final class HostMemberVerifier {
             }
         }
 
+        /**
+         * Verifies that {@code internalName} exists and carries the {@code final} modifier.
+         *
+         * @param internalName JVM internal name of the class
+         * @param errorPrefix prefix for the exception message when the invariant fails
+         * @throws IOException when reading class bytes fails
+         * @throws IllegalStateException when the class is missing or not final
+         */
+        public void requireFinal(final String internalName, final String errorPrefix) throws IOException {
+            Objects.requireNonNull(internalName, "internalName");
+            Objects.requireNonNull(errorPrefix, "errorPrefix");
+            final StaticSelectorVerifier.ClassMetadata members = inspect(internalName);
+            if (members == null || (members.accessFlags() & Modifier.FINAL) == 0) {
+                throw new IllegalStateException(errorPrefix + toBinaryName(internalName));
+            }
+        }
+
         private StaticSelectorVerifier.ClassMetadata inspect(final String internalName) throws IOException {
             if (cache.containsKey(internalName)) {
                 return cache.get(internalName);

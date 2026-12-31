@@ -846,6 +846,14 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             }
             final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(context.instrumentation());
             owners.addAll(fresh.select(binaryNames, context.hostLoader()));
+            for (final String binaryName : binaryNames) {
+                for (final Class<?> candidate : fresh.named(binaryName)) {
+                    final ClassLoader candidateLoader = candidate.getClassLoader();
+                    if (candidateLoader == null || candidateLoader == ClassLoader.getPlatformClassLoader()) {
+                        owners.add(candidate);
+                    }
+                }
+            }
         }
         return owners;
     }

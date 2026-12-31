@@ -143,6 +143,7 @@ def assert_legacy_config_migration(jar, payload_plugins):
 
 
 def assert_config_merge(jar, payload_plugins):
+    """Verify Lite upgrade merges disabledPlugins while preserving unrelated config fields."""
     unrelated = "dev.turboism.plugin.other"
     base = tempfile.mkdtemp(prefix="turboism-merge ")
     target = os.path.join(base, "home")
@@ -382,6 +383,7 @@ def assert_size_boundary(jar, payload_plugins):
 
 
 def assert_fail_closed(jar, name, setup, expect_rc_nonzero=True):
+    """Verify an invalid existing config.json aborts installation without mutating the source."""
     base = tempfile.mkdtemp(prefix=f"turboism-fail-{name} ")
     target = os.path.join(base, "home")
     os.makedirs(target)
@@ -420,6 +422,7 @@ def assert_fail_closed(jar, name, setup, expect_rc_nonzero=True):
 
 
 def assert_install_home_symlink_rejected(jar):
+    """Verify installation rejects a symlinked target home without touching its destination."""
     base = tempfile.mkdtemp(prefix="turboism-home-link ")
     outside = os.path.join(base, "outside")
     target = os.path.join(base, "home")

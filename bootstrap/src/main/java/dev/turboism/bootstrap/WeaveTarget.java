@@ -225,6 +225,25 @@ public record WeaveTarget(
     }
 
     /**
+     * A registration-only guard transformer scoped to an explicit set of observed JVM internal class
+     * names without loading those classes: none are added to {@code retransformClasses}, while
+     * {@link HookInstrumentation} routes only those exact internal class names to {@code transformer}.
+     *
+     * @param transformer the guard transformer
+     * @param observedInternalNames non-empty collection of exact JVM internal class names
+     * @return a target that joins exact-routed registration without joining retransformation
+     */
+    public static WeaveTarget registeredOnlyInternalNames(
+            final ClassFileTransformer transformer, final Collection<String> observedInternalNames) {
+        Objects.requireNonNull(transformer, "transformer");
+        Objects.requireNonNull(observedInternalNames, "observedInternalNames");
+        if (observedInternalNames.isEmpty()) {
+            throw new IllegalArgumentException("observedInternalNames must not be empty");
+        }
+        return new WeaveTarget(null, null, transformer, -1, () -> 0, () -> null, Set.copyOf(observedInternalNames));
+    }
+
+    /**
      * @param type a loaded class
      * @return its internal name
      */

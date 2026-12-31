@@ -10,6 +10,7 @@ REPO = Path(__file__).resolve().parents[4]
 
 
 def props(path):
+    """Parse a Latin-1 Java properties file into a key/value dictionary."""
     out = {}
     for line in path.read_text(encoding="latin-1").splitlines():
         if line and not line.startswith("#") and "=" in line:
@@ -19,6 +20,7 @@ def props(path):
 
 
 def main(args):
+    """Execute sequential screening cases and verify shared correctness witnesses."""
     root = Path(args.root)
     expected = props(root / "control-s3/home/state/texture-upload/experiment-verify.properties")
     for case in args.cases:

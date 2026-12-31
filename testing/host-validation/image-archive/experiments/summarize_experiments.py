@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 def props(path):
+    """Parse a Latin-1 Java properties file into a key/value dictionary."""
     return dict(
         line.split("=", 1)
         for line in path.read_text(encoding="latin-1").splitlines()
@@ -17,6 +18,7 @@ def props(path):
 
 
 def row(path):
+    """Extract a normalized timing and witness summary row for one experiment run."""
     e = json.loads((path / "envelope.json").read_text(encoding="utf-8"))
     base = {
         "runId": path.name,
@@ -70,6 +72,7 @@ def row(path):
 
 
 def summarize(root, output):
+    """Aggregate experiment runs into CSV tables and cohort-isolated screening receipts."""
     rows = [row(p.parent) for p in sorted(root.glob("*/envelope.json"))]
     passed = [r for r in rows if r["status"] == "PASS"]
     for key in ("thumbnailSha256", "archiveSha256"):

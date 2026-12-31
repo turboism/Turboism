@@ -31,6 +31,7 @@ WINDOWS_HOST = "nt"
 
 
 def digest(path: Path) -> str:
+    """Return the hex SHA-256 digest of ``path``."""
     result = hashlib.sha256()
     with path.open("rb") as source:
         for block in iter(lambda: source.read(1024 * 1024), b""):
@@ -52,6 +53,7 @@ def payload_upgrade_test() -> None:
         plugin_id = "dev.turboism.plugin.model-import-3d"
 
         def jar(path: Path, identity: str, content: str) -> None:
+            """Create a minimal synthetic plugin JAR with ``plugin.json`` and marker content."""
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr(
                     "META-INF/turboism/plugin.json",
@@ -73,6 +75,7 @@ def payload_upgrade_test() -> None:
         manifest.write_text(digest(current) + "  plugins/model-import-3d.jar\n")
 
         def invoke(*extra: str, success: bool = True) -> subprocess.CompletedProcess:
+            """Run ``install-jar-payload.ps1`` against the temporary staging tree and assert status."""
             result = subprocess.run(
                 [
                     powershell,
@@ -146,6 +149,7 @@ def payload_upgrade_test() -> None:
 
 
 def production_blocks() -> tuple[str, str]:
+    """Extract the two embedded Python blocks (generator and ZIP builder) from ``assemble-release.sh``."""
     text = (PACKAGE / "assemble-release.sh").read_text(encoding="utf-8")
     blocks = [part.split("\nPYEOF", 1)[0] for part in text.split("<<'PYEOF'\n")[1:]]
     assert len(blocks) == 2, "release generator and ZIP builder must remain explicit"
@@ -153,6 +157,7 @@ def production_blocks() -> tuple[str, str]:
 
 
 def generate(stage: Path, work: Path, verification: Path | None = None) -> tuple[Path, Path]:
+    """Run the embedded plugin-sections generator block against ``stage``."""
     generated = work / "generated"
     generated.mkdir(parents=True, exist_ok=True)
     sections = work / "plugin-sections.nsh"
@@ -188,6 +193,7 @@ def assert_compile_sources(generated: Path) -> None:
 
 
 def synthetic_test() -> None:
+    """Verify plugin-sections generation, ZIP packaging, and forbidden-JAR rejection on a synthetic stage."""
     with tempfile.TemporaryDirectory(prefix="turboism-packaging-test-") as temp:
         work = Path(temp)
         stage = work / "stage"
@@ -315,6 +321,7 @@ def synthetic_test() -> None:
 
 
 def repack(source: Path, output: Path, version: str) -> None:
+    """Repackage an existing staging directory using current installer scripts and EULA assets."""
     source = source.resolve()
     output = output.resolve()
     if output.exists():

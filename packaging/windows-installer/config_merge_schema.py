@@ -17,6 +17,7 @@ EXCLUDED = {"demo", "parameter", "project-inspector"}
 
 
 def check(name, cond, detail=""):
+    """Assert a config-merge schema verification condition or exit with status 1."""
     if not cond:
         print(f"FAIL: {name} {detail}")
         sys.exit(1)
@@ -253,11 +254,13 @@ MEMORY_PROFILES = {"system", "balanced4g", "balanced4gFastSoft"}
 
 
 def require_string_array(value, name):
+    """Validate that ``value`` is a list of strings or raise ``ValueError``."""
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
         raise ValueError(f"{name} must be an array of strings")
 
 
 def validate_v1(doc):
+    """Strictly validate a runtime ``config.json`` v1 document and return it."""
     if not isinstance(doc, dict):
         raise ValueError("runtime config root must be an object")
     unknown = set(doc) - V1_FIELDS
@@ -515,6 +518,7 @@ def _optimization_defaults_version(doc):
 
 
 def migrate_optimization_defaults(doc):
+    """Upgrade legacy optimization defaults in ``doc`` in place and return whether it changed."""
     if not isinstance(doc, dict):
         return False
     version = _optimization_defaults_version(doc)
@@ -552,6 +556,7 @@ def migrate_optimization_defaults(doc):
 
 
 def desired_disabled(doc, mode="full", unchecked=None, bundled_ids=BUNDLED_IDS):
+    """Compute the sorted ``disabledPlugins`` list for an installer ``mode`` and selection."""
     existing = list(doc.get("disabledPlugins", []))
     require_string_array(existing, "disabledPlugins")
     requested = set(unchecked or [])
@@ -646,6 +651,7 @@ def uninstall_statements():
 
 
 def find_stmt(texts, pred):
+    """Return the index of the first statement in ``texts`` matching ``pred``, or ``None``."""
     for i, t in enumerate(texts):
         if pred(t):
             return i

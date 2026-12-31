@@ -18,10 +18,10 @@ for _entry in (str(PREVIEW), str(SCRIPTS)):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-import campaign_wave_runner as wave  # noqa: E402
-import compat_matrix  # noqa: E402
-import host_validation as scheduler  # noqa: E402
-import sync_campaign_ledger as ledger_sync  # noqa: E402
+import campaign_wave_runner as wave
+import compat_matrix
+import host_validation as scheduler
+import sync_campaign_ledger as ledger_sync
 
 PR883_SMOKE_TASKS = frozenset(
     {
