@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import static dev.turboism.adapter.cubism.modeling.NativeModelingPointProjector.*;
-import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -17,6 +16,7 @@ import java.util.function.BooleanSupplier;
 /** One release-time native selection-only transaction; object selections and foreign point types are retained. */
 final class NativeModelingPointSelectionAdapter {
     private final VerifiedMemberResolver resolver;
+    private final GeneratedModelingSelectionCallSites sharedHandles;
     private final NativeModelingToolSessionResolver sessions;
     private final NativeModelingToolSessionResolver.Identity identity;
     private final BooleanSupplier leaseCurrent;
@@ -26,7 +26,17 @@ final class NativeModelingPointSelectionAdapter {
             NativeModelingToolSessionResolver sessions,
             NativeModelingToolSessionResolver.Identity identity,
             BooleanSupplier leaseCurrent) {
+        this(resolver, null, sessions, identity, leaseCurrent);
+    }
+
+    NativeModelingPointSelectionAdapter(
+            VerifiedMemberResolver resolver,
+            GeneratedModelingSelectionCallSites sharedHandles,
+            NativeModelingToolSessionResolver sessions,
+            NativeModelingToolSessionResolver.Identity identity,
+            BooleanSupplier leaseCurrent) {
         this.resolver = resolver;
+        this.sharedHandles = sharedHandles;
         this.sessions = sessions;
         this.identity = identity;
         this.leaseCurrent = leaseCurrent;
@@ -37,11 +47,34 @@ final class NativeModelingPointSelectionAdapter {
     }
 
     boolean current(Snapshot snapshot) {
-        return sessionActive() && (snapshot == null || snapshot.sameTargets(capture(resolver, identity)));
+        if (!sessionActive()) return false;
+        if (snapshot == null) return true;
+        if (sharedHandles != null) {
+            return NativeModelingPointProjector.matchesCurrentTargets(sharedHandles, identity, snapshot);
+        }
+        try (GeneratedModelingSelectionCallSites handles = GeneratedModelingSelectionCallSites.bind(resolver)) {
+            return NativeModelingPointProjector.matchesCurrentTargets(handles, identity, snapshot);
+        }
     }
 
     void commit(Snapshot snapshot, List<Integer> ordinals, SelectionMode mode) {
-        if (snapshot == null || !current(snapshot)) {
+        if (sharedHandles != null) {
+            commitWithHandles(sharedHandles, snapshot, ordinals, mode);
+            return;
+        }
+        try (GeneratedModelingSelectionCallSites handles = GeneratedModelingSelectionCallSites.bind(resolver)) {
+            commitWithHandles(handles, snapshot, ordinals, mode);
+        }
+    }
+
+    private void commitWithHandles(
+            GeneratedModelingSelectionCallSites handles,
+            Snapshot snapshot,
+            List<Integer> ordinals,
+            SelectionMode mode) {
+        if (snapshot == null
+                || !sessionActive()
+                || !NativeModelingPointProjector.matchesCurrentTargets(handles, identity, snapshot)) {
             throw new IllegalStateException("ordinary brush target snapshot is stale");
         }
         if (ordinals.isEmpty()) return;
@@ -53,26 +86,26 @@ final class NativeModelingPointSelectionAdapter {
             final Candidate point = snapshot.candidates().get(ordinal);
             requested.put(point.key(), point);
         }
-        final Map<Key, Selected> before = read(snapshot);
+        final Map<Key, Selected> before = read(handles, snapshot);
         final Set<Key> expected = expected(before.keySet(), requested.keySet(), mode);
         if (expected.equals(before.keySet())) return;
-        if (modeEditing()) {
+        if (modeEditing(handles)) {
             throw new IllegalStateException("another native edit is already in progress");
         }
         // A selection-only GroupUndo follows native ordinary selection history. No model edit,
         // parameter, geometric undo payload or plugin edit session/UI lock is opened.
-        final Object undo = resolver.invoke(BEGIN_EDIT, identity.mode(), "Selection Brush");
+        final Object undo = handles.beginEdit().invoke(identity.mode(), "Selection Brush");
         boolean editing = true;
         try {
-            resolver.invoke(SELECTION_UNDO, undo);
-            if (!sessionActive() || !modeEditing()) {
+            handles.selectionUndo().invoke(undo);
+            if (!sessionActive() || !modeEditing(handles)) {
                 throw new IllegalStateException("ordinary brush target changed while beginning selection");
             }
             for (Map.Entry<Key, Selected> entry : before.entrySet()) {
                 requireLease();
                 if (!expected.contains(entry.getKey())) {
                     if (!Boolean.TRUE.equals(
-                            resolver.invoke(POINT_REMOVE, entry.getValue().selector, entry.getValue().ref))) {
+                            handles.pointRemove().invoke(entry.getValue().selector, entry.getValue().ref))) {
                         throw new IllegalStateException("native point selector rejected removal");
                     }
                 }
@@ -83,17 +116,17 @@ final class NativeModelingPointSelectionAdapter {
                 final Candidate candidate = requested.get(key);
                 final Object pointSelector = snapshot.selectorFor(key.owner);
                 if (!Boolean.TRUE.equals(
-                        resolver.invoke(POINT_ADD_WEIGHTED, pointSelector, candidate.ref(), 1.0f, true))) {
+                        handles.pointAddWeighted().invoke(pointSelector, candidate.ref(), 1.0f, true))) {
                     throw new IllegalStateException("native point selector rejected addition");
                 }
             }
             requireLease();
-            refresh();
-            if (!sessionActive() || !read(snapshot).keySet().equals(expected)) {
+            refresh(handles);
+            if (!sessionActive() || !read(handles, snapshot).keySet().equals(expected)) {
                 throw new IllegalStateException("native point selection readback did not match the requested result");
             }
             // Native endEdit's first argument is isCancel, not isCommit.
-            resolver.invoke(END_EDIT, identity.mode(), false, null);
+            handles.endEdit().invoke(identity.mode(), false, null);
             editing = false;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: nested restore runs before rethrow with fatal error prioritized
@@ -101,9 +134,9 @@ final class NativeModelingPointSelectionAdapter {
             // Never restore old point refs into a replacement document/mode/model.
             if (editing && sessions.isCurrent(identity)) {
                 try {
-                    restore(snapshot, before);
-                    resolver.invoke(END_EDIT, identity.mode(), true, null);
-                    refresh();
+                    restore(handles, snapshot, before);
+                    handles.endEdit().invoke(identity.mode(), true, null);
+                    refresh(handles);
                 } catch (RuntimeException | Error cleanup) {
                     // @containment-exempt: cleanup failure merged, prioritizing fatal error
                     toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
@@ -113,16 +146,16 @@ final class NativeModelingPointSelectionAdapter {
         }
     }
 
-    private Map<Key, Selected> read(Snapshot snapshot) {
+    private Map<Key, Selected> read(GeneratedModelingSelectionCallSites handles, Snapshot snapshot) {
         final Map<Key, Selected> selected = new LinkedHashMap<>();
         for (Owner owner : snapshot.owners()) {
-            for (Object ref : list(resolver.invoke(POINTS, owner.pointSelector()))) {
-                final Key key = key(resolver, ref);
+            for (Object ref : list(handles.points().invoke(owner.pointSelector()))) {
+                final Key key = key(handles, ref);
                 if (key == null) continue;
                 if (key.owner != owner.source())
                     throw new IllegalStateException("native selected point has foreign ownership");
                 final float weight =
-                        ((Number) resolver.invoke(POINT_WEIGHT, owner.pointSelector(), ref, 1.0f)).floatValue();
+                        ((Number) handles.pointWeight().invoke(owner.pointSelector(), ref, 1.0f)).floatValue();
                 if (!Float.isFinite(weight))
                     throw new IllegalStateException("native selected point weight is not finite");
                 selected.put(key, new Selected(owner.pointSelector(), ref, weight));
@@ -131,27 +164,27 @@ final class NativeModelingPointSelectionAdapter {
         return selected;
     }
 
-    private void restore(Snapshot snapshot, Map<Key, Selected> before) {
-        for (Selected point : new ArrayList<>(read(snapshot).values())) {
-            resolver.invoke(POINT_REMOVE, point.selector, point.ref);
+    private void restore(GeneratedModelingSelectionCallSites handles, Snapshot snapshot, Map<Key, Selected> before) {
+        for (Selected point : new ArrayList<>(read(handles, snapshot).values())) {
+            handles.pointRemove().invoke(point.selector, point.ref);
         }
         for (Selected point : before.values()) {
-            resolver.invoke(POINT_ADD_WEIGHTED, point.selector, point.ref, point.weight, true);
+            handles.pointAddWeighted().invoke(point.selector, point.ref, point.weight, true);
         }
     }
 
-    private void refresh() {
+    private void refresh(GeneratedModelingSelectionCallSites handles) {
         // Native rectangle/lasso release invalidates this separate UI cache. Publishing
         // object GUIDs alone leaves its old corners intact; setDirty does not dirty the model.
-        final Object boundingBox = resolver.invoke(SELECTOR_BOUNDING_BOX, identity.selector());
-        resolver.invoke(BOUNDING_BOX_DIRTY, boundingBox);
-        final Object manager = resolver.invoke(UPDATE_MANAGER, identity.pack());
-        resolver.invoke(SELECTION_REFRESH, manager, identity.component(), true, false, false);
+        final Object boundingBox = handles.selectorBoundingBox().invoke(identity.selector());
+        handles.boundingBoxDirty().invoke(boundingBox);
+        final Object manager = handles.updateManager().invoke(identity.pack());
+        handles.selectionRefresh().invoke(manager, identity.component(), true, false, false);
         identity.component().repaint();
     }
 
-    private boolean modeEditing() {
-        return Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()));
+    private boolean modeEditing(GeneratedModelingSelectionCallSites handles) {
+        return Boolean.TRUE.equals(handles.modeEditing().invoke(identity.mode()));
     }
 
     private void requireLease() {
