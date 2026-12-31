@@ -23,6 +23,12 @@ public final class JavaSourceScan {
 
     private static final String RUNTIME_MAIN = "runtime/src/main/";
     private static final String RUNTIME_JAVA = RUNTIME_MAIN + "java/dev/turboism/";
+    private static final String RUNTIME_TOOLING = "runtime/src/tooling/";
+    private static final String RUNTIME_ENV_PREFIX = RUNTIME_JAVA + "runtime/env/";
+    private static final String RUNTIME_CORE_IO_PREFIX = RUNTIME_JAVA + "core/io/";
+    private static final Pattern RAW_ATOMIC_MOVE = Pattern.compile("\\bStandardCopyOption\\s*\\.\\s*ATOMIC_MOVE\\b");
+    private static final Pattern STATIC_IMPORT_ATOMIC_MOVE = Pattern.compile(
+            "\\bimport\\s+static\\s+java\\s*\\.\\s*nio\\s*\\.\\s*file\\s*\\.\\s*StandardCopyOption\\s*\\.\\s*(?:ATOMIC_MOVE|\\*)\\s*;");
     private static final String BOOTSTRAP_JAVA = "bootstrap/src/main/java/";
     private static final String HOST_DOTTED_PREFIX = "com.live2d";
     private static final String HOST_RESOURCE_PREFIX = "com/live2d";
@@ -263,6 +269,86 @@ public final class JavaSourceScan {
                 violations.add("Forbidden runtime construction '" + construction.token() + "' in " + path + ":" + line
                         + ": " + construction.message());
             }
+        }
+        return violations;
+    }
+
+    /**
+     * Rejects direct {@code "os.name"} property reads inside {@code runtime/src/main/java} outside
+     * {@code dev.turboism.runtime.env}.
+     *
+     * <p>Matches string literals in non-comment code so both direct
+     * {@code System.getProperty("os.name", ...)} calls and constant indirections are caught while
+     * Javadoc mentions remain legal.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden {@code os.name} literal, in source order
+     */
+    public static List<String> directOsNameReads(SourceFile file) {
+        String path = file.relativePath().replace('\\', '/');
+        if (!path.startsWith(RUNTIME_JAVA) || path.startsWith(RUNTIME_ENV_PREFIX)) {
+            return List.of();
+        }
+        String source = String.join("\n", file.lines());
+        Matcher tokens = JAVA_LITERAL.matcher(source);
+        List<String> violations = new ArrayList<>();
+        while (tokens.find()) {
+            String literal = tokens.group(1);
+            if ("\"os.name\"".equals(literal)) {
+                long line = source.substring(0, tokens.start())
+                                .chars()
+                                .filter(c -> c == '\n')
+                                .count()
+                        + 1;
+                violations.add("Forbidden direct os.name read in " + path + ":" + line
+                        + ": use dev.turboism.runtime.env.HostOperatingSystem");
+            }
+        }
+        return violations;
+    }
+
+    /**
+     * Rejects raw {@code StandardCopyOption.ATOMIC_MOVE} references inside
+     * {@code runtime/src/main/java} and {@code runtime/src/tooling/java} outside
+     * {@code dev.turboism.core.io}.
+     *
+     * <p>Comments and string literals are stripped first so Javadoc mentions remain legal.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden {@code ATOMIC_MOVE} reference, in source order
+     */
+    public static List<String> rawAtomicMoveCalls(SourceFile file) {
+        String path = file.relativePath().replace('\\', '/');
+        boolean inRuntimeSources = path.startsWith(RUNTIME_MAIN) || path.startsWith(RUNTIME_TOOLING);
+        if (!inRuntimeSources || path.startsWith(RUNTIME_CORE_IO_PREFIX)) {
+            return List.of();
+        }
+        String source = stripCommentsAndStrings(String.join("\n", file.lines()));
+        List<String> violations = new ArrayList<>();
+        Matcher staticMatch = STATIC_IMPORT_ATOMIC_MOVE.matcher(source);
+        java.util.Set<Long> staticImportLines = new java.util.HashSet<>();
+        while (staticMatch.find()) {
+            long line = source.substring(0, staticMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            staticImportLines.add(line);
+            violations.add("Forbidden static import of StandardCopyOption.ATOMIC_MOVE in " + path + ":" + line
+                    + ": route atomic file replacement through dev.turboism.core.io.DurableFile or AtomicMoves");
+        }
+        Matcher rawMatch = RAW_ATOMIC_MOVE.matcher(source);
+        while (rawMatch.find()) {
+            long line = source.substring(0, rawMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            if (staticImportLines.contains(line)) {
+                continue;
+            }
+            violations.add("Forbidden raw StandardCopyOption.ATOMIC_MOVE in " + path + ":" + line
+                    + ": route atomic file replacement through dev.turboism.core.io.DurableFile or AtomicMoves");
         }
         return violations;
     }

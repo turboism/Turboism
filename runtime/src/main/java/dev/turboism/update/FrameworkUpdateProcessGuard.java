@@ -1,6 +1,7 @@
 package dev.turboism.update;
 
 import dev.turboism.core.io.TempFiles;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +16,7 @@ final class FrameworkUpdateProcessGuard {
 
     static boolean inUse(final Path root) throws IOException, InterruptedException {
         final Path agent = root.toAbsolutePath().normalize().resolve("turboism-agent.jar");
-        if (System.getProperty("os.name", "").startsWith("Windows")) return windows(agent);
+        if (HostOperatingSystem.isWindows()) return windows(agent);
         try (var processes = ProcessHandle.allProcesses()) {
             return processes
                     .filter(p -> p.pid() != ProcessHandle.current().pid() && p.isAlive())

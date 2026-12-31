@@ -1,0 +1,119 @@
+{
+  "format": "turboism.selector-contracts/v1",
+  "contracts": [ {
+    "className": "CoreMocInfoSelectorContract",
+    "javadoc": "Exact additive selector contract for Cubism Core MOC metadata reads. <p>Evidence (exact public class-file observation, Cubism 5.2.03 and 5.3.02):</p> <ul> <li>{@code com.live2d.sdk.cubism.core.CubismModel.getMoc()} exists in both 5.2.03 and 5.3.02 ({@code ()Lcom/live2d/sdk/cubism/core/CubismMoc;}).</li> <li>{@code com.live2d.sdk.cubism.core.CubismMoc.getMocVersion()} exists in 5.3.02 only ({@code ()I}); it is absent from the 5.2.03 public surface, so the 5.2 profile can never authorize this capability and fails closed.</li> <li>MOC byte-level consistency ({@code Live2DCubismCore.hasMocConsistency}) is not reachable from a borrowed {@code CubismModel} (no public byte accessor), so consistency is reported as {@code UNKNOWN}.</li> </ul>",
+    "constants": [ {
+      "name": "ADAPTER_SLICE_ID",
+      "type": "String",
+      "javadoc": "Adapter slice identifier for this verification contract.",
+      "value": "adapter.core-model.readonly"
+    }, {
+      "name": "CAPABILITY_ID",
+      "type": "String",
+      "javadoc": "Capability identifier governed by this verification contract.",
+      "value": "cubism.core.moc-info.read"
+    }, {
+      "name": "MODEL_GET_MOC",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MODEL_GET_MOC}.",
+      "value": "cubism.core.model.get-moc"
+    }, {
+      "name": "MOC_CLASS",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_CLASS}.",
+      "value": "cubism.core.moc.class"
+    }, {
+      "name": "MOC_GET_MOC_VERSION",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_GET_MOC_VERSION}.",
+      "value": "cubism.core.moc.get-moc-version"
+    }, {
+      "name": "REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Aliases for profiles that can expose the MOC version read (5.3.02 only).",
+      "items": [ {
+        "ref": "MODEL_GET_MOC"
+      }, {
+        "ref": "MOC_CLASS"
+      }, {
+        "ref": "MOC_GET_MOC_VERSION"
+      } ]
+    } ]
+  }, {
+    "className": "OwnedMocSelectorContract",
+    "javadoc": "Exact additive selector contract for the owned-Moc workflow (plugin-owned Core models built from {@code .moc3} bytes). <p>Evidence (exact public class-file observation, Cubism 5.2.03 and 5.3.02):</p> <ul> <li>{@code com.live2d.sdk.cubism.core.CubismMoc.instantiate(byte[])} exists in both 5.2.03 and 5.3.02 as a public static method ({@code ([B)Lcom/live2d/sdk/cubism/core/CubismMoc;}).</li> <li>{@code CubismMoc.instantiateModel()} ({@code ()Lcom/live2d/sdk/cubism/core/CubismModel;}) exists in both versions.</li> <li>{@code CubismMoc.getNativeHandle()} ({@code ()J}) and {@code CubismMoc.close()} ({@code ()V}) exist in both versions.</li> <li>{@code CubismModel.getNativeHandle()} ({@code ()J}), {@code CubismModel.update()} ({@code ()V}), and {@code CubismModel.close()} ({@code ()V}) exist in both versions.</li> <li>{@code CubismMoc.getMocVersion()} exists in 5.3.02 only; the owned-Moc loader uses the byte-level {@code Live2DCubismCore.getMocVersion(byte[])} instead (present in both versions), so this contract needs no version-specific alias and the 5.2 profile never fails closed on version reads.</li> </ul> <p>This feature contract is promoted into the generated {@link CorePublicApiSelectorContract} roster under the {@code OWNED_MOC} role so the verified Core record carries the lifecycle evidence into provider admission. The role keeps the aliases out of the structural-read call-site table: they are bound and invoked through {@link CorePublicApiProvider} owned-Moc operations instead, and feature admission is still checked with {@link VerifiedMemberResolver#authorizesFeature}.</p>",
+    "constants": [ {
+      "name": "ADAPTER_SLICE_ID",
+      "type": "String",
+      "javadoc": "Adapter slice identifier for this verification contract.",
+      "value": "adapter.core-model.readonly"
+    }, {
+      "name": "CAPABILITY_ID",
+      "type": "String",
+      "javadoc": "Capability identifier governed by this verification contract.",
+      "value": "cubism.core.owned-moc.read"
+    }, {
+      "name": "MOC_CLASS",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_CLASS}.",
+      "value": "cubism.core.moc.class"
+    }, {
+      "name": "MOC_INSTANTIATE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_INSTANTIATE}.",
+      "value": "cubism.core.moc.instantiate"
+    }, {
+      "name": "MOC_INSTANTIATE_MODEL",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_INSTANTIATE_MODEL}.",
+      "value": "cubism.core.moc.instantiate-model"
+    }, {
+      "name": "MOC_GET_NATIVE_HANDLE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_GET_NATIVE_HANDLE}.",
+      "value": "cubism.core.moc.get-native-handle"
+    }, {
+      "name": "MOC_CLOSE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MOC_CLOSE}.",
+      "value": "cubism.core.moc.close"
+    }, {
+      "name": "MODEL_GET_NATIVE_HANDLE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MODEL_GET_NATIVE_HANDLE}.",
+      "value": "cubism.core.model.get-native-handle"
+    }, {
+      "name": "MODEL_UPDATE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MODEL_UPDATE}.",
+      "value": "cubism.core.model.update"
+    }, {
+      "name": "MODEL_CLOSE",
+      "type": "String",
+      "javadoc": "Verification contract constant {@code MODEL_CLOSE}.",
+      "value": "cubism.core.model.close"
+    }, {
+      "name": "REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Aliases required for both reviewed artifact profiles.",
+      "items": [ {
+        "ref": "MOC_CLASS"
+      }, {
+        "ref": "MOC_INSTANTIATE"
+      }, {
+        "ref": "MOC_INSTANTIATE_MODEL"
+      }, {
+        "ref": "MOC_GET_NATIVE_HANDLE"
+      }, {
+        "ref": "MOC_CLOSE"
+      }, {
+        "ref": "MODEL_GET_NATIVE_HANDLE"
+      }, {
+        "ref": "MODEL_UPDATE"
+      }, {
+        "ref": "MODEL_CLOSE"
+      } ]
+    } ]
+  } ]
+}

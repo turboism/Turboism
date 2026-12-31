@@ -132,6 +132,8 @@ JAVADOC_KIND_TO_RULE = {
     "field": "javadoc-members",
     "param": "javadoc-tags",
     "return": "javadoc-tags",
+    "deprecated": "javadoc-tags",
+    "deprecated-since": "javadoc-tags",
     "package-info": "javadoc-packages",
 }
 

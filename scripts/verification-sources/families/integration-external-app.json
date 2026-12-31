@@ -13,5 +13,32 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "ExternalAppIntegrationVerificationManifest",
+    "recordSlug": "integration-external-app",
+    "label": "external-app-integration",
+    "capabilityId": "cubism.integration.external-app.command",
+    "requiredAliases": [ "cubism.editor-command.external-app.companion", "cubism.editor-command.external-app.connected", "cubism.editor-command.external-app.get-port", "cubism.editor-command.external-app.get-remote", "cubism.editor-command.external-app.instance", "cubism.editor-command.external-app.manager", "cubism.editor-command.external-app.set-port", "cubism.editor-command.external-app.set-remote", "cubism.editor-command.external-app.start", "cubism.editor-command.external-app.stop" ],
+    "extraAliasSets": [ {
+      "name": "LINK_SERVICE_COMMON_ALIASES",
+      "aliases": [ "cubism.editor-command.external-app.companion", "cubism.editor-command.external-app.connected", "cubism.editor-command.external-app.get-port", "cubism.editor-command.external-app.get-remote", "cubism.editor-command.external-app.instance", "cubism.editor-command.external-app.manager", "cubism.editor-command.external-app.set-port", "cubism.editor-command.external-app.set-remote", "cubism.editor-command.external-app.start", "cubism.editor-command.external-app.stop", "cubism.editor-command.external-app.sessions", "cubism.editor-command.external-app.set-callback", "cubism.editor-command.external-app.callback-field", "cubism.editor-command.external-app.auth-instance", "cubism.editor-command.external-app.auth-get-data", "cubism.editor-command.external-app.auth-data-get-apps", "cubism.editor-command.external-app.auth-save", "cubism.editor-command.external-app.auth-load", "cubism.editor-command.external-app.auth-clear", "cubism.editor-command.external-app.auth-clear-old", "cubism.editor-command.external-app.auth-exists", "cubism.editor-command.external-app.auth-entry-access-time", "cubism.editor-command.external-app.auth-entry-authorized", "cubism.editor-command.external-app.auth-entry-unauthorized", "cubism.editor-command.external-app.session-name", "cubism.editor-command.external-app.session-token", "cubism.editor-command.external-app.session-authorized", "cubism.editor-command.external-app.session-connected", "cubism.editor-command.external-app.session-id" ]
+    }, {
+      "name": "AUTH_V1_ALIASES",
+      "aliases": [ "cubism.editor-command.external-app.auth-get-v1", "cubism.editor-command.external-app.auth-set-v1" ]
+    }, {
+      "name": "AUTH_V2_ALIASES",
+      "aliases": [ "cubism.editor-command.external-app.auth-get-v2", "cubism.editor-command.external-app.auth-set-v2", "cubism.editor-command.external-app.auth-reset", "cubism.editor-command.external-app.auth-entry-origin", "cubism.editor-command.external-app.session-origin" ]
+    } ],
+    "requiredAliasesForVersion": {
+      "baseAliasSet": "LINK_SERVICE_COMMON_ALIASES",
+      "rules": [ {
+        "maxVersion": "5.1.01",
+        "addAliases": [ "AUTH_V1_ALIASES" ],
+        "elseAddAliases": [ "AUTH_V2_ALIASES" ]
+      } ]
+    },
+    "admissionEvidence": true
   }
 }

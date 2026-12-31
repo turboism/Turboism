@@ -9,6 +9,7 @@ import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -958,7 +959,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     }
 
     private static boolean hasUsableIdentity(final BasicFileAttributes attributes) {
-        return hasUsableIdentity(attributes, isWindows());
+        return hasUsableIdentity(attributes, HostOperatingSystem.isWindows());
     }
 
     static boolean hasUsableIdentity(final BasicFileAttributes attributes, final boolean windows) {
@@ -966,7 +967,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     }
 
     private static boolean sameIdentity(final BasicFileAttributes expected, final BasicFileAttributes current) {
-        return sameIdentity(expected, current, isWindows());
+        return sameIdentity(expected, current, HostOperatingSystem.isWindows());
     }
 
     static boolean sameIdentity(
@@ -987,7 +988,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     }
 
     private static boolean isWindowsReparsePoint(final Path path) throws IOException {
-        if (!isWindows()) return false;
+        if (!HostOperatingSystem.isWindows()) return false;
         try {
             // OpenJDK's Windows provider exposes non-symlink reparse points (including
             // junctions) as BasicFileAttributes.isOther() under NOFOLLOW_LINKS. The DOS
@@ -998,10 +999,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         } catch (UnsupportedOperationException | IllegalArgumentException unavailable) {
             throw new IOException("Windows reparse-point inspection was unavailable", unavailable);
         }
-    }
-
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
     /** Swaps a whole managed-runtime directory tree via {@link AtomicMoves} without non-atomic fallback. */
@@ -1502,9 +1499,10 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         }
 
         static Platform detect() {
-            final String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             final String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
-            return os.contains("win") && ("amd64".equals(arch) || "x86_64".equals(arch)) ? WINDOWS_X64 : null;
+            return HostOperatingSystem.isWindows() && ("amd64".equals(arch) || "x86_64".equals(arch))
+                    ? WINDOWS_X64
+                    : null;
         }
     }
 

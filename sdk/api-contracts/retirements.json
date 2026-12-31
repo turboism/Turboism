@@ -1,4 +1,25 @@
 {
   "schema_version": 1,
-  "entries": [ ]
+  "entries": [ {
+    "symbol": "dev.turboism.sdk.plugin.PluginPaths#logsDir()Ljava/nio/file/Path;",
+    "kind": "method",
+    "remove_in_major": 1,
+    "replacement": "Use PluginContext#logger() for diagnostic logging instead of direct filesystem log paths.",
+    "rationale": "Deprecated since 0.43.3 with forRemoval = true; direct filesystem access to runtime logs is unavailable and logsDir() always fails closed.",
+    "check_plugin_callers": true
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.physics.PhysicsEditorService$GifCommand",
+    "kind": "type",
+    "remove_in_major": 1,
+    "replacement": "Use dev.turboism.sdk.cubism.preview.PreviewFrameService to attach a plugin-owned control strip and read preview frames.",
+    "rationale": "Deprecated since 0.70.0 with forRemoval = true; GIF recording state and export policy belong to plugins rather than the host.",
+    "check_plugin_callers": true
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.physics.PhysicsEditorService#gifCommand(Ldev/turboism/sdk/cubism/physics/PhysicsEditorService$GifCommand;)V",
+    "kind": "method",
+    "remove_in_major": 1,
+    "replacement": "Use dev.turboism.sdk.cubism.preview.PreviewFrameService to drive preview recording from the plugin.",
+    "rationale": "Deprecated since 0.70.0 with forRemoval = true; the runtime ignores dispatched GIF commands and no longer records GIFs on a plugin's behalf.",
+    "check_plugin_callers": true
+  } ]
 }

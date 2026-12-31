@@ -13,5 +13,46 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "ModelingSoloVerificationManifest",
+    "recordSlug": "modeling-solo",
+    "label": "modeling-solo",
+    "capabilityConstants": [ {
+      "name": "READ_CAPABILITY_ID",
+      "value": "cubism.modeling-solo.read"
+    }, {
+      "name": "WRITE_CAPABILITY_ID",
+      "value": "cubism.modeling-solo.write"
+    }, {
+      "name": "DISPLAY_CONTROLS_CAPABILITY_ID",
+      "value": "cubism.modeling-solo.display-controls"
+    } ],
+    "capabilitySets": [ {
+      "name": "CORE_CAPABILITY_IDS",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "FULL_CAPABILITY_IDS",
+      "fromVersion": "5.3.00"
+    } ],
+    "requiredAliasesName": "CORE_REQUIRED_ALIASES",
+    "requiredAliasesFromVersion": "5.0.00",
+    "extraAliasSets": [ {
+      "name": "DISPLAY_CONTROL_ALIASES",
+      "aliases": [ "cubism.modeling-solo.modeling-view.get-enable-apply-opacity", "cubism.modeling-solo.modeling-view.set-enable-apply-opacity", "cubism.modeling-solo.modeling-view.get-enable-apply-color", "cubism.modeling-solo.modeling-view.set-enable-apply-color" ]
+    }, {
+      "name": "FULL_REQUIRED_ALIASES",
+      "fromVersion": "5.3.00"
+    } ],
+    "forArtifactTierMode": "select",
+    "forArtifactTiers": [ {
+      "maxVersion": "5.2.03",
+      "capabilities": "CORE_CAPABILITY_IDS",
+      "aliases": "CORE_REQUIRED_ALIASES"
+    }, {
+      "capabilities": "FULL_CAPABILITY_IDS",
+      "aliases": "FULL_REQUIRED_ALIASES"
+    } ]
   }
 }

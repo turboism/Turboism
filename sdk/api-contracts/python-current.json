@@ -103800,8 +103800,8 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "CubismReadCapabilityService.Unavailable.active_document is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-document read.",
-                  "since": "0.67.0"
+                  "message": "CubismReadCapabilityService.Unavailable.active_document is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-document read.",
+                  "since": "0.42.0"
                 },
                 "is_async": false,
                 "kind": "method",
@@ -103814,8 +103814,8 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "CubismReadCapabilityService.Unavailable.active_model is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-model read.",
-                  "since": "0.67.0"
+                  "message": "CubismReadCapabilityService.Unavailable.active_model is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-model read.",
+                  "since": "0.42.0"
                 },
                 "is_async": false,
                 "kind": "method",
@@ -103828,8 +103828,8 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "CubismReadCapabilityService.Unavailable.active_project is deprecated since 0.67.0. use `PluginContext.cubism()` and its `CubismFacade` active-project read.",
-                  "since": "0.67.0"
+                  "message": "CubismReadCapabilityService.Unavailable.active_project is deprecated since 0.42.0. use `PluginContext.cubism()` and its `CubismFacade` active-project read.",
+                  "since": "0.42.0"
                 },
                 "is_async": false,
                 "kind": "method",

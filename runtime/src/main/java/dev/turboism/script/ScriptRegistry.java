@@ -2,6 +2,7 @@ package dev.turboism.script;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -288,9 +289,7 @@ class ScriptRegistry {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return HostOperatingSystem.isWindows();
     }
 
     private static List<String> permissions(final JsonNode node) {

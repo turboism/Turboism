@@ -114,8 +114,10 @@ def family_version_records(
 def emit_record_constants(
     version_records: list[tuple[str, str, dict[str, Any]]],
     lines: list[str],
+    *,
+    records_list_name: str | None = "RECORDS",
 ) -> None:
-    """Emit ``CUBISM_VERSION_<V>``, ``RECORD_<V>``, and ``RECORDS`` constants."""
+    """Emit ``CUBISM_VERSION_<V>``, ``RECORD_<V>``, and optional ``RECORDS`` constants."""
     for version, filename, rec in version_records:
         vt = version_tag(version)
         cv = record_field(rec, "cubismVersion", filename)
@@ -135,14 +137,49 @@ def emit_record_constants(
         lines.append(f"            CUBISM_VERSION_{vt},")
         lines.append(f"            {java_str(pid)});")
     lines.append("")
-    lines.append("    private static final List<ReviewedSliceRecord> RECORDS = List.of(")
-    for idx, (version, _fn, _rec) in enumerate(version_records):
-        suffix = ");" if idx == len(version_records) - 1 else ","
-        lines.append(f"            RECORD_{version_tag(version)}{suffix}")
-    lines.append("")
+    if records_list_name is not None:
+        lines.append(
+            f"    private static final List<ReviewedSliceRecord> {records_list_name} = List.of("
+        )
+        for idx, (version, _fn, _rec) in enumerate(version_records):
+            suffix = ");" if idx == len(version_records) - 1 else ","
+            lines.append(f"            RECORD_{version_tag(version)}{suffix}")
+        lines.append("")
 
 
 def manifest_relpath(manifest_spec: dict[str, Any]) -> str:
     """Return the relative Java path owned by a family's ``manifest`` spec."""
     class_name = require_str(manifest_spec, "className", "manifest")
     return f"{VERIFICATION_PACKAGE_DIR}/{class_name}.java"
+
+
+def manifest_specs(family: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return all declarative manifest specs declared on ``family`` (``manifest`` or ``manifests``)."""
+    context = family.get("path", family.get("family", "<family>"))
+    single = family.get("manifest")
+    multi = family.get("manifests")
+    if single is not None and multi is not None:
+        raise ManifestRenderError(f"{context}: declare either 'manifest' or 'manifests', not both")
+    if single is not None:
+        if not isinstance(single, dict):
+            raise ManifestRenderError(f"{context}: 'manifest' must be a JSON object")
+        return [single]
+    if multi is not None:
+        if not isinstance(multi, list) or not multi or not all(isinstance(m, dict) for m in multi):
+            raise ManifestRenderError(
+                f"{context}: 'manifests' must be a non-empty list of JSON objects"
+            )
+        return multi
+    return []
+
+
+def manifest_relpaths(family: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Map relative Java target path -> manifest spec for a family, rejecting duplicates."""
+    context = family.get("path", family.get("family", "<family>"))
+    result: dict[str, dict[str, Any]] = {}
+    for spec in manifest_specs(family):
+        rel = manifest_relpath(spec)
+        if rel in result:
+            raise ManifestRenderError(f"{context}: duplicate manifest target {rel}")
+        result[rel] = spec
+    return result
