@@ -970,6 +970,7 @@ def check_cubism_version_coverage(
 
 
 def main() -> int:
+    """CLI entry point for check_cubism_version_coverage.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".")
     parser.add_argument(
@@ -1000,7 +1001,6 @@ def main() -> int:
             print(f"FAIL: {failure}")
         print(f"\n{len(failures)} cubism-version-coverage finding(s)")
         return 1
-
     if summary.get("jarsVerified"):
         print(
             f"PASS: all {summary['reviewedReleases']} reviewed Cubism releases covered across "

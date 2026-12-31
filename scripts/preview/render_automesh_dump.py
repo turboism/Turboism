@@ -69,14 +69,17 @@ class Variant:
 
     @property
     def vertices(self) -> int:
+        """Handle vertices."""
         return len(self.positions)
 
     @property
     def triangles(self) -> int:
+        """Handle triangles."""
         return len(self.indices) // TRIANGLE_VERTICES
 
     @property
     def is_native(self) -> bool:
+        """Return whether is native."""
         return self.name.startswith(NATIVE_PREFIX)
 
 
@@ -105,6 +108,7 @@ def read_points(path: Path) -> list[tuple[float, float]]:
 
 
 def read_indices(path: Path) -> list[int]:
+    """Read indices."""
     return [int(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
@@ -133,6 +137,7 @@ def read_texture(path: Path) -> Image.Image | None:
 
 
 def load_variant(directory: Path) -> Variant:
+    """Load variant."""
     meta = read_properties(directory / META_FILE)
     return Variant(
         name=meta.get("variant", directory.name),
@@ -167,6 +172,7 @@ def uv_to_pixel(meta: dict[str, str]) -> tuple[float, ...]:
 
 
 def project(uv: tuple[float, float], affine: tuple[float, ...]) -> tuple[float, float]:
+    """Handle project for uv, affine."""
     u, v = uv
     return (affine[0] * u + affine[1] * v + affine[2], affine[3] * u + affine[4] * v + affine[5])
 
@@ -195,6 +201,7 @@ def fit_transform(points: list[tuple[float, float]], size: int) -> tuple[float, 
 def apply_transform(
     point: tuple[float, float], transform: tuple[float, float, float]
 ) -> tuple[float, float]:
+    """Apply transform."""
     scale, offset_x, offset_y = transform
     return (point[0] * scale + offset_x, point[1] * scale + offset_y)
 
@@ -222,6 +229,7 @@ def draw_mesh(
 
 
 def panel_title(variant: Variant) -> str:
+    """Handle panel title for variant."""
     return f"{variant.name}  {variant.vertices} v / {variant.triangles} t"
 
 
@@ -309,6 +317,7 @@ def mesh_directories(dump_root: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for render_automesh_dump.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dump", type=Path, help="dump directory the probe wrote")
     parser.add_argument(

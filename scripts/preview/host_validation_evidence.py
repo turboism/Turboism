@@ -47,6 +47,7 @@ HOSTS = {
 
 
 def checked_path(path: Path) -> Path:
+    """Handle checked path for path."""
     if not path.is_absolute() or ".." in path.parts:
         raise QueueError("evidence path must be absolute and confined")
     if any(parent.is_symlink() for parent in (path, *path.parents)):
@@ -106,6 +107,7 @@ def result_assertion_counts(lines: list[bytes]) -> dict[str, int]:
 
 
 def layout(descriptor: dict[str, Any], prepared_root: Path, job: dict[str, Any]) -> dict[str, Any]:
+    """Handle layout for descriptor, prepared_root, job."""
     values: dict[str, list[str]] = {}
     argv = descriptor["argv"]
     index = 0
@@ -121,6 +123,7 @@ def layout(descriptor: dict[str, Any], prepared_root: Path, job: dict[str, Any])
             index += 2
 
     def one(flag: str) -> str:
+        """Handle one for flag."""
         entries = values.get(flag, [])
         if len(entries) != 1:
             raise QueueError(f"expected one canonical option: {flag}")
@@ -268,6 +271,7 @@ def finalize(
     runner_exit: int | None,
     requested: str | None = None,
 ) -> dict[str, Any]:
+    """Handle finalize for job, descriptor, prepared_root."""
     if descriptor.get("taskSpec") in ("official-core:5302", "official-viewer:5302"):
         # Load the frozen helper, never a mutable source-checkout implementation.
         import types

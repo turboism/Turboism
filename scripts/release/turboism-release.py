@@ -22,6 +22,7 @@ DEFAULT_BUILD = Path("build/release-orchestrator")
 
 
 def parser() -> argparse.ArgumentParser:
+    """Handle parser."""
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--repo-root", type=Path, default=DEFAULT_ROOT)
     commands = root.add_subparsers(dest="command", required=True)
@@ -88,6 +89,7 @@ def _publish_arguments(command: argparse.ArgumentParser) -> None:
 
 
 def main(argv=None) -> int:
+    """CLI entry point for turboism-release.py."""
     args = parser().parse_args(argv)
     repo_root = args.repo_root.resolve()
     try:

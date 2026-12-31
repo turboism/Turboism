@@ -37,6 +37,8 @@ WAIT_JOB_READ_BACKOFF_MAX_SECONDS = 0.2
 
 
 class SchedulerError(RuntimeError):
+    """Exception raised for scheduler error."""
+
     pass
 
 
@@ -68,6 +70,8 @@ def parse_local_env(path: Path) -> dict[str, str]:
 
 @dataclasses.dataclass(frozen=True)
 class Resource:
+    """Resource representation."""
+
     name: str
     capacity: int
     description: str
@@ -75,6 +79,8 @@ class Resource:
 
 @dataclasses.dataclass(frozen=True)
 class Task:
+    """Task representation."""
+
     name: str
     description: str
     command: str
@@ -89,6 +95,8 @@ class Task:
 
 @dataclasses.dataclass(frozen=True)
 class Manifest:
+    """Manifest representation."""
+
     path: Path
     root: Path
     scheduler_root: str
@@ -98,6 +106,8 @@ class Manifest:
 
 @dataclasses.dataclass(frozen=True)
 class Request:
+    """Request representation."""
+
     task: Task
     version: str
     variant: str | None
@@ -105,23 +115,27 @@ class Request:
 
     @property
     def spec(self) -> str:
+        """Handle spec."""
         suffix = f"@{self.variant}" if self.variant else ""
         return f"{self.task.name}:{self.version}{suffix}"
 
 
 def require_dict(value: Any, label: str) -> dict[str, Any]:
+    """Require dict."""
     if not isinstance(value, dict):
         raise SchedulerError(f"{label} must be an object")
     return value
 
 
 def require_string(value: Any, label: str) -> str:
+    """Require string."""
     if not isinstance(value, str) or not value.strip():
         raise SchedulerError(f"{label} must be a non-empty string")
     return value
 
 
 def require_string_list(value: Any, label: str) -> tuple[str, ...]:
+    """Require string list."""
     if not isinstance(value, list) or not value:
         raise SchedulerError(f"{label} must be a non-empty array")
     result = tuple(require_string(item, f"{label} entry") for item in value)
@@ -129,6 +143,7 @@ def require_string_list(value: Any, label: str) -> tuple[str, ...]:
 
 
 def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Manifest:
+    """Load manifest."""
     manifest_path = path.resolve()
     try:
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -258,6 +273,7 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
 
 
 def parse_request(spec: str, run_label: str, manifest: Manifest) -> Request:
+    """Parse request."""
     if spec.count("@") > 1:
         raise SchedulerError(f"invalid task spec: {spec}")
     base, separator, requested_variant = spec.partition("@")
@@ -281,6 +297,7 @@ def parse_request(spec: str, run_label: str, manifest: Manifest) -> Request:
 
 
 def render_command(request: Request, manifest: Manifest) -> list[str]:
+    """Render command."""
     templates = (
         request.task.variants[request.variant] if request.variant else request.task.arguments
     )
@@ -294,10 +311,12 @@ def render_command(request: Request, manifest: Manifest) -> list[str]:
 
 
 def resource_text(resources: dict[str, int]) -> str:
+    """Handle resource text for resources."""
     return ",".join(f"{name}={amount}" for name, amount in sorted(resources.items()))
 
 
 def list_tasks(manifest: Manifest) -> int:
+    """List tasks."""
     print("TASK\tVERSIONS\tVARIANTS\tRESOURCES\tRUNNABLE\tDESCRIPTION")
     for task in manifest.tasks.values():
         print(
@@ -310,6 +329,7 @@ def list_tasks(manifest: Manifest) -> int:
 def prepare_request(
     request: Request, manifest: Manifest, store: queue.Store, environment: dict[str, str]
 ) -> dict[str, Any]:
+    """Prepare request."""
     if not request.task.runnable:
         raise SchedulerError(f"cannot run blocked task: {request.task.blocked_reason}")
     with tempfile.TemporaryDirectory(dir=store.root / "staging") as directory:
@@ -338,6 +358,7 @@ def prepare_request(
 
 
 def emit(value: Any) -> None:
+    """Handle emit for value."""
     print(json.dumps(value, ensure_ascii=False, sort_keys=True), flush=True)
 
 
@@ -352,6 +373,7 @@ def _wait_read_failure(reason: str, failure: sqlite3.Error, attempts: int) -> Sc
 
 
 def wait_job(store: queue.Store | Path, job_id: str, timeout: int | None = None) -> int:
+    """Wait job."""
     deadline = None if timeout is None else time.monotonic() + timeout
     database = getattr(store, "database", store)
     lock_failures = 0
@@ -419,6 +441,7 @@ def wait_job(store: queue.Store | Path, job_id: str, timeout: int | None = None)
 
 
 def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(description="Local-only durable host verification queue")
     parser.add_argument("--manifest", default=str(default_manifest))
     commands = parser.add_subparsers(dest="command", required=True)
@@ -496,6 +519,7 @@ def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for host_validation.py."""
     arguments = sys.argv[1:] if argv is None else argv
     if any(
         value.split("=", 1)[0]
@@ -526,7 +550,6 @@ def main(argv: list[str] | None = None) -> int:
             emit(queue.validate_admission())
             return 0
         if args.command == "abandon":
-            # Dispatched before Store() so inspection never initializes the queue.
             import host_validation_disposition as disposition
 
             return disposition.cli(args)
@@ -667,7 +690,6 @@ def main(argv: list[str] | None = None) -> int:
                 raise SchedulerError("wait timeout must be positive")
             return wait_job(queue.account_root() / "queue.sqlite3", args.job, args.timeout_seconds)
         if args.command == "status":
-            # Read-only observation never constructs the writable Store and
             # never touches live -shm/-wal: a private copied snapshot, like
             # abandon --inspect and gc plan.
             import host_validation_retention as retention
@@ -699,6 +721,7 @@ def main(argv: list[str] | None = None) -> int:
             while True:
 
                 def read_events() -> list[dict[str, Any]]:
+                    """Read events."""
                     with queue.read_only_connection(database) as db:
                         version = db.execute("SELECT version FROM metadata").fetchone()
                         if version is None or version[0] != queue.SCHEMA:
@@ -741,14 +764,14 @@ def main(argv: list[str] | None = None) -> int:
                     }
                 )
                 return 3
-            prepared = queue.PreparedStore(store).capture(request, root, "direct-runner")
-            job = store.submit(prepared["digest"], prepared["digest"], str(uuid.uuid4()))
+            cap = queue.PreparedStore(store).capture(request, root, "direct-runner")
+            job = store.submit(cap["digest"], cap["digest"], str(uuid.uuid4()))
             emit({"schemaVersion": 1, "job": job})
             queue.wake(store)
             return wait_job(store, job["job_id"])
         if args.command == "submit":
             prior = [job for job in store.jobs() if job["request_key"] == args.request_id]
-            prepared = (
+            prepared_entry: dict[str, Any] = (
                 {"digest": args.prepared}
                 if prior
                 else queue.PreparedStore(store).load(args.prepared)
@@ -775,11 +798,11 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 3
             job = store.submit(
-                args.prepared, prepared["digest"], args.request_id, args.timeout_seconds
+                args.prepared, prepared_entry["digest"], args.request_id, args.timeout_seconds
             )
             queue.wake(store)
             covered = None
-            task_spec = prepared.get("taskSpec") if isinstance(prepared, dict) else None
+            task_spec = prepared_entry.get("taskSpec") if isinstance(prepared_entry, dict) else None
             if task_spec and ":" in task_spec and not args.full_matrix:
                 import host_validation_static_gates as static_gates
 

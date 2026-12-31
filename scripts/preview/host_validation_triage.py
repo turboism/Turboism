@@ -83,10 +83,13 @@ VERSION_PREFIX = re.compile(r"^(\d{4})")
 
 
 class TriageError(RuntimeError):
+    """Exception raised for triage error."""
+
     pass
 
 
 def normalize_message(text: str, limit: int = 160) -> str:
+    """Normalize message."""
     text = UUID_RUN.sub("<uuid>", text)
     text = HEX_RUN.sub("<hex>", text)
     text = WINDOWS_PATH.sub("<path>", text)
@@ -151,6 +154,7 @@ def extract_signature(log_text: str) -> dict[str, Any] | None:
 
 
 def extract_markers(log_text: str, non_failure: frozenset[str]) -> dict[str, list[str]]:
+    """Extract markers."""
     failures, results = [], []
     for line in log_text.splitlines():
         if any(token in line for token in non_failure):
@@ -185,6 +189,7 @@ def extract_console_markers(console_text: str, non_failure: frozenset[str]) -> l
 
 
 def parse_properties(text: str) -> dict[str, str]:
+    """Parse properties."""
     props = {}
     for line in text.splitlines():
         line = line.strip()
@@ -196,6 +201,7 @@ def parse_properties(text: str) -> dict[str, str]:
 
 
 def result_properties(*directories: tuple[Path | None, str]) -> dict[str, Any]:
+    """Handle result properties."""
     merged: dict[str, str] = {}
     state_dirs: list[Path] = []
     for directory, pattern in directories:
@@ -274,6 +280,7 @@ def step_verdicts(merged: dict[str, str], state_dirs: list[Path]) -> list[str]:
 
 
 def step_diagnostic(merged: dict[str, str], index: int, state_dirs: list[Path]) -> str:
+    """Handle step diagnostic for merged, index, state_dirs."""
     relative = merged.get(f"step.{index}.result")
     if not relative:
         return ""
@@ -292,6 +299,7 @@ def step_diagnostic(merged: dict[str, str], index: int, state_dirs: list[Path]) 
 def evidence_directories(
     row: dict[str, Any], jobs_root: Path, validation_root: Path | None
 ) -> tuple[Path, Path | None]:
+    """Handle evidence directories for row, jobs_root, validation_root."""
     outcome = row.get("outcome") or {}
     details = outcome.get("details") or {}
     job_evidence = jobs_root / row["job_id"] / "evidence"
@@ -348,6 +356,7 @@ def _regex_match(pattern: str, texts: list[str]) -> bool:
 
 
 def rule_matches(when: dict[str, Any], features: dict[str, Any]) -> bool:
+    """Handle rule matches for when, features."""
     for clause in ("state", "terminalState", "validationStatus", "resultStatus", "terminalPassed"):
         if clause in when and not _value_match([features[clause]], when[clause]):
             return False
@@ -374,6 +383,7 @@ def rule_matches(when: dict[str, Any], features: dict[str, Any]) -> bool:
 
 
 def load_rules(path: Path | None = None) -> dict[str, Any]:
+    """Load rules."""
     rules_path = path or Path(__file__).with_name("host-validation-triage-rules.json")
     try:
         data = json.loads(rules_path.read_text(encoding="utf-8"))
@@ -392,6 +402,7 @@ def triage_row(
     prepared_root: Path,
     validation_root: Path | None,
 ) -> dict[str, Any]:
+    """Handle triage row for row, rules."""
     outcome = row.get("outcome") or {}
     job_evidence, run_evidence = evidence_directories(row, jobs_root, validation_root)
     log_text = _read_text(job_evidence / "turboism.log")
@@ -581,6 +592,7 @@ def session_steps(
 
 
 def load_outcome(row: dict[str, Any]) -> dict[str, Any]:
+    """Load outcome."""
     raw = row.get("evidence_json")
     if not raw:
         return {}
@@ -598,6 +610,7 @@ def iter_rows(
     request_key_prefix: str | None = None,
     terminal_only: bool = False,
 ) -> list[dict[str, Any]]:
+    """Handle iter rows for database."""
     with queue.read_only_connection(database) as db:
         sql, params = f"SELECT {JOB_SELECT} FROM jobs", []
         clauses = []
@@ -655,6 +668,7 @@ def retry_plan(records: list[dict[str, Any]], all_records: list[dict[str, Any]])
 
 
 def signature_label(record: dict[str, Any]) -> str:
+    """Handle signature label for record."""
     signature = record["signature"]
     if signature:
         return f"{signature['class']}: {signature['message']} @ {signature['frame'] or '-'}"
@@ -703,6 +717,7 @@ def apply_systemic(records: list[dict[str, Any]], universe: list[dict[str, Any]]
 
 
 def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Handle summarize for records."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     for record in records:
         label = signature_label(record)
@@ -737,6 +752,7 @@ def _print_summary(records: list[dict[str, Any]], stream: Any) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(
         description="Read-only root-cause triage of terminal host-validation queue jobs"
     )
@@ -768,6 +784,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for host_validation_triage.py."""
     args = build_parser().parse_args(argv)
     database = Path(args.queue_db)
     root = database.parent

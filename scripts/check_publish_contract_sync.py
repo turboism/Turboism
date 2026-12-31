@@ -250,6 +250,7 @@ def check_sync(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for check_publish_contract_sync.py."""
     parser = argparse.ArgumentParser(
         description="Verify single-source publish-contract.json and cross-surface/cross-repo alignment."
     )

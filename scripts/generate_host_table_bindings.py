@@ -330,6 +330,7 @@ def _write_if_changed(target_file: Path, content: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for generate_host_table_bindings.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo_root", type=Path, help="Repository root directory")
     subparsers = parser.add_subparsers(dest="command", required=True)

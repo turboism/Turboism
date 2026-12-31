@@ -14,7 +14,10 @@ import sys
 
 runner = Path(sys.argv[1])
 tmp = Path(sys.argv[2])
-source = runner.read_text(encoding='utf-8')
+source = "\n".join(
+    [runner.read_text(encoding='utf-8')]
+    + [p.read_text(encoding='utf-8') for p in sorted((runner.parent / 'lib').glob('cubism-host-validation-*.sh'))]
+)
 marker = "python3 - \"$task_dir\" \"$prefix_dir/pfx\" \"$proc_root\" <<'PY'\n"
 start = source.index(marker) + len(marker)
 end = source.index("\nPY\n", start)

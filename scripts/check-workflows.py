@@ -79,6 +79,7 @@ FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def unquote(value: str) -> str:
+    """Handle unquote for value."""
     cleaned = value.strip()
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
         return cleaned[1:-1].strip()
@@ -704,6 +705,7 @@ def audit_reviewed_cubism_artifact_exclusions(
 
 
 def collect_workflow_files(workflows_dir: Path) -> list[Path]:
+    """Collect workflow files."""
     if not workflows_dir.is_dir():
         return []
     files = list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml"))
@@ -711,6 +713,7 @@ def collect_workflow_files(workflows_dir: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for check-workflows.py."""
     parser = argparse.ArgumentParser(
         description="Audit GitHub Actions workflows for unpinned runners, non-SHA tags, and blocked Node 20 SHAs."
     )

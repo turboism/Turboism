@@ -43,6 +43,7 @@ class ReviewedArtifact(NamedTuple):
 
 
 def unique_object(pairs: list) -> dict:
+    """Handle unique object for pairs."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -67,7 +68,7 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
     releases = document["releases"]
     if not isinstance(releases, list) or not releases:
         raise ValueError("empty reviewed releases")
-    previous = (-1, -1, -1)
+    previous: tuple[int, ...] = (-1, -1, -1)
     digests = set()
     codes = set()
     for release in releases:
@@ -232,6 +233,7 @@ def sha256(version: str, source: Path = DEFAULT_SOURCE) -> str:
 
 
 def main(argv: list[str]) -> int:
+    """CLI entry point for reviewed_host_artifacts.py."""
     if len(argv) == 3 and argv[1] == "sha256":
         print(sha256(argv[2]))
         return 0

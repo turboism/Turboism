@@ -21,21 +21,25 @@ PRE_REWRITE_MAX_BUILD_NUMBER = 88
 
 
 def is_pre_rewrite_build(build_number):
+    """Return whether is pre rewrite build."""
     return build_number <= PRE_REWRITE_MAX_BUILD_NUMBER
 
 
 def require(condition, message):
+    """Handle require for condition, message."""
     if not condition:
         raise ValueError(message)
 
 
 def receipt_from_body(body):
+    """Handle receipt from body for body."""
     from .prerelease import receipt_from_body as read_receipt
 
     return read_receipt(body, "nightly")
 
 
 def names_for(version):
+    """Handle names for for version."""
     require(NIGHTLY.fullmatch(version), "Not a canonical Nightly version")
     from .prerelease import names_for as primary_names
 
@@ -43,6 +47,7 @@ def names_for(version):
 
 
 def canonical_sets_for(version):
+    """Handle canonical sets for for version."""
     require(NIGHTLY.fullmatch(version), "Not a canonical Nightly version")
     from .prerelease import canonical_sets_for as prerelease_canonical_sets
 
@@ -50,6 +55,7 @@ def canonical_sets_for(version):
 
 
 def missing_assets(raw, expected, tag):
+    """Handle missing assets for raw, expected, tag."""
     require(NIGHTLY.fullmatch(tag[1:]), "Not a canonical Nightly tag")
     from .prerelease import missing_assets as missing
 
@@ -57,6 +63,7 @@ def missing_assets(raw, expected, tag):
 
 
 def list_releases(github):
+    """List releases."""
     releases = []
     for page in range(1, 101):
         batch = github.api(f"releases?per_page=100&page={page}")
@@ -68,6 +75,7 @@ def list_releases(github):
 
 
 def validate_published(github, raw):
+    """Validate published."""
     receipt = receipt_from_body(raw.get("body"))
     require(raw.get("tag_name") == "v" + receipt["version"], "Nightly tag/receipt mismatch")
     expected = {
@@ -95,6 +103,7 @@ def validate_published(github, raw):
 
 
 def plan(github, source_sha, declared_version):
+    """Handle plan for github, source_sha, declared_version."""
     require(
         SOURCE_SHA.fullmatch(source_sha) and STRICT_VERSION.fullmatch(declared_version),
         "Invalid source/base version",
@@ -147,6 +156,7 @@ def plan(github, source_sha, declared_version):
 
 
 def publish(github, dist, receipt, manifest, notes):
+    """Handle publish for github, dist, receipt."""
     from .prerelease import publish as publish_verified
 
     require(receipt["channel"] == "nightly", "Not a Nightly build")

@@ -5,11 +5,12 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
 runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
-hook_invocations=$(grep -c 'DISPLAY="$display" TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook"' "$runner")
+runner_sources=("$runner" "$repo_root"/scripts/preview/lib/cubism-host-validation-*.sh)
+hook_invocations=$(grep -h -c 'DISPLAY="$display" TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook"' "${runner_sources[@]}" | awk '{s+=$1} END {print s}')
 if [ "$hook_invocations" -lt 3 ]; then
   fail "Runner hook invocations must inherit the managed DISPLAY (found $hook_invocations of 3)"
 fi
-if grep -n 'TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook"' "$runner" | grep -qv 'DISPLAY='; then
+if grep -h -n 'TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook"' "${runner_sources[@]}" | grep -qv 'DISPLAY='; then
   fail "Runner launches a hook without the managed DISPLAY"
 fi
 
@@ -322,7 +323,11 @@ from pathlib import Path
 import re
 import sys
 
-source = Path(sys.argv[1]).read_text(encoding="utf-8")
+runner_path = Path(sys.argv[1])
+source = "\n".join(
+    [runner_path.read_text(encoding="utf-8")]
+    + [p.read_text(encoding="utf-8") for p in sorted((runner_path.parent / "lib").glob("cubism-host-validation-*.sh"))]
+)
 match = re.search(
     r"remote_stop_process_tree\(\) \{\n(?P<body>.*?)\n\}\n\nlatest_runtime_log\(\)",
     source,
@@ -370,7 +375,11 @@ from pathlib import Path
 import re
 import sys
 
-source = Path(sys.argv[1]).read_text(encoding="utf-8")
+runner_path = Path(sys.argv[1])
+source = "\n".join(
+    [runner_path.read_text(encoding="utf-8")]
+    + [p.read_text(encoding="utf-8") for p in sorted((runner_path.parent / "lib").glob("cubism-host-validation-*.sh"))]
+)
 match = re.search(r"run_remote_hook\(\) \{\n(?P<body>.*?)\n\}\n\nwrite_lifecycle_result\(\)", source, re.DOTALL)
 if match is None:
     raise SystemExit("hook function not found")

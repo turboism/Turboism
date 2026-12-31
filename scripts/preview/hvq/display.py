@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 def wake(store: Store) -> None:
     # AF_UNIX datagrams do not exist on Windows, and Windows only implements
     # AF_UNIX for SOCK_STREAM; a wake-up hint is optional everywhere.
+    """Handle wake for store."""
     if not hasattr(socket, "AF_UNIX"):
         return
     try:
@@ -40,10 +41,12 @@ def wake(store: Store) -> None:
 
 
 def xvfb_available() -> bool:
+    """Handle xvfb available."""
     return shutil.which("Xvfb") is not None
 
 
 def display_in_use(number: int) -> bool:
+    """Handle display in use for number."""
     return os.path.lexists(os.path.join(X11_SOCKET_DIR, f"X{number}"))
 
 
@@ -167,6 +170,7 @@ def external_sessions(
 def scope_identity(raw: dict[str, Any]) -> dict[str, Any]:
     # Containment metadata also records gid and serializes kernel ticks as text.
     # Project only the queue's exact PID-lifetime identity fields.
+    """Handle scope identity for raw."""
     return {
         "pid": int(raw["pid"]),
         "startTicks": int(raw["startTicks"]),
@@ -176,6 +180,7 @@ def scope_identity(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def snapshot_module(prepared_root: Path, name: str) -> Any:
+    """Load a verified supervisor helper module from a prepared snapshot."""
     if name not in {"host_validation_containment", "host_validation_evidence"}:
         raise QueueError("unsupported supervisor helper")
     path = prepared_root / "tool/scripts/preview" / (name + ".py")

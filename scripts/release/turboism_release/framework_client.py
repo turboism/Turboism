@@ -185,6 +185,7 @@ def prepare(output_dir: Path, environ: Mapping[str, str]) -> Prepared:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for framework_client.py."""
     parser = argparse.ArgumentParser(
         description="Generate the framework self-update activation resources (public material only)."
     )
@@ -254,6 +255,7 @@ def _write_atomic(path: Path, document: bytes) -> None:
 
 def _strict_json(raw: str, label: str) -> object:
     def unique(pairs):
+        """Handle unique for pairs."""
         result = {}
         for key, value in pairs:
             if key in result:

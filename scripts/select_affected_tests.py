@@ -693,6 +693,7 @@ def select_pr_tasks(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for select_affected_tests.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT, help="Repository root directory")
     parser.add_argument("--base", default="", help="Base commit SHA to diff against")

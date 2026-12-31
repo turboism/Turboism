@@ -618,7 +618,7 @@ tasks.register<Exec>("checkScriptRatchets") {
         "scripts/boundaries/script-ratchets.json",
         fileTree("scripts") {
             include("**/*.py", "**/*.sh")
-            exclude("test/**", "**/__pycache__/**")
+            exclude("**/__pycache__/**")
         },
         fileTree("packaging") {
             include("**/*.py", "**/*.sh")

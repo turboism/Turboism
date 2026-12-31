@@ -360,6 +360,7 @@ class GitHubApiClient:
     def request(
         self, method: str, path: str, payload: dict[str, Any] | None = None
     ) -> tuple[int, Any]:
+        """Handle request for method, path, payload."""
         url = f"{self.api_base}{path}"
         headers = {
             "Accept": "application/vnd.github+json",
@@ -613,6 +614,7 @@ def format_human_report(mode: str, results: list[dict[str, Any]]) -> str:
 
 
 def run(argv: list[str] | None = None) -> int:
+    """Handle run for argv."""
     parser = argparse.ArgumentParser(
         description="Audit or idempotently apply downstream GitHub Repository Rulesets."
     )

@@ -513,6 +513,7 @@ class CommandTableError(Exception):
 
 
 def read_json(path: Path) -> dict:
+    """Read json."""
     try:
         return _read_json(path)
     except OSError as failure:
@@ -522,6 +523,7 @@ def read_json(path: Path) -> dict:
 
 
 def reviewed_versions(root: Path) -> list[str]:
+    """Handle reviewed versions for root."""
     try:
         releases = load_releases(root / SOURCE_RELATIVE)
     except (OSError, ValueError) as failure:
@@ -675,6 +677,7 @@ def rewrite(text: str, expected: dict[str, str]) -> str:
     """Replace every version-set argument with its rendered form."""
 
     def replace(match: re.Match[str]) -> str:
+        """Handle replace for match."""
         name, arguments, terminator = match.group(1), match.group(2), match.group(3)
         if name not in expected:
             raise CommandTableError(f"enum entry {name} has no evidence row")
@@ -704,6 +707,7 @@ def render(root: Path) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for generate_command_tables.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument(

@@ -160,7 +160,13 @@ class ExitWitnessBatGeneration(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        source = RUNNER.read_text()
+        source = "\n".join(
+            [RUNNER.read_text(encoding="utf-8")]
+            + [
+                p.read_text(encoding="utf-8")
+                for p in sorted((RUNNER.parent / "lib").glob("cubism-host-validation-*.sh"))
+            ]
+        )
         z_start = source.index("z_path() {")
         self.z_path = source[z_start : source.index("\n}\n", z_start) + 3]
         val_start = source.index("windows_environment_names=()")

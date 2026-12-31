@@ -52,10 +52,12 @@ _BASELINE_RE = re.compile(r"^Baseline: `[^`]+`;", re.M)
 
 
 def semver(code: str) -> str:
+    """Handle semver for code."""
     return f"{code[0]}.{code[1]}.{code[2:]}"
 
 
 def resolve_baseline_revision(root: Path = ROOT) -> str:
+    """Resolve baseline revision."""
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--short=9", "HEAD"],
@@ -287,6 +289,7 @@ def build_repository_ledger(
 
 
 def build_inventory(install_root: Path, root: Path = ROOT) -> dict:
+    """Build inventory."""
     records, capabilities, services, plugins, scenarios, reconciliation = _collect_repo_metadata(
         root
     )
@@ -376,6 +379,7 @@ def build_inventory(install_root: Path, root: Path = ROOT) -> dict:
 
 
 def render_markdown(document: dict) -> str:
+    """Render markdown."""
     reconciliation = document.get("scriptReconciliation") or {
         "excludedSharedRunners": [],
         "classified": [],
@@ -458,6 +462,7 @@ def _normalize_for_check(markdown: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for cubism_validation_inventory.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(

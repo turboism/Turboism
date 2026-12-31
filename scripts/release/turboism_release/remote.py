@@ -18,6 +18,7 @@ UPDATES_RELEASE_BASE = "https://updates.turboism.dev/turboism/releases"
 
 
 def github_release(repo: str, tag: str) -> dict[str, Any] | None:
+    """Handle github release for repo, tag."""
     completed = subprocess.run(
         [
             "gh",
@@ -67,6 +68,7 @@ def github_release(repo: str, tag: str) -> dict[str, Any] | None:
 
 
 def updates_release(version: str, base_url: str = UPDATES_RELEASE_BASE) -> dict[str, Any] | None:
+    """Handle updates release for version, base_url."""
     url = f"{base_url.rstrip('/')}/{version}/release.json"
     try:
         document, _ = _json_url(url)
@@ -80,6 +82,7 @@ def updates_release(version: str, base_url: str = UPDATES_RELEASE_BASE) -> dict[
 
 
 def verified_catalog(plugin_directory_repo: Path) -> dict[str, Any]:
+    """Handle verified catalog for plugin_directory_repo."""
     verifier = plugin_directory_repo / "scripts/catalog-v2/verify.mjs"
     keys = plugin_directory_repo / "lib/catalog-v2/trusted-keys.json"
     if not verifier.is_file() or not keys.is_file():

@@ -37,10 +37,13 @@ FINAL_STATES = frozenset({"succeeded", "failed", "timed_out", "blocked"})
 
 
 class LedgerError(RuntimeError):
+    """Exception raised for ledger error."""
+
     pass
 
 
 def load_ledger(path: Path) -> dict[str, Any]:
+    """Load ledger."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as failure:
@@ -51,6 +54,7 @@ def load_ledger(path: Path) -> dict[str, Any]:
 
 
 def write_ledger(path: Path, data: dict[str, Any]) -> None:
+    """Write ledger."""
     text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
     with tempfile.NamedTemporaryFile(
         "w", dir=path.parent, delete=False, encoding="utf-8"
@@ -75,6 +79,7 @@ def relative_evidence_dir(row: dict[str, Any]) -> str:
 
 
 def result_object(row: dict[str, Any]) -> dict[str, Any]:
+    """Handle result object for row."""
     outcome = row.get("outcome") or {}
     details = outcome.get("details") or {}
     if row["state"] in FINAL_STATES and outcome:
@@ -122,6 +127,7 @@ def step_result_object(row: dict[str, Any], step: dict[str, Any]) -> dict[str, A
 
 
 def step_request_key(row: dict[str, Any], step: dict[str, Any]) -> str:
+    """Handle step request key for row, step."""
     return f"{row['request_key']}#{step['name']}"
 
 
@@ -178,6 +184,7 @@ def merge_step_entry(
 
 
 def triage_object(record: dict[str, Any]) -> dict[str, Any]:
+    """Handle triage object for record."""
     signature = record.get("signature")
     return {
         "category": record["category"],
@@ -229,6 +236,7 @@ def sync(
     jobs_root: Path | None = None,
     prepared_root: Path | None = None,
 ) -> dict[str, int]:
+    """Handle sync for ledger, rows, records."""
     by_job = {entry.get("jobId"): entry for entry in ledger["jobs"] if entry.get("jobId")}
     by_key = {entry.get("requestKey"): entry for entry in ledger["jobs"] if entry.get("requestKey")}
     stats = {"added": 0, "updated": 0, "unchanged": 0, "skipped": 0}
@@ -265,6 +273,7 @@ def sync(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(
         description="Idempotently merge terminal queue outcomes and triage into campaign-jobs.json"
     )
@@ -285,6 +294,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for sync_campaign_ledger.py."""
     args = build_parser().parse_args(argv)
     database, ledger_path = Path(args.queue_db), Path(args.ledger)
     root = database.parent

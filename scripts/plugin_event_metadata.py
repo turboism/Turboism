@@ -108,6 +108,7 @@ def validate_event_routes(descriptors: Iterable[dict], *, require_providers: boo
 
 
 def version_in_range(version: str, expression: str) -> bool:
+    """Handle version in range for version, expression."""
     match = VERSION_RANGE.fullmatch(expression)
     if not match:
         return False
