@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.externalapp;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest;
 import dev.turboism.mapping.verification.IntegrationExternalAppAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Descriptor;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation;
@@ -38,6 +40,7 @@ import java.util.function.Supplier;
  */
 public final class RuntimeExternalAppLinkService implements ExternalAppLinkService, AutoCloseable {
 
+    private static final String DIAGNOSTIC_COMPONENT = "external-app-link";
     private static final String UNAVAILABLE_REASON =
             "External-application WebSocket integration is unavailable on this host (requires Cubism 5.1.00+).";
     private static final String CONFIG_INSTANCE_ALIAS = "cubism.editor-command.config.instance";
@@ -257,13 +260,13 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     @Override
     public ExternalAppOperationResult start(final ExternalAppLinkConfig config) {
         Objects.requireNonNull(config, "config");
-        if (!isAuthorized()) {
+        if (!isServerControlAuthorized()) {
             return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
         final Descriptor descriptor = serverDescriptor(Operation.START, config);
         return executeLifecycle(descriptor, () -> {
             synchronized (lifecycleLock) {
-                if (!isAuthorized()) {
+                if (!isServerControlAuthorized()) {
                     return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
                 }
                 return executeStartHost(config);
@@ -273,12 +276,12 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
 
     @Override
     public ExternalAppOperationResult stop() {
-        if (!isAuthorized()) {
+        if (!isServerControlAuthorized()) {
             return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
         return executeLifecycle(Descriptor.simple(Operation.STOP), () -> {
             synchronized (lifecycleLock) {
-                if (!isAuthorized()) {
+                if (!isServerControlAuthorized()) {
                     return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
                 }
                 return executeStopHost();
@@ -289,13 +292,13 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     @Override
     public ExternalAppOperationResult restart(final ExternalAppLinkConfig config) {
         Objects.requireNonNull(config, "config");
-        if (!isAuthorized()) {
+        if (!isServerControlAuthorized()) {
             return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
         final Descriptor descriptor = serverDescriptor(Operation.RESTART, config);
         return executeLifecycle(descriptor, () -> {
             synchronized (lifecycleLock) {
-                if (!isAuthorized()) {
+                if (!isServerControlAuthorized()) {
                     return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
                 }
                 return executeRestartHost(config);
@@ -403,13 +406,14 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                     "External-application WebSocket server started on port " + config.port() + ".",
                     statusOf(instance));
         } catch (RuntimeException | Error failure) {
-            // @containment-exempt: fatal errors are rethrown after rollback
-            rollback(manager, instance, companion, oldPort, oldRemote, configState, false);
-            FatalErrors.rethrowIfFatal(failure);
+            // @containment-exempt: fatal errors are merged with any rollback failure and rethrown after rollback
+            final RollbackOutcome rollbackOutcome = handleMutationFailureRollback(
+                    manager, instance, companion, oldPort, oldRemote, configState, false, failure);
             return new ExternalAppOperationResult(
                     Status.FAILED,
-                    "Failed to start external-application WebSocket server: " + safeMessage(failure),
-                    statusOf(instance));
+                    formatStartOrRestartFailure(
+                            "Failed to start external-application WebSocket server: ", failure, rollbackOutcome),
+                    safeStatusOf(instance));
         }
     }
 
@@ -456,13 +460,14 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                     "External-application WebSocket server restarted on port " + config.port() + ".",
                     statusOf(instance));
         } catch (RuntimeException | Error failure) {
-            // @containment-exempt: fatal errors are rethrown after rollback
-            rollback(manager, instance, companion, oldPort, oldRemote, configState, wasConnected);
-            FatalErrors.rethrowIfFatal(failure);
+            // @containment-exempt: fatal errors are merged with any rollback failure and rethrown after rollback
+            final RollbackOutcome rollbackOutcome = handleMutationFailureRollback(
+                    manager, instance, companion, oldPort, oldRemote, configState, wasConnected, failure);
             return new ExternalAppOperationResult(
                     Status.FAILED,
-                    "Failed to restart external-application WebSocket server: " + safeMessage(failure),
-                    statusOf(instance));
+                    formatStartOrRestartFailure(
+                            "Failed to restart external-application WebSocket server: ", failure, rollbackOutcome),
+                    safeStatusOf(instance));
         }
     }
 
@@ -563,13 +568,14 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                         };
                     });
             if (veto.isPresent()) {
+                DeferredSemanticLifecycleScope.recordVeto();
                 return ExternalAppOperationResult.cancelled(veto.get(), beforeStatus);
             }
             publishBeforeSafely(broker, descriptor, beforeStatus);
         }
         ExternalAppOperationResult result = null;
         try {
-            result = action.get();
+            result = DeferredSemanticLifecycleScope.enterIfPresent(action, ExternalAppOperationResult::succeeded);
             return result;
         } finally {
             if (broker != null) {
@@ -618,7 +624,21 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
 
     private ExternalAppLinkStatus safeStatus() {
         try {
-            return status();
+            if (isAuthorized()) {
+                return status();
+            }
+            if (isServerControlAuthorized()) {
+                return statusOf(resolveServerInstance());
+            }
+            return ExternalAppLinkStatus.unavailable();
+        } catch (RuntimeException ignored) {
+            return ExternalAppLinkStatus.unavailable();
+        }
+    }
+
+    private ExternalAppLinkStatus safeStatusOf(final Object instance) {
+        try {
+            return statusOf(instance);
         } catch (RuntimeException ignored) {
             return ExternalAppLinkStatus.unavailable();
         }
@@ -692,6 +712,14 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         return List.copyOf(clients);
     }
 
+    private boolean isServerControlAuthorized() {
+        return externalResolver != null
+                && externalResolver.authorizesFeature(
+                        ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                        ExternalAppIntegrationVerificationManifest.CAPABILITY_ID,
+                        ExternalAppIntegrationVerificationManifest.REQUIRED_ALIASES);
+    }
+
     private boolean isAuthorized() {
         if (externalResolver == null) {
             return false;
@@ -723,15 +751,30 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppLinkStatus statusOf(final Object instance) {
-        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-        final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-        final boolean allowRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final boolean connected = isServerConnected(instance);
+        final int port = readServerPort(instance);
+        final boolean allowRemote = readAllowRemote();
         final int sessionCount = readSessionsInternal(instance).size();
         return new ExternalAppLinkStatus(
                 true, connected, port, allowRemote, sessionCount, externalResolver.admittedCubismVersion());
     }
 
+    private boolean isServerConnected(final Object instance) {
+        return (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+    }
+
+    private int readServerPort(final Object instance) {
+        return (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+    }
+
+    private boolean readAllowRemote() {
+        return (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+    }
+
     private List<ExternalAppSessionSummary> readSessionsInternal(final Object instance) {
+        if (!externalResolver.hasAlias(IntegrationExternalAppAliases.SESSIONS)) {
+            return List.of();
+        }
         final Object raw = externalResolver.invoke(IntegrationExternalAppAliases.SESSIONS, instance);
         if (!(raw instanceof Collection<?> sessions) || sessions.isEmpty()) {
             return List.of();
@@ -766,7 +809,45 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         return List.copyOf(summaries);
     }
 
-    private void rollback(
+    private RollbackOutcome handleMutationFailureRollback(
+            final Object manager,
+            final Object instance,
+            final Object companion,
+            final int oldPort,
+            final boolean oldRemote,
+            final ConfigState configState,
+            final boolean restoreRunning,
+            final Throwable failure) {
+        final RollbackOutcome outcome;
+        try {
+            outcome = rollback(manager, instance, companion, oldPort, oldRemote, configState, restoreRunning);
+        } catch (RuntimeException | Error rollbackFailure) {
+            // @containment-exempt: fatal errors merged with rollback failure before rethrow
+            throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+        }
+        if (FatalErrors.isFatal(failure)) {
+            if (outcome.failure() != null) {
+                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(outcome.failure(), failure));
+            }
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        if (!outcome.verified()) {
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_COMPONENT, "External-application link rollback unverified: " + outcome.detail());
+        }
+        return outcome;
+    }
+
+    private static String formatStartOrRestartFailure(
+            final String prefix, final Throwable failure, final RollbackOutcome rollbackOutcome) {
+        final String base = prefix + safeMessage(failure);
+        if (rollbackOutcome == null || rollbackOutcome.verified()) {
+            return base;
+        }
+        return base + " (rollback unverified: " + rollbackOutcome.detail() + ")";
+    }
+
+    private RollbackOutcome rollback(
             final Object manager,
             final Object instance,
             final Object companion,
@@ -774,21 +855,62 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             final boolean oldRemote,
             final ConfigState configState,
             final boolean restoreRunning) {
+        Throwable failure = null;
         try {
             externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
-        } catch (RuntimeException ignored) {
-            // Continue restoring configuration even if stop reports already-stopped.
+        } catch (RuntimeException stopFailure) {
+            // Continue restoring configuration even if stop reports already-stopped or fails.
+            failure = stopFailure;
         }
         try {
             externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, oldPort);
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_REMOTE, companion, oldRemote);
-            writeRemoteConfigIfSupported(configState, configState == null ? null : configState.oldValue());
-            if (restoreRunning) {
-                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
-            }
-        } catch (RuntimeException ignored) {
-            // Best-effort rollback before reporting FAILED status.
+        } catch (RuntimeException portFailure) {
+            failure = failure == null ? portFailure : failure;
         }
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_REMOTE, companion, oldRemote);
+        } catch (RuntimeException remoteFailure) {
+            failure = failure == null ? remoteFailure : failure;
+        }
+        try {
+            writeRemoteConfigIfSupported(configState, configState == null ? null : configState.oldValue());
+        } catch (RuntimeException configFailure) {
+            failure = failure == null ? configFailure : failure;
+        }
+        if (restoreRunning) {
+            try {
+                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            } catch (RuntimeException startFailure) {
+                failure = failure == null ? startFailure : failure;
+            }
+        }
+        final boolean portRestored;
+        final boolean remoteRestored;
+        final boolean configRestored;
+        final boolean runningRestored;
+        try {
+            portRestored = readServerPort(instance) == oldPort;
+            remoteRestored = readAllowRemote() == oldRemote;
+            configRestored = configState == null
+                    || Objects.equals(readRemoteConfigValue(configState.config()), configState.oldValue());
+            runningRestored = !restoreRunning || isServerConnected(instance);
+        } catch (RuntimeException readbackFailure) {
+            final Throwable recorded = failure == null ? readbackFailure : failure;
+            return new RollbackOutcome(recorded, false, "readback failed: " + safeMessage(readbackFailure));
+        }
+        if (failure != null || !portRestored || !remoteRestored || !configRestored || !runningRestored) {
+            final String detail = "failure=" + (failure == null ? "none" : safeMessage(failure))
+                    + " port=" + portRestored
+                    + " remote=" + remoteRestored
+                    + " config=" + configRestored
+                    + " running=" + runningRestored;
+            return new RollbackOutcome(failure, false, detail);
+        }
+        return RollbackOutcome.VERIFIED;
+    }
+
+    private Object readRemoteConfigValue(final Object config) {
+        return configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
     }
 
     private ConfigState readRemoteConfigIfSupported() {
@@ -800,7 +922,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
         try {
             final Object config = configResolver.readStaticField(CONFIG_INSTANCE_ALIAS);
-            final Object oldValue = configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
+            final Object oldValue = readRemoteConfigValue(config);
             return new ConfigState(config, oldValue);
         } catch (RuntimeException ignored) {
             return null;
@@ -853,4 +975,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private record ConfigState(Object config, Object oldValue) {}
+
+    private record RollbackOutcome(Throwable failure, boolean verified, String detail) {
+        private static final RollbackOutcome VERIFIED = new RollbackOutcome(null, true, "");
+    }
 }
