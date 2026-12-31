@@ -1,6 +1,7 @@
 package dev.turboism.psd;
 
 import dev.turboism.runtime.env.HostOperatingSystem;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
@@ -91,7 +92,7 @@ interface PsdDefaultApplicationLauncher {
         final CountDownLatch completed = new CountDownLatch(1);
         final AtomicReference<IOException> ioFailure = new AtomicReference<>();
         final AtomicReference<RuntimeException> runtimeFailure = new AtomicReference<>();
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("psd-default-application-launcher", () -> {
             try {
                 Desktop.getDesktop().open(target.toFile());
             } catch (IOException ex) {

@@ -622,7 +622,7 @@
         "cubism/optimization/drag/EditDragResponsivenessBridge.java": 1530,
         "cubism/optimization/drag/EditDragResponsivenessTransformer.java": 1160,
         "cubism/optimization/export/ExportCloneBypassPatcher.java": 1158,
-        "cubism/optimization/export/FastPngExporter.java": 1032,
+        "cubism/optimization/export/FastPngExporter.java": 1028,
         "cubism/optimization/export/MocBuilderPatcher.java": 1106,
         "cubism/optimization/export/MotionExportPatcher.java": 1219,
         "cubism/optimization/geometry/MatrixScratchBridge.java": 1641,
@@ -683,7 +683,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1475
+        "event/RuntimeEventBroker.java": 1470
       }
     },
     "diagnostics": { },

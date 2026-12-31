@@ -22,8 +22,8 @@ import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
-import java.awt.EventQueue;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
@@ -152,7 +152,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     /** Cubism completes the selection or document mutation after its synchronous callbacks return. */
     private void afterHostUpdate() {
         if (hostUpdateQueued.compareAndSet(false, true)) {
-            EventQueue.invokeLater(() -> {
+            EdtDispatch.postDeferred("selection-observation-publisher", () -> {
                 hostUpdateQueued.set(false);
                 requestObservation();
             });

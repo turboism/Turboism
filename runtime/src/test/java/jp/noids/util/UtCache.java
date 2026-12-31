@@ -17,6 +17,11 @@ public class UtCache {
     private static final int TOO_BIG_SCALE = 9;
 
     private static final HashMap<Integer, List<BufferedImage>> pool = new HashMap<>();
+    private static volatile java.util.function.Consumer<Object> releaseObserver;
+
+    public static void setReleaseObserver(final java.util.function.Consumer<Object> observer) {
+        releaseObserver = observer;
+    }
 
     public static synchronized BufferedImage getBufferedImage(int w, int h, int type) {
         final List<BufferedImage> list = pool.get(type);
@@ -43,6 +48,10 @@ public class UtCache {
     }
 
     public static synchronized void release(Object img) {
+        final java.util.function.Consumer<Object> observer = releaseObserver;
+        if (observer != null) {
+            observer.accept(img);
+        }
         if (!(img instanceof BufferedImage bi)) return;
         pool.computeIfAbsent(bi.getType(), k -> new ArrayList<>()).add(bi);
     }

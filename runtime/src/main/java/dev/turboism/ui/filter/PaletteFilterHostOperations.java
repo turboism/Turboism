@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.JComponent;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /**
@@ -496,7 +495,7 @@ public class PaletteFilterHostOperations
     /** Coalesces host structure/appearance demands into one reconcile on the EDT. */
     private void requestReconcile() {
         if (closed || !reconcileQueued.compareAndSet(false, true)) return;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("palette-filter-host-operations", () -> {
             reconcileQueued.set(false);
             if (closed) return;
             reconcileGuarded();
@@ -831,6 +830,6 @@ public class PaletteFilterHostOperations
     }
 
     static void deferOnEdt(final Runnable runnable) {
-        SwingUtilities.invokeLater(runnable);
+        EdtDispatch.postDeferred("palette-filter-host-operations", runnable);
     }
 }

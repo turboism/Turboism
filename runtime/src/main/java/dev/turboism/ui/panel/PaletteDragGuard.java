@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Toolkit;
@@ -93,7 +94,7 @@ final class PaletteDragGuard extends ContainerAdapter implements AWTEventListene
         }
         // Native drop handling takes priority. A new drag can reuse the same two panels.
         final long pending = revision;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("palette-drag-guard", () -> {
             if (pending != revision) {
                 return;
             }
