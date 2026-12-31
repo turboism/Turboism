@@ -867,7 +867,7 @@
     "targetType": "EDITOR_OBJECT",
     "changeOperation": "SET",
     "property": "labelColor",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "EXECUTE_EDITOR_COMMAND"
   }, {
     "targetType": "ART_MESH",
     "changeOperation": "SET",
@@ -877,7 +877,7 @@
     "targetType": "ART_MESH",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "ART_MESH",
     "changeOperation": "SET",
@@ -907,7 +907,7 @@
     "targetType": "ART_PATH",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",
@@ -952,7 +952,7 @@
     "targetType": "ALIAS",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_ALIAS_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
@@ -1012,7 +1012,7 @@
     "targetType": "PART",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_PART_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "PART",
     "changeOperation": "SET",
@@ -1072,7 +1072,7 @@
     "targetType": "GLUE",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_GLUE_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "GLUE",
     "changeOperation": "SET",
@@ -1107,7 +1107,7 @@
     "targetType": "WARP_DEFORMER",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "WARP_DEFORMER",
     "changeOperation": "SET",
@@ -1127,7 +1127,7 @@
     "targetType": "ROTATION_DEFORMER",
     "changeOperation": "SET",
     "property": "targetDeformer",
-    "operation": "UPDATE_DEFORMER_PROPERTIES"
+    "operation": "SET_HIERARCHY_PARENT"
   }, {
     "targetType": "ROTATION_DEFORMER",
     "changeOperation": "SET",

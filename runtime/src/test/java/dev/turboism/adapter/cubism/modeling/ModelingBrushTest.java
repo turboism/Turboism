@@ -77,6 +77,98 @@ class ModelingBrushTest {
     }
 
     @Test
+    void dragReusesPressSnapshotWithoutRecapturingAndPositionsReturnsSameImmutableList() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture f = new Fixture();
+            var snapshot = f.capture();
+            List<Point2> firstPositions = snapshot.positions();
+            assertSame(firstPositions, snapshot.positions(), "positions() must return the precomputed list instance");
+            assertThrows(UnsupportedOperationException.class, () -> firstPositions.add(new Point2(0, 0)));
+
+            f.mode.selector.selectedReads = 0;
+            f.camera.projections = 0;
+            final RuntimeModelingBrush brush = new RuntimeModelingBrush(
+                    f.sessions, f.identity(), () -> true, () -> {}, new Tool(), PermissionChecker.allowAll());
+            try {
+                brush.install();
+                brush.setRadiusPixels(16);
+                final JComponent overlay = (JComponent) f.pack.component.getComponent(0);
+                event(overlay, MouseEvent.MOUSE_PRESSED, 60, 90, InputEvent.BUTTON1_DOWN_MASK);
+                assertEquals(1, f.mode.selector.selectedReads, "press must capture the snapshot exactly once");
+                assertEquals(4, f.camera.projections, "press must project each candidate point once");
+
+                for (int i = 1; i <= 10; i++) {
+                    int x = 60 + i * 4;
+                    int y = 90 + i * 6;
+                    event(overlay, MouseEvent.MOUSE_DRAGGED, x, y, InputEvent.BUTTON1_DOWN_MASK);
+                }
+                assertEquals(1, f.mode.selector.selectedReads, "drags must not recapture the snapshot");
+                assertEquals(4, f.camera.projections, "drags must not re-project candidate points");
+
+                event(overlay, MouseEvent.MOUSE_RELEASED, 100, 150, 0);
+                assertEquals(2, f.mode.selector.selectedReads, "release must capture exactly once at commit entry");
+                assertEquals(8, f.camera.projections, "release must project candidates once for commit verification");
+                assertEquals(1, f.mode.begins);
+                assertEquals(1, f.mode.commits);
+                assertEquals(Set.of(f.mesh.refs.get(0)), f.mesh.points.values.keySet());
+                assertEquals(Set.of(f.warp.refs.get(0)), f.warp.points.values.keySet());
+            } finally {
+                brush.close();
+            }
+        });
+    }
+
+    @Test
+    void snapshotSelectorLookupUsesIdentityIndexAndCommitDeduplicatesCapturesAndReads() {
+        Fixture f = new Fixture();
+        List<Source> extraOwners = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            Source extra = new Source("extra-" + i);
+            extra.refs.add(new MeshPoint(extra, 0, 10 + i * 5, 20 + i * 5));
+            f.view.model.objects.put(extra.id, extra);
+            f.mode.selector.selected.add(extra);
+            extraOwners.add(extra);
+        }
+
+        var snapshot = f.capture();
+        assertSame(f.mesh.points, snapshot.selectorFor(f.mesh));
+        assertSame(f.warp.points, snapshot.selectorFor(f.warp));
+        for (Source extra : extraOwners) {
+            assertSame(extra.points, snapshot.selectorFor(extra));
+        }
+        assertThrows(NoSuchElementException.class, () -> snapshot.selectorFor(new Source("mesh")));
+
+        f.mode.selector.selectedReads = 0;
+        f.mesh.points.selectedReads = 0;
+        f.warp.points.selectedReads = 0;
+        List<Integer> ordinals = new ArrayList<>();
+        for (int i = 0; i < snapshot.candidates().size(); i++) {
+            ordinals.add(i);
+        }
+        f.selection().commit(snapshot, ordinals, SelectionMode.REPLACE);
+        assertEquals(1, f.mode.selector.selectedReads, "commit must perform only one full capture at entry");
+        assertEquals(2, f.mesh.points.selectedReads, "commit must read selection once before and once after refresh");
+        assertEquals(2, f.warp.points.selectedReads, "commit must read selection once before and once after refresh");
+        for (Source extra : extraOwners) {
+            assertEquals(Set.of(extra.refs.get(0)), extra.points.values.keySet());
+            assertEquals(2, extra.points.selectedReads);
+        }
+
+        // If refresh corrupts selection, the single post-refresh readback catches it and rolls back.
+        Fixture rollbackFixture = new Fixture();
+        rollbackFixture.mesh.points.add(rollbackFixture.mesh.refs.get(1), .75f, true);
+        var rollbackSnapshot = rollbackFixture.capture();
+        rollbackFixture.pack.onRefresh = () -> rollbackFixture.warp.points.values.clear();
+        assertThrows(
+                IllegalStateException.class,
+                () -> rollbackFixture.selection().commit(rollbackSnapshot, List.of(0, 2), SelectionMode.REPLACE));
+        assertEquals(Map.of(rollbackFixture.mesh.refs.get(1), .75f), rollbackFixture.mesh.points.values);
+        assertTrue(rollbackFixture.warp.points.values.isEmpty());
+        assertEquals(1, rollbackFixture.mode.cancels);
+        assertFalse(rollbackFixture.mode.editing);
+    }
+
+    @Test
     void emptyHitsAndEqualSelectionAreNoopsAndStaleSnapshotNeverWrites() {
         Fixture f = new Fixture();
         f.commit(List.of(), SelectionMode.REPLACE);
@@ -1027,6 +1119,7 @@ class ModelingBrushTest {
     public static class Pack {
         JPanel component = new JPanel(null);
         int updates;
+        Runnable onRefresh = () -> {};
 
         Pack() {
             component.setSize(400, 400);
@@ -1046,6 +1139,7 @@ class ModelingBrushTest {
 
         public void refresh(Object source, boolean a, boolean b, boolean c) {
             updates++;
+            onRefresh.run();
         }
     }
 
@@ -1195,12 +1289,14 @@ class ModelingBrushTest {
     public static class Points {
         Map<Object, Float> values = new LinkedHashMap<>();
         boolean rejectNext;
+        int selectedReads;
 
         public Points self() {
             return this;
         }
 
         public List<Object> selected() {
+            selectedReads++;
             return List.copyOf(values.keySet());
         }
 
@@ -1282,8 +1378,10 @@ class ModelingBrushTest {
 
     public static class Camera {
         float zoom = 2;
+        int projections;
 
         public Vector project(Vector p) {
+            projections++;
             return new Vector(p.x * zoom - 20, p.y * zoom - 30);
         }
     }
