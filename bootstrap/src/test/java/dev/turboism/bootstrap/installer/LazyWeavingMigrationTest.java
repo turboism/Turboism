@@ -17,6 +17,7 @@ import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,7 +35,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -103,7 +103,7 @@ final class LazyWeavingMigrationTest {
     }
 
     @Test
-    @Tag("reviewed-21jar")
+    @ReviewedCubismArtifactTest
     void migratedInstallersPrepareLazyTargetsWithoutLoadingTargetClassesAgainstReviewedHostJar() throws Exception {
         final String refRoot = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         final String ref = refRoot != null && !refRoot.isBlank() ? refRoot : System.getenv("TURBOISM_CUBISM_REF");
