@@ -13,43 +13,7 @@
         "5.0.05",
         "5.0.06"
       ],
-      "reason": "Native Model Template chooser and merge packages (com/live2d/cubism/doc/modeling/ui/template/*) were introduced in Cubism 5.1.00.",
-      "source": "feature-gap audit class (a)",
-      "officialSource": {
-        "version": "5.1.00",
-        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
-      }
-    },
-    {
-      "id": "cubism.editor-model.template.read",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Native Model Template chooser and directory accessors (com/live2d/cubism/doc/modeling/ui/template/chooser/*) were introduced in Cubism 5.1.00.",
-      "source": "feature-gap audit class (a)",
-      "officialSource": {
-        "version": "5.1.00",
-        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
-      }
-    },
-    {
-      "id": "cubism.editor-model.template.write",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06"
-      ],
-      "reason": "Native Model Template merge configuration and apply engine (com/live2d/cubism/doc/modeling/ui/template/merge/*) were introduced in Cubism 5.1.00.",
+      "reason": "Native Model Template library chooser and merge configuration packages (com/live2d/cubism/doc/modeling/ui/template/chooser/* and merge/*) required by ModelTemplateService were introduced in Cubism 5.1.00; core template file application (EditorFileCommand.MODELING_TEMPLATE) is supported since 5.0.00.",
       "source": "feature-gap audit class (a)",
       "officialSource": {
         "version": "5.1.00",

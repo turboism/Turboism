@@ -269,6 +269,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                         }
                         if (bakePlan != null) {
                             lipSyncBakeSupport.applyBakedCurve(
+                                    bakePlan.soundLevelAttr(),
                                     bakePlan.sequence(),
                                     bakePlan.startFrame(),
                                     bakePlan.endFrame(),
@@ -307,6 +308,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                         }
                         if (bakePlan != null) {
                             lipSyncBakeSupport.applyBakedCurve(
+                                    bakePlan.soundLevelAttr(),
                                     bakePlan.sequence(),
                                     bakePlan.startFrame(),
                                     bakePlan.endFrame(),
@@ -368,8 +370,17 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             }
             if (bakePlan != null) {
                 lipSyncBakeSupport.applyBakedCurve(
-                        bakePlan.sequence(), bakePlan.startFrame(), bakePlan.endFrame(), bakePlan.bakedKeyframes());
-                lipSyncBakeSupport.verifyBakedCurve(bakePlan.sequence(), bakePlan.bakedKeyframes());
+                        bakePlan.soundLevelAttr(),
+                        bakePlan.sequence(),
+                        bakePlan.startFrame(),
+                        bakePlan.endFrame(),
+                        bakePlan.bakedKeyframes());
+                lipSyncBakeSupport.verifyBakedCurve(
+                        bakePlan.soundLevelAttr(),
+                        bakePlan.sequence(),
+                        bakePlan.startFrame(),
+                        bakePlan.endFrame(),
+                        bakePlan.bakedKeyframes());
             }
             for (LipSyncAttrEdit edit : attrEdits) {
                 support.callSites(animationCommandResolver)

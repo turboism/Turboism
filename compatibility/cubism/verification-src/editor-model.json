@@ -102079,6 +102079,82 @@
           "id": "cubism.mapping.v5_3_05.editor_model.method.mutable_sequence_remove_double_value_auto"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.attr-f.set-value-data",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF",
+        "memberName": "setValueData",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/ICValueSequence;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.attr-f_set-value-data"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.attr-f_set-value-data"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.attr-f_set-value-data"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mutable-sequence.simplify-curve",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence$a",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;)Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mutable_sequence_simplify_curve"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.mutable_sequence_simplify_curve"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.mutable_sequence_simplify_curve"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -104291,7 +104367,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -106505,7 +106583,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -108720,7 +108800,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -110936,7 +111018,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -113248,7 +113332,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -115565,7 +115651,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -117882,7 +117970,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -120341,7 +120431,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -122800,7 +122892,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -125344,7 +125438,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -127896,7 +127992,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -130448,7 +130546,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -133000,7 +133100,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     },
     {
@@ -135552,7 +135654,9 @@
         2765,
         2766,
         2767,
-        2768
+        2768,
+        2769,
+        2770
       ]
     }
   ],

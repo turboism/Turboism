@@ -18,6 +18,9 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     static final String POLYMORPHIC_FALLBACK_DIAGNOSTIC = "history.detail.add-remove-polymorphic-fallback";
 
+    /** Host {@code Undo_AddOrRemove.insertIndex} sentinel meaning unspecified / default-append position. */
+    private static final int UNSPECIFIED_INSERT_INDEX = -1;
+
     private static final String GUID_VALUE_ALIAS = "cubism.editor-model.guid.value";
 
     private static final List<TargetDescriptor> DESCRIPTORS = List.of(
@@ -236,19 +239,16 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             final TargetDescriptor descriptor) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderRuntime handles = context.handles();
-        final Object rawAdd = handles.structure().addRemoveIsAdd().invoke(entry);
-        final Object rawIndex = handles.structure().addRemoveIndex().invoke(entry);
-        handles.structure().addRemoveOwner().invoke(entry);
-        if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
+        final Optional<HistoryChange.Operation> operation = decodeOperation(handles, entry);
+        if (operation.isEmpty()) {
             return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
         }
-        final HistoryChange.Operation operation = isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
         final Optional<HistoryTarget> target = target(resolver, handles, entry, descriptor);
         final boolean hasIdentity = target.isPresent()
                 && (target.orElseThrow().id().isPresent()
                         || target.orElseThrow().displayName().isPresent());
         final HistoryChange change = new HistoryChange(
-                operation,
+                operation.orElseThrow(),
                 target.isPresent() ? Optional.of(0) : Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -268,15 +268,12 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     /** Decodes any unrecognized {@code Undo_AddOrRemove} subclass via verified base selectors at PARTIAL detail. */
     NativeHistoryDecodeResult decodePolymorphic(
             final Object entry, final String label, final NativeHistoryDecodeContext context) {
-        final HistoryDecoderRuntime handles = context.handles();
-        final Object rawAdd = handles.structure().addRemoveIsAdd().invoke(entry);
-        final Object rawIndex = handles.structure().addRemoveIndex().invoke(entry);
-        if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
+        final Optional<HistoryChange.Operation> operation = decodeOperation(context.handles(), entry);
+        if (operation.isEmpty()) {
             return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
         }
-        final HistoryChange.Operation operation = isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
         final HistoryChange change = new HistoryChange(
-                operation,
+                operation.orElseThrow(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -291,6 +288,19 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 Optional.empty(),
                 Optional.of(POLYMORPHIC_FALLBACK_DIAGNOSTIC));
         return NativeHistoryDecodeResult.decoded(detail);
+    }
+
+    private static Optional<HistoryChange.Operation> decodeOperation(
+            final HistoryDecoderRuntime handles, final Object entry) {
+        final Object rawAdd = handles.structure().addRemoveIsAdd().invoke(entry);
+        final Object rawIndex = handles.structure().addRemoveIndex().invoke(entry);
+        handles.structure().addRemoveOwner().invoke(entry);
+        if (!(rawAdd instanceof Boolean isAdd)
+                || !(rawIndex instanceof Integer index)
+                || index < UNSPECIFIED_INSERT_INDEX) {
+            return Optional.empty();
+        }
+        return Optional.of(isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE);
     }
 
     private static Optional<TargetDescriptor> targetDescriptor(

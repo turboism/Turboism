@@ -30,4 +30,18 @@ class BrushStrokeAccumulatorTest {
         stroke.cancel();
         assertEquals(List.of(), stroke.release());
     }
+
+    @Test
+    void primitiveFlatHitAccumulationDeduplicatesAndReturnsSortedIndicesOnRelease() {
+        BrushStrokeAccumulator stroke = new BrushStrokeAccumulator();
+        float[] flat = {10, 10, 50, 10, 90, 10, 200, 200};
+        stroke.press(15);
+        stroke.addHitsInCircle(flat, 90, 10, 15);
+        stroke.addHitsWithinStroke(flat, 90, 10, 10, 10, 15);
+        stroke.addHit(1);
+
+        assertEquals(List.of(0, 1, 2), stroke.release());
+        assertFalse(stroke.active());
+        assertEquals(List.of(), stroke.release());
+    }
 }
