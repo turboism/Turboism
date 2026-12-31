@@ -941,7 +941,8 @@ class NativeEditIngressTest {
         }
 
         // Clearing an original shape (present -> null) at tip persists FULL REMOVE and allows settled snapshot reuse
-        final MutableDeformerWithExt clearedDeformer = new MutableDeformerWithExt("warp-orig-clear", "ClearedWarp", null);
+        final MutableDeformerWithExt clearedDeformer =
+                new MutableDeformerWithExt("warp-orig-clear", "ClearedWarp", null);
         final MutableOriginalShapeEntry clearOrig =
                 new MutableOriginalShapeEntry("Clear original shape", clearedDeformer, beforeShape);
         manager.commit(clearOrig);
@@ -1407,10 +1408,7 @@ class NativeEditIngressTest {
                 "getOriginalShape",
                 "()L" + internal(OriginalShapeSnapshot.class) + ";"));
         all.add(method(
-                "cubism.editor-history.semantic.undoable.can-redo",
-                MutableOriginalShapeEntry.class,
-                "canRedo",
-                "()Z"));
+                "cubism.editor-history.semantic.undoable.can-redo", MutableOriginalShapeEntry.class, "canRedo", "()Z"));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.group.class", internal(GroupBasicDataEntry.class)));
         all.add(method(

@@ -908,7 +908,8 @@ class ExpandedHistoryDecodersTest {
         assertEquals(HistoryAction.DetailLevel.FULL, noExtDetail.detailLevel());
         assertTrue(noExtDetail.degradationCode().isEmpty());
         assertEquals(1, noExtDetail.changes().size());
-        assertEquals(HistoryChange.Operation.REMOVE, noExtDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, noExtDetail.changes().get(0).operation());
         assertEquals("originalShape", noExtDetail.changes().get(0).property().orElseThrow());
         assertTrue(noExtDetail.changes().get(0).before().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
         assertTrue(noExtDetail.changes().get(0).after().isEmpty());
@@ -928,8 +929,10 @@ class ExpandedHistoryDecodersTest {
         assertTrue(deletedShapeDetail.degradationCode().isEmpty());
         assertEquals(1, deletedShapeDetail.changes().size());
         assertEquals(
-                HistoryChange.Operation.REMOVE, deletedShapeDetail.changes().get(0).operation());
-        assertEquals("originalShape", deletedShapeDetail.changes().get(0).property().orElseThrow());
+                HistoryChange.Operation.REMOVE,
+                deletedShapeDetail.changes().get(0).operation());
+        assertEquals(
+                "originalShape", deletedShapeDetail.changes().get(0).property().orElseThrow());
         assertTrue(deletedShapeDetail.changes().get(0).before().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
         assertTrue(deletedShapeDetail.changes().get(0).after().isEmpty());
 
@@ -974,7 +977,8 @@ class ExpandedHistoryDecodersTest {
         assertTrue(createdLiveDetail.degradationCode().isEmpty());
         assertEquals(
                 HistoryChange.Operation.ADD, createdLiveDetail.changes().get(0).operation());
-        assertEquals("originalShape", createdLiveDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "originalShape", createdLiveDetail.changes().get(0).property().orElseThrow());
         assertTrue(createdLiveDetail.changes().get(0).before().isEmpty());
         assertTrue(createdLiveDetail.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
 
@@ -2336,9 +2340,7 @@ class ExpandedHistoryDecodersTest {
         }
 
         OriginalShapeExtensionDouble(
-                final OriginalShapeBackupDouble originalShape,
-                final AtomicInteger reads,
-                final boolean throwOnRead) {
+                final OriginalShapeBackupDouble originalShape, final AtomicInteger reads, final boolean throwOnRead) {
             this.originalShape = originalShape;
             this.reads = reads;
             this.throwOnRead = throwOnRead;

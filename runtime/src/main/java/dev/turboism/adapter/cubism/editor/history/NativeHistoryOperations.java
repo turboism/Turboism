@@ -548,7 +548,8 @@ public final class NativeHistoryOperations {
             }
             if (change.property().isPresent()) {
                 final Optional<CubismOperation> propertyOp = NativeHistoryOperationCatalog.instance()
-                        .operationForProperty(targetType, changeOp, change.property().orElseThrow(), contextKind);
+                        .operationForProperty(
+                                targetType, changeOp, change.property().orElseThrow(), contextKind);
                 if (propertyOp.isPresent()) {
                     return propertyOp;
                 }

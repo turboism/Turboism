@@ -112,8 +112,8 @@ class DeformerToolGroupUndoWriterScanTest {
         final GuideDouble g1 = new GuideDouble(new GuidDouble("kf-1"), 1.0f, "k1");
         final GuideDouble g2 = new GuideDouble(new GuidDouble("kf-2"), 2.0f, "k2");
         final List<Object> liveKeyforms = new ArrayList<>(List.of(g1, g2));
-        final WarpSourceDouble deformerWithoutOriginalShape =
-                new WarpSourceDouble("warp-no-shape", "NoShapeWarp", liveKeyforms, new GridDouble(List.of("b1")), List.of());
+        final WarpSourceDouble deformerWithoutOriginalShape = new WarpSourceDouble(
+                "warp-no-shape", "NoShapeWarp", liveKeyforms, new GridDouble(List.of("b1")), List.of());
 
         final KeyFormGridEntry gridUndo = new KeyFormGridEntry(
                 deformerWithoutOriginalShape, List.of(g1), List.of(), new GridDouble(List.of()), null);
