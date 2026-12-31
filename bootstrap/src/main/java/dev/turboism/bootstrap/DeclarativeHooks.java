@@ -116,6 +116,9 @@ public final class DeclarativeHooks {
         /** The evidence every entry reports when its preference is off and it states nothing else. */
         private static final String DEFAULT_REFUSAL_DETAIL = "installation=NOT_ADMITTED";
 
+        /** Sentinel supplier indicating this entry declares no pre-capture targets. */
+        private static final Function<HookEnvironment, Collection<Class<?>>> NO_PRECAPTURE = environment -> List.of();
+
         /**
          * How many hook ids a row may declare for an entry to derive one from it. A row that declares
          * several ids describes several weaves, so the entry cannot pick one without guessing.
@@ -209,13 +212,7 @@ public final class DeclarativeHooks {
             final Predicate<HookEnvironment> defaultGate =
                     environment -> environment.plan().admitted(optimization);
             return new DeclarativeHook(
-                    protocol,
-                    hookId,
-                    defaultGate,
-                    DEFAULT_REFUSAL_DETAIL,
-                    installation,
-                    defaultGate,
-                    environment -> List.of());
+                    protocol, hookId, defaultGate, DEFAULT_REFUSAL_DETAIL, installation, defaultGate, NO_PRECAPTURE);
         }
 
         /**
@@ -302,6 +299,14 @@ public final class DeclarativeHooks {
                     environment ->
                             NativeOptimizationPolicy.validationMode(validationProperty) || baseGate.test(environment),
                     precapture);
+        }
+
+        /**
+         * @return {@code true} when this entry declared a pre-capture supplier via
+         *     {@link #withPrecapture} or {@link #withValidatedPrecapture}
+         */
+        public boolean hasPrecapture() {
+            return precapture != NO_PRECAPTURE;
         }
 
         /**

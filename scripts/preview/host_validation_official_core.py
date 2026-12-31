@@ -507,6 +507,213 @@ def run(argv):
         atomic_json(evidence / "lifecycle-result.json", preliminary)
 
 
+def _verify_post_containment(o, task, descriptor, identity, preliminary, proof, runner_exit):
+    require(
+        isinstance(preliminary, dict)
+        and preliminary.get("schemaVersion") == 1
+        and all(preliminary.get(k) == v for k, v in identity.items()),
+        "preliminary identity",
+    )
+    details = preliminary["details"]
+    require(
+        details["cleanupOwner"] == "supervisor" and details["taskDir"] == str(task),
+        "preliminary owner/path",
+    )
+    source = bundle(path(o["--bundle-root"]))
+    require(source == bundle(task / "bundle"), "post-containment bundle")
+    official_runtime(o, task / "bundle")
+    require(
+        file_digest(
+            path(o["--golden-prefix"])
+            / "pfx/drive_c/Program Files/Live2D Cubism 5.3/app/lib/Live2D_Cubism.jar"
+        )
+        == details["goldenJarBefore"],
+        "golden identity changed",
+    )
+    require(
+        all(runtime_digest(path(d["path"])) == d["sha256"] for d in descriptor["hostDependencies"]),
+        "Proton runtime drift",
+    )
+    launch = json.loads((task / "launch.json").read_text())
+    allowed = {"argv", "identity"} | (
+        {"display", "xvfbPid", "xvfbSha256"}
+        if source.get("captureProfile") in ("apple-xyz-140-v1", "apple-derived-xyz-140-v1")
+        else set()
+    )
+    require(
+        set(launch) == allowed
+        and launch["argv"] == launch_argv(o, task)
+        and launch["identity"] == identity,
+        "actual launcher plan differs",
+    )
+    require(
+        (task / "core-launch.cmd").read_bytes() == launch_script(task),
+        "fixed Java launch script differs",
+    )
+    apple = source.get("captureProfile") in ("apple-11-v1", "apple-domain-353-v1")
+    domain = source.get("captureProfile") == "apple-domain-353-v1"
+    derived = source.get("captureProfile") == "apple-derived-xyz-140-v1"
+    xyz = source.get("captureProfile") in ("apple-xyz-140-v1", "apple-derived-xyz-140-v1")
+    surface = source.get("captureProfile") == "surface-dense-49-v1"
+    capture_budget = (256 if apple else 64) * 1024 * 1024
+    capture = task / "capture/core-capture.json"
+    require(capture.stat().st_size <= capture_budget, "capture budget")
+    row = json.loads(capture.read_text())
+    require(
+        row["schemaVersion"]
+        == (
+            "mi3d-apple-derived-xyz-official-core-capture-v1"
+            if derived
+            else "mi3d-apple-xyz-official-core-capture-v1"
+            if xyz
+            else "mi3d-surface-official-core-capture-v1"
+            if surface
+            else "mi3d-apple-official-core-domain-capture-v1"
+            if domain
+            else "mi3d-apple-official-core-capture-v1"
+            if apple
+            else "mi3d-official-core-capture-v2"
+        )
+        and row["status"] == "CAPTURED_NOT_VERIFIED",
+        "capture protocol",
+    )
+    require(
+        row["poseProtocol"]
+        == (
+            "mi3d-apple-derived-xyz-140-v1"
+            if derived
+            else "mi3d-apple-xyz-140-v1"
+            if xyz
+            else "mi3d-surface-dense-9921-v1"
+            if surface
+            else "mi3d-apple-layer-domain-353-v1"
+            if domain
+            else "mi3d-apple-geometry-11-v1"
+            if apple
+            else "mi3d-cube-geometry-377-v1"
+        )
+        and len(row["frames"])
+        == (140 if xyz else 9921 if surface else 353 if domain else 11 if apple else 377)
+        and type(row["pid"]) is int
+        and row["pid"] > 0
+        and row["processStart"],
+        "captured process/sample inventory",
+    )
+    if surface:
+        require(
+            {p.name for p in (task / "capture").iterdir()} == {"core-capture.json"}
+            and row["axes"] == source["axes"],
+            "exact surface artifacts and axes",
+        )
+    if domain or xyz:
+        if xyz:
+            require(
+                re.fullmatch(r":[0-9]+", launch["display"])
+                and type(launch["xvfbPid"]) is int
+                and launch["xvfbPid"] > 0
+                and launch["xvfbSha256"] == file_digest(Path(xvfb_binary()))
+                and details["displayStopped"] is True,
+                "owned display started and stopped",
+            )
+        require(not xyz or row["axes"] == source["axes"], "exact XYZ capture axes")
+        coords = row["coordinates"]
+        binary = task / "capture/positions-f32.bin.gz"
+        require(
+            {p.name for p in (task / "capture").iterdir()}
+            == {"core-capture.json", "positions-f32.bin.gz"},
+            "exact domain artifacts",
+        )
+        vertices = 80514 if derived else 100258
+        require(
+            coords["artifact"] == "positions-f32.bin.gz"
+            and coords["verticesPerFrame"] == vertices
+            and coords["uncompressedBytes"] == 16 + (140 if xyz else 353) * vertices * 8
+            and len(row["baselineDrawables"]) == 98
+            and 0 < binary.stat().st_size == coords["bytes"] <= 512 * 1024 * 1024
+            and file_digest(binary) == coords["sha256"],
+            "bounded complete domain coordinates",
+        )
+    require(
+        row["mocSha256"] == source["mocSha256"]
+        and row["coreOrigin"]["sha256"] == source["coreSha256"]
+        and row["recorderOrigin"]["sha256"] == source["recorderSha256"],
+        "capture artifact identities",
+    )
+    expected_cp = (
+        windows(task / "bundle/official-core-capture.jar")
+        + ";"
+        + windows(task / "bundle/Live2DCubismCore.jar")
+    )
+    require(
+        row["classpath"] == expected_cp
+        and row["jvmArguments"] == ["-Djava.library.path=" + windows(task / "bundle/native")],
+        "actual standalone JVM arguments",
+    )
+    require(
+        row["coreOrigin"]["path"] == windows(task / "bundle/Live2DCubismCore.jar")
+        and row["recorderOrigin"]["path"] == windows(task / "bundle/official-core-capture.jar"),
+        "loaded JAR origins",
+    )
+    require(
+        preliminary.get("normalExit") is True
+        and details["javaLauncherExit"] == 0
+        and runner_exit == 0
+        and not proof["kernelProof"]["cgroupKillWritten"],
+        "normal unforced exit",
+    )
+    drain = json.loads((task / "process-drain.json").read_text())
+    require(
+        drain["schemaVersion"] == 1
+        and drain["cgroupPath"] == proof["cgroupPath"]
+        and details["gracefulDrain"] is True
+        and drain["drained"] is True
+        and drain["signalsSent"] is False
+        and all(drain[k] == v for k, v in identity.items())
+        and len(drain["samples"]) >= 2
+        and all(s["processes"] == [] for s in drain["samples"][-2:]),
+        "natural helper exit observations",
+    )
+    checks = {
+        "bundleManifestSha256": file_digest(task / "bundle/bundle.json"),
+        "captureSha256": file_digest(capture),
+        "mocSha256": source["mocSha256"],
+        "coreSha256": source["coreSha256"],
+        "recorderSha256": source["recorderSha256"],
+    }
+    return checks, capture_budget
+
+
+def _copy_standalone_core_evidence(task, output, capture_budget):
+    if not task.exists():
+        return
+    for name in (
+        "launch.json",
+        "core-launch.cmd",
+        "launcher.log",
+        "recorder.log",
+        "display.log",
+        "process-drain.json",
+        "capture/core-capture.json",
+        "capture/positions-f32.bin.gz",
+    ):
+        src = path(task / name)
+        if src.is_file():
+            require(
+                src.stat().st_size
+                <= (
+                    512 * 1024 * 1024
+                    if name == "capture/positions-f32.bin.gz"
+                    else capture_budget
+                    if name == "capture/core-capture.json"
+                    else 64 * 1024 * 1024
+                ),
+                "evidence budget",
+            )
+            dest = output / "standalone-core" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+
+
 def finalize(
     job, descriptor, prepared_root, directory, preliminary, proof, runner_exit, requested=None
 ):
@@ -535,213 +742,15 @@ def finalize(
     error = None
     capture_budget = 64 * 1024 * 1024
     try:
-        require(
-            isinstance(preliminary, dict)
-            and preliminary.get("schemaVersion") == 1
-            and all(preliminary.get(k) == v for k, v in identity.items()),
-            "preliminary identity",
+        checks, capture_budget = _verify_post_containment(
+            o, task, descriptor, identity, preliminary, proof, runner_exit
         )
-        details = preliminary["details"]
-        require(
-            details["cleanupOwner"] == "supervisor" and details["taskDir"] == str(task),
-            "preliminary owner/path",
-        )
-        source = bundle(path(o["--bundle-root"]))
-        require(source == bundle(task / "bundle"), "post-containment bundle")
-        official_runtime(o, task / "bundle")
-        require(
-            file_digest(
-                path(o["--golden-prefix"])
-                / "pfx/drive_c/Program Files/Live2D Cubism 5.3/app/lib/Live2D_Cubism.jar"
-            )
-            == details["goldenJarBefore"],
-            "golden identity changed",
-        )
-        require(
-            all(
-                runtime_digest(path(d["path"])) == d["sha256"]
-                for d in descriptor["hostDependencies"]
-            ),
-            "Proton runtime drift",
-        )
-        launch = json.loads((task / "launch.json").read_text())
-        allowed = {"argv", "identity"} | (
-            {"display", "xvfbPid", "xvfbSha256"}
-            if source.get("captureProfile") in ("apple-xyz-140-v1", "apple-derived-xyz-140-v1")
-            else set()
-        )
-        require(
-            set(launch) == allowed
-            and launch["argv"] == launch_argv(o, task)
-            and launch["identity"] == identity,
-            "actual launcher plan differs",
-        )
-        require(
-            (task / "core-launch.cmd").read_bytes() == launch_script(task),
-            "fixed Java launch script differs",
-        )
-        apple = source.get("captureProfile") in ("apple-11-v1", "apple-domain-353-v1")
-        domain = source.get("captureProfile") == "apple-domain-353-v1"
-        derived = source.get("captureProfile") == "apple-derived-xyz-140-v1"
-        xyz = source.get("captureProfile") in ("apple-xyz-140-v1", "apple-derived-xyz-140-v1")
-        surface = source.get("captureProfile") == "surface-dense-49-v1"
-        capture_budget = (256 if apple else 64) * 1024 * 1024
-        capture = task / "capture/core-capture.json"
-        require(capture.stat().st_size <= capture_budget, "capture budget")
-        row = json.loads(capture.read_text())
-        require(
-            row["schemaVersion"]
-            == (
-                "mi3d-apple-derived-xyz-official-core-capture-v1"
-                if derived
-                else "mi3d-apple-xyz-official-core-capture-v1"
-                if xyz
-                else "mi3d-surface-official-core-capture-v1"
-                if surface
-                else "mi3d-apple-official-core-domain-capture-v1"
-                if domain
-                else "mi3d-apple-official-core-capture-v1"
-                if apple
-                else "mi3d-official-core-capture-v2"
-            )
-            and row["status"] == "CAPTURED_NOT_VERIFIED",
-            "capture protocol",
-        )
-        require(
-            row["poseProtocol"]
-            == (
-                "mi3d-apple-derived-xyz-140-v1"
-                if derived
-                else "mi3d-apple-xyz-140-v1"
-                if xyz
-                else "mi3d-surface-dense-9921-v1"
-                if surface
-                else "mi3d-apple-layer-domain-353-v1"
-                if domain
-                else "mi3d-apple-geometry-11-v1"
-                if apple
-                else "mi3d-cube-geometry-377-v1"
-            )
-            and len(row["frames"])
-            == (140 if xyz else 9921 if surface else 353 if domain else 11 if apple else 377)
-            and type(row["pid"]) is int
-            and row["pid"] > 0
-            and row["processStart"],
-            "captured process/sample inventory",
-        )
-        if surface:
-            require(
-                {p.name for p in (task / "capture").iterdir()} == {"core-capture.json"}
-                and row["axes"] == source["axes"],
-                "exact surface artifacts and axes",
-            )
-        if domain or xyz:
-            if xyz:
-                require(
-                    re.fullmatch(r":[0-9]+", launch["display"])
-                    and type(launch["xvfbPid"]) is int
-                    and launch["xvfbPid"] > 0
-                    and launch["xvfbSha256"] == file_digest(Path(xvfb_binary()))
-                    and details["displayStopped"] is True,
-                    "owned display started and stopped",
-                )
-            require(not xyz or row["axes"] == source["axes"], "exact XYZ capture axes")
-            coords = row["coordinates"]
-            binary = task / "capture/positions-f32.bin.gz"
-            require(
-                {p.name for p in (task / "capture").iterdir()}
-                == {"core-capture.json", "positions-f32.bin.gz"},
-                "exact domain artifacts",
-            )
-            vertices = 80514 if derived else 100258
-            require(
-                coords["artifact"] == "positions-f32.bin.gz"
-                and coords["verticesPerFrame"] == vertices
-                and coords["uncompressedBytes"] == 16 + (140 if xyz else 353) * vertices * 8
-                and len(row["baselineDrawables"]) == 98
-                and 0 < binary.stat().st_size == coords["bytes"] <= 512 * 1024 * 1024
-                and file_digest(binary) == coords["sha256"],
-                "bounded complete domain coordinates",
-            )
-        require(
-            row["mocSha256"] == source["mocSha256"]
-            and row["coreOrigin"]["sha256"] == source["coreSha256"]
-            and row["recorderOrigin"]["sha256"] == source["recorderSha256"],
-            "capture artifact identities",
-        )
-        expected_cp = (
-            windows(task / "bundle/official-core-capture.jar")
-            + ";"
-            + windows(task / "bundle/Live2DCubismCore.jar")
-        )
-        require(
-            row["classpath"] == expected_cp
-            and row["jvmArguments"] == ["-Djava.library.path=" + windows(task / "bundle/native")],
-            "actual standalone JVM arguments",
-        )
-        require(
-            row["coreOrigin"]["path"] == windows(task / "bundle/Live2DCubismCore.jar")
-            and row["recorderOrigin"]["path"] == windows(task / "bundle/official-core-capture.jar"),
-            "loaded JAR origins",
-        )
-        require(
-            preliminary.get("normalExit") is True
-            and details["javaLauncherExit"] == 0
-            and runner_exit == 0
-            and not proof["kernelProof"]["cgroupKillWritten"],
-            "normal unforced exit",
-        )
-        drain = json.loads((task / "process-drain.json").read_text())
-        require(
-            drain["schemaVersion"] == 1
-            and drain["cgroupPath"] == proof["cgroupPath"]
-            and details["gracefulDrain"] is True
-            and drain["drained"] is True
-            and drain["signalsSent"] is False
-            and all(drain[k] == v for k, v in identity.items())
-            and len(drain["samples"]) >= 2
-            and all(s["processes"] == [] for s in drain["samples"][-2:]),
-            "natural helper exit observations",
-        )
-        checks = {
-            "bundleManifestSha256": file_digest(task / "bundle/bundle.json"),
-            "captureSha256": file_digest(capture),
-            "mocSha256": source["mocSha256"],
-            "coreSha256": source["coreSha256"],
-            "recorderSha256": source["recorderSha256"],
-        }
         passed = True
     except (OSError, ValueError, KeyError, TypeError, QueueError) as failure:
         error = str(failure)
     output = path(directory / "evidence")
     output.mkdir(parents=True, exist_ok=True)
-    if task.exists():
-        for name in (
-            "launch.json",
-            "core-launch.cmd",
-            "launcher.log",
-            "recorder.log",
-            "display.log",
-            "process-drain.json",
-            "capture/core-capture.json",
-            "capture/positions-f32.bin.gz",
-        ):
-            src = path(task / name)
-            if src.is_file():
-                require(
-                    src.stat().st_size
-                    <= (
-                        512 * 1024 * 1024
-                        if name == "capture/positions-f32.bin.gz"
-                        else capture_budget
-                        if name == "capture/core-capture.json"
-                        else 64 * 1024 * 1024
-                    ),
-                    "evidence budget",
-                )
-                dest = output / "standalone-core" / name
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src, dest)
+    _copy_standalone_core_evidence(task, output, capture_budget)
     checks["terminalResult"] = {
         "passed": passed,
         "scope": "STANDALONE_CORE_CAPTURE_ONLY",

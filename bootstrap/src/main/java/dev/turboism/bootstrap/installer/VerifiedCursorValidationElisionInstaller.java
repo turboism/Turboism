@@ -12,7 +12,6 @@ import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.ReviewedTargetContractSupport;
 import dev.turboism.bootstrap.VerifiedHookHandle;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveEffects;
 import dev.turboism.bootstrap.WeavePlan;
@@ -20,7 +19,6 @@ import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.core.reflect.HostClassCache;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystems;
@@ -115,21 +113,21 @@ public final class VerifiedCursorValidationElisionInstaller implements VerifiedH
             throws Exception {
         final byte[] containerReference = readJrtBytes(CursorValidationElisionTarget.CONTAINER_JRT_PATH);
         final byte[] componentReference = readJrtBytes(CursorValidationElisionTarget.COMPONENT_JRT_PATH);
-        final Class<?> containerClass = HostClassCache.load(
-                null, VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.CONTAINER_OWNER), false);
-        final Class<?> componentClass = HostClassCache.load(
-                null, VerifiedHookInstallerSupport.toBinaryName(CursorValidationElisionTarget.COMPONENT_OWNER), false);
-        VerifiedHookInstallerSupport.attestJdkClass(
-                containerClass, "cursor validation elision JDK target attestation failed: " + containerClass.getName());
-        VerifiedHookInstallerSupport.attestJdkClass(
-                componentClass, "cursor validation elision JDK target attestation failed: " + componentClass.getName());
         final CursorValidationElisionTransformer transformer =
                 new CursorValidationElisionTransformer(containerReference, componentReference);
         return List.of(
-                new WeaveTarget(
-                        containerClass, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
-                        componentClass, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                source.jdkTarget(
+                        CursorValidationElisionTarget.CONTAINER_OWNER,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure),
+                source.jdkTarget(
+                        CursorValidationElisionTarget.COMPONENT_OWNER,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure));
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

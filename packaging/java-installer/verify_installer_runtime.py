@@ -25,17 +25,20 @@ ALL_BUNDLED_IDS: list[str] = []
 
 
 def eula_acknowledgement_record():
+    """Render the XML acknowledgement elements accepted during automated installation."""
     return "".join(
         f'<acknowledgement id="{key}" accepted="true"/>\n' for key in EULA_ACKNOWLEDGEMENT_KEYS
     )
 
 
 def fail(msg):
+    """Print a verification failure message to stderr and exit with status 1."""
     print(f"FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
 def check(name, cond, detail=""):
+    """Assert a verification condition or abort with ``fail``."""
     if not cond:
         fail(f"{name} {detail}")
     print(f"  ok: {name}")
@@ -86,6 +89,7 @@ def run_console(jar, answers, timeout=TIMEOUT, java_flags=()):
     chunks = []
 
     def reader():
+        """Drain installer console output lines into ``chunks``."""
         for line in proc.stdout:
             chunks.append(line)
 
@@ -144,6 +148,7 @@ def run_java_regression(regression_jar):
 def install_answers(
     mode, target, lang_index=0, deselect=(), payload_plugins=None, install_graal=False
 ):
+    """Build the piped console answer sequence for an IzPack installation run."""
     answers = [str(lang_index), "1", "1"]  # language, welcome, AGPL-3.0-only license
     answers += ["1"] * len(EULA_ACKNOWLEDGEMENT_KEYS)  # all required custom acknowledgements
     answers += ["1"]  # stock EULA

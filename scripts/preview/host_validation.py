@@ -518,6 +518,296 @@ def build_parser(default_manifest: Path) -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_manifest_command(args: argparse.Namespace, root: Path) -> int:
+    environment = dict(parse_local_env(Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env"))))
+    environment.update(os.environ)
+    manifest = load_manifest(Path(args.manifest), environment)
+    if args.command == "list":
+        return list_tasks(manifest)
+    if not SAFE_NAME.fullmatch(args.run_label):
+        raise SchedulerError("run label must be a safe bounded label")
+    import host_validation_static_gates as static_gates
+
+    families = {} if args.full_matrix else static_gates.load_cluster_table()
+    has_failure = False
+    gated: list[tuple[Request, tuple[str, ...], str | None]] = []
+    for spec in args.tasks:
+        request = parse_request(spec, args.run_label, manifest)
+        try:
+            request, outcome = static_gates.evaluate(
+                request,
+                Request,
+                manifest,
+                environment,
+                startup_assistance=not args.no_startup_assistance,
+            )
+        except static_gates.StaticGateRefusal as refusal:
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "spec": request.spec,
+                    "skipped": refusal.skip,
+                    "reason": refusal.reason,
+                    "detail": refusal.detail,
+                }
+            )
+            if not refusal.skip.startswith("SKIP_"):
+                has_failure = True
+            continue
+        if args.command != "plan":
+            for note in outcome.notes:
+                print(f"host-validation: {request.spec}: {note}", file=sys.stderr)
+        covered = (
+            None
+            if args.full_matrix
+            else static_gates.covered_by_equivalent(request.task.name, request.version, families)
+        )
+        gated.append((request, outcome.notes, covered))
+    if args.command == "plan":
+        print("local-only FIFO; slot-managed host sessions, including cleanup; no SSH")
+        for index, (request, notes, covered) in enumerate(gated, 1):
+            state = (
+                "runnable" if request.task.runnable else f"blocked: {request.task.blocked_reason}"
+            )
+            print(f"{index}. {request.spec} {state}")
+            for note in notes:
+                print("   " + note)
+            if request.task.runnable:
+                for note in static_gates.plan_bundle_notes(
+                    render_command(request, manifest)[2:], manifest.root, environment
+                ):
+                    print("   " + note)
+            if covered:
+                print(f"   covered-by-equivalent={covered}")
+            if request.task.runnable:
+                print("   " + shlex.join(render_command(request, manifest)))
+        return (
+            0
+            if all(request.task.runnable for request, _, _ in gated)
+            and len(gated) == len(args.tasks)
+            else 1
+        )
+    if any(not request.task.runnable for request, _, _ in gated):
+        raise SchedulerError("cannot run blocked tasks")
+    if not gated:
+        return 1 if has_failure else 3  # Every spec was refused by a static gate; nothing enqueued.
+    store = queue.Store()
+    prepared: list[dict[str, Any]] = []
+    accepted: list[tuple[Request, tuple[str, ...], str | None]] = []
+    for entry in gated:
+        try:
+            prepared.append(prepare_request(entry[0], manifest, store, environment))
+        except static_gates.StaticGateRefusal as refusal:
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "spec": entry[0].spec,
+                    "skipped": refusal.skip,
+                    "reason": refusal.reason,
+                    "detail": refusal.detail,
+                }
+            )
+            if not refusal.skip.startswith("SKIP_"):
+                has_failure = True
+            continue
+        accepted.append(entry)
+    if not prepared:
+        return 1 if has_failure else 3  # Every spec was refused by a static gate; nothing enqueued.
+    if args.command == "prepare":
+        for item, entry in zip(prepared, accepted, strict=False):
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "preparedId": item["digest"],
+                    **({"coveredByEquivalent": entry[2]} if entry[2] else {}),
+                }
+            )
+        return 1 if has_failure else 0
+    jobs = [store.submit(item["digest"], item["digest"], str(uuid.uuid4())) for item in prepared]
+    for (_, _, covered), job in zip(accepted, jobs, strict=False):
+        emit(
+            {
+                "schemaVersion": 1,
+                "job": job,
+                **({"coveredByEquivalent": covered} if covered else {}),
+            }
+        )
+    queue.wake(store)
+    results = [wait_job(store, job["job_id"]) for job in jobs]
+    if has_failure:
+        return max([1] + results)
+    return max(results, default=0)
+
+
+def _handle_status_command(args: argparse.Namespace) -> int:
+    # never touches live -shm/-wal: a private copied snapshot, like
+    # abandon --inspect and gc plan.
+    import host_validation_retention as retention
+
+    root = queue.account_root()
+    snapshot = retention.Snapshot(root)
+    jobs = snapshot.jobs(args.job)
+    if args.job is not None and not jobs:
+        raise queue.QueueError("unknown job id")
+    try:
+        worker = json.loads((root / "worker.json").read_text())
+    except (OSError, ValueError):
+        worker = None
+    emit(
+        {
+            "schemaVersion": 1,
+            "host": dict(snapshot.host_row),
+            "jobs": jobs,
+            "slots": worker.get("slots") if isinstance(worker, dict) else None,
+            "workerOnline": queue.worker_online(root),
+        }
+    )
+    return 0
+
+
+def _handle_events_command(args: argparse.Namespace) -> int:
+    if args.after < 0:
+        raise SchedulerError("event cursor must be nonnegative")
+    # The same bounded read-only client query as `wait`; never a Store.
+    database = queue.account_root() / "queue.sqlite3"
+    while True:
+
+        def read_events() -> list[dict[str, Any]]:
+            """Read events."""
+            with queue.read_only_connection(database) as db:
+                version = db.execute("SELECT version FROM metadata").fetchone()
+                if version is None or version[0] != queue.SCHEMA:
+                    raise queue.QueueError("unsupported queue schema; migration required")
+                rows = db.execute(
+                    """SELECT * FROM events WHERE event_id>?
+                    AND (? IS NULL OR job_id=?) ORDER BY event_id LIMIT 1000""",
+                    (args.after, args.job, args.job),
+                ).fetchall()
+                return [{**dict(row), "payload": json.loads(row["payload"])} for row in rows]
+
+        events = queue.retry_transient_lock(read_events)
+        for event in events:
+            emit({"schemaVersion": 1, **event})
+            args.after = event["event_id"]
+        if not args.follow and len(events) < 1000:
+            return 0
+        if not events:
+            time.sleep(0.2)
+
+
+def _handle_store_command(args: argparse.Namespace, root: Path) -> int:
+    store = queue.Store()
+    if args.command == "_enqueue-runner":
+        request = json.loads(Path(args.request).read_text())
+        import host_validation_static_gates as static_gates
+
+        try:
+            for note in static_gates.check_bundle_linkage(
+                request.get("argv") or [], "direct-runner"
+            ):
+                print(f"host-validation: {note}", file=sys.stderr)
+        except static_gates.StaticGateRefusal as refusal:
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "spec": "direct-runner",
+                    "skipped": refusal.skip,
+                    "reason": refusal.reason,
+                    "detail": refusal.detail,
+                }
+            )
+            return 3
+        cap = queue.PreparedStore(store).capture(request, root, "direct-runner")
+        job = store.submit(cap["digest"], cap["digest"], str(uuid.uuid4()))
+        emit({"schemaVersion": 1, "job": job})
+        queue.wake(store)
+        return wait_job(store, job["job_id"])
+    if args.command == "submit":
+        prior = [job for job in store.jobs() if job["request_key"] == args.request_id]
+        prepared_entry: dict[str, Any] = (
+            {"digest": args.prepared} if prior else queue.PreparedStore(store).load(args.prepared)
+        )
+        import host_validation_static_gates as static_gates
+
+        descriptor = queue.PreparedStore(store).load(args.prepared)
+        try:
+            for note in static_gates.check_bundle_linkage(
+                descriptor.get("argv") or [],
+                descriptor.get("taskSpec") or args.prepared,
+                input_root=store.root / "prepared" / args.prepared,
+            ):
+                print(f"host-validation: {note}", file=sys.stderr)
+        except static_gates.StaticGateRefusal as refusal:
+            emit(
+                {
+                    "schemaVersion": 1,
+                    "preparedId": args.prepared,
+                    "skipped": refusal.skip,
+                    "reason": refusal.reason,
+                    "detail": refusal.detail,
+                }
+            )
+            return 3
+        job = store.submit(
+            args.prepared, prepared_entry["digest"], args.request_id, args.timeout_seconds
+        )
+        queue.wake(store)
+        covered = None
+        task_spec = prepared_entry.get("taskSpec") if isinstance(prepared_entry, dict) else None
+        if task_spec and ":" in task_spec and not args.full_matrix:
+            covered = static_gates.covered_by_equivalent(
+                task_spec.split(":")[0].split("@")[0],
+                task_spec.split(":", 1)[1].split("@")[0],
+                static_gates.load_cluster_table(),
+            )
+        emit(
+            {
+                "schemaVersion": 1,
+                "job": job,
+                "workerOnline": queue.worker_online(store),
+                **({"coveredByEquivalent": covered} if covered else {}),
+            }
+        )
+        return 0
+    if args.command == "cancel":
+        emit({"schemaVersion": 1, "job": store.cancel(args.job)})
+        queue.wake(store)
+        return 0
+    if args.command == "recover":
+        if args.confirm and (args.reason is None or not args.reason.strip()):
+            raise queue.QueueError("recover --confirm requires a nonempty --reason")
+        if not args.confirm and args.reason is not None:
+            raise queue.QueueError("--reason is only valid with recover --confirm")
+        report = queue.recover(
+            store, args.confirm or args.job, args.reason if args.confirm else None
+        )
+        emit({"schemaVersion": 1, **report})
+        return 0 if report["safe"] else 75
+    if args.command == "serve":
+        # The worker needs a systemd user manager, delegated cgroup v2 scopes
+        # and /proc; none exist on native Windows, so fail closed instead of
+        # crashing inside the wake-socket setup.
+        if os.name == "nt":
+            raise SchedulerError(
+                "the validation worker requires Linux (systemd user scopes and cgroup v2); "
+                "on Windows collect exact-host evidence through the packaged PowerShell "
+                "launchers (scripts/preview/README-host-validation-scheduling.md"
+                "#native-windows-evidence-path)"
+            )
+        stop = threading.Event()
+        # A host without SIGTERM still stops on the signals it does define.
+        previous = {
+            sig: signal.signal(sig, lambda *_: stop.set()) for sig in queue.interrupt_signals()
+        }
+        try:
+            queue.Worker(store).serve(stop=stop)
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+        return 0
+    raise SchedulerError("unknown command")
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for host_validation.py."""
     arguments = sys.argv[1:] if argv is None else argv
@@ -555,308 +845,16 @@ def main(argv: list[str] | None = None) -> int:
             return disposition.cli(args)
         root = Path(__file__).resolve().parents[2]
         if args.command in {"list", "plan", "prepare", "run"}:
-            environment = dict(
-                parse_local_env(Path(os.environ.get("TURBOISM_ENV_FILE", root / ".env")))
-            )
-            environment.update(os.environ)
-            manifest = load_manifest(Path(args.manifest), environment)
-            if args.command == "list":
-                return list_tasks(manifest)
-            if not SAFE_NAME.fullmatch(args.run_label):
-                raise SchedulerError("run label must be a safe bounded label")
-            import host_validation_static_gates as static_gates
-
-            families = {} if args.full_matrix else static_gates.load_cluster_table()
-            has_failure = False
-            gated: list[tuple[Request, tuple[str, ...], str | None]] = []
-            for spec in args.tasks:
-                request = parse_request(spec, args.run_label, manifest)
-                try:
-                    request, outcome = static_gates.evaluate(
-                        request,
-                        Request,
-                        manifest,
-                        environment,
-                        startup_assistance=not args.no_startup_assistance,
-                    )
-                except static_gates.StaticGateRefusal as refusal:
-                    emit(
-                        {
-                            "schemaVersion": 1,
-                            "spec": request.spec,
-                            "skipped": refusal.skip,
-                            "reason": refusal.reason,
-                            "detail": refusal.detail,
-                        }
-                    )
-                    if not refusal.skip.startswith("SKIP_"):
-                        has_failure = True
-                    continue
-                if args.command != "plan":
-                    for note in outcome.notes:
-                        print(f"host-validation: {request.spec}: {note}", file=sys.stderr)
-                covered = (
-                    None
-                    if args.full_matrix
-                    else static_gates.covered_by_equivalent(
-                        request.task.name, request.version, families
-                    )
-                )
-                gated.append((request, outcome.notes, covered))
-            if args.command == "plan":
-                print("local-only FIFO; slot-managed host sessions, including cleanup; no SSH")
-                for index, (request, notes, covered) in enumerate(gated, 1):
-                    state = (
-                        "runnable"
-                        if request.task.runnable
-                        else f"blocked: {request.task.blocked_reason}"
-                    )
-                    print(f"{index}. {request.spec} {state}")
-                    for note in notes:
-                        print("   " + note)
-                    if request.task.runnable:
-                        for note in static_gates.plan_bundle_notes(
-                            render_command(request, manifest)[2:], manifest.root, environment
-                        ):
-                            print("   " + note)
-                    if covered:
-                        print(f"   covered-by-equivalent={covered}")
-                    if request.task.runnable:
-                        print("   " + shlex.join(render_command(request, manifest)))
-                return (
-                    0
-                    if all(request.task.runnable for request, _, _ in gated)
-                    and len(gated) == len(args.tasks)
-                    else 1
-                )
-            if any(not request.task.runnable for request, _, _ in gated):
-                raise SchedulerError("cannot run blocked tasks")
-            if not gated:
-                return (
-                    1 if has_failure else 3
-                )  # Every spec was refused by a static gate; nothing enqueued.
-            store = queue.Store()
-            prepared: list[dict[str, Any]] = []
-            accepted: list[tuple[Request, tuple[str, ...], str | None]] = []
-            for entry in gated:
-                try:
-                    prepared.append(prepare_request(entry[0], manifest, store, environment))
-                except static_gates.StaticGateRefusal as refusal:
-                    emit(
-                        {
-                            "schemaVersion": 1,
-                            "spec": entry[0].spec,
-                            "skipped": refusal.skip,
-                            "reason": refusal.reason,
-                            "detail": refusal.detail,
-                        }
-                    )
-                    if not refusal.skip.startswith("SKIP_"):
-                        has_failure = True
-                    continue
-                accepted.append(entry)
-            if not prepared:
-                return (
-                    1 if has_failure else 3
-                )  # Every spec was refused by a static gate; nothing enqueued.
-            if args.command == "prepare":
-                for item, entry in zip(prepared, accepted, strict=False):
-                    emit(
-                        {
-                            "schemaVersion": 1,
-                            "preparedId": item["digest"],
-                            **({"coveredByEquivalent": entry[2]} if entry[2] else {}),
-                        }
-                    )
-                return 1 if has_failure else 0
-            jobs = [
-                store.submit(item["digest"], item["digest"], str(uuid.uuid4())) for item in prepared
-            ]
-            for (_, _, covered), job in zip(accepted, jobs, strict=False):
-                emit(
-                    {
-                        "schemaVersion": 1,
-                        "job": job,
-                        **({"coveredByEquivalent": covered} if covered else {}),
-                    }
-                )
-            queue.wake(store)
-            results = [wait_job(store, job["job_id"]) for job in jobs]
-            if has_failure:
-                return max([1] + results)
-            return max(results, default=0)
+            return _handle_manifest_command(args, root)
         if args.command == "wait":
             if args.timeout_seconds is not None and args.timeout_seconds < 1:
                 raise SchedulerError("wait timeout must be positive")
             return wait_job(queue.account_root() / "queue.sqlite3", args.job, args.timeout_seconds)
         if args.command == "status":
-            # never touches live -shm/-wal: a private copied snapshot, like
-            # abandon --inspect and gc plan.
-            import host_validation_retention as retention
-
-            root = queue.account_root()
-            snapshot = retention.Snapshot(root)
-            jobs = snapshot.jobs(args.job)
-            if args.job is not None and not jobs:
-                raise queue.QueueError("unknown job id")
-            try:
-                worker = json.loads((root / "worker.json").read_text())
-            except (OSError, ValueError):
-                worker = None
-            emit(
-                {
-                    "schemaVersion": 1,
-                    "host": dict(snapshot.host_row),
-                    "jobs": jobs,
-                    "slots": worker.get("slots") if isinstance(worker, dict) else None,
-                    "workerOnline": queue.worker_online(root),
-                }
-            )
-            return 0
+            return _handle_status_command(args)
         if args.command == "events":
-            if args.after < 0:
-                raise SchedulerError("event cursor must be nonnegative")
-            # The same bounded read-only client query as `wait`; never a Store.
-            database = queue.account_root() / "queue.sqlite3"
-            while True:
-
-                def read_events() -> list[dict[str, Any]]:
-                    """Read events."""
-                    with queue.read_only_connection(database) as db:
-                        version = db.execute("SELECT version FROM metadata").fetchone()
-                        if version is None or version[0] != queue.SCHEMA:
-                            raise queue.QueueError("unsupported queue schema; migration required")
-                        rows = db.execute(
-                            """SELECT * FROM events WHERE event_id>?
-                            AND (? IS NULL OR job_id=?) ORDER BY event_id LIMIT 1000""",
-                            (args.after, args.job, args.job),
-                        ).fetchall()
-                        return [
-                            {**dict(row), "payload": json.loads(row["payload"])} for row in rows
-                        ]
-
-                events = queue.retry_transient_lock(read_events)
-                for event in events:
-                    emit({"schemaVersion": 1, **event})
-                    args.after = event["event_id"]
-                if not args.follow and len(events) < 1000:
-                    return 0
-                if not events:
-                    time.sleep(0.2)
-        store = queue.Store()
-        if args.command == "_enqueue-runner":
-            request = json.loads(Path(args.request).read_text())
-            import host_validation_static_gates as static_gates
-
-            try:
-                for note in static_gates.check_bundle_linkage(
-                    request.get("argv") or [], "direct-runner"
-                ):
-                    print(f"host-validation: {note}", file=sys.stderr)
-            except static_gates.StaticGateRefusal as refusal:
-                emit(
-                    {
-                        "schemaVersion": 1,
-                        "spec": "direct-runner",
-                        "skipped": refusal.skip,
-                        "reason": refusal.reason,
-                        "detail": refusal.detail,
-                    }
-                )
-                return 3
-            cap = queue.PreparedStore(store).capture(request, root, "direct-runner")
-            job = store.submit(cap["digest"], cap["digest"], str(uuid.uuid4()))
-            emit({"schemaVersion": 1, "job": job})
-            queue.wake(store)
-            return wait_job(store, job["job_id"])
-        if args.command == "submit":
-            prior = [job for job in store.jobs() if job["request_key"] == args.request_id]
-            prepared_entry: dict[str, Any] = (
-                {"digest": args.prepared}
-                if prior
-                else queue.PreparedStore(store).load(args.prepared)
-            )
-            import host_validation_static_gates as static_gates
-
-            descriptor = queue.PreparedStore(store).load(args.prepared)
-            try:
-                for note in static_gates.check_bundle_linkage(
-                    descriptor.get("argv") or [],
-                    descriptor.get("taskSpec") or args.prepared,
-                    input_root=store.root / "prepared" / args.prepared,
-                ):
-                    print(f"host-validation: {note}", file=sys.stderr)
-            except static_gates.StaticGateRefusal as refusal:
-                emit(
-                    {
-                        "schemaVersion": 1,
-                        "preparedId": args.prepared,
-                        "skipped": refusal.skip,
-                        "reason": refusal.reason,
-                        "detail": refusal.detail,
-                    }
-                )
-                return 3
-            job = store.submit(
-                args.prepared, prepared_entry["digest"], args.request_id, args.timeout_seconds
-            )
-            queue.wake(store)
-            covered = None
-            task_spec = prepared_entry.get("taskSpec") if isinstance(prepared_entry, dict) else None
-            if task_spec and ":" in task_spec and not args.full_matrix:
-                import host_validation_static_gates as static_gates
-
-                covered = static_gates.covered_by_equivalent(
-                    task_spec.split(":")[0].split("@")[0],
-                    task_spec.split(":", 1)[1].split("@")[0],
-                    static_gates.load_cluster_table(),
-                )
-            emit(
-                {
-                    "schemaVersion": 1,
-                    "job": job,
-                    "workerOnline": queue.worker_online(store),
-                    **({"coveredByEquivalent": covered} if covered else {}),
-                }
-            )
-            return 0
-        if args.command == "cancel":
-            emit({"schemaVersion": 1, "job": store.cancel(args.job)})
-            queue.wake(store)
-            return 0
-        if args.command == "recover":
-            if args.confirm and (args.reason is None or not args.reason.strip()):
-                raise queue.QueueError("recover --confirm requires a nonempty --reason")
-            if not args.confirm and args.reason is not None:
-                raise queue.QueueError("--reason is only valid with recover --confirm")
-            report = queue.recover(
-                store, args.confirm or args.job, args.reason if args.confirm else None
-            )
-            emit({"schemaVersion": 1, **report})
-            return 0 if report["safe"] else 75
-        if args.command == "serve":
-            # The worker needs a systemd user manager, delegated cgroup v2 scopes
-            # and /proc; none exist on native Windows, so fail closed instead of
-            # crashing inside the wake-socket setup.
-            if os.name == "nt":
-                raise SchedulerError(
-                    "the validation worker requires Linux (systemd user scopes and cgroup v2); "
-                    "on Windows collect exact-host evidence through the packaged PowerShell "
-                    "launchers (scripts/preview/README-host-validation-scheduling.md"
-                    "#native-windows-evidence-path)"
-                )
-            stop = threading.Event()
-            # A host without SIGTERM still stops on the signals it does define.
-            previous = {
-                sig: signal.signal(sig, lambda *_: stop.set()) for sig in queue.interrupt_signals()
-            }
-            try:
-                queue.Worker(store).serve(stop=stop)
-            finally:
-                for sig, handler in previous.items():
-                    signal.signal(sig, handler)
-            return 0
-        raise SchedulerError("unknown command")
+            return _handle_events_command(args)
+        return _handle_store_command(args, root)
     except (SchedulerError, queue.QueueError, OSError, ValueError) as failure:
         print(f"host-validation: {failure}", file=sys.stderr)
         return 2

@@ -34,7 +34,10 @@ REQUEST_TIMEOUT_SECONDS = 15
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """HTTP redirect handler that blocks automatic redirects."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Suppress HTTP redirects by returning ``None``."""
         return None
 
 
@@ -42,6 +45,7 @@ OPENER = urllib.request.build_opener(NoRedirect())
 
 
 def utcnow():
+    """Return the current timezone-aware UTC datetime."""
     return dt.datetime.now(dt.UTC)
 
 
@@ -76,6 +80,7 @@ def request_json(url, *, method="GET", headers=None, data=None):
 
 
 def sync_error(value, now):
+    """Validate an ISO-8601 synchronization timestamp against freshness bounds."""
     try:
         timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
         if timestamp.tzinfo is None:
@@ -161,6 +166,7 @@ def document_error(path, data, now=None):
 
 
 def probe(path, *, get=None, now=None):
+    """Probe a single public API endpoint and return a structured status record."""
     if path not in ENDPOINTS:
         raise ValueError("Unexpected monitor endpoint")
     result = {"endpoint": path, "http": None, "ok": False, "detail": "Network error or timeout"}
@@ -176,6 +182,7 @@ def probe(path, *, get=None, now=None):
 
 
 def check_all(*, probe_fn=probe, sleep=time.sleep, attempts=3, delay=20):
+    """Probe all monitored endpoints with bounded retries and return an aggregate report."""
     results = {}
     pending = list(ENDPOINTS)
     for attempt in range(1, attempts + 1):
@@ -196,6 +203,7 @@ def check_all(*, probe_fn=probe, sleep=time.sleep, attempts=3, delay=20):
 
 
 def open_incidents(api):
+    """List open GitHub incident issues created by this monitor."""
     found = []
     for page in range(1, 21):
         rows = api(
@@ -216,6 +224,7 @@ def open_incidents(api):
 
 
 def summary(report):
+    """Render a Markdown table summarizing the API health check report."""
     lines = [
         "## Turboism API health",
         "",
@@ -232,6 +241,7 @@ def summary(report):
 
 
 def notify(report, api, run_url):
+    """Open or close deduplicated GitHub incident issues based on the health report."""
     incidents = open_incidents(api)
     if not report["healthy"]:
         if incidents:
@@ -269,6 +279,7 @@ def notify(report, api, run_url):
 
 
 def notification_context(env):
+    """Validate trusted main-branch workflow environment and return token and run URL."""
     if (
         env.get("GITHUB_REPOSITORY") != REPOSITORY
         or env.get("GITHUB_REF") != "refs/heads/main"
@@ -283,7 +294,10 @@ def notification_context(env):
 
 
 def github_client(token):
+    """Create a scoped GitHub Issues API client callable bound to ``token``."""
+
     def api(method, path, data=None):
+        """Perform an authenticated request against a validated repository issues path."""
         if not re.fullmatch(r"/issues(?:\?[^#]*|/[1-9][0-9]*)?", path):
             raise ValueError("Unexpected notification API path")
         code, value = request_json(
@@ -300,6 +314,7 @@ def github_client(token):
 
 
 def main():
+    """Run the release API monitor CLI and optionally emit GitHub incident updates."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--notify", action="store_true", help="Enable main-branch GitHub incident writes"

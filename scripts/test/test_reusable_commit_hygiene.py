@@ -30,7 +30,7 @@ WORKFLOW_PATH = ROOT / ".github" / "workflows" / "reusable-commit-hygiene.yml"
 _SCRIPTS_DIR = str(ROOT / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
-import check_remote_hygiene as crh  # noqa: E402
+import check_remote_hygiene as crh
 
 
 def extract_embedded_python(workflow_text):

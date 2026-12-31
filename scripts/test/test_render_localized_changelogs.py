@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "release"))
-import render_localized_changelogs as rlc  # noqa: E402
+import render_localized_changelogs as rlc
 
 
 def write_tree(root: Path) -> None:

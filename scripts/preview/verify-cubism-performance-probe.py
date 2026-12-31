@@ -610,6 +610,241 @@ def _self_test_run_properties_text(
     )
 
 
+def _self_test_report_cases(directory):
+    report = _self_test_report
+    return [
+        ("report failures=1", {"report": _write(directory, "r1", report(failures=1))}),
+        ("report dropped=1", {"report": _write(directory, "r2", report(dropped=1))}),
+        ("report P1 calls for camera", {"report": _write(directory, "r3", report(zero_p1=False))}),
+        (
+            "report empty P0",
+            {
+                "report": _write(
+                    directory,
+                    "r4",
+                    report(
+                        metric_set={
+                            name: {
+                                "calls": 0 if name in P0_METRICS else 100,
+                                "sampled": 0,
+                                "totalNanos": 0,
+                                "maxNanos": 0,
+                            }
+                            for name in METRIC_NAMES
+                        }
+                    ),
+                )
+            },
+        ),
+        ("report wrong scenario", {"report": _write(directory, "r5", report(scenario="edit"))}),
+        (
+            "report wrong metric set",
+            {
+                "report": _write(
+                    directory,
+                    "r7",
+                    report(
+                        metric_set={
+                            "renderScene": {
+                                "calls": 1,
+                                "sampled": 1,
+                                "totalNanos": 0,
+                                "maxNanos": 0,
+                            }
+                        }
+                    ),
+                )
+            },
+        ),
+        (
+            "report capture window inverted",
+            {"report": _write(directory, "r8", report(duration_ms=-1))},
+        ),
+        (
+            "report stale non-overlapping capture",
+            {"report": _write(directory, "r9", report(start_ms=1_800_000_000_000))},
+        ),
+        ("report failures as string", {"report": _write(directory, "r10", report(failures="0"))}),
+        (
+            "report sampled exceeds calls",
+            {
+                "report": _write(
+                    directory,
+                    "r11",
+                    report(
+                        metric_set={
+                            name: {"calls": 100, "sampled": 200, "totalNanos": 0, "maxNanos": 0}
+                            for name in METRIC_NAMES
+                        }
+                    ),
+                )
+            },
+        ),
+        (
+            "report maxNanos exceeds totalNanos",
+            {
+                "report": _write(
+                    directory,
+                    "r12",
+                    report(
+                        metric_set={
+                            name: {"calls": 100, "sampled": 100, "totalNanos": 5, "maxNanos": 9}
+                            for name in METRIC_NAMES
+                        }
+                    ),
+                )
+            },
+        ),
+        (
+            "report zero calls with nonzero totals",
+            {
+                "report": _write(
+                    directory,
+                    "r13",
+                    report(
+                        metric_set={
+                            name: {"calls": 0, "sampled": 0, "totalNanos": 7, "maxNanos": 0}
+                            for name in METRIC_NAMES
+                        }
+                    ),
+                )
+            },
+        ),
+        (
+            "report schemaVersion as boolean",
+            {"report": _write(directory, "r14", _schema_bool(report()))},
+        ),
+        (
+            "report sampled zero with nonzero total",
+            {
+                "report": _write(
+                    directory,
+                    "r15",
+                    report(
+                        metric_set={
+                            name: {
+                                "calls": 0 if name in P1_METRICS else 100,
+                                "sampled": 0,
+                                "totalNanos": 5,
+                                "maxNanos": 0,
+                            }
+                            for name in METRIC_NAMES
+                        }
+                    ),
+                )
+            },
+        ),
+    ]
+
+
+def _self_test_envelope_cases(directory):
+    manifest = _self_test_manifest
+    run_properties_text = _self_test_run_properties_text
+    return [
+        (
+            "run properties variant mismatch",
+            {"run_properties": _write(directory, "p1", run_properties_text(variant="off"))},
+        ),
+        (
+            "run properties missing scenario",
+            {
+                "run_properties": _write(
+                    directory, "p2", run_properties_text().replace("scenario=camera\n", "")
+                )
+            },
+        ),
+        (
+            "run properties inverted window",
+            {
+                "run_properties": _write(
+                    directory,
+                    "p3",
+                    run_properties_text(start_ms=1_700_000_040_000, end_ms=1_699_995_000_000),
+                )
+            },
+        ),
+        (
+            "manifest selector count 0",
+            {"rollback_manifest": _write(directory, "m2", _manifest_selector_changed(manifest()))},
+        ),
+        (
+            "manifest stale run id",
+            {"rollback_manifest": _write(directory, "m4", _manifest_run_id_changed(manifest()))},
+        ),
+        (
+            "missing rollback manifest",
+            {"rollback_manifest": os.path.join(directory, "absent.json")},
+        ),
+        ("empty diagnostics", {"diagnostics": _write(directory, "d1", "")}),
+        (
+            "diagnostics with non-validation failure wording",
+            {
+                "diagnostics": _write(
+                    directory,
+                    "d2",
+                    INSTALL_DIAGNOSTIC + "\nTurboism performance probe cleanup failed safely\n",
+                )
+            },
+        ),
+        (
+            "diagnostics with failure in mixed case",
+            {
+                "diagnostics": _write(
+                    directory,
+                    "d3",
+                    INSTALL_DIAGNOSTIC + "\nTurboism PERFORMANCE Probe capture REJECTED safely\n",
+                )
+            },
+        ),
+        (
+            "run properties duplicate key",
+            {"run_properties": _write(directory, "p6", "variant=on\n" + run_properties_text())},
+        ),
+        (
+            "run properties malformed line",
+            {
+                "run_properties": _write(
+                    directory,
+                    "p7",
+                    run_properties_text().replace("variant=on\n", "variant on\n"),
+                )
+            },
+        ),
+        (
+            "run properties nonnumeric launch",
+            {"run_properties": _write(directory, "p8", run_properties_text(launch_ms="abc"))},
+        ),
+        (
+            "run properties equal scenario window",
+            {
+                "run_properties": _write(
+                    directory,
+                    "p9",
+                    run_properties_text(start_ms=1_700_000_040_000, end_ms=1_700_000_040_000),
+                )
+            },
+        ),
+        (
+            "run properties pre-launch scenario",
+            {
+                "run_properties": _write(
+                    directory,
+                    "p10",
+                    run_properties_text(start_ms=1_699_997_000_000, launch_ms=1_699_998_000_000),
+                )
+            },
+        ),
+        (
+            "manifest schemaVersion as boolean",
+            {"rollback_manifest": _write(directory, "m9", _schema_bool(manifest()))},
+        ),
+        (
+            "manifest matches as boolean",
+            {"rollback_manifest": _write(directory, "m10", _selector_matches_bool(manifest()))},
+        ),
+    ]
+
+
 def self_test():
     """Minimal runnable self-check: a valid evidence set passes; each corruption fails."""
     report = _self_test_report
@@ -659,250 +894,7 @@ def self_test():
         )
         verify(off_args)
         corrupt = []
-        cases = [
-            ("report failures=1", {"report": _write(directory, "r1", report(failures=1))}),
-            ("report dropped=1", {"report": _write(directory, "r2", report(dropped=1))}),
-            (
-                "report P1 calls for camera",
-                {"report": _write(directory, "r3", report(zero_p1=False))},
-            ),
-            (
-                "report empty P0",
-                {
-                    "report": _write(
-                        directory,
-                        "r4",
-                        report(
-                            metric_set={
-                                name: {
-                                    "calls": 0 if name in P0_METRICS else 100,
-                                    "sampled": 0,
-                                    "totalNanos": 0,
-                                    "maxNanos": 0,
-                                }
-                                for name in METRIC_NAMES
-                            }
-                        ),
-                    )
-                },
-            ),
-            ("report wrong scenario", {"report": _write(directory, "r5", report(scenario="edit"))}),
-            (
-                "report wrong metric set",
-                {
-                    "report": _write(
-                        directory,
-                        "r7",
-                        report(
-                            metric_set={
-                                "renderScene": {
-                                    "calls": 1,
-                                    "sampled": 1,
-                                    "totalNanos": 0,
-                                    "maxNanos": 0,
-                                }
-                            }
-                        ),
-                    )
-                },
-            ),
-            (
-                "report capture window inverted",
-                {"report": _write(directory, "r8", report(duration_ms=-1))},
-            ),
-            (
-                "report stale non-overlapping capture",
-                {"report": _write(directory, "r9", report(start_ms=1_800_000_000_000))},
-            ),
-            (
-                "run properties variant mismatch",
-                {"run_properties": _write(directory, "p1", run_properties_text(variant="off"))},
-            ),
-            (
-                "run properties missing scenario",
-                {
-                    "run_properties": _write(
-                        directory, "p2", run_properties_text().replace("scenario=camera\n", "")
-                    )
-                },
-            ),
-            (
-                "run properties inverted window",
-                {
-                    "run_properties": _write(
-                        directory,
-                        "p3",
-                        run_properties_text(start_ms=1_700_000_040_000, end_ms=1_699_995_000_000),
-                    )
-                },
-            ),
-            (
-                "manifest selector count 0",
-                {
-                    "rollback_manifest": _write(
-                        directory, "m2", _manifest_selector_changed(manifest())
-                    )
-                },
-            ),
-            (
-                "manifest stale run id",
-                {
-                    "rollback_manifest": _write(
-                        directory, "m4", _manifest_run_id_changed(manifest())
-                    )
-                },
-            ),
-            (
-                "missing rollback manifest",
-                {"rollback_manifest": os.path.join(directory, "absent.json")},
-            ),
-            ("empty diagnostics", {"diagnostics": _write(directory, "d1", "")}),
-            (
-                "diagnostics with non-validation failure wording",
-                {
-                    "diagnostics": _write(
-                        directory,
-                        "d2",
-                        INSTALL_DIAGNOSTIC
-                        + "\n"
-                        + "Turboism performance probe cleanup failed safely\n",
-                    )
-                },
-            ),
-            (
-                "diagnostics with failure in mixed case",
-                {
-                    "diagnostics": _write(
-                        directory,
-                        "d3",
-                        INSTALL_DIAGNOSTIC
-                        + "\n"
-                        + "Turboism PERFORMANCE Probe capture REJECTED safely\n",
-                    )
-                },
-            ),
-            (
-                "report failures as string",
-                {"report": _write(directory, "r10", report(failures="0"))},
-            ),
-            (
-                "report sampled exceeds calls",
-                {
-                    "report": _write(
-                        directory,
-                        "r11",
-                        report(
-                            metric_set={
-                                name: {"calls": 100, "sampled": 200, "totalNanos": 0, "maxNanos": 0}
-                                for name in METRIC_NAMES
-                            }
-                        ),
-                    )
-                },
-            ),
-            (
-                "report maxNanos exceeds totalNanos",
-                {
-                    "report": _write(
-                        directory,
-                        "r12",
-                        report(
-                            metric_set={
-                                name: {"calls": 100, "sampled": 100, "totalNanos": 5, "maxNanos": 9}
-                                for name in METRIC_NAMES
-                            }
-                        ),
-                    )
-                },
-            ),
-            (
-                "report zero calls with nonzero totals",
-                {
-                    "report": _write(
-                        directory,
-                        "r13",
-                        report(
-                            metric_set={
-                                name: {"calls": 0, "sampled": 0, "totalNanos": 7, "maxNanos": 0}
-                                for name in METRIC_NAMES
-                            }
-                        ),
-                    )
-                },
-            ),
-            (
-                "run properties duplicate key",
-                {"run_properties": _write(directory, "p6", "variant=on\n" + run_properties_text())},
-            ),
-            (
-                "run properties malformed line",
-                {
-                    "run_properties": _write(
-                        directory,
-                        "p7",
-                        run_properties_text().replace("variant=on\n", "variant on\n"),
-                    )
-                },
-            ),
-            (
-                "run properties nonnumeric launch",
-                {"run_properties": _write(directory, "p8", run_properties_text(launch_ms="abc"))},
-            ),
-            (
-                "run properties equal scenario window",
-                {
-                    "run_properties": _write(
-                        directory,
-                        "p9",
-                        run_properties_text(start_ms=1_700_000_040_000, end_ms=1_700_000_040_000),
-                    )
-                },
-            ),
-            (
-                "run properties pre-launch scenario",
-                {
-                    "run_properties": _write(
-                        directory,
-                        "p10",
-                        run_properties_text(
-                            start_ms=1_699_997_000_000, launch_ms=1_699_998_000_000
-                        ),
-                    )
-                },
-            ),
-            (
-                "report schemaVersion as boolean",
-                {"report": _write(directory, "r14", _schema_bool(report()))},
-            ),
-            (
-                "manifest schemaVersion as boolean",
-                {"rollback_manifest": _write(directory, "m9", _schema_bool(manifest()))},
-            ),
-            (
-                "manifest matches as boolean",
-                {"rollback_manifest": _write(directory, "m10", _selector_matches_bool(manifest()))},
-            ),
-            (
-                "report sampled zero with nonzero total",
-                {
-                    "report": _write(
-                        directory,
-                        "r15",
-                        report(
-                            metric_set={
-                                name: {
-                                    "calls": 0 if name in P1_METRICS else 100,
-                                    "sampled": 0,
-                                    "totalNanos": 5,
-                                    "maxNanos": 0,
-                                }
-                                for name in METRIC_NAMES
-                            }
-                        ),
-                    )
-                },
-            ),
-        ]
+        cases = _self_test_report_cases(directory) + _self_test_envelope_cases(directory)
         for label, overrides in cases:
             try:
                 verify(args(**overrides))

@@ -73,6 +73,7 @@ SYNTHETIC_BASE_LIBRARIES = ("sdk-0.0.0.jar",)
 
 
 def fail(message: str) -> NoReturn:
+    """Print an error message to stderr and exit with status 1."""
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
 
@@ -90,6 +91,7 @@ def production_generator(assemble_script: Path) -> str:
 
 
 def manifest_modules(repo: Path) -> list[str]:
+    """Parse ``packaging/release-plugins.txt`` and return the allowlisted plugin module names."""
     manifest = repo / "packaging" / "release-plugins.txt"
     if not manifest.is_file():
         fail(f"release plugin manifest missing: {manifest}")
@@ -103,6 +105,7 @@ def manifest_modules(repo: Path) -> list[str]:
 
 
 def stage_plugin(repo: Path, module: str, stage: Path) -> None:
+    """Package one plugin's metadata, i18n bundles, and READMEs into a synthetic staging JAR."""
     plugin_dir = repo / "plugins" / module
     resources = plugin_dir / "src" / "main" / "resources" / "META-INF" / "turboism"
     plugin_json = resources / "plugin.json"
@@ -152,6 +155,7 @@ def synthesize_stage(repo: Path, stage: Path, work: Path) -> str:
 
 
 def regenerate(repo: Path, work: Path, assemble_script: Path | None = None) -> Path:
+    """Run the production plugin-sections generator on a synthetic staging tree."""
     assemble = assemble_script or (DEFAULT_PACKAGE / "assemble-release.sh")
     if not assemble.is_file():
         fail(f"assembler missing: {assemble}")
@@ -187,6 +191,7 @@ def regenerate(repo: Path, work: Path, assemble_script: Path | None = None) -> P
 
 
 def report_mismatch(tracked: Path, fresh: Path) -> None:
+    """Print a bounded unified diff between the tracked and regenerated ``plugin-sections.nsh``."""
     tracked_lines = tracked.read_bytes().decode("utf-8-sig").splitlines()
     fresh_lines = fresh.read_bytes().decode("utf-8-sig").splitlines()
     diff = list(
@@ -205,6 +210,7 @@ def report_mismatch(tracked: Path, fresh: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point verifying tracked ``plugin-sections.nsh`` matches fresh regeneration."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

@@ -519,12 +519,21 @@ public final class VerifiedHookInstallerSupport {
             final List<String> binaryNames = wovenLazyOwners.stream()
                     .map(VerifiedHookInstallerSupport::toBinaryName)
                     .toList();
-            final List<Class<?>> selected =
-                    LoadedClassIndex.captureFresh(instrumentation).select(binaryNames, hostLoader);
+            final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(instrumentation);
+            final List<Class<?>> selected = fresh.select(binaryNames, hostLoader);
             owners.addAll(selected);
-            if (selected.size() < binaryNames.size()) {
-                final Set<String> foundNames = new LinkedHashSet<>(selected.size());
-                selected.forEach(found -> foundNames.add(found.getName()));
+            final Set<String> foundNames = new LinkedHashSet<>(selected.size());
+            selected.forEach(found -> foundNames.add(found.getName()));
+            for (final String binaryName : binaryNames) {
+                for (final Class<?> candidate : fresh.named(binaryName)) {
+                    final ClassLoader candidateLoader = candidate.getClassLoader();
+                    if (candidateLoader == null || candidateLoader == ClassLoader.getPlatformClassLoader()) {
+                        owners.add(candidate);
+                        foundNames.add(binaryName);
+                    }
+                }
+            }
+            if (foundNames.size() < binaryNames.size()) {
                 for (final String binaryName : binaryNames) {
                     if (foundNames.contains(binaryName)) continue;
                     try {

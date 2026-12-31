@@ -14,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "release"))
 
-import changelog as cli  # noqa: E402
-from turboism_release import changelog as structured  # noqa: E402
+import changelog as cli
+from turboism_release import changelog as structured
 
 
 def _sample_document() -> dict:

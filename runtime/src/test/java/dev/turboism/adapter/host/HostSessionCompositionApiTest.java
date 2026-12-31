@@ -136,6 +136,8 @@ class HostSessionCompositionApiTest {
                         "deformBrushLifecycleEvents():dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents",
                         "modelingGuideLifecycleEvents():dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents",
                         "artMeshMirrorLifecycleEvents():dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents",
+                        "modelingTempSnapshotLifecycleEvents():dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents",
+                        "modelingSoloLifecycleEvents():dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents",
                         "animationParameterBookmarkLifecycleEvents():dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents",
                         "boundingBoxOverlayResolver():java.util.Optional",
                         "adapterAccess():dev.turboism.adapter.host.RuntimeHostAdapterAccess",
