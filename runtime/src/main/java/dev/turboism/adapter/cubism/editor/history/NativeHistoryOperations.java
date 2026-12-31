@@ -178,8 +178,7 @@ public final class NativeHistoryOperations {
             }
             if (previous != null
                     && previous != value.operation()
-                    && (previous == CubismOperation.SET_HIERARCHY_PARENT
-                            || value.operation() == CubismOperation.SET_HIERARCHY_PARENT)) {
+                    && (isHierarchyParentOperation(previous) || isHierarchyParentOperation(value.operation()))) {
                 mergedHierarchyParentWithProperties = true;
             }
         }
@@ -207,9 +206,10 @@ public final class NativeHistoryOperations {
 
     /**
      * Combines two proven operations within one leaf or uniform group, allowing
-     * {@link CubismOperation#SET_HIERARCHY_PARENT} to fold into the matching ordinary property
-     * update operation only when {@code confirmedSingleTargetType} proves all combined edits target
-     * the same single object type (and, for groups, the same single subject).
+     * {@link CubismOperation#SET_HIERARCHY_PARENT} or {@link CubismOperation#DETACH_HIERARCHY_PARENT}
+     * to fold into the matching ordinary property update operation only when
+     * {@code confirmedSingleTargetType} proves all combined edits target the same single object
+     * type (and, for groups, the same single subject).
      */
     private static CubismOperation combineOperations(
             final CubismOperation current, final CubismOperation next, final String confirmedSingleTargetType) {
@@ -222,10 +222,16 @@ public final class NativeHistoryOperations {
         }
         final CubismOperation propertyUpdate = propertyUpdateOperationForTargetType(confirmedSingleTargetType);
         if (propertyUpdate != null
-                && matchesPair(current, next, CubismOperation.SET_HIERARCHY_PARENT, propertyUpdate)) {
+                && (matchesPair(current, next, CubismOperation.SET_HIERARCHY_PARENT, propertyUpdate)
+                        || matchesPair(current, next, CubismOperation.DETACH_HIERARCHY_PARENT, propertyUpdate))) {
             return propertyUpdate;
         }
         return null;
+    }
+
+    private static boolean isHierarchyParentOperation(final CubismOperation operation) {
+        return operation == CubismOperation.SET_HIERARCHY_PARENT
+                || operation == CubismOperation.DETACH_HIERARCHY_PARENT;
     }
 
     private static String singleTargetType(final HistoryEntryDetail detail) {
@@ -576,7 +582,29 @@ public final class NativeHistoryOperations {
                 && mapped.equals(Optional.of(CubismOperation.UPDATE_PARAMETER_DEFINITION))) {
             return Optional.of(classifyCombinedOperation(change));
         }
+        if ("targetDeformer".equals(property) && mapped.equals(Optional.of(CubismOperation.SET_HIERARCHY_PARENT))) {
+            return Optional.of(classifyTargetDeformerOperation(change));
+        }
         return mapped;
+    }
+
+    /**
+     * Refines a {@code targetDeformer} transition: clearing a non-blank parent deformer to empty
+     * or blank resolves to {@link CubismOperation#DETACH_HIERARCHY_PARENT}, while attaching from
+     * root, reparenting, or lacking a prior value remains
+     * {@link CubismOperation#SET_HIERARCHY_PARENT}.
+     */
+    private static CubismOperation classifyTargetDeformerOperation(final HistoryChange change) {
+        final boolean hadParent = hasNonBlankValue(change.before());
+        final boolean hasParent = hasNonBlankValue(change.after());
+        if (hadParent && !hasParent) {
+            return CubismOperation.DETACH_HIERARCHY_PARENT;
+        }
+        return CubismOperation.SET_HIERARCHY_PARENT;
+    }
+
+    private static boolean hasNonBlankValue(final Optional<String> value) {
+        return value.filter(s -> !s.isBlank()).isPresent();
     }
 
     private static boolean isOpacityMorphKeyformChange(final HistoryChange change) {

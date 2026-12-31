@@ -369,6 +369,84 @@ class BasicDataUndoDecoderExtendedFieldsTest {
                         "2"));
     }
 
+    @Test
+    void normalizesClearedAndInitializedNullableFieldsToOptionalEmpty() {
+        // Clearing targetDeformer, labelColor, clippingMasks, and userData produces Optional.empty() for after
+        final ArtMeshSource clearedMesh = new ArtMeshSource(new HostId("Mesh1"), "Face");
+        clearedMesh.targetDeformerGuid = null;
+        clearedMesh.labelColor = null;
+        clearedMesh.clipGuidList = List.of();
+        clearedMesh.userData = "";
+
+        final ArtMeshUndo clearedUndo = new ArtMeshUndo(clearedMesh);
+        clearedUndo.targetDeformerGuid = new HostGuid("warp-1");
+        clearedUndo.labelColor = new HostLabelColor(TestEnum.BLUE, new HostColor(0f, 0f, 1f, 1f), null);
+        clearedUndo.clipGuidList = List.of(new HostGuid("clip-1"));
+        clearedUndo.userData = "tag:eyes";
+
+        final NativeHistoryDecodeResult clearedRes =
+                decode(buildResolver(true, true), new SimpleEntry(clearedMesh, clearedUndo, null));
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, clearedRes.outcome());
+        final Map<String, HistoryChange> clearedProps = byProp(clearedRes);
+        assertEquals(Optional.of("warp-1"), clearedProps.get("targetDeformer").before());
+        assertEquals(Optional.empty(), clearedProps.get("targetDeformer").after());
+        assertTrue(clearedProps.get("labelColor").before().isPresent());
+        assertEquals(Optional.empty(), clearedProps.get("labelColor").after());
+        assertEquals(Optional.of("clip-1"), clearedProps.get("clippingMasks").before());
+        assertEquals(Optional.empty(), clearedProps.get("clippingMasks").after());
+        assertEquals(Optional.of("tag:eyes"), clearedProps.get("userData").before());
+        assertEquals(Optional.empty(), clearedProps.get("userData").after());
+
+        // Single targetDeformer clear resolves end-to-end to DETACH_HIERARCHY_PARENT
+        final ArtMeshUndo detachOnlyUndo = new ArtMeshUndo(clearedMesh);
+        detachOnlyUndo.targetDeformerGuid = new HostGuid("warp-1");
+        final NativeHistoryDecodeResult detachRes =
+                decode(buildResolver(true, true), new SimpleEntry(clearedMesh, detachOnlyUndo, null));
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, detachRes.outcome());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.DETACH_HIERARCHY_PARENT, Optional.of("Mesh1")),
+                NativeHistoryOperations.resolve(detachRes.detail().orElseThrow()));
+
+        // Initializing nullable fields from null/empty produces Optional.empty() for before
+        final ArtMeshSource initializedMesh = new ArtMeshSource(new HostId("Mesh2"), "Eye");
+        initializedMesh.targetDeformerGuid = new HostGuid("warp-2");
+        initializedMesh.labelColor = new HostLabelColor(TestEnum.RED, new HostColor(1f, 0f, 0f, 1f), null);
+        initializedMesh.clipGuidList = List.of(new HostGuid("clip-2"));
+        initializedMesh.userData = "tag:eye";
+
+        final ArtMeshUndo initializedUndo = new ArtMeshUndo(initializedMesh);
+        initializedUndo.targetDeformerGuid = null;
+        initializedUndo.labelColor = null;
+        initializedUndo.clipGuidList = List.of();
+        initializedUndo.userData = "   ";
+
+        final NativeHistoryDecodeResult initRes =
+                decode(buildResolver(true, true), new SimpleEntry(initializedMesh, initializedUndo, null));
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, initRes.outcome());
+        final Map<String, HistoryChange> initProps = byProp(initRes);
+        assertEquals(Optional.empty(), initProps.get("targetDeformer").before());
+        assertEquals(Optional.of("warp-2"), initProps.get("targetDeformer").after());
+        assertEquals(Optional.empty(), initProps.get("labelColor").before());
+        assertTrue(initProps.get("labelColor").after().isPresent());
+        assertEquals(Optional.empty(), initProps.get("clippingMasks").before());
+        assertEquals(Optional.of("clip-2"), initProps.get("clippingMasks").after());
+        assertEquals(Optional.empty(), initProps.get("userData").before());
+        assertEquals(Optional.of("tag:eye"), initProps.get("userData").after());
+
+        // No-op null vs empty vs whitespace transitions produce no change
+        final List<HistoryChange> directChanges = new ArrayList<>();
+        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
+                directChanges, "brushGuid", null, "");
+        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
+                directChanges, "brushGuid", "   ", "");
+        assertTrue(directChanges.isEmpty());
+        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
+                directChanges, "brushGuid", "brush-1", "");
+        assertEquals(1, directChanges.size());
+        assertEquals(Optional.of("brush-1"), directChanges.get(0).before());
+        assertEquals(Optional.empty(), directChanges.get(0).after());
+    }
+
     private static NativeHistoryDecodeResult decode(final VerifiedMemberResolver resolver, final SimpleEntry entry) {
         final NativeHistoryDecodeContext ctx = new NativeHistoryDecodeContext(resolver, true);
         return BasicDataUndoDecoder.tryDecode(entry, "Edit", entry.undo, entry.undo, entry.redo, ctx)

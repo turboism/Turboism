@@ -304,8 +304,27 @@ class NativeHistoryOperationsTest {
         assertTyped("WARP_DEFORMER", "warp-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
         assertTyped("ROTATION_DEFORMER", "rot-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
 
-        // Clearing targetDeformer (moving to root) via BasicDataUndo still emits SET_HIERARCHY_PARENT
-        final HistoryEntryDetail clearedTargetDeformer = new HistoryEntryDetail(
+        // Clearing targetDeformer (moving to root) via BasicDataUndo resolves to DETACH_HIERARCHY_PARENT
+        // for both normalized Optional.empty() and legacy Optional.of("")
+        final HistoryEntryDetail clearedTargetDeformerEmpty = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.of("warp-1"),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.of("history.after-value-unavailable"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.DETACH_HIERARCHY_PARENT, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(clearedTargetDeformerEmpty));
+
+        final HistoryEntryDetail clearedTargetDeformerLegacyBlank = new HistoryEntryDetail(
                 "Edit",
                 HistoryAction.DetailLevel.FULL,
                 HistoryOrigin.hostUnattributed(),
@@ -320,8 +339,102 @@ class NativeHistoryOperationsTest {
                 Optional.empty(),
                 Optional.empty());
         assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.DETACH_HIERARCHY_PARENT, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(clearedTargetDeformerLegacyBlank));
+
+        // Attaching from root, reparenting, or missing prior value stays SET_HIERARCHY_PARENT
+        final HistoryEntryDetail attachedFromRoot = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.empty(),
+                        Optional.of("warp-1"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.of("history.before-value-unavailable"));
+        assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.SET_HIERARCHY_PARENT, Optional.of("mesh-1")),
-                NativeHistoryOperations.resolve(clearedTargetDeformer));
+                NativeHistoryOperations.resolve(attachedFromRoot));
+
+        final HistoryEntryDetail reparented = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.of("warp-1"),
+                        Optional.of("warp-2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.SET_HIERARCHY_PARENT, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(reparented));
+
+        final HistoryEntryDetail missingBefore = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.of("history.after-value-unavailable"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.SET_HIERARCHY_PARENT, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(missingBefore));
+
+        // Single-target DETACH_HIERARCHY_PARENT folds identically to SET_HIERARCHY_PARENT
+        final HistoryEntryDetail detachWithPropertyLeaf = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("targetDeformer"),
+                                Optional.of("warp-1"),
+                                Optional.empty(),
+                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())),
+                        change("culling")),
+                Optional.empty(),
+                Optional.of("history.after-value-unavailable"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(detachWithPropertyLeaf));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(clearedTargetDeformerLegacyBlank, leaf("ART_MESH", "mesh-1", "culling"))));
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(clearedTargetDeformerLegacyBlank, leaf("ART_MESH", "mesh-2", "culling")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                clearedTargetDeformerLegacyBlank,
+                                leaf("ART_MESH", "mesh-1", "culling"),
+                                leaf("ART_MESH", "mesh-2", "culling")))
+                        .operation());
 
         // Single-target BasicDataUndo leaf combining targetDeformer + ordinary property update folds cleanly
         assertEquals(
