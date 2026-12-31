@@ -5,6 +5,7 @@ import dev.turboism.plugin.skinningweighttools.domain.SkinningCleanupPreset;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningErrorFormatter;
 import dev.turboism.plugin.skinningweighttools.domain.SkinningModelSnapshot;
 import dev.turboism.plugin.skinningweighttools.ui.SkinningWeightWorkbenchDialog;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismServiceException;
@@ -34,8 +35,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -44,14 +43,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 
 /**
@@ -480,17 +476,7 @@ public final class SkinningWeightToolsPlugin implements TurboismPlugin {
 
         dialog.setContentPane(root);
         dialog.getRootPane().setDefaultButton(okButton);
-        dialog.getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), NOTICE_ESCAPE_ACTION_KEY);
-        dialog.getRootPane().getActionMap().put(NOTICE_ESCAPE_ACTION_KEY, new AbstractAction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                dialog.dispose();
-            }
-        });
+        SwingDialogShortcuts.installEscapeToDispose(dialog, NOTICE_ESCAPE_ACTION_KEY, dialog::dispose);
         dialog.pack();
         dialog.setResizable(false);
         dialog.setLocationRelativeTo(resolvedOwner);

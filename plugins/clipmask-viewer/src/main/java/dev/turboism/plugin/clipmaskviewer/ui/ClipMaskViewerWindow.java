@@ -6,6 +6,7 @@ import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskEditCoordinator.EditRes
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.plugin.clipmaskviewer.domain.SelectionSyncGuard;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.model.ModelSelectionResult;
@@ -29,7 +30,6 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -45,7 +45,6 @@ import javax.swing.Box;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -56,7 +55,6 @@ import javax.swing.JSlider;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
-import javax.swing.KeyStroke;
 import javax.swing.RowFilter;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -447,12 +445,7 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
                 onClosed.run();
             }
         });
-        getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dispose(),
-                        ESCAPE_ACTION_KEY,
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(this, ESCAPE_ACTION_KEY, this::dispose);
 
         updateSelectionActionStates();
         setContentPane(root);
