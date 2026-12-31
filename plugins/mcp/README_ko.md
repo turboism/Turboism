@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.54` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 246 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -245,7 +245,9 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.documents.export_embedded_model` | 번들 범위 WRITE 권한과 타입화 내보내기 옵션으로 임베디드 MOC3 모델 아티팩트를 내보냅니다. |
 | `turboism.documents.export_motion` | 승인된 WRITE 권한과 타입화 옵션으로 `.motion3.json` 모션 파일을 내보냅니다. |
 | `turboism.documents.import_motion` | 승인된 READ 권한과 타입화 옵션으로 `.motion3.json` 또는 레거시 `.mtn` 모션 파일을 Live2D 모델 트랙으로 가져옵니다. |
-| `turboism.documents.export_physics_settings` | 승인된 WRITE 권한으로 `.physics3.json` 설정을 내보냅니다. |
+| `turboism.documents.export_physics_settings` | 승인된 WRITE 권한으로 `.physics3.json` 설정을 내보냅니다(선택적 `ignorePhysicsFps` 지원). |
+| `turboism.documents.export_model_as_png` | 승인된 WRITE 권한으로 현재 모델을 PNG 이미지로 내보냅니다(`widthPixels`, `heightPixels`, 선택적 `backgroundColor`). |
+| `turboism.documents.export_model_as_psd` | 승인된 WRITE 권한으로 현재 모델을 레이어 PSD 이미지로 내보냅니다(`widthPixels`, `heightPixels`, 선택적 `backgroundColor`). |
 | `turboism.documents.apply_modeling_template` | 승인된 READ 권한으로 `.cmo3` 모델링 템플릿을 적용합니다. |
 | `turboism.documents.replace_model` | 승인된 READ 권한으로 애니메이션 트랙의 모델 참조를 교체합니다. |
 | `turboism.documents.replace_model_resource` | 승인된 READ 권한으로 모델 리소스를 교체합니다. |
@@ -544,7 +546,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 246개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 248개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -628,9 +630,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.54
+### 0.68.55
 
 - `DeformBrushLifecycleEvent`, `ModelingGuideLifecycleEvent`, `ArtMeshMirrorLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 88개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+
+### 0.68.54
+
+- `turboism.documents.export_physics_settings`에 선택적 `ignorePhysicsFps` 매개변수를 추가하고, 선택적 `backgroundColor`(`#RRGGBB`/`#RRGGBBAA` 16진 문자열 또는 정규화 RGBA 객체)를 지원하는 `turboism.documents.export_model_as_png` 및 `turboism.documents.export_model_as_psd` 도구를 추가했습니다.
 
 ### 0.68.53
 
