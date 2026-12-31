@@ -51,8 +51,10 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-1. Install this plugin through Turboism's official release packaging, **Plugin Market**, or **Plugin Management**.
-2. Enable **Physics Step Response Diagnostics** in **Plugin Management**.
+This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages or the official Plugin Marketplace.
+
+1. Build and load this plugin from this repository's development runtime.
+2. Enable **Physics Step Response Diagnostics** in **Turboism → Plugin Management**.
 3. Open **Modeling → Open Physics/Scene Blending Settings** in Cubism Editor.
 
 ## How to use

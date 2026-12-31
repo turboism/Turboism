@@ -51,8 +51,10 @@ interface: swing
 
 ## 安装与启用
 
-1. 通过 Turboism 官方发行包、**插件市场** 或 **插件管理** 安装此插件。
-2. 在 **插件管理** 中启用 **Physics Step Response Diagnostics**。
+这是一个仅限开发环境的源码仓库插件（**development-only**），当前未随标准 Turboism 发布包分发，也尚未上架官方插件市场。
+
+1. 在本仓库的开发运行时中构建并加载此插件。
+2. 在 **Turboism → 插件管理** 中启用 **Physics Step Response Diagnostics**。
 3. 在 Cubism Editor 中打开 **建模 → 物理/场景混合设置**。
 
 ## 使用方法

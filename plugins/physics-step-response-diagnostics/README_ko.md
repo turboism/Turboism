@@ -51,8 +51,10 @@ Cubism 물리 시뮬레이터 파라미터 패널 내부에 이벤트 기반 60H
 
 ## 설치 및 활성화
 
-1. Turboism 공식 릴리스 패키지, **플러그인 마켓(Plugin Market)**, 또는 **플러그인 관리**를 통해 이 플러그인을 설치합니다.
-2. **플러그인 관리**에서 **Physics Step Response Diagnostics**를 활성화합니다.
+이 플러그인은 개발 전용 소스 저장소 플러그인(**development-only**)입니다. 현재 표준 Turboism 릴리스 패키지에 포함되어 있지 않으며 공식 플러그인 마켓에서도 배포되지 않습니다.
+
+1. 이 저장소의 개발 런타임에서 이 플러그인을 빌드하고 로드합니다.
+2. **Turboism → 플러그인 관리**에서 **Physics Step Response Diagnostics**를 활성화합니다.
 3. Cubism Editor에서 **모델링 → 물리/장면 블렌드 설정 열기**를 엽니다.
 
 ## 사용 방법
