@@ -64,7 +64,7 @@ COMPAT_POLICY_EXCEPTION_CEILINGS: dict[str, int] = {
     "cubism_narrowing_exceptions": 18,
     "python_narrowing_exceptions": 15,
     "python_param_narrowing_exceptions": 2,
-    "python_constant_exceptions": 1,
+    "python_constant_exceptions": 0,
 }
 
 _ALL_POLICY_EXCEPTION_CATEGORIES: tuple[str, ...] = (

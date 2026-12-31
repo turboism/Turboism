@@ -903,23 +903,25 @@ public interface Service extends Marker {
         self.assertEqual(validate_compat_policy_ratchet(repo_policy), [])
 
         # Exceeding a category ceiling MUST be blocked with COMPAT_POLICY_RATCHET_EXCEEDED.
+        java_over_count = COMPAT_POLICY_EXCEPTION_CEILINGS["java_narrowing_exceptions"] + 1
+        python_const_over_count = COMPAT_POLICY_EXCEPTION_CEILINGS["python_constant_exceptions"] + 1
         over_java = CompatPolicy(
-            java_narrowing_exceptions=(
-                *repo_policy.java_narrowing_exceptions,
+            java_narrowing_exceptions=tuple(
                 JavaNarrowingExceptionEntry(
-                    symbol="dev.turboism.sdk.Extra#extra()V",
+                    symbol=f"dev.turboism.sdk.Extra#extra{idx}()V",
                     kind="method",
                     rationale="Unauthorized extra narrowing exception.",
-                ),
+                )
+                for idx in range(java_over_count)
             ),
-            python_constant_exceptions=(
-                *repo_policy.python_constant_exceptions,
+            python_constant_exceptions=tuple(
                 PythonConstantExceptionEntry(
-                    symbol="turboism.extra.CONST",
+                    symbol=f"turboism.extra.CONST_{idx}",
                     from_value=1,
                     to_value=2,
                     rationale="Unauthorized extra constant exception.",
-                ),
+                )
+                for idx in range(python_const_over_count)
             ),
         )
         ratchet_violations = validate_compat_policy_ratchet(over_java)
@@ -938,7 +940,7 @@ public interface Service extends Marker {
                 "cubism_narrowing_exceptions": 18,
                 "python_narrowing_exceptions": 15,
                 "python_param_narrowing_exceptions": 2,
-                "python_constant_exceptions": 1,
+                "python_constant_exceptions": 0,
             },
         )
 
