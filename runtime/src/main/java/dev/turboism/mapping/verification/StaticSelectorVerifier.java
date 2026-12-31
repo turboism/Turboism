@@ -431,6 +431,19 @@ public final class StaticSelectorVerifier {
     /**
      * Parses class headers and member tables directly from raw classfile bytes, decoding only the
      * constant-pool UTF-8 strings referenced by class and member declarations.
+     *
+     * @param bytes raw {@code .class} file bytes
+     * @return parsed class header and declared field/method metadata
+     * @throws IOException when the classfile header or constant pool is malformed or truncated
+     */
+    public static ClassMetadata parseClassMetadata(final byte[] bytes) throws IOException {
+        Objects.requireNonNull(bytes, "bytes");
+        return parseClass(bytes);
+    }
+
+    /**
+     * Parses class headers and member tables directly from raw classfile bytes, decoding only the
+     * constant-pool UTF-8 strings referenced by class and member declarations.
      */
     private static ClassMetadata parseClass(final byte[] bytes) throws IOException {
         final ByteCursor cursor = new ByteCursor(bytes);
@@ -689,7 +702,17 @@ public final class StaticSelectorVerifier {
         }
     }
 
-    record ClassMetadata(
+    /**
+     * Parsed classfile header and declared member tables extracted without loading the class.
+     *
+     * @param accessFlags JVM class access flags bitmask
+     * @param internalName JVM internal name of this class
+     * @param superName JVM internal name of the direct superclass, or {@code null} for {@code java/lang/Object}
+     * @param interfaces JVM internal names of directly implemented interfaces
+     * @param fieldsByName declared fields grouped by field name
+     * @param methodsByName declared methods grouped by method name
+     */
+    public record ClassMetadata(
             int accessFlags,
             String internalName,
             String superName,
@@ -704,7 +727,14 @@ public final class StaticSelectorVerifier {
         }
     }
 
-    private record MemberMetadata(String name, String descriptor, int accessFlags) {}
+    /**
+     * Parsed field or method declaration from a classfile member table.
+     *
+     * @param name exact JVM member name
+     * @param descriptor exact JVM field or method descriptor
+     * @param accessFlags JVM member access flags bitmask
+     */
+    public record MemberMetadata(String name, String descriptor, int accessFlags) {}
 
     private static final class MissingClassException extends Exception {}
 }

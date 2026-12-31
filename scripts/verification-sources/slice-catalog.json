@@ -1,6 +1,6 @@
 {
   "format": "turboism.slice-catalog/v1",
-  "slices": [ "autobackup", "clipmask", "core-model-read", "deform-brush", "deformer-lifecycle", "editor-command-animation", "editor-command-export", "editor-command-extended", "editor-command-modeling", "editor-file-commands", "editor-model", "integration-external-app", "performance-render-scene", "project-workspace", "protected-export", "shape-copy-paste", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu", "workspace-control" ],
+  "slices": [ "autobackup", "clipmask", "core-model-read", "deform-brush", "deformer-lifecycle", "editor-command-animation", "editor-command-export", "editor-command-extended", "editor-command-modeling", "editor-file-commands", "editor-model", "integration-external-app", "performance-render-scene", "project-workspace", "protected-export", "shape-copy-paste", "temp-snapshot", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu", "workspace-control" ],
   "groups": {
     "chrome": [ "editor-command-animation", "editor-command-export", "editor-command-extended", "editor-command-modeling", "editor-file-commands", "integration-external-app", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu" ],
     "core": [ "core-model-read" ],

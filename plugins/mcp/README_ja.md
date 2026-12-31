@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.51` |
+| バージョン | `0.68.52` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -396,6 +396,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
 | `turboism.deform_brush.get` | ネイティブ Cubism Editor の変形ブラシ機能と現在の設定スナップショット（単一または対応済み全種類：`DEFORM`、`RESHAPE_WARP_DEFORMER`、`5.3.00+` の `EXPANSION`、`5.3.04+` の `MESH_EDITOR_DEFORM`、`5.3.00+` の形状・回転を含む）を読み取ります。 |
 | `turboism.deform_brush.update` | 指定した変形ブラシ設定（`size`、`hardness`、`level`、`pressureAdjustsSize`、`5.3.00+` の `shape`/`rotationDegrees`）を部分更新します。`kind` が `MESH_EDITOR_DEFORM` で `activateTool=true` の場合はメッシュ編集変形ブラシツールも有効化します。 |
+| `turboism.temp_snapshot.get` | ネイティブ Cubism Editor モデリングビューの一時スナップショット 4 スロット（`0..3`）の保存済み・表示中・保存待ち状態を読み取ります（モデリングビュー外ではフェイルクローズ）。 |
+| `turboism.temp_snapshot.control` | モデリングビューの一時スナップショット（スロット `0..3`）に対して `SAVE`・`SHOW`・`TOGGLE`・`HIDE` 操作を実行します（モデリングビュー外ではフェイルクローズ）。 |
 | `turboism.shape.copy` | ダイアログを開かず、システムクリップボードも変更せずに、指定したモデルオブジェクト ID の現在の補間済みシェイプをヘッドレスセッションのスナップショットへコピーします。 |
 | `turboism.shape.blend_paste` | コピー済みシェイプセッションから単一または複数ターゲットへのブレンドペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します。 |
 | `turboism.shape.mapped_paste` | 明示的なソース・ターゲット対応付けによる複数オブジェクトのシェイプペーストを 1 つのアトミックなネイティブ Undo トランザクションで適用します（Cubism `5.2.00+`、`5.3.00+` では `CPart` と `CAlias` に対応）。 |
@@ -577,7 +579,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 244 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 246 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -663,9 +665,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.51
+### 0.68.52
 
 - 型付き `texture_atlas` Editor コマンド契約（`turboism.editor_commands.execute`）にオプションの `autoInsertType`（`VISIBLE`・`ALL`・`NONE`）および `autoLayout`（`enabled`・`margin`・`allowRotation`・`useModelImageBounds`・`scale`）パラメーターを追加し、初回テクスチャアトラス作成時のネイティブ自動配置を同期実行できるようにしました。
+
+### 0.68.51
+
+- モデリングビューの一時スナップショット状態取得ツール（`turboism.temp_snapshot.get`）およびスロット制御ツール（`turboism.temp_snapshot.control`）を追加し、全 21 個の審査済み Cubism Editor バージョン（`5.0.00`–`5.3.05`）で 4 つのネイティブ一時スナップショットスロットの操作（`save`、`show`、`toggle`、`hide`）に対応しました。
 
 ### 0.68.50
 
