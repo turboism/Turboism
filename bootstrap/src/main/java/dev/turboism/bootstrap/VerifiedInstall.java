@@ -485,42 +485,30 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     }
 
     private PreparedTargets prepareTargets(final Instrumentation instrumentation) throws Exception {
-        final List<WeaveTarget> prepared = new ArrayList<>();
-        final List<Class<?>> loadedClasses;
         if (context.artifact() == null) {
-            final WeaveSource source = new WeaveSource(spec.feature(), context, null);
-            final long prepareStartedAt = System.nanoTime();
-            try {
-                for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                    if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                        throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                                + target.type().getName());
-                    }
-                    prepared.add(target);
-                }
-            } finally {
-                HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
-            }
-            loadedClasses = source.loadedClasses();
-        } else {
-            try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
-                final WeaveSource source = new WeaveSource(spec.feature(), context, jarHandle.jar());
-                final long prepareStartedAt = System.nanoTime();
-                try {
-                    for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
-                        if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
-                            throw new IllegalStateException(spec.feature() + " target unmodifiable: "
-                                    + target.type().getName());
-                        }
-                        prepared.add(target);
-                    }
-                } finally {
-                    HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
-                }
-                loadedClasses = source.loadedClasses();
-            }
+            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, null));
         }
-        return new PreparedTargets(List.copyOf(prepared), loadedClasses);
+        try (ArtifactJarSession.JarHandle jarHandle = ArtifactJarSession.openJar(context.artifact())) {
+            return prepareTargetsFromSource(instrumentation, new WeaveSource(spec.feature(), context, jarHandle.jar()));
+        }
+    }
+
+    private PreparedTargets prepareTargetsFromSource(final Instrumentation instrumentation, final WeaveSource source)
+            throws Exception {
+        final List<WeaveTarget> prepared = new ArrayList<>();
+        final long prepareStartedAt = System.nanoTime();
+        try {
+            for (final WeaveTarget target : spec.plan().targets().create(contract, source)) {
+                if (target.type() != null && !instrumentation.isModifiableClass(target.type())) {
+                    throw new IllegalStateException(spec.feature() + " target unmodifiable: "
+                            + target.type().getName());
+                }
+                prepared.add(target);
+            }
+        } finally {
+            HookInstallCostProbe.recordStep("prepareMs", System.nanoTime() - prepareStartedAt);
+        }
+        return new PreparedTargets(List.copyOf(prepared), source.loadedClasses());
     }
 
     /** Package-private test hook reporting whether pre-prepared targets are currently retained. */
@@ -870,48 +858,36 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private Set<Class<?>> collectRestoreOwners() {
         final Set<Class<?>> owners = new LinkedHashSet<>();
         for (final WeaveTarget target : registered) {
-            if (target.type() != null) {
-                owners.add(target.type());
-            }
+            if (target.type() != null) owners.add(target.type());
         }
+        final Instrumentation instrumentation = context.instrumentation();
         if (restoreAllLoadedLazyTargets) {
-            final Set<String> lazyBinaryNames = new LinkedHashSet<>();
-            for (final WeaveTarget target : registered) {
-                if (target.isLazyLoadTarget()) {
-                    lazyBinaryNames.add(target.targetInternalName().replace('/', '.'));
-                }
-            }
+            final List<String> lazyBinaryNames = registered.stream()
+                    .filter(WeaveTarget::isLazyLoadTarget)
+                    .map(target -> VerifiedHookInstallerSupport.toBinaryName(target.targetInternalName()))
+                    .distinct()
+                    .toList();
             if (!lazyBinaryNames.isEmpty()) {
-                final Instrumentation instrumentation = context.instrumentation();
-                final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(instrumentation);
-                for (final Class<?> candidate : fresh.select(lazyBinaryNames, context.hostLoader())) {
-                    if (instrumentation.isModifiableClass(candidate)) {
-                        owners.add(candidate);
-                    }
+                for (final Class<?> candidate :
+                        LoadedClassIndex.captureFresh(instrumentation).select(lazyBinaryNames, context.hostLoader())) {
+                    if (instrumentation.isModifiableClass(candidate)) owners.add(candidate);
                 }
             }
         } else if (!wovenLazyOwners.isEmpty()) {
-            final Set<String> binaryNames = new LinkedHashSet<>(wovenLazyOwners.size());
-            for (final String internalName : wovenLazyOwners) {
-                binaryNames.add(internalName.replace('/', '.'));
-            }
-            final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(context.instrumentation());
-            final List<Class<?>> selected = fresh.select(binaryNames, context.hostLoader());
+            final List<String> binaryNames = wovenLazyOwners.stream()
+                    .map(VerifiedHookInstallerSupport::toBinaryName)
+                    .toList();
+            final List<Class<?>> selected =
+                    LoadedClassIndex.captureFresh(instrumentation).select(binaryNames, context.hostLoader());
             owners.addAll(selected);
             if (selected.size() < binaryNames.size()) {
                 final Set<String> foundNames = new LinkedHashSet<>(selected.size());
-                for (final Class<?> found : selected) {
-                    foundNames.add(found.getName());
-                }
+                selected.forEach(found -> foundNames.add(found.getName()));
                 for (final String binaryName : binaryNames) {
-                    if (foundNames.contains(binaryName)) {
-                        continue;
-                    }
+                    if (foundNames.contains(binaryName)) continue;
                     try {
                         final Class<?> loaded = HostClassCache.load(context.hostLoader(), binaryName, false);
-                        if (loaded.getClassLoader() == context.hostLoader()) {
-                            owners.add(loaded);
-                        }
+                        if (loaded.getClassLoader() == context.hostLoader()) owners.add(loaded);
                     } catch (ClassNotFoundException ignored) {
                         // Owner was never defined in this loader.
                     }
