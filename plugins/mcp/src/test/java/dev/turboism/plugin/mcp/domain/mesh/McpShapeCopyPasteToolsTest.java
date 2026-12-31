@@ -3,7 +3,8 @@ package dev.turboism.plugin.mcp.domain.mesh;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.mesh.drawable.McpShapeCopyPasteTools;
+import dev.turboism.plugin.mcp.domain.session.command.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpOutputSchemas;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;

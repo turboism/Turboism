@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.ui;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import dev.turboism.plugin.acp.ui.theme.TaskbarAttention;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;

@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.keyform;
 import static dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;

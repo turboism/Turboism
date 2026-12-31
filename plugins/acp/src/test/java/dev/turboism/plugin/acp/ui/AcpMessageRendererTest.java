@@ -3,6 +3,9 @@ package dev.turboism.plugin.acp.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.acp.ui.render.AcpFonts;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
+import dev.turboism.plugin.acp.ui.transcript.AcpMessageRenderer;
+import dev.turboism.plugin.acp.ui.transcript.AcpTranscriptEditorKit;
 import java.awt.Font;
 import java.util.List;
 import javax.swing.text.DefaultStyledDocument;

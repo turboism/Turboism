@@ -1,8 +1,8 @@
 package dev.turboism.plugin.mcp.domain.keyform;
 
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
-import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
-import dev.turboism.plugin.mcp.geometry.McpKeyformContinuity;
+import dev.turboism.plugin.mcp.geometry.quality.McpBindingGridSnapshot;
+import dev.turboism.plugin.mcp.geometry.quality.McpKeyformContinuity;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;
 

@@ -25,13 +25,21 @@
       "allowedRootFiles": [ "McpPlugin.java", "TurboismMcpBridge.java" ],
       "classifiedSubPackages": [ "support", "geometry", "vts", "transport", "domain", "ui" ],
       "nestedPackages": {
+        "geometry": {
+          "allowedRootFiles": [ "McpRenderGeometry.java", "McpTexturePixelBatch.java" ],
+          "classifiedSubPackages": [ "eval", "head3d", "pick", "pose", "quality", "raster" ]
+        },
         "domain": {
           "allowedRootFiles": [ "McpEventBusBridge.java", "McpServerLauncher.java" ],
           "classifiedSubPackages": [ "animation", "common", "keyform", "launcher", "mesh", "session", "validation", "visual" ]
         },
         "domain/mesh": {
-          "allowedRootFiles": [ "McpArtMeshGeometryDomain.java", "McpArtMeshGeometryEditHandler.java", "McpArtMeshGeometryExtensionsHandler.java", "McpArtMeshGeometryInspectHandler.java", "McpArtMeshGeometrySchemas.java", "McpArtMeshTextureInspector.java", "McpArtPathArgParsers.java", "McpArtPathDomain.java", "McpArtPathGlueSupport.java", "McpArtPathSchemas.java", "McpAssetSourceDomain.java", "McpAssetSourceProjection.java", "McpAssetSourceSchemas.java", "McpAtlasDomain.java", "McpAtlasSchemas.java", "McpAutoFaceDomain.java", "McpAutoMeshAlgorithmDomain.java", "McpAutoYureDomain.java", "McpBindingInitializationDomain.java", "McpBindingInitializationSchemas.java", "McpDeformPathDomain.java", "McpDeformerInspector.java", "McpDeformerLifecycleDomain.java", "McpDrawableDomain.java", "McpDrawablePreviewSupport.java", "McpEvaluatedMeshDomain.java", "McpEvaluatedMeshSchemas.java", "McpEvaluatedWarpDomain.java", "McpEvaluatedWarpSchemas.java", "McpGlueDomain.java", "McpImageBindingDomain.java", "McpImageBindingSchemas.java", "McpImageRegistrationDomain.java", "McpImageRegistrationSchemas.java", "McpMaskDomain.java", "McpMaskSchemas.java", "McpMeshCreationDomain.java", "McpMeshCreationSchemas.java", "McpMeshEditDomain.java", "McpMeshEditSchemas.java", "McpMeshEditSupport.java", "McpMirrorDomain.java", "McpMirrorSchemas.java", "McpRotate3DDomain.java", "McpShapeCopyPasteTools.java", "McpSilhouetteRenderer.java", "McpSkinningDomain.java", "McpSkinningWeightTransferSupport.java", "McpSourcePropertiesDomain.java", "McpSourcePropertiesSchemas.java", "McpTextureDomain.java", "McpTextureSchemas.java", "McpTextureWriteExecutor.java" ],
-          "classifiedSubPackages": [ "deformbrush" ]
+          "allowedRootFiles": [ ],
+          "classifiedSubPackages": [ "artmesh", "artpath", "atlas", "deformbrush", "deformer", "drawable", "skinning", "texture" ]
+        },
+        "domain/session": {
+          "allowedRootFiles": [ "McpDiagnosticsDomain.java", "McpPluginDevDomain.java", "McpProductionDomainCatalog.java", "McpRuntimeDiagnostics.java", "McpTools.java", "McpToolsCodec.java", "McpToolsMutationHandler.java" ],
+          "classifiedSubPackages": [ "command", "document", "draft", "export", "modeling", "parameter", "reference" ]
         }
       },
       "rules": [ {
@@ -42,6 +50,30 @@
         "sourcePrefix": "geometry/",
         "forbiddenPrefixes": [ "vts/", "domain/", "transport/", "ui/" ],
         "message": "mcp.geometry must stay pure computation without importing vts, domain, transport, or ui"
+      }, {
+        "sourcePrefix": "geometry/eval/",
+        "forbiddenPrefixes": [ "geometry/" ],
+        "message": "mcp.geometry.eval must stay a leaf geometry sub-package"
+      }, {
+        "sourcePrefix": "geometry/pick/",
+        "forbiddenPrefixes": [ "geometry/" ],
+        "message": "mcp.geometry.pick must stay a leaf geometry sub-package"
+      }, {
+        "sourcePrefix": "geometry/quality/",
+        "forbiddenPrefixes": [ "geometry/" ],
+        "message": "mcp.geometry.quality must stay a leaf geometry sub-package"
+      }, {
+        "sourcePrefix": "geometry/head3d/",
+        "forbiddenPrefixes": [ "geometry/eval/", "geometry/pick/", "geometry/pose/", "geometry/quality/", "geometry/raster/" ],
+        "message": "mcp.geometry.head3d may only reference geometry root primitives"
+      }, {
+        "sourcePrefix": "geometry/raster/",
+        "forbiddenPrefixes": [ "geometry/eval/", "geometry/head3d/", "geometry/pose/" ],
+        "message": "mcp.geometry.raster may only reference geometry root primitives, pick, and quality"
+      }, {
+        "sourcePrefix": "geometry/pose/",
+        "forbiddenPrefixes": [ "geometry/head3d/", "geometry/pick/" ],
+        "message": "mcp.geometry.pose may only reference geometry root primitives, eval, quality, and raster"
       }, {
         "sourcePrefix": "vts/",
         "forbiddenPrefixes": [ "domain/", "ui/" ],
@@ -79,10 +111,69 @@
         "message": "mcp.domain.mesh.deformbrush may only reference domain.common",
         "allowedTargetPrefixes": [ "domain/common/" ]
       }, {
+        "sourcePrefix": "domain/mesh/texture/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.texture must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/drawable/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.drawable must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/deformer/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.deformer must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/skinning/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.skinning must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/atlas/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.atlas must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/artpath/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.artpath must not import sibling domain.mesh sub-packages"
+      }, {
+        "sourcePrefix": "domain/mesh/artmesh/",
+        "forbiddenPrefixes": [ "domain/mesh/" ],
+        "message": "mcp.domain.mesh.artmesh may only reference domain.mesh.texture among mesh sub-packages",
+        "allowedTargetPrefixes": [ "domain/mesh/texture/" ]
+      }, {
         "sourcePrefix": "domain/session/",
         "forbiddenPrefixes": [ "domain/" ],
         "message": "mcp.domain.session may only reference domain.common and domain.mesh",
         "allowedTargetPrefixes": [ "domain/common/", "domain/mesh/" ]
+      }, {
+        "sourcePrefix": "domain/session/export/",
+        "forbiddenPrefixes": [ "domain/session/" ],
+        "message": "mcp.domain.session.export must stay a leaf session sub-package"
+      }, {
+        "sourcePrefix": "domain/session/modeling/",
+        "forbiddenPrefixes": [ "domain/session/" ],
+        "message": "mcp.domain.session.modeling must stay a leaf session sub-package"
+      }, {
+        "sourcePrefix": "domain/session/parameter/",
+        "forbiddenPrefixes": [ "domain/session/" ],
+        "message": "mcp.domain.session.parameter must stay a leaf session sub-package"
+      }, {
+        "sourcePrefix": "domain/session/command/",
+        "forbiddenPrefixes": [ "domain/session/" ],
+        "message": "mcp.domain.session.command may only reference domain.session.modeling among session sub-packages",
+        "allowedTargetPrefixes": [ "domain/session/modeling/" ]
+      }, {
+        "sourcePrefix": "domain/session/document/",
+        "forbiddenPrefixes": [ "domain/session/" ],
+        "message": "mcp.domain.session.document may only reference domain.session.export among session sub-packages",
+        "allowedTargetPrefixes": [ "domain/session/export/" ]
+      }, {
+        "sourcePrefix": "domain/session/draft/",
+        "forbiddenPrefixes": [ "domain/session/command/", "domain/session/document/", "domain/session/export/", "domain/session/modeling/", "domain/session/reference/" ],
+        "message": "mcp.domain.session.draft may only reference domain.session root and domain.session.parameter"
+      }, {
+        "sourcePrefix": "domain/session/reference/",
+        "forbiddenPrefixes": [ "domain/session/command/", "domain/session/draft/", "domain/session/export/", "domain/session/modeling/" ],
+        "message": "mcp.domain.session.reference may only reference domain.session root, domain.session.document, and domain.session.parameter"
       }, {
         "sourcePrefix": "domain/validation/",
         "forbiddenPrefixes": [ "domain/" ],
@@ -101,8 +192,8 @@
       "classifiedSubPackages": [ "support", "protocol", "session", "ui" ],
       "nestedPackages": {
         "ui": {
-          "allowedRootFiles": [ "AcpActivityGroupRenderer.java", "AcpAgentIcons.java", "AcpAnimatedSessionList.java", "AcpAnimatedTranscriptPane.java", "AcpAttachmentCard.java", "AcpAttachmentStripPanel.java", "AcpChatDialogs.java", "AcpChatLayoutBuilder.java", "AcpChatTheme.java", "AcpChatWindow.java", "AcpChatWindowConstants.java", "AcpChatWindowSupport.java", "AcpComposerInputController.java", "AcpComposerOptionsPresenter.java", "AcpComposerPanel.java", "AcpGuideWindow.java", "AcpIcons.java", "AcpMessageRenderer.java", "AcpMotion.java", "AcpQuestionDialog.java", "AcpQuickCommands.java", "AcpSessionActions.java", "AcpSessionPresenter.java", "AcpSessionRowRenderer.java", "AcpSlashCommands.java", "AcpStatusDotLabel.java", "AcpSubmitSlotPanel.java", "AcpThemeControls.java", "AcpThemedIcon.java", "AcpTitleBar.java", "AcpTranscriptEditorKit.java", "AcpTranscriptImages.java", "AcpTranscriptInteractions.java", "AcpTranscriptRenderer.java", "AcpTurnMeter.java", "AcpWindowShadow.java", "AcpWindowThemeSupport.java", "ProjectAccessSwitch.java", "TaskbarAttention.java" ],
-          "classifiedSubPackages": [ "controls", "render" ]
+          "allowedRootFiles": [ "AcpActivityGroupRenderer.java", "AcpChatDialogs.java", "AcpChatLayoutBuilder.java", "AcpChatWindow.java", "AcpChatWindowConstants.java", "AcpChatWindowSupport.java", "AcpComposerInputController.java", "AcpComposerOptionsPresenter.java", "AcpSessionPresenter.java", "AcpTranscriptInteractions.java", "AcpTranscriptRenderer.java", "AcpWindowThemeSupport.java" ],
+          "classifiedSubPackages": [ "composer", "controls", "dialog", "render", "session", "theme", "transcript" ]
         }
       },
       "rules": [ {
@@ -125,6 +216,30 @@
         "sourcePrefix": "ui/render/",
         "forbiddenPrefixes": [ "ui/" ],
         "message": "acp.ui.render must stay a leaf package without importing parent ui or sibling ui sub-packages"
+      }, {
+        "sourcePrefix": "ui/theme/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.theme must stay a leaf package without importing parent ui or sibling ui sub-packages"
+      }, {
+        "sourcePrefix": "ui/transcript/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.transcript may only reference ui.theme and ui.render",
+        "allowedTargetPrefixes": [ "ui/theme/", "ui/render/" ]
+      }, {
+        "sourcePrefix": "ui/composer/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.composer may only reference ui.theme and ui.controls",
+        "allowedTargetPrefixes": [ "ui/theme/", "ui/controls/" ]
+      }, {
+        "sourcePrefix": "ui/dialog/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.dialog may only reference ui.theme and ui.composer",
+        "allowedTargetPrefixes": [ "ui/theme/", "ui/composer/" ]
+      }, {
+        "sourcePrefix": "ui/session/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "acp.ui.session may only reference ui.theme and ui.composer",
+        "allowedTargetPrefixes": [ "ui/theme/", "ui/composer/" ]
       } ]
     },
     ":plugins:animation-curve-tools": {

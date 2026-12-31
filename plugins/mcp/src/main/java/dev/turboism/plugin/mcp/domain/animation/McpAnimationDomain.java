@@ -54,9 +54,9 @@ import java.util.function.Function;
  *
  * <p>External motion file I/O (exporting {@code .motion3.json} and importing {@code .motion3.json}
  * or legacy {@code .mtn} motion files onto a Live2D model track) is exposed in
- * {@link dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain} via
- * {@value dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain#EXPORT_MOTION} and
- * {@value dev.turboism.plugin.mcp.domain.session.McpDocumentFileDomain#IMPORT_MOTION}.</p>
+ * {@link dev.turboism.plugin.mcp.domain.session.document.McpDocumentFileDomain} via
+ * {@value dev.turboism.plugin.mcp.domain.session.document.McpDocumentFileDomain#EXPORT_MOTION} and
+ * {@value dev.turboism.plugin.mcp.domain.session.document.McpDocumentFileDomain#IMPORT_MOTION}.</p>
  */
 public final class McpAnimationDomain {
 
@@ -672,7 +672,7 @@ public final class McpAnimationDomain {
                     .orElseThrow(() ->
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
             final AnimationFormScope scopeFilter =
-                    args.get("scope") != null ? McpAnimationProjection.parseFormScope(args.get("scope")) : null;
+                    args.get("scope") != null ? McpAnimationValueCodec.parseFormScope(args.get("scope")) : null;
             final String objectGuidFilter = optionalText(args.get("objectGuid"));
             final Integer sampleFrame =
                     args.get("sampleFrame") != null ? requireInt(args.get("sampleFrame"), "sampleFrame") : null;
@@ -683,7 +683,7 @@ public final class McpAnimationDomain {
                     Optional.ofNullable(sampleFrame));
             final List<Map<String, Object>> projectedTracks = new ArrayList<>(snapshots.size());
             for (AnimationFormObjectSnapshot snapshot : snapshots) {
-                projectedTracks.add(McpAnimationProjection.projectFormObjectTrack(
+                projectedTracks.add(McpAnimationValueCodec.projectFormObjectTrack(
                         snapshot, sampleFrame != null, includeLegacyPoints));
             }
             final Map<String, Object> out = new LinkedHashMap<>();
@@ -722,7 +722,7 @@ public final class McpAnimationDomain {
                     .orElseThrow(() ->
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
             final String objectGuid = requireText(args.get("objectGuid"), "objectGuid");
-            final AnimationFormScope scope = McpAnimationProjection.parseFormScope(args.get("scope"));
+            final AnimationFormScope scope = McpAnimationValueCodec.parseFormScope(args.get("scope"));
             final int frame = requireInt(args.get("frame"), "frame");
             switch (action) {
                 case "createFormKeyframe" -> {
@@ -730,11 +730,11 @@ public final class McpAnimationDomain {
                     formAnim.createKeyframe(objectGuid, scope, frame, copyPreviousForm);
                 }
                 case "updateFormKeyframe" -> {
-                    if (McpAnimationProjection.hasExtendedFormPatchArgs(args)) {
-                        formAnim.updateKeyframe(objectGuid, scope, frame, McpAnimationProjection.parseFormPatch(args));
+                    if (McpAnimationValueCodec.hasExtendedFormPatchArgs(args)) {
+                        formAnim.updateKeyframe(objectGuid, scope, frame, McpAnimationValueCodec.parseFormPatch(args));
                     } else {
                         final List<AnimationFormPoint> points =
-                                McpAnimationProjection.parseFormPoints(args.get("points"));
+                                McpAnimationValueCodec.parseFormPoints(args.get("points"));
                         formAnim.updateKeyframePoints(objectGuid, scope, frame, points);
                     }
                 }

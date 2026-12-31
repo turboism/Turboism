@@ -345,36 +345,34 @@
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain",
     "scope": "directOnly",
     "maxFiles": 3,
-    "maxFileLines": 1500,
-    "fileCountGuidance": "place new domain classes in a classified domain/<subpkg> sub-package (animation, common, keyform, mesh, session, validation, visual)",
-    "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+    "fileCountGuidance": "place new domain classes in a classified domain/<subpkg> sub-package (animation, common, keyform, mesh, session, validation, visual)"
   }, {
     "id": "pluginHighDensityMcpDomainMesh",
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/mesh",
     "scope": "directOnly",
-    "maxFiles": 54,
+    "maxFiles": 1,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpDomainSession",
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/session",
     "scope": "directOnly",
-    "maxFiles": 49,
+    "maxFiles": 8,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpGeometry",
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/geometry",
     "scope": "directOnly",
-    "maxFiles": 43,
+    "maxFiles": 3,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityAcpUi",
     "label": "Plugin high-density package",
     "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui",
     "scope": "directOnly",
-    "maxFiles": 40,
+    "maxFiles": 13,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpSupport",
@@ -851,28 +849,7 @@
     ":plugins:geometric-mesh-layout": 1000,
     ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
-    ":plugins:mcp": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
-        "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
-        "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1056,
-        "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
-        "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
-        "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
-        "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
-        "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
-        "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1073,
-        "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
-        "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
-        "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
-        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1009,
-        "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
-      }
-    },
+    ":plugins:mcp": 1000,
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
     ":plugins:mirror-relation": 1000,
     ":plugins:model-import-3d": 1000,

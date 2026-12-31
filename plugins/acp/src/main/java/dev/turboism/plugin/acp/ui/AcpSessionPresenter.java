@@ -16,6 +16,11 @@ import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AcpToolImageLabel;
 import dev.turboism.plugin.acp.support.AgentProfile;
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.session.AcpSessionActions;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpAgentIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.awt.Color;
 import java.awt.Window;
@@ -34,7 +39,7 @@ import javax.swing.JPopupMenu;
 final class AcpSessionPresenter {
 
     final AcpChatWindow window;
-    private Predicate<SessionItem> deleteSessionConfirmer;
+    private Predicate<AcpSessionItem> deleteSessionConfirmer;
     private TurboismProgressDialog sessionCreateProgress;
     private boolean creatingSession;
 
@@ -43,7 +48,7 @@ final class AcpSessionPresenter {
         this.deleteSessionConfirmer = this::showDeleteSessionConfirmDialog;
     }
 
-    void setDeleteSessionConfirmerForTest(final Predicate<SessionItem> confirmer) {
+    void setDeleteSessionConfirmerForTest(final Predicate<AcpSessionItem> confirmer) {
         this.deleteSessionConfirmer = confirmer == null ? this::showDeleteSessionConfirmDialog : confirmer;
     }
 
@@ -167,12 +172,12 @@ final class AcpSessionPresenter {
         window.allSessions.clear();
         int row = 0;
         for (AcpSessionSummary summary : unique.values()) {
-            final SessionItem previous = window.sessionDisplay.get(summary.sessionId());
+            final AcpSessionItem previous = window.sessionDisplay.get(summary.sessionId());
             final String fallback = window.localization.format("session.label", row + 1);
             final String relative = window.themeSupport.relativeSessionTime(summary.updatedAt());
             final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
             final String absolute = AcpWindowThemeSupport.sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
-            final SessionItem item = new SessionItem(
+            final AcpSessionItem item = new AcpSessionItem(
                     summary.sessionId(),
                     summary.title().isBlank() ? fallback : summary.title(),
                     date,
@@ -532,18 +537,18 @@ final class AcpSessionPresenter {
         window.onDeleteSession.accept(sessionId);
     }
 
-    void requestDeleteSessionFromSwipe(final SessionItem item) {
+    void requestDeleteSessionFromSwipe(final AcpSessionItem item) {
         confirmDeleteSession(item, true);
     }
 
     void requestDeleteSession(final String sessionId) {
         if (!window.acceptingEvents.get() || window.prompting || sessionId == null || sessionId.isBlank()) return;
-        final SessionItem item = findSessionItem(sessionId);
+        final AcpSessionItem item = findSessionItem(sessionId);
         if (item == null) return;
         confirmDeleteSession(item, false);
     }
 
-    private void confirmDeleteSession(final SessionItem item, final boolean fromSwipe) {
+    private void confirmDeleteSession(final AcpSessionItem item, final boolean fromSwipe) {
         if (!window.acceptingEvents.get() || window.prompting || item == null) return;
         final boolean confirmed = deleteSessionConfirmer.test(item);
         if (!window.acceptingEvents.get()) return;
@@ -554,16 +559,16 @@ final class AcpSessionPresenter {
         }
     }
 
-    private SessionItem findSessionItem(final String sessionId) {
-        final SessionItem cached = window.sessionDisplay.get(sessionId);
+    private AcpSessionItem findSessionItem(final String sessionId) {
+        final AcpSessionItem cached = window.sessionDisplay.get(sessionId);
         if (cached != null) return cached;
-        for (SessionItem item : window.allSessions) {
+        for (AcpSessionItem item : window.allSessions) {
             if (sessionId.equals(item.sessionId())) return item;
         }
-        return new SessionItem(sessionId, sessionId, "");
+        return new AcpSessionItem(sessionId, sessionId, "");
     }
 
-    private boolean showDeleteSessionConfirmDialog(final SessionItem item) {
+    private boolean showDeleteSessionConfirmDialog(final AcpSessionItem item) {
         if (!window.acceptingEvents.get() || item == null || window.prompting) return false;
         final AtomicBoolean confirmed = new AtomicBoolean(false);
         final JDialog dialog = createDeleteSessionDialog(window.agentFrame, item, () -> confirmed.set(true));
@@ -577,7 +582,7 @@ final class AcpSessionPresenter {
         }
     }
 
-    JDialog createDeleteSessionDialog(final Window owner, final SessionItem item, final Runnable onConfirm) {
+    JDialog createDeleteSessionDialog(final Window owner, final AcpSessionItem item, final Runnable onConfirm) {
         return AcpSessionActions.createDeleteSessionDialog(
                 owner, window.localization, item, AcpWindowThemeSupport::applyThemeTree, onConfirm);
     }
@@ -604,13 +609,13 @@ final class AcpSessionPresenter {
                 owner, window.localization, fileName, AcpWindowThemeSupport::applyThemeTree, onConfirm);
     }
 
-    void showSessionContextMenu(final java.awt.event.MouseEvent event, final SessionItem item) {
+    void showSessionContextMenu(final java.awt.event.MouseEvent event, final AcpSessionItem item) {
         if (!window.acceptingEvents.get() || item == null) return;
         final JPopupMenu menu = buildSessionContextMenu(item);
         menu.show(event.getComponent(), event.getX(), event.getY());
     }
 
-    JPopupMenu buildSessionContextMenu(final SessionItem item) {
+    JPopupMenu buildSessionContextMenu(final AcpSessionItem item) {
         return AcpSessionActions.buildContextMenu(
                 window.localization,
                 item,
@@ -638,7 +643,7 @@ final class AcpSessionPresenter {
                 this::exportSessionMarkdownFile);
     }
 
-    void showRenameSessionDialog(final SessionItem item) {
+    void showRenameSessionDialog(final AcpSessionItem item) {
         if (!window.acceptingEvents.get() || item == null || window.prompting) return;
         final JDialog dialog = createRenameSessionDialog(window.agentFrame, item, title -> {
             if (window.acceptingEvents.get() && !window.prompting) {
@@ -654,7 +659,7 @@ final class AcpSessionPresenter {
         }
     }
 
-    JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
+    JDialog createRenameSessionDialog(final Window owner, final AcpSessionItem item, final Consumer<String> onConfirm) {
         return AcpSessionActions.createRenameDialog(
                 owner, window.localization, item, AcpWindowThemeSupport::applyThemeTree, onConfirm);
     }

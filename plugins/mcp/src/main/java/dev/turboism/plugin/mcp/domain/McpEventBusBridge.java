@@ -1,12 +1,12 @@
 package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
-import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
-import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
-import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
 import dev.turboism.plugin.mcp.domain.session.McpPluginDevDomain;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.session.command.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.document.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingSoloDomain;
+import dev.turboism.plugin.mcp.domain.session.parameter.McpParameterDomain;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;

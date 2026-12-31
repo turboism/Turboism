@@ -3,8 +3,8 @@ package dev.turboism.plugin.mcp.domain.keyform;
 import static dev.turboism.plugin.mcp.domain.keyform.McpKeyformWriteDomain.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
-import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
-import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dMesh;
+import dev.turboism.plugin.mcp.geometry.head3d.McpHead3dProjector;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -106,7 +106,8 @@ final class McpKeyformHead3dProjector {
             return;
         }
 
-        final CanvasToStoredMapping mapping = evaluateCanvasToStoredMapping(model, warp, defaultPoints);
+        final McpWarpHeadVolumePlan.CanvasToStoredMapping mapping =
+                McpWarpHeadVolumePlan.evaluateCanvasToStoredMapping(model, warp, defaultPoints);
         final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
         for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
             if (cell.formGuid().equals(defaultGuid)) continue;
@@ -178,7 +179,7 @@ final class McpKeyformHead3dProjector {
                         defaults,
                         defaultGuid,
                         defaultPoints,
-                        CanvasToStoredMapping.identity(defaultPoints),
+                        McpWarpHeadVolumePlan.CanvasToStoredMapping.identity(defaultPoints),
                         projector,
                         layer,
                         strength);
@@ -234,7 +235,7 @@ final class McpKeyformHead3dProjector {
                 final List<Point2> nextPoints = parentCanvas.size() == defaultPoints.size()
                         ? mapCanvasTargetsWithGridJacobian(
                                 parentCanvas, defaultPoints, targetCanvas, snap.rows(), snap.columns())
-                        : CanvasToStoredMapping.fit(canvasRest, defaultPoints)
+                        : McpWarpHeadVolumePlan.CanvasToStoredMapping.fit(canvasRest, defaultPoints)
                                 .applyCanvasTargets(defaultPoints, targetCanvas);
                 editsByGuid.put(
                         cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
@@ -254,7 +255,7 @@ final class McpKeyformHead3dProjector {
                     defaults,
                     defaultGuid,
                     defaultPoints,
-                    CanvasToStoredMapping.identity(defaultPoints),
+                    McpWarpHeadVolumePlan.CanvasToStoredMapping.identity(defaultPoints),
                     projector,
                     layer,
                     strength);
@@ -279,7 +280,7 @@ final class McpKeyformHead3dProjector {
             final Map<String, Float> defaults,
             final String defaultGuid,
             final List<Point2> defaultPoints,
-            final CanvasToStoredMapping mapping,
+            final McpWarpHeadVolumePlan.CanvasToStoredMapping mapping,
             final McpHead3dProjector projector,
             final String layer,
             final double strength) {
@@ -487,7 +488,8 @@ final class McpKeyformHead3dProjector {
             final List<Point2> canvasTargets,
             final int rows,
             final int cols) {
-        final CanvasToStoredMapping globalFallback = CanvasToStoredMapping.fit(parentCanvas, storedRest);
+        final McpWarpHeadVolumePlan.CanvasToStoredMapping globalFallback =
+                McpWarpHeadVolumePlan.CanvasToStoredMapping.fit(parentCanvas, storedRest);
         final int cols1 = cols + 1;
         final int expected = (rows + 1) * cols1;
         if (parentCanvas.size() != expected || storedRest.size() != expected || canvasTargets.size() != expected) {
@@ -766,117 +768,6 @@ final class McpKeyformHead3dProjector {
         return new double[] {yaw, pitch, roll};
     }
 
-    /**
-     * Reads evaluated canvas control points at rest pose and fits the 2x2 inverse Jacobian from
-     * canvas deltas into stored deformer coordinates (handles WARP_NORMALIZED and rotated parents).
-     */
-    static CanvasToStoredMapping evaluateCanvasToStoredMapping(
-            final CubismModel model, final WarpDeformer warp, final List<Point2> defaultPoints) {
-        final Map<ParameterId, SavedParam> displaced = new LinkedHashMap<>();
-        try {
-            Parameters params = null;
-            try {
-                params = model.parameters();
-            } catch (RuntimeException ignored) {
-                // Allow minimal test fixtures without parameter collections.
-            }
-            if (params != null) {
-                for (Parameter p : params.all()) {
-                    final float current = p.getValue();
-                    final float def = p.getDefaultValue();
-                    if (Math.abs(current - def) > COORD_EPSILON) {
-                        displaced.put(p.id(), new SavedParam(p, current));
-                        p.setValue(def);
-                    }
-                }
-            }
-            if (!displaced.isEmpty()) {
-                model.update();
-            }
-            final WarpEvaluationSnapshot eval = warp.evaluationSnapshot();
-            final List<Point2> canvasRest = eval.canvasControlPoints();
-            if (canvasRest.size() != defaultPoints.size()) {
-                return CanvasToStoredMapping.identity(defaultPoints);
-            }
-            return CanvasToStoredMapping.fit(canvasRest, defaultPoints);
-        } catch (RuntimeException unavailable) {
-            return CanvasToStoredMapping.identity(defaultPoints);
-        } finally {
-            if (!displaced.isEmpty()) {
-                for (SavedParam saved : displaced.values()) {
-                    saved.parameter().setValue(saved.originalValue());
-                }
-                try {
-                    model.update();
-                } catch (RuntimeException ignored) {
-                    // Best-effort restore update.
-                }
-            }
-        }
-    }
-
-    record CanvasToStoredMapping(List<Point2> canvasRest, double a, double b, double c, double d) {
-        static CanvasToStoredMapping identity(final List<Point2> rest) {
-            return new CanvasToStoredMapping(rest, 1.0, 0.0, 0.0, 1.0);
-        }
-
-        static CanvasToStoredMapping fit(final List<Point2> canvasRest, final List<Point2> storedRest) {
-            final int n = canvasRest.size();
-            double meanCx = 0.0, meanCy = 0.0, meanSx = 0.0, meanSy = 0.0;
-            for (int i = 0; i < n; i++) {
-                meanCx += canvasRest.get(i).x();
-                meanCy += canvasRest.get(i).y();
-                meanSx += storedRest.get(i).x();
-                meanSy += storedRest.get(i).y();
-            }
-            meanCx /= n;
-            meanCy /= n;
-            meanSx /= n;
-            meanSy /= n;
-
-            double sxx = 0.0, sxy = 0.0, syy = 0.0;
-            double sxCx = 0.0, sxCy = 0.0, syCx = 0.0, syCy = 0.0;
-            for (int i = 0; i < n; i++) {
-                final double dcx = canvasRest.get(i).x() - meanCx;
-                final double dcy = canvasRest.get(i).y() - meanCy;
-                final double dsx = storedRest.get(i).x() - meanSx;
-                final double dsy = storedRest.get(i).y() - meanSy;
-                sxx += dcx * dcx;
-                sxy += dcx * dcy;
-                syy += dcy * dcy;
-                sxCx += dsx * dcx;
-                sxCy += dsx * dcy;
-                syCx += dsy * dcx;
-                syCy += dsy * dcy;
-            }
-            final double det = sxx * syy - sxy * sxy;
-            if (!Double.isFinite(det) || Math.abs(det) < AFFINE_DET_EPSILON) {
-                return identity(canvasRest);
-            }
-            final double a = (syy * sxCx - sxy * sxCy) / det;
-            final double b = (-sxy * sxCx + sxx * sxCy) / det;
-            final double c = (syy * syCx - sxy * syCy) / det;
-            final double d = (-sxy * syCx + sxx * syCy) / det;
-            if (!Double.isFinite(a) || !Double.isFinite(b) || !Double.isFinite(c) || !Double.isFinite(d)) {
-                return identity(canvasRest);
-            }
-            return new CanvasToStoredMapping(canvasRest, a, b, c, d);
-        }
-
-        List<Point2> applyCanvasTargets(final List<Point2> storedRest, final List<Point2> canvasTargets) {
-            final int n = storedRest.size();
-            final List<Point2> out = new ArrayList<>(n);
-            for (int i = 0; i < n; i++) {
-                final double dcx = canvasTargets.get(i).x() - canvasRest.get(i).x();
-                final double dcy = canvasTargets.get(i).y() - canvasRest.get(i).y();
-                final float sx = (float) (storedRest.get(i).x() + a * dcx + b * dcy);
-                final float sy = (float) (storedRest.get(i).y() + c * dcx + d * dcy);
-                out.add(new Point2(sx, sy));
-            }
-            return List.copyOf(out);
-        }
-    }
-
     static String resolveRotationAxisGuid(
             final RotationAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
         if (rawGuid instanceof String g && !g.isBlank()) return g;
@@ -907,155 +798,5 @@ final class McpKeyformHead3dProjector {
         final double v = n.doubleValue();
         if (!Double.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
         return v;
-    }
-
-    /** Projects all non-default Warp keyforms using a 3D ellipsoidal volume model in one batch write. */
-    static void executeProjectHeadVolume(
-            final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
-        if (!"warp_deformer".equals(objectKind)) {
-            throw new IllegalArgumentException("project_head_volume requires objectKind=warp_deformer");
-        }
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof WarpDeformer warp)) {
-            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
-        }
-        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-        if (!(op.get("axes") instanceof List<?> rawAxes) || rawAxes.isEmpty()) {
-            throw new IllegalArgumentException("project_head_volume requires non-empty axes");
-        }
-        final List<McpWarpHeadVolumePlan.Axis> axes = new ArrayList<>(rawAxes.size());
-        for (Object item : rawAxes) {
-            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
-            final String guid = resolveWarpAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
-            final McpWarpHeadVolumePlan.Component comp =
-                    McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
-            final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
-            axes.add(new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit));
-        }
-        final McpWarpHeadVolumePlan.Profile profile = resolveVolumeProfile(snap, op.get("profile"));
-        final double anchorBottom = resolveAnchorBottom(op.get("profile"));
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
-        for (McpWarpHeadVolumePlan.Axis axis : axes) {
-            if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
-                throw new IllegalArgumentException("Duplicate axis in project_head_volume: " + axis.parameterGuid());
-            }
-        }
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
-                .controlPoints();
-        double minY = Double.POSITIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (Point2 p : defaultPoints) {
-            if (p.y() < minY) minY = p.y();
-            if (p.y() > maxY) maxY = p.y();
-        }
-        final double spanY = Math.max(MIN_RADIUS, maxY - minY);
-        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
-        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.formGuid().equals(defaultGuid)) continue;
-            double yaw = 0.0;
-            double pitch = 0.0;
-            double roll = 0.0;
-            boolean nonDefaultUnlisted = false;
-            for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
-                final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
-                final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
-                if (mapped == null) {
-                    if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
-                        nonDefaultUnlisted = true;
-                        break;
-                    }
-                    continue;
-                }
-                final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
-                final double maxDeg = mapped.component() == McpWarpHeadVolumePlan.Component.ROLL ? 180.0 : 85.0;
-                if (!Double.isFinite(degrees) || Math.abs(degrees) > maxDeg) {
-                    throw new IllegalArgumentException("Projected angle out of bounds: " + degrees);
-                }
-                switch (mapped.component()) {
-                    case YAW -> yaw = degrees;
-                    case PITCH -> pitch = degrees;
-                    case ROLL -> roll = degrees;
-                }
-            }
-            if (nonDefaultUnlisted || (yaw == 0.0 && pitch == 0.0 && roll == 0.0)) continue;
-            final List<Point2> projected = new ArrayList<>(defaultPoints.size());
-            for (Point2 p : defaultPoints) {
-                final Point2 raw = McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll);
-                if (anchorBottom > 0.0) {
-                    final double v01 = Math.max(0.0, Math.min(1.0, (p.y() - minY) / spanY));
-                    final double weight = 1.0 - anchorBottom * v01 * v01;
-                    projected.add(new Point2((float) (p.x() + (raw.x() - p.x()) * weight), (float)
-                            (p.y() + (raw.y() - p.y()) * weight)));
-                } else {
-                    projected.add(raw);
-                }
-            }
-            editsByGuid.put(
-                    cell.formGuid(),
-                    new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), List.copyOf(projected)));
-        }
-        if (!editsByGuid.isEmpty()) {
-            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
-        }
-    }
-
-    static McpWarpHeadVolumePlan.Profile resolveVolumeProfile(
-            final WarpAuthoringSnapshot snap, final Object rawProfile) {
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
-                .controlPoints();
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (Point2 p : defaultPoints) {
-            if (p.x() < minX) minX = p.x();
-            if (p.y() < minY) minY = p.y();
-            if (p.x() > maxX) maxX = p.x();
-            if (p.y() > maxY) maxY = p.y();
-        }
-        final double defCx = (minX + maxX) * HALF;
-        final double defCy = (minY + maxY) * HALF;
-        final double halfW = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
-        final double halfH = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
-        // Expand auto-fit radii beyond grid edges so outer columns avoid the r=1 vertical slope cliff.
-        final double defRx = halfW * DEFAULT_VOLUME_RADIUS_MARGIN;
-        final double defRy = halfH * DEFAULT_VOLUME_RADIUS_MARGIN;
-        final double defDepth = halfW * DEFAULT_VOLUME_DEPTH_RATIO;
-        final double defCam = Math.max(defRx, defRy) * DEFAULT_CAMERA_DISTANCE_RATIO;
-
-        if (!(rawProfile instanceof Map<?, ?> m)) {
-            return new McpWarpHeadVolumePlan.Profile(defCx, defCy, defRx, defRy, defDepth, defCam);
-        }
-        final double cx = McpToolArgParsers.optionalDouble(m, "centerX", defCx);
-        final double cy = McpToolArgParsers.optionalDouble(m, "centerY", defCy);
-        final double rx = McpToolArgParsers.optionalDouble(m, "radiusX", defRx);
-        final double ry = McpToolArgParsers.optionalDouble(m, "radiusY", defRy);
-        final double depth = McpToolArgParsers.optionalDouble(
-                m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
-        final double cam =
-                McpToolArgParsers.optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
-        return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
-    }
-
-    static double resolveAnchorBottom(final Object rawProfile) {
-        if (!(rawProfile instanceof Map<?, ?> m)) {
-            return MIN_ANCHOR_BOTTOM;
-        }
-        final double val = McpToolArgParsers.optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
-        if (val < MIN_ANCHOR_BOTTOM || val > MAX_ANCHOR_BOTTOM) {
-            throw new IllegalArgumentException(
-                    "profile.anchorBottom must be in [" + MIN_ANCHOR_BOTTOM + ", " + MAX_ANCHOR_BOTTOM + "]");
-        }
-        return val;
     }
 }

@@ -7,7 +7,7 @@ import dev.turboism.plugin.mcp.domain.common.McpDomainConstants;
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
+import dev.turboism.plugin.mcp.geometry.quality.McpGeometryTransforms;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;

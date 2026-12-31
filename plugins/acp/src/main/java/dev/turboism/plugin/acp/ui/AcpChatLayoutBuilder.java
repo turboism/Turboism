@@ -5,7 +5,17 @@ import static dev.turboism.plugin.acp.ui.AcpChatWindowConstants.*;
 
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.support.AgentProfile;
+import dev.turboism.plugin.acp.ui.composer.AcpComposerPanel;
+import dev.turboism.plugin.acp.ui.composer.AcpThemeControls;
+import dev.turboism.plugin.acp.ui.composer.AcpTitleBar;
 import dev.turboism.plugin.acp.ui.render.AcpFonts;
+import dev.turboism.plugin.acp.ui.session.AcpSessionActions;
+import dev.turboism.plugin.acp.ui.session.AcpSessionItem;
+import dev.turboism.plugin.acp.ui.theme.AcpAgentIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpChatTheme;
+import dev.turboism.plugin.acp.ui.theme.AcpIcons;
+import dev.turboism.plugin.acp.ui.theme.AcpWindowShadow;
+import dev.turboism.plugin.acp.ui.transcript.AcpTranscriptEditorKit;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -498,7 +508,7 @@ final class AcpChatLayoutBuilder {
         window.sessionList.addListSelectionListener(ignored -> {
             if (ignored.getValueIsAdjusting() || window.applyingSessions) return;
             if (window.sessionList.consumeSuppressedSelection()) return;
-            final SessionItem selected = window.sessionList.getSelectedValue();
+            final AcpSessionItem selected = window.sessionList.getSelectedValue();
             if (selected != null) {
                 window.showAgentWorkspace();
                 window.onSelectSession.accept(selected.sessionId());
@@ -949,43 +959,5 @@ final class AcpChatLayoutBuilder {
         constraints.gridx = 1;
         constraints.weightx = 1;
         panel.add(component, constraints);
-    }
-
-    void disposeWindow() {
-        if (!window.acceptingEvents.compareAndSet(true, false)) return;
-        window.composerOptionsPresenter.dispose();
-        UIManager.removePropertyChangeListener(window.uiDefaultsListener);
-        window.runningToolCount = 0;
-        window.activitySpinnerStep = 0;
-        window.taskbarAttention.stop();
-        window.submitSlot.stopAnimations();
-        window.connectionDot.setPulsing(false);
-        window.settingsConnectionDot.setPulsing(false);
-        window.sessionList.stopAnimations();
-        window.transcript.stopAnimations();
-        window.messageRail.resetHover();
-        window.composerInput.selectionStrip().stopAnimations();
-        window.attachmentStrip.stopAnimations();
-        window.composerTrack.stopAnimations();
-        window.scrollTrack.stop();
-        if (window.composerCard != null) window.composerCard.stopAnimations();
-        window.dialogs.disposeGuideWindow();
-        window.agentFrame.dispose();
-        window.settingsFrame.dispose();
-        window.sessionPresenter.closeSessionCreateProgress();
-        window.dialogs.disposeActiveDialogs();
-    }
-
-    void bindProjectAccess(final dev.turboism.plugin.acp.support.AcpProjectAccess access, final Runnable reload) {
-        window.projectAccess.setSelected(access.writable());
-        window.projectAccess.addActionListener(event -> {
-            try {
-                access.save(window.projectAccess.isSelected());
-            } catch (java.io.IOException | SecurityException failure) {
-                window.projectAccess.setSelected(access.writable());
-                window.transcriptRenderer.appendSystem(window.localization.text(ACCESS_SAVE_FAILED));
-            }
-        });
-        window.reloadSession.addActionListener(event -> reload.run());
     }
 }

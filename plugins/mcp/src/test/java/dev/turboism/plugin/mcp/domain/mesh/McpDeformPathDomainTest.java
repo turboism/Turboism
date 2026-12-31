@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.mesh;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.mesh.deformer.McpDeformPathDomain;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;

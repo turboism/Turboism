@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.geometry.quality.McpEvaluatedMeshQuality;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

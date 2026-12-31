@@ -1,8 +1,8 @@
 package dev.turboism.plugin.mcp.domain.common;
 
-import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
-import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.geometry.pose.McpGeometryScopeResolver;
+import dev.turboism.plugin.mcp.geometry.pose.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.geometry.pose.McpSoftwarePoseEvaluator;
 import dev.turboism.sdk.cubism.CubismFacade;
 import java.util.ArrayList;
 import java.util.List;

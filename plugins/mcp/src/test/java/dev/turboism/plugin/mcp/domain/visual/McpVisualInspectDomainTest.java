@@ -3,8 +3,8 @@ package dev.turboism.plugin.mcp.domain.visual;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
-import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
-import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
+import dev.turboism.plugin.mcp.geometry.raster.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.raster.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
