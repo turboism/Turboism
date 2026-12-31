@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.ARETURN;
+import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.IFNULL;
@@ -9,6 +10,7 @@ import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.objectweb.asm.ClassReader;
@@ -27,6 +29,127 @@ final class ExportPatchSupport {
     private static final Object[] EMPTY_STACK = new Object[0];
 
     private ExportPatchSupport() {}
+
+    @FunctionalInterface
+    interface MethodDispatcher {
+        MethodVisitor visitMethod(int access, String name, String desc, MethodVisitor delegate);
+    }
+
+    @FunctionalInterface
+    interface MethodInsnScanner {
+        void visitMethodInsn(int opcode, String owner, String name, String desc, boolean isInterface);
+    }
+
+    abstract static class BaseScan extends ClassVisitor {
+        private boolean alreadyPatched;
+
+        BaseScan() {
+            super(ASM9);
+        }
+
+        final void markAlreadyPatched() {
+            alreadyPatched = true;
+        }
+
+        final boolean shouldPatch() {
+            return !alreadyPatched && matches();
+        }
+
+        abstract boolean matches();
+
+        final MethodVisitor markPatchedOnStaticOwner(final String expectedOwner) {
+            return scanMethodCalls((opcode, owner, name, desc, itf) -> {
+                if (isStaticCallToOwner(opcode, owner, expectedOwner)) {
+                    markAlreadyPatched();
+                }
+            });
+        }
+
+        final MethodVisitor markPatchedOnStaticCall(final String expectedOwner, final String expectedName) {
+            return scanMethodCalls((opcode, owner, name, desc, itf) -> {
+                if (isStaticCall(opcode, owner, name, expectedOwner, expectedName)) {
+                    markAlreadyPatched();
+                }
+            });
+        }
+    }
+
+    static MethodVisitor scanMethodCalls(final MethodInsnScanner scanner) {
+        return new MethodVisitor(ASM9) {
+            @Override
+            public void visitMethodInsn(
+                    final int opcode,
+                    final String owner,
+                    final String name,
+                    final String desc,
+                    final boolean isInterface) {
+                scanner.visitMethodInsn(opcode, owner, name, desc, isInterface);
+            }
+        };
+    }
+
+    static <S extends BaseScan> byte[] patchIfMatched(
+            final byte[] classBytes,
+            final String expectedInternalName,
+            final Supplier<S> scanFactory,
+            final MethodDispatcher dispatcher) {
+        return patchIfMatched(
+                classBytes, expectedInternalName, scanFactory, ClassReader.EXPAND_FRAMES, dispatcher, null);
+    }
+
+    static <S extends BaseScan> byte[] patchIfMatched(
+            final byte[] classBytes,
+            final String expectedInternalName,
+            final Supplier<S> scanFactory,
+            final int rewriteFlags,
+            final MethodDispatcher dispatcher) {
+        return patchIfMatched(classBytes, expectedInternalName, scanFactory, rewriteFlags, dispatcher, null);
+    }
+
+    static <S extends BaseScan> byte[] patchIfMatched(
+            final byte[] classBytes,
+            final String expectedInternalName,
+            final Supplier<S> scanFactory,
+            final MethodDispatcher dispatcher,
+            final Consumer<ClassVisitor> onVisitEnd) {
+        return patchIfMatched(
+                classBytes, expectedInternalName, scanFactory, ClassReader.EXPAND_FRAMES, dispatcher, onVisitEnd);
+    }
+
+    static <S extends BaseScan> byte[] patchIfMatched(
+            final byte[] classBytes,
+            final String expectedInternalName,
+            final Supplier<S> scanFactory,
+            final int rewriteFlags,
+            final MethodDispatcher dispatcher,
+            final Consumer<ClassVisitor> onVisitEnd) {
+        return patchIfMatched(
+                classBytes,
+                expectedInternalName,
+                scanFactory,
+                BaseScan::shouldPatch,
+                rewriteFlags,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String sig,
+                            final String[] ex) {
+                        final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                        return dispatcher.visitMethod(access, name, desc, mv);
+                    }
+
+                    @Override
+                    public void visitEnd() {
+                        if (onVisitEnd != null) {
+                            onVisitEnd.accept(writer);
+                        }
+                        super.visitEnd();
+                    }
+                });
+    }
 
     static <S extends ClassVisitor> byte[] patchIfMatched(
             final byte[] classBytes,
