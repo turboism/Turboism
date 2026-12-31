@@ -32,14 +32,14 @@ import java.util.Optional;
 public interface CubismReadCapabilityService {
 
     /**
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-project read.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-project read.
      * @return an optional active project
      */
     @Deprecated(since = "0.42.0")
     Optional<ProjectSnapshot> activeProject();
 
     /**
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-document read.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-document read.
      * @return an optional active document
      */
     @Deprecated(since = "0.42.0")
@@ -57,7 +57,7 @@ public interface CubismReadCapabilityService {
     /**
      * Model owned by the active MODEL document only.
      *
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-model read.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-model read.
      * @return an optional active model
      */
     @Deprecated(since = "0.42.0")
@@ -66,7 +66,7 @@ public interface CubismReadCapabilityService {
     /**
      * Animation file owning the active ANIMATION_SCENE document.
      *
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-animation projection.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-animation projection.
      * @return an optional active animation
      */
     @Deprecated(since = "0.42.0")
@@ -77,7 +77,7 @@ public interface CubismReadCapabilityService {
     /**
      * Active layered image/PSD document, when applicable.
      *
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-image-document projection.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-image-document projection.
      * @return an optional active image document
      */
     @Deprecated(since = "0.42.0")
@@ -88,7 +88,7 @@ public interface CubismReadCapabilityService {
     /**
      * Project entry owning the active document.
      *
-     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism()} and its {@link CubismFacade} active-project-content projection.
+     * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-project-content projection.
      * @return an optional active project content
      */
     @Deprecated(since = "0.42.0")
