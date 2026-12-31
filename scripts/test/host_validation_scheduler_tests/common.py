@@ -28,11 +28,13 @@ REVIEWED_VERSIONS = tuple(
 )
 REVIEWED_VERSIONS_DOTTED = tuple(reviewed_host_artifacts.load())
 
+import check_reviewed_releases
 import host_validation as scheduler
 from turboism_dev import (
     class_pins as class_pins,
 )
 
+version_derivation = check_reviewed_releases
 queue = scheduler.queue
 
 # Python 3.10 does not export SQLite result-code constants. These public SQLite
