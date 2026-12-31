@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
 
     private static final String UPDATE_SOLO_STATE_ALIAS = "cubism.modeling-solo.modeling-view.update-solo-state";
+    private static final String SET_SOLO_ALIAS = "cubism.modeling-solo.modeling-view.set-solo";
+    private static final String SET_SOLO_MASK_COLOR_ALIAS = "cubism.modeling-solo.modeling-view.set-solo-mask-color";
     private static final String SET_APPLY_OPACITY_ALIAS = "cubism.modeling-solo.modeling-view.set-enable-apply-opacity";
     private static final String SET_APPLY_COLOR_ALIAS = "cubism.modeling-solo.modeling-view.set-enable-apply-color";
 
@@ -51,7 +53,16 @@ public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
             throw new IllegalStateException(
                     "Verified modeling-solo slice is missing selector: " + UPDATE_SOLO_STATE_ALIAS);
         }
+        if (!soloResolver.hasAlias(SET_SOLO_ALIAS)) {
+            throw new IllegalStateException("Verified modeling-solo slice is missing selector: " + SET_SOLO_ALIAS);
+        }
+        if (!soloResolver.hasAlias(SET_SOLO_MASK_COLOR_ALIAS)) {
+            throw new IllegalStateException(
+                    "Verified modeling-solo slice is missing selector: " + SET_SOLO_MASK_COLOR_ALIAS);
+        }
         final StaticSelector updateSoloState = soloResolver.verifiedSelector(UPDATE_SOLO_STATE_ALIAS);
+        final StaticSelector setSolo = soloResolver.verifiedSelector(SET_SOLO_ALIAS);
+        final StaticSelector setSoloMaskColor = soloResolver.verifiedSelector(SET_SOLO_MASK_COLOR_ALIAS);
         final StaticSelector setApplyOpacity = soloResolver.hasAlias(SET_APPLY_OPACITY_ALIAS)
                 ? soloResolver.verifiedSelector(SET_APPLY_OPACITY_ALIAS)
                 : null;
@@ -59,8 +70,8 @@ public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
                 ? soloResolver.verifiedSelector(SET_APPLY_COLOR_ALIAS)
                 : null;
 
-        final ModelingSoloHookTransformer transformer =
-                new ModelingSoloHookTransformer(hostClassLoader, updateSoloState, setApplyOpacity, setApplyColor);
+        final ModelingSoloHookTransformer transformer = new ModelingSoloHookTransformer(
+                hostClassLoader, updateSoloState, setSolo, setSoloMaskColor, setApplyOpacity, setApplyColor);
         this.targetBinaryClassName = VerifiedHookInstallerSupport.toBinaryName(transformer.targetClassName());
         final AtomicReference<Registration> bridgeRegistration = new AtomicReference<>();
 
