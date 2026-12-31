@@ -81,6 +81,34 @@ class NativeMeshControlsTest {
         }
     }
 
+    @Test
+    void boundsCacheReusesTraversalInvalidatesOnDemandAndFailsClosedAfterClose() {
+        final Fixture fixture = new Fixture();
+        final NativeMeshControls.BoundsCache cache = NativeMeshControls.openCache(fixture.resolver);
+        try {
+            assertEquals(0, fixture.scene.root.traversals, "cache capture must be lazy");
+            assertTrue(cache.contains(fixture.view, 275, 20));
+            assertTrue(cache.contains(fixture.view, 248, 20), "native default padding must remain clickable");
+            assertFalse(cache.contains(fixture.view, 240, 20));
+            assertEquals(1, fixture.scene.root.traversals, "repeated queries must reuse the cached snapshot");
+
+            fixture.button.enabled = false;
+            assertFalse(cache.contains(fixture.view, 275, 20), "disabled button must not block brush input");
+            assertEquals(1, fixture.scene.root.traversals, "live enabled check must not re-traverse the scene graph");
+
+            fixture.button.enabled = true;
+            fixture.button.bounds = new Bounds(10, 150, 60, 180);
+            cache.invalidate();
+            assertFalse(cache.contains(fixture.view, 275, 20), "invalidated cache must observe moved bounds");
+            assertTrue(cache.contains(fixture.view, 35, 165));
+            assertEquals(2, fixture.scene.root.traversals, "invalidate must trigger one fresh traversal");
+        } finally {
+            cache.close();
+        }
+        cache.close();
+        assertThrows(IllegalStateException.class, () -> cache.contains(fixture.view, 35, 165));
+    }
+
     private static final class Fixture {
         final Button button = new Button();
         final Scene scene = new Scene(new Root(List.of(button)));

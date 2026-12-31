@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -47,6 +48,7 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
     private boolean installed;
     private boolean transformerAdded;
     private boolean bridgeInstalled;
+    private int stagedTargetCount;
 
     /**
      * Creates a new {@code PremainLifecycleHookSession} instance.
@@ -108,25 +110,33 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
             throw new IllegalStateException(labels.hookLabel() + " retransformation is unavailable.");
         }
         requireBridgeLinkage();
-        final List<Class<?>> targets = preflight();
         try {
-            bindBridge.run();
-            bridgeInstalled = true;
-            resetTransformedCount.run();
-            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
-            transformerAdded = true;
-            try {
-                VerifiedHookInstallerSupport.retransformAll(instrumentation, targets);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw new IllegalStateException(labels.subjectLabel() + " target retransform failed", failure);
-            }
-            if (transformedCount.getAsInt() != targets.size()) {
-                throw new IllegalStateException(labels.transformDeltaMismatchCode()
-                        + ": expected " + targets.size()
-                        + " transformed owner(s), got " + transformedCount.getAsInt());
-            }
-            installed = true;
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return prepareAndRegisterLocked();
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    finishAfterRetransformLocked();
+                }
+
+                @Override
+                public void weave() {
+                    weaveInlineLocked();
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    close();
+                }
+            });
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: closeLocked runs cleanup before rethrowing with fatal error prioritized
             Throwable toThrow = failure;
@@ -137,7 +147,48 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
                 toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
             }
             throw FatalErrors.propagate(toThrow);
+        } catch (Exception failure) {
+            Throwable toThrow =
+                    new IllegalStateException(labels.subjectLabel() + " target retransform failed", failure);
+            try {
+                closeLocked();
+            } catch (Throwable cleanup) {
+                // @containment-exempt: cleanup failure merged, prioritizing fatal error
+                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
+            }
+            throw FatalErrors.propagate(toThrow);
         }
+    }
+
+    private synchronized List<Class<?>> prepareAndRegisterLocked() {
+        final List<Class<?>> targets = preflight();
+        bindBridge.run();
+        bridgeInstalled = true;
+        resetTransformedCount.run();
+        HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
+        transformerAdded = true;
+        stagedTargetCount = targets.size();
+        return targets;
+    }
+
+    private synchronized void finishAfterRetransformLocked() {
+        if (transformedCount.getAsInt() != stagedTargetCount) {
+            throw new IllegalStateException(labels.transformDeltaMismatchCode()
+                    + ": expected " + stagedTargetCount
+                    + " transformed owner(s), got " + transformedCount.getAsInt());
+        }
+        installed = true;
+    }
+
+    private synchronized void weaveInlineLocked() {
+        final List<Class<?>> targets = prepareAndRegisterLocked();
+        try {
+            VerifiedHookInstallerSupport.retransformAll(instrumentation, targets);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new IllegalStateException(labels.subjectLabel() + " target retransform failed", failure);
+        }
+        finishAfterRetransformLocked();
     }
 
     @Override
@@ -214,7 +265,8 @@ public final class PremainLifecycleHookSession implements AutoCloseable {
 
     private void restoreLoadedOwners() {
         try {
-            final List<Class<?>> targets = loadedClasses().select(targetBinaryNames, hostClassLoader);
+            final List<Class<?>> targets =
+                    LoadedClassIndex.captureFresh(instrumentation).select(targetBinaryNames, hostClassLoader);
             for (final Class<?> type : targets) {
                 if (!instrumentation.isModifiableClass(type)) {
                     throw new IllegalStateException(labels.targetUnmodifiableCode());

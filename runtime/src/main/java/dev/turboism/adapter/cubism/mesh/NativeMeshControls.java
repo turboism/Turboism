@@ -4,10 +4,22 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Reads native component-space button bounds without invoking native actions. */
 public final class NativeMeshControls {
     private NativeMeshControls() {}
+
+    /**
+     * Opens an event-driven cache of native component-space button bounds backed by a single bound
+     * handle table for the lifetime of a brush session.
+     *
+     * @param resolver the verified member resolver
+     * @return an auto-closeable bounds cache
+     */
+    public static BoundsCache openCache(final VerifiedMemberResolver resolver) {
+        return new BoundsCache(GeneratedEditorMeshCallSites.bind(Objects.requireNonNull(resolver, "resolver")));
+    }
 
     /**
      * Tests verified, enabled native controls at the supplied canvas-component position.
@@ -102,6 +114,61 @@ public final class NativeMeshControls {
 
         int size() {
             return entries.size();
+        }
+    }
+
+    /**
+     * Event-driven cache of native component-space button bounds backed by one bound call-site table.
+     *
+     * <p>The cache captures the native scene graph lazily on first hit test and reuses the snapshot
+     * across pointer events until {@link #invalidate()} is called on layout, hierarchy, or pointer
+     * entry changes. Live {@code entityEnabledInHierarchy} checks remain active on every hit.</p>
+     */
+    public static final class BoundsCache implements AutoCloseable {
+        private final GeneratedEditorMeshCallSites handles;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private BoundsSnapshot cachedSnapshot;
+        private Object cachedView;
+
+        private BoundsCache(final GeneratedEditorMeshCallSites handles) {
+            this.handles = Objects.requireNonNull(handles, "handles");
+        }
+
+        /**
+         * Tests verified, enabled native controls at the supplied canvas-component position using
+         * the cached snapshot when available.
+         *
+         * @param view the native modeling view
+         * @param x the x-coordinate in canvas-component pixels
+         * @param y the y-coordinate in canvas-component pixels
+         * @return {@code true} if an enabled native control contains the point
+         */
+        public boolean contains(final Object view, final int x, final int y) {
+            if (closed.get()) {
+                throw new IllegalStateException("native mesh control bounds cache is closed");
+            }
+            Objects.requireNonNull(view, "view");
+            BoundsSnapshot snapshot = cachedSnapshot;
+            if (snapshot == null || cachedView != view) {
+                snapshot = NativeMeshControls.capture(handles, view);
+                cachedView = view;
+                cachedSnapshot = snapshot;
+            }
+            return snapshot.contains(handles, x, y);
+        }
+
+        /** Invalidates the cached bounds snapshot so the next query re-reads the native scene graph. */
+        public void invalidate() {
+            cachedSnapshot = null;
+            cachedView = null;
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                invalidate();
+                handles.close();
+            }
         }
     }
 
