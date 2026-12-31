@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -26,7 +27,10 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
-                SELECTION_CLASS_ALIAS, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES, this);
+                SELECTION_CLASS_ALIAS,
+                EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES,
+                this,
+                WriterFootprint.knownLeaf());
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
