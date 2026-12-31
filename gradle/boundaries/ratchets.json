@@ -561,7 +561,7 @@
         "cubism/command/VerifiedEditorCommandAdapter.java": 1034,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1059,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1257,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1367,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1283,
@@ -592,7 +592,7 @@
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1664,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
-        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
+        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1077,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1581,
@@ -905,7 +905,8 @@
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
     ":plugins:webdav-backup": 1000,
-    ":plugins:canvas-breadcrumb-bar": 1000
+    ":plugins:canvas-breadcrumb-bar": 1000,
+    ":plugins:viewport-solo-bar": 1000
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,

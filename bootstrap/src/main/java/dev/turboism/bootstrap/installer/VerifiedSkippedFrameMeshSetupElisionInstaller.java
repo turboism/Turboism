@@ -7,7 +7,6 @@ import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupE
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionTransformer;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.PolicyCheck;
@@ -26,7 +25,6 @@ import dev.turboism.mapping.verification.HostBindingTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -171,43 +169,9 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
                 context, CANDIDATES, SkippedFrameMeshSetupElisionTarget::forReviewedVersion);
     }
 
-    /**
-     * Declares the frame, buffer-base and mesh classes verified during installation so the phase
-     * pass can pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)
-                || resolve(context).isEmpty()) {
-            return List.of();
-        }
-        final List<Class<?>> targets = new ArrayList<>(3);
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.FRAME_OWNER));
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.BASE_OWNER));
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets,
-                context.instrumentation(),
-                VerifiedHookInstallerSupport.loadClassForPrecapture(
-                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.OWNER));
-        return targets;
-    }
-
     private static List<WeaveTarget> targets(final SkippedFrameMeshSetupElisionTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> entry = source.load(SkippedFrameMeshSetupElisionTarget.OWNER);
-        final Class<?> frame = source.load(SkippedFrameMeshSetupElisionTarget.FRAME_OWNER);
-        final Class<?> base = source.load(SkippedFrameMeshSetupElisionTarget.BASE_OWNER);
-        final byte[] reference = source.referenceBytes(entry);
+        final byte[] reference = source.referenceBytes(SkippedFrameMeshSetupElisionTarget.OWNER);
         final ReviewedMethodShape.ClassShapes entryReferenceShapes =
                 ReviewedMethodShape.inspectClass(reference, SkippedFrameMeshSetupElisionTarget.OWNER);
         if (!SkippedFrameMeshSetupElisionTarget.hasReviewedSetupShape(entryReferenceShapes.read(
@@ -216,35 +180,47 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
         }
         final SkippedFrameMeshSetupElisionTransformer transformer =
                 new SkippedFrameMeshSetupElisionTransformer(source.loader(), source.artifact(), reference);
-        final Map<Class<?>, byte[]> observed = new HashMap<>(VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                List.of(frame, base, entry),
-                "mesh setup elision class unmodifiable",
-                "mesh setup elision dependency inspection absent",
-                null));
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
-        referenceShapesByType.put(entry, entryReferenceShapes);
+        final Map<String, Class<?>> loadedByOwner = new HashMap<>();
+        final List<Class<?>> loadedCaptureTargets = new ArrayList<>(3);
+        recordLoadedIfPresent(
+                source, SkippedFrameMeshSetupElisionTarget.FRAME_OWNER, loadedByOwner, loadedCaptureTargets);
+        recordLoadedIfPresent(
+                source, SkippedFrameMeshSetupElisionTarget.BASE_OWNER, loadedByOwner, loadedCaptureTargets);
+        recordLoadedIfPresent(source, SkippedFrameMeshSetupElisionTarget.OWNER, loadedByOwner, loadedCaptureTargets);
+        final Map<Class<?>, byte[]> observed = loadedCaptureTargets.isEmpty()
+                ? Map.of()
+                : VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(),
+                        loadedCaptureTargets,
+                        "mesh setup elision class unmodifiable",
+                        "mesh setup elision dependency inspection absent",
+                        null);
+        final Map<String, ReviewedMethodShape.ClassShapes> referenceShapesByOwner = new HashMap<>();
+        referenceShapesByOwner.put(SkippedFrameMeshSetupElisionTarget.OWNER, entryReferenceShapes);
         final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
         verifyMethod(
                 source,
+                loadedByOwner,
                 observed,
-                referenceShapesByType,
+                referenceShapesByOwner,
                 observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.FRAME_OWNER,
                 SkippedFrameMeshSetupElisionTarget.FRAME_METHOD,
                 SkippedFrameMeshSetupElisionTarget.FRAME_DESCRIPTOR);
         verifyMethod(
                 source,
+                loadedByOwner,
                 observed,
-                referenceShapesByType,
+                referenceShapesByOwner,
                 observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.BASE_OWNER,
                 SkippedFrameMeshSetupElisionTarget.DIRTY_METHOD,
                 SkippedFrameMeshSetupElisionTarget.DIRTY_DESCRIPTOR);
         verifyMethod(
                 source,
+                loadedByOwner,
                 observed,
-                referenceShapesByType,
+                referenceShapesByOwner,
                 observedShapesByType,
                 SkippedFrameMeshSetupElisionTarget.BASE_OWNER,
                 SkippedFrameMeshSetupElisionTarget.NAME_METHOD,
@@ -253,49 +229,71 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
             final String descriptor = BINDINGS.bindingCandidates(getter).get(0).descriptor();
             verifyMethod(
                     source,
+                    loadedByOwner,
                     observed,
-                    referenceShapesByType,
+                    referenceShapesByOwner,
                     observedShapesByType,
                     SkippedFrameMeshSetupElisionTarget.OWNER,
                     getter,
                     descriptor);
         }
-        return List.of(
-                WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(source.target(
+                SkippedFrameMeshSetupElisionTarget.OWNER,
+                transformer,
+                EXPECTED_MATCHES,
+                transformer::matches,
+                transformer::failure));
+    }
+
+    private static void recordLoadedIfPresent(
+            final WeaveSource source,
+            final String owner,
+            final Map<String, Class<?>> loadedByOwner,
+            final List<Class<?>> loadedCaptureTargets)
+            throws Exception {
+        if (!loadedByOwner.containsKey(owner)) {
+            final Class<?> loaded = source.loadedOrNull(owner);
+            loadedByOwner.put(owner, loaded);
+            if (loaded != null) {
+                loadedCaptureTargets.add(loaded);
+            }
+        }
     }
 
     private static void verifyMethod(
             final WeaveSource source,
+            final Map<String, Class<?>> loadedByOwner,
             final Map<Class<?>, byte[]> observed,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
+            final Map<String, ReviewedMethodShape.ClassShapes> referenceShapesByOwner,
             final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType,
             final String owner,
             final String method,
             final String descriptor)
             throws Exception {
-        final Class<?> type = source.load(owner);
-        byte[] actual = observed.get(type);
-        if (actual == null) {
-            actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                    source.instrumentation(),
-                    type,
-                    "mesh setup elision class unmodifiable: " + type.getName(),
-                    "mesh setup elision dependency inspection absent: " + type.getName());
-            observed.put(type, actual);
-        }
-        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
+        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByOwner.get(owner);
         if (referenceShapes == null) {
-            referenceShapes = ReviewedMethodShape.inspectClass(source.referenceBytes(type), owner);
-            referenceShapesByType.put(type, referenceShapes);
-        }
-        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
-        if (observedShapes == null) {
-            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
-            observedShapesByType.put(type, observedShapes);
+            referenceShapes = ReviewedMethodShape.inspectClass(source.referenceBytes(owner), owner);
+            referenceShapesByOwner.put(owner, referenceShapes);
         }
         final List<String> expected = referenceShapes.read(method, descriptor);
-        if (expected == null || !expected.equals(observedShapes.read(method, descriptor))) {
+        if (expected == null) {
             throw new IllegalStateException("mesh setup elision dependency body mismatch: " + owner + "." + method);
+        }
+        final Class<?> loadedType = loadedByOwner.get(owner);
+        if (loadedType != null) {
+            final byte[] actual = observed.get(loadedType);
+            if (actual == null) {
+                throw new IllegalStateException(
+                        "mesh setup elision dependency inspection absent: " + loadedType.getName());
+            }
+            ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(loadedType);
+            if (observedShapes == null) {
+                observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+                observedShapesByType.put(loadedType, observedShapes);
+            }
+            if (!expected.equals(observedShapes.read(method, descriptor))) {
+                throw new IllegalStateException("mesh setup elision dependency body mismatch: " + owner + "." + method);
+            }
         }
     }
 

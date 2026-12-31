@@ -16,7 +16,7 @@
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsBridge": 1,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsParameterSurfaceSupport": 4,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulationEngine": 1,
-      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 4,
+      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 3,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureAtlasAppendAccess": 1,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureLibraryAccess": 1,
       "dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkHostReflection": 2,

@@ -31,9 +31,11 @@ public final class BoundingBoxOverlayHookContributor implements HookContributor 
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final var runtime = environment.runtime().orElseThrow();
         final var resolver = runtime.hostAccess().boundingBoxOverlayResolver().orElseThrow();
+        final var hostArtifact = environment.host().map(host -> host.artifact()).orElse(null);
         return new BoundingBoxOverlayButtonHookInstaller(environment.instrumentation())
                 .install(
                         resolver.hostClassLoader(),
+                        hostArtifact,
                         resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.UPDATE_ALIAS),
                         resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.SETUP_BUTTON_ALIAS),
                         resolver.verifiedSelector(BoundingBoxOverlayButtonHookInstaller.VECTOR_TIMES_ALIAS),

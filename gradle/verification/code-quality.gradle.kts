@@ -606,6 +606,28 @@ tasks.register<Exec>("checkPythonTypecheck") {
 }
 
 /*
+ * Static typecheck ratchet gate for scripts/test/ using pinned mypy==2.4.1 and an independent
+ * externalized per-file baseline (scripts/test/python-test-typecheck-ratchet-allowlist.json).
+ */
+tasks.register<Exec>("checkPythonTestTypecheck") {
+    group = "verification"
+    description =
+        "Typechecks scripts/test/** with pinned mypy and an independent fail-closed ratchet baseline."
+    workingDir(rootDir)
+    inputs.files(
+        "scripts/check_python_typecheck.py",
+        "scripts/check_python_lint.py",
+        "scripts/test/python-test-typecheck-ratchet-allowlist.json",
+        fileTree("scripts/test") {
+            include("**/*.py")
+            exclude("**/__pycache__/**")
+        },
+    )
+    VerificationStamps.apply(this)
+    commandLine("python3", "scripts/check_python_typecheck.py", "--scope", "test")
+}
+
+/*
  * Fail-closed file and function size ratchet gate for managed script roots (scripts/ and packaging/).
  * Blocks new oversized scripts (>1000 lines) and Python/Shell functions (>250 lines) while locking
  * pre-existing legacy monoliths to monotonically decreasing ceilings with zero idle slack.

@@ -98,10 +98,12 @@ def control_policy_constants(product):
 
 
 def sha(path):
+    """Compute the SHA-256 hex digest of a file."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def build(args):
+    """Compile and package the hotspot experiment probe JAR and build receipt."""
     root, host, java, product, asm = (
         Path(p).resolve() for p in (args.output, args.host, args.java_home, args.product, args.asm)
     )

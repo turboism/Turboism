@@ -165,6 +165,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   writes (`SET_ENABLED`, `RESET_AXIS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.art-mesh-mirror.intercept`.
+- `sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent` — modeling-view
+  temporary snapshot writes (`SAVE`, `SHOW`, `TOGGLE`, `HIDE`); the observation
+  phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.temp-snapshot.intercept`.
+- `sdk.cubism.modeling.ModelingSoloLifecycleEvent` — programmatic modeling-view
+  solo mode writes (`UPDATE`, `SET_ACTIVE`, `SET_TARGET_OBJECTS`,
+  `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, `SET_APPLY_COLOR`); the observation
+  phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.modeling-solo.intercept`. Native
+  Cubism menu/shortcut solo changes remain post-hoc observations via
+  `ModelingSoloStateChangedEvent`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply, data-model capture, texture input mode and
   preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,
@@ -289,7 +300,9 @@ synchronous subtypes.
   `MirrorRelationLifecycleEvent.BeforeVeto`,
   `DeformBrushLifecycleEvent.BeforeVeto`,
   `ModelingGuideLifecycleEvent.BeforeVeto`,
-  `ArtMeshMirrorLifecycleEvent.BeforeVeto`, and
+  `ArtMeshMirrorLifecycleEvent.BeforeVeto`,
+  `ModelingTempSnapshotLifecycleEvent.BeforeVeto`,
+  `ModelingSoloLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
@@ -317,6 +330,8 @@ synchronous subtypes.
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
   `ModelingGuideLifecycleEvent.Before`,
+  `ModelingSoloLifecycleEvent.Before`,
+  `ModelingTempSnapshotLifecycleEvent.Before`,
   `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
@@ -398,7 +413,12 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.BeforeVeto` covers `SET_ANGLE`, `RESET_ANGLES`,
   and `SET_DIRECTION_CONSTRAINT`;
   `ArtMeshMirrorLifecycleEvent.BeforeVeto` covers `SET_ENABLED` and
-  `RESET_AXIS`; and
+  `RESET_AXIS`;
+  `ModelingTempSnapshotLifecycleEvent.BeforeVeto` covers `SAVE`, `SHOW`,
+  `TOGGLE`, and `HIDE`;
+  `ModelingSoloLifecycleEvent.BeforeVeto` covers `UPDATE`, `SET_ACTIVE`,
+  `SET_TARGET_OBJECTS`, `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, and
+  `SET_APPLY_COLOR`; and
   `WorkspaceLifecycleEvent.BeforeVeto` covers `SWITCH`, `UPDATE_DEFAULT`, and
   `RESET_DEFAULT` via `WorkspaceService`.
   Each requires its own interception permission
@@ -422,6 +442,8 @@ synchronous subtypes.
   `turboism.cubism.deform-brush.intercept`,
   `turboism.cubism.modeling-guide.intercept`,
   `turboism.cubism.art-mesh-mirror.intercept`,
+  `turboism.cubism.temp-snapshot.intercept`,
+  `turboism.cubism.modeling-solo.intercept`,
   `turboism.ui.workspace.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are

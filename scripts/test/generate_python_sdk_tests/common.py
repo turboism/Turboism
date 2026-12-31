@@ -31,8 +31,8 @@ _WINDOWS_ERROR_PRIVILEGE_NOT_HELD = 1314
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 
-import generate_python_sdk as gen  # noqa: E402
-from sdk_api_baseline_common import (  # noqa: E402
+import generate_python_sdk as gen
+from sdk_api_baseline_common import (
     ACC_BRIDGE,
     ACC_ENUM,
     ACC_FINAL,
@@ -41,7 +41,7 @@ from sdk_api_baseline_common import (  # noqa: E402
     ACC_STATIC,
     ACC_SYNTHETIC,
 )
-from sdk_api_baseline_model import (  # noqa: E402
+from sdk_api_baseline_model import (
     Attributes,
     ClassInfo,
     ConstantPool,

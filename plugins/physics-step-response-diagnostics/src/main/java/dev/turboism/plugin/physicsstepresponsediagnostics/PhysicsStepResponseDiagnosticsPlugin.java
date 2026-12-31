@@ -143,11 +143,11 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         final PhysicsSimulatorParameterState initial =
                 surface.physicsParameterState().orElse(PhysicsSimulatorParameterState.EMPTY);
         final SurfaceBinding binding = new SurfaceBinding(surface, initial);
+        final List<HostPanelSection> initialSections = buildSections(binding, collapseState.isCollapsed());
         final Registration slotHandle = surface.attachSectionedContent(
-                SlotPosition.TOP,
-                buildSections(binding, collapseState.isCollapsed()),
-                sectionId -> onSectionHeaderClicked(surface, sectionId));
+                SlotPosition.TOP, initialSections, sectionId -> onSectionHeaderClicked(surface, sectionId));
         binding.slotHandle = slotHandle;
+        binding.lastRenderedSections = initialSections;
         bindings.put(surface, binding);
         binding.stateSubscription =
                 surface.subscribePhysicsParameterState(state -> onPhysicsStateChanged(surface, state));
@@ -226,15 +226,26 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
             renderBindingLocked(binding);
             return;
         }
+        if (!force
+                && binding.inFlightFuture != null
+                && groupId.equals(binding.lastRequestedGroupId)
+                && revision.equals(binding.lastRequestedRevision)) {
+            renderBindingLocked(binding);
+            return;
+        }
         binding.cancelInFlight();
         final long generation = ++binding.generation;
         binding.status = Status.SIMULATING;
         binding.lastRequestedGroupId = groupId;
         binding.lastRequestedRevision = revision;
+        final boolean keepingCurrentGroupGraph =
+                binding.latestGraph != null && groupId.equals(binding.lastSimulatedGroupId);
         if (!groupId.equals(binding.lastSimulatedGroupId)) {
             binding.latestGraph = null;
         }
-        renderBindingLocked(binding);
+        if (!keepingCurrentGroupGraph) {
+            renderBindingLocked(binding);
+        }
 
         final PhysicsSimulatorService.TransientSimulationRequest request =
                 PhysicsSimulatorService.TransientSimulationRequest.stepHold(List.of(groupId), TRACE_SAMPLE_INTERVAL);
@@ -340,7 +351,12 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         if (binding.slotHandle == null) {
             return;
         }
-        binding.surface.updateSectionedContent(binding.slotHandle, buildSections(binding, collapseState.isCollapsed()));
+        final List<HostPanelSection> nextSections = List.copyOf(buildSections(binding, collapseState.isCollapsed()));
+        if (nextSections.equals(binding.lastRenderedSections)) {
+            return;
+        }
+        binding.lastRenderedSections = nextSections;
+        binding.surface.updateSectionedContent(binding.slotHandle, nextSections);
     }
 
     private List<HostPanelSection> buildSections(final SurfaceBinding binding, final boolean collapsed) {
@@ -444,6 +460,7 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         private String lastSimulatedGroupId = "";
         private String lastSimulatedRevision = "";
         private HostPanelItem.ResponseGraph latestGraph;
+        private List<HostPanelSection> lastRenderedSections;
         private Status status = Status.UNSELECTED;
 
         private SurfaceBinding(final HostPanelSurface surface, final PhysicsSimulatorParameterState initialState) {

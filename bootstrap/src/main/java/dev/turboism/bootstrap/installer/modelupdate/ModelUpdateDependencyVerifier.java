@@ -218,6 +218,109 @@ public final class ModelUpdateDependencyVerifier {
     }
 
     /**
+     * Functional method presence verifier for abstract dependencies when the owner is unloaded.
+     */
+    @FunctionalInterface
+    public interface MethodVerifier {
+
+        /**
+         * Verifies that {@code owner.name+descriptor} exists.
+         *
+         * @param owner JVM internal class name
+         * @param name exact method name
+         * @param descriptor exact JVM method descriptor
+         * @throws Exception when the method is missing or mismatched
+         */
+        void verify(String owner, String name, String descriptor) throws Exception;
+    }
+
+    /**
+     * Verifies reviewed dependencies statically from raw JAR reference bytes without loading
+     * unloaded host classes. Any dependency whose owner is already loaded under the host loader
+     * also has its live bytes captured and compared against the attested reference shape.
+     *
+     * @param <D> dependency descriptor element type
+     * @param loadedLookup returns the attested loaded class for an internal name, or {@code null} when unloaded
+     * @param referenceReader reads official reference bytes by internal name without loading the class
+     * @param batchCapture batch loaded-bytecode observer used only for already-loaded owners
+     * @param methodVerifier verifies abstract method presence when {@link ReviewedMethodShape} reports no body
+     * @param dependencies reviewed dependencies to verify
+     * @param ownerExtractor extracts the JVM internal owner name from each dependency
+     * @param nameExtractor extracts the method name from each dependency
+     * @param descriptorExtractor extracts the JVM method descriptor from each dependency
+     * @param referenceBytesByOwner cache of already-read reference class bytes, updated in place
+     * @throws Exception if verification fails
+     */
+    public <D> void verifyDependencies(
+            final CheckedFunction<String, Class<?>> loadedLookup,
+            final CheckedFunction<String, byte[]> referenceReader,
+            final BatchCapture batchCapture,
+            final MethodVerifier methodVerifier,
+            final Collection<D> dependencies,
+            final Function<D, String> ownerExtractor,
+            final Function<D, String> nameExtractor,
+            final Function<D, String> descriptorExtractor,
+            final Map<String, byte[]> referenceBytesByOwner)
+            throws Exception {
+        final Map<String, Class<?>> loadedByOwner = new HashMap<>();
+        final List<Class<?>> loadedOwners = new ArrayList<>();
+        for (final D dep : dependencies) {
+            final String owner = ownerExtractor.apply(dep);
+            if (!loadedByOwner.containsKey(owner)) {
+                final Class<?> alreadyLoaded = loadedLookup.apply(owner);
+                loadedByOwner.put(owner, alreadyLoaded);
+                if (alreadyLoaded != null) {
+                    loadedOwners.add(alreadyLoaded);
+                }
+            }
+        }
+        final Map<Class<?>, byte[]> observed = loadedOwners.isEmpty()
+                ? Map.of()
+                : batchCapture.capture(loadedOwners, unmodifiableMessage, inspectionAbsentMessage);
+        final Map<String, ReviewedMethodShape.ClassShapes> referenceShapesByOwner = new HashMap<>();
+        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
+        for (final D dep : dependencies) {
+            final String owner = ownerExtractor.apply(dep);
+            final String name = nameExtractor.apply(dep);
+            final String descriptor = descriptorExtractor.apply(dep);
+            ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByOwner.get(owner);
+            if (referenceShapes == null) {
+                byte[] referenceBytes = referenceBytesByOwner.get(owner);
+                if (referenceBytes == null) {
+                    referenceBytes = referenceReader.apply(owner);
+                    referenceBytesByOwner.put(owner, referenceBytes);
+                }
+                referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
+                referenceShapesByOwner.put(owner, referenceShapes);
+            }
+            final var expected = referenceShapes.read(name, descriptor);
+            final Class<?> loadedType = loadedByOwner.get(owner);
+            if (expected == null) {
+                if (loadedType != null) {
+                    verifyAbstract(loadedType, name, descriptor);
+                } else {
+                    methodVerifier.verify(owner, name, descriptor);
+                }
+                continue;
+            }
+            if (loadedType != null) {
+                final byte[] actual = observed.get(loadedType);
+                if (actual == null) {
+                    throw new IllegalStateException(inspectionAbsentMessage + ": " + loadedType.getName());
+                }
+                ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(loadedType);
+                if (observedShapes == null) {
+                    observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
+                    observedShapesByType.put(loadedType, observedShapes);
+                }
+                if (!expected.equals(observedShapes.read(name, descriptor))) {
+                    throw new IllegalStateException(bodyChangedPrefix + owner + "." + name);
+                }
+            }
+        }
+    }
+
+    /**
      * Batch-captures loaded bytes for all dependency owners and verifies every dependency method
      * against its attested reference bytecode or abstract declaration.
      *

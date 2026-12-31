@@ -135,6 +135,19 @@ public interface HookContributor {
     }
 
     /**
+     * Reports whether this contributor may declare any {@link #precaptureTargets(HookEnvironment)}.
+     *
+     * <p>The pipeline uses this hint to skip the pre-capture pass with zero executor overhead when
+     * no contributor in the phase declares pre-capture targets. Defaults to {@code true} so custom
+     * contributors overriding {@link #precaptureTargets(HookEnvironment)} continue to run.</p>
+     *
+     * @return {@code false} only when {@link #precaptureTargets(HookEnvironment)} is guaranteed empty
+     */
+    default boolean hasPrecaptureTargets() {
+        return true;
+    }
+
+    /**
      * Optional read-only declaration of already-loaded classes whose bytecode this contributor
      * intends to observe via {@link VerifiedHookInstallerSupport#captureLoadedBytes}.
      *

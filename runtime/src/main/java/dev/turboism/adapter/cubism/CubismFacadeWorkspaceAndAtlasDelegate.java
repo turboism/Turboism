@@ -337,25 +337,49 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
             @Override
             public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult save(final int slotIndex) {
                 requireWrite("tempSnapshots.save");
-                return delegate.save(slotIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MANAGE_MODELING_TEMP_SNAPSHOT,
+                        "slot-" + slotIndex,
+                        () -> delegate.save(slotIndex),
+                        dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult::succeeded);
             }
 
             @Override
             public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult show(final int slotIndex) {
                 requireWrite("tempSnapshots.show");
-                return delegate.show(slotIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MANAGE_MODELING_TEMP_SNAPSHOT,
+                        "slot-" + slotIndex,
+                        () -> delegate.show(slotIndex),
+                        dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult::succeeded);
             }
 
             @Override
             public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult toggle(final int slotIndex) {
                 requireWrite("tempSnapshots.toggle");
-                return delegate.toggle(slotIndex);
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MANAGE_MODELING_TEMP_SNAPSHOT,
+                        "slot-" + slotIndex,
+                        () -> delegate.toggle(slotIndex),
+                        dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult::succeeded);
             }
 
             @Override
             public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult hide() {
                 requireWrite("tempSnapshots.hide");
-                return delegate.hide();
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
+                        facade,
+                        delegate,
+                        dev.turboism.sdk.cubism.event.CubismOperation.MANAGE_MODELING_TEMP_SNAPSHOT,
+                        null,
+                        delegate::hide,
+                        dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult::succeeded);
             }
         };
     }
