@@ -406,18 +406,17 @@ final class NativePhysicsSimulationEngine {
                 result -> result != null && result.imported());
     }
 
-    /** Exports the active model physics settings as {@code .physics3.json} text. */
     static PhysicsSimulatorService.PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
-        return EditorHostThread.dispatch(OPERATION_EXPORT_JSON, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final Object verified = invoke(
-                    context.settingsSet(), CREATE_VERIFIED_SETTING_SET, context.source(), Boolean.valueOf(includeFps));
-            final Class<?> exporterClass = type(context.loader(), JSON_EXPORTER_CLASS);
-            final Object exporter = newInstance(exporterClass, new Class<?>[0]);
-            final Object json = invoke(exporter, JSON_EXPORTER_WRITE, context.source(), verified);
-            return new PhysicsSimulatorService.PhysicsJsonExportResult(
-                    true, json instanceof String text ? text : "", verifiedWarnings(verified));
-        });
+        return EditorHostThread.dispatch(
+                OPERATION_EXPORT_JSON, () -> exportPhysicsJson(NativePhysicsSimulatorBridge.hostContext(), includeFps));
+    }
+
+    static PhysicsSimulatorService.PhysicsJsonExportResult exportPhysicsJson(
+            final NativePhysicsSimulatorBridge.HostContext ctx, final boolean includeFps) {
+        final Object v = invoke(ctx.settingsSet(), CREATE_VERIFIED_SETTING_SET, ctx.source(), !includeFps);
+        final Object e = newInstance(type(ctx.loader(), JSON_EXPORTER_CLASS), new Class<?>[0]);
+        final String text = invoke(e, JSON_EXPORTER_WRITE, ctx.source(), v) instanceof String s ? s : "";
+        return new PhysicsSimulatorService.PhysicsJsonExportResult(true, text, verifiedWarnings(v));
     }
 
     /** Resets the active model physics calculation FPS to Cubism's default value. */

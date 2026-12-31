@@ -86,12 +86,22 @@ find "$test_classes/$probe_class_dir_rel" -maxdepth 1 -type f \
 # The probe drives the production planner, but plugin classloaders are isolated per
 # jar; ship a probe-local copy of the deterministic planner classes (SDK-only logic)
 # so the probe jar stays self-contained.
-find "$plugin_classes/dev/turboism/plugin/psdclipmaskimport" -maxdepth 1 -type f \
-  \( -name 'PsdClipMaskPlanner.class' \
-  -o -name 'PsdClipMaskPlanner$*.class' \
-  -o -name 'PsdClipMaskPlan.class' \
-  -o -name 'PsdClipMaskPlan$*.class' \) \
-  -exec cp {} "$probe_tmp/dev/turboism/plugin/psdclipmaskimport/" \;
+if [ -d "$plugin_classes/dev/turboism/plugin/psdclipmaskimport" ]; then
+  (
+    cd "$plugin_classes"
+    while IFS= read -r -d '' planner_rel; do
+      mkdir -p "$probe_tmp/$(dirname "$planner_rel")"
+      cp "$planner_rel" "$probe_tmp/$planner_rel"
+    done < <(
+      find "dev/turboism/plugin/psdclipmaskimport" -type f \
+        \( -name 'PsdClipMaskPlanner.class' \
+        -o -name 'PsdClipMaskPlanner$*.class' \
+        -o -name 'PsdClipMaskPlan.class' \
+        -o -name 'PsdClipMaskPlan$*.class' \) \
+        -print0
+    )
+  )
+fi
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 cp "$probe_i18n_base" "$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
@@ -103,7 +113,7 @@ cp "$probe_i18n_base" "$probe_tmp/META-INF/turboism/i18n/messages.properties"
       -printf '%p\n' | LC_ALL=C sort
   )
   mapfile -t planner_classes < <(
-    find "dev/turboism/plugin/psdclipmaskimport" -maxdepth 1 -type f \
+    find "dev/turboism/plugin/psdclipmaskimport" -type f \
       -name '*.class' -printf '%p\n' | LC_ALL=C sort
   )
   [ "${#probe_classes[@]}" -gt 1 ] || {

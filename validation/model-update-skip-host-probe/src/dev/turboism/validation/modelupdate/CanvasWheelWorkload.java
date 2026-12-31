@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -78,6 +79,12 @@ final class CanvasWheelWorkload {
     private NativeInteractionHost.Camera cameraBaseline;
     private NativeInteractionHost.CameraTransform cameraTransformBaseline;
     private String cameraMetadataBaseline;
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
+    }
+
     private final String humanTracePath =
             System.getProperty("turboism.validation.humanTrace", "").strip();
     private final boolean humanIdleResume = Boolean.getBoolean("turboism.validation.humanIdleResume");
@@ -1306,7 +1313,7 @@ final class CanvasWheelWorkload {
                 forceParentPaint();
                 return null;
             });
-            Thread.sleep(150L);
+            awaitDelayMillis(150L);
             report.append(p).append("exactCameraBaseline=true\n");
             final String[] windowShot = onEdt(() -> windowSnapshot("leg-" + leg));
             legWindowDigests.add(windowShot[0]);
@@ -1513,7 +1520,7 @@ final class CanvasWheelWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(100L);
+                awaitDelayMillis(100L);
                 undoRestored = NativeInteractionHost.changed(geometryBefore, onEdt(cameraHost::geometry))
                         .isEmpty();
                 if (!undoRestored) throw new IllegalStateException("native Undo did not restore ArtMesh geometry");
@@ -1522,7 +1529,7 @@ final class CanvasWheelWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(100L);
+                awaitDelayMillis(100L);
                 if (!NativeInteractionHost.changed(movedGeometry, onEdt(cameraHost::geometry))
                         .isEmpty()) {
                     throw new IllegalStateException("native Redo did not replay the ArtMesh drag");
@@ -1532,7 +1539,7 @@ final class CanvasWheelWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(100L);
+                awaitDelayMillis(100L);
             } else {
                 if (cameraBefore.equals(onEdt(cameraHost::camera))) {
                     throw new IllegalStateException("recorded pan did not move the camera");
@@ -1636,7 +1643,7 @@ final class CanvasWheelWorkload {
                 forceParentPaint();
                 return null;
             });
-            Thread.sleep(150L);
+            awaitDelayMillis(150L);
             final String[] windowShot = onEdt(() -> windowSnapshot("leg-" + leg));
             legWindowDigests.add(windowShot[0]);
             report.append(p)
@@ -1696,7 +1703,7 @@ final class CanvasWheelWorkload {
                 canvas.requestFocusInWindow();
                 return null;
             });
-            Thread.sleep(50L);
+            awaitDelayMillis(50L);
         }
         throw new IllegalStateException("canvas focus was not acquired for the recorded pointer trace");
     }
@@ -1712,7 +1719,7 @@ final class CanvasWheelWorkload {
             }
             return null;
         });
-        Thread.sleep(150L);
+        awaitDelayMillis(150L);
         onEdt(() -> {
             frames.clear();
             observer.clear();
@@ -1736,7 +1743,7 @@ final class CanvasWheelWorkload {
                 return null;
             });
             onEdt(() -> null);
-            Thread.sleep(80L);
+            awaitDelayMillis(80L);
         }
         if (!NativeInteractionHost.changed(baseline, onEdt(cameraHost::geometry))
                 .isEmpty()) {
@@ -1760,7 +1767,7 @@ final class CanvasWheelWorkload {
                 lastChange = System.nanoTime();
             }
             if (count > 0L && System.nanoTime() - lastChange >= quietMillis * 1_000_000L) return;
-            Thread.sleep(10L);
+            awaitDelayMillis(10L);
         }
         throw new IllegalStateException("human pointer workload did not quiesce: frames=" + frames.count()
                 + " delivered=" + observer.snapshot().size());
@@ -1992,7 +1999,7 @@ final class CanvasWheelWorkload {
             forceParentPaint();
             return null;
         });
-        Thread.sleep(150L);
+        awaitDelayMillis(150L);
         onEdt(() -> {
             frames.clear();
             observer.clear();
@@ -2030,7 +2037,7 @@ final class CanvasWheelWorkload {
             if (count > 0L
                     && delivered >= expectedDelivered
                     && System.nanoTime() - lastChange >= quietMillis * 1_000_000L) return;
-            Thread.sleep(10L);
+            awaitDelayMillis(10L);
         }
         throw new IllegalStateException("human workload did not quiesce: frames=" + frames.count()
                 + " delivered="
@@ -2045,7 +2052,7 @@ final class CanvasWheelWorkload {
             zoom.setText(originalZoom);
             return null;
         });
-        Thread.sleep(1_500L);
+        awaitDelayMillis(1_500L);
         awaitHumanQuiescence(frames, observer, 0, 150L, 3_000L);
         onEdt(() -> {
             frames.clear();

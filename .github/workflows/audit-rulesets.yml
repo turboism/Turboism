@@ -1,0 +1,61 @@
+# Read-only drift audit for the turboism/Turboism protect-main Repository Ruleset.
+#
+# Validates tooling/rulesets/main-ruleset.json and runs unit tests on every
+# trigger. On refs/heads/main (schedule, workflow_dispatch, push), performs a
+# read-only GitHub REST API comparison against live protect-main (ID 26441981)
+# using the standard GITHUB_TOKEN (contents: read). Never runs --mode apply and
+# never uses standing admin credentials.
+
+name: Audit repository rulesets
+
+on:
+  schedule:
+    # Once daily, away from the hourly scheduling peak (UTC).
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tooling/rulesets/**'
+      - 'scripts/sync_downstream_rulesets.py'
+      - '.github/workflows/audit-rulesets.yml'
+  pull_request:
+    paths:
+      - 'tooling/rulesets/**'
+      - 'scripts/sync_downstream_rulesets.py'
+      - '.github/workflows/audit-rulesets.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-rulesets-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit-main-ruleset:
+    name: Audit protect-main ruleset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Validate declarative main ruleset config offline
+        run: python3 scripts/sync_downstream_rulesets.py --main --validate-config
+
+      - name: Run ruleset sync and audit unit tests
+        run: python3 scripts/test/test_sync_downstream_rulesets.py
+
+      - name: Audit live protect-main ruleset (read-only)
+        if: >-
+          github.repository == 'turboism/Turboism' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' ||
+           github.event_name == 'workflow_dispatch' ||
+           github.event_name == 'push')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync_downstream_rulesets.py --main --mode audit

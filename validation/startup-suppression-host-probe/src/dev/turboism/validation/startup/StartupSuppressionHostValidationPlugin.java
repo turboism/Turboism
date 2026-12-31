@@ -3,6 +3,7 @@ package dev.turboism.validation.startup;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -43,12 +44,14 @@ import java.util.Optional;
  */
 public final class StartupSuppressionHostValidationPlugin implements TurboismPlugin {
 
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
     private static final String PLUGIN_ID = "dev.turboism.validation.startup";
     private static final String RESULT = "startup-suppression-result.properties";
-    private static final String HOST_APP = "com.live2d.cubism.CECubismEditorApp";
-    private static final String HOST_APP_INSTANCE_FIELD = "a";
+    private static final String HOST_APP = HOST_MAPPINGS.resolveClassOrThrow("editor.appMain");
+    private static final String HOST_APP_INSTANCE_FIELD =
+            HOST_MAPPINGS.resolveFieldOrThrow("editor.appMain", "instance");
     private static final String SPLASH_WINDOW_PACKAGE = "com.live2d.ui.window.";
-    private static final String STARTUP_METHOD = "a";
+    private static final String STARTUP_METHOD = HOST_MAPPINGS.resolveMethodOrThrow("editor.appMain", "startup");
     private static final long CLASS_READY_TIMEOUT_MILLIS = 180_000L;
     private static final long REPORT_READY_TIMEOUT_MILLIS = 180_000L;
     private static final long SETTLE_STEP_MILLIS = 2_000L;

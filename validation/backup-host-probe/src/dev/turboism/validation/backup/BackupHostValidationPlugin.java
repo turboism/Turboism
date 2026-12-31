@@ -179,7 +179,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                         + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
             }
             try {
-                Thread.sleep(SETTLE_STEP_MILLIS);
+                awaitDelayMillis(SETTLE_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 failures.add("readiness interrupted");
@@ -298,7 +298,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             logger.warn("BACKUP_VALIDATION_FAILURE " + failure);
         }
         try {
-            Thread.sleep(PASS_SETTLE_MILLIS);
+            awaitDelayMillis(PASS_SETTLE_MILLIS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -923,7 +923,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 return puts;
             }
             try {
-                Thread.sleep(500L);
+                awaitDelayMillis(500L);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return null;
@@ -990,7 +990,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                             final long used = heapUsed();
                             peak.accumulateAndGet(used, Math::max);
                             try {
-                                Thread.sleep(25L);
+                                awaitDelayMillis(25L);
                             } catch (InterruptedException interrupted) {
                                 Thread.currentThread().interrupt();
                                 return;
@@ -1184,7 +1184,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 return true;
             }
             try {
-                Thread.sleep(500L);
+                awaitDelayMillis(500L);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return false;
@@ -1298,8 +1298,13 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
 
     private static void settleHeap() throws InterruptedException {
         System.gc();
-        Thread.sleep(400L);
+        awaitDelayMillis(400L);
         System.gc();
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     /**

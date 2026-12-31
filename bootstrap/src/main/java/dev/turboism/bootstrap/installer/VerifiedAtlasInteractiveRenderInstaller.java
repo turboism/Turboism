@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTarget;
@@ -130,18 +129,18 @@ public final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHo
     private static List<WeaveTarget> targets(final AtlasInteractiveRenderTarget target, final WeaveSource source)
             throws Exception {
         final AtlasInteractiveRenderTarget.Generation gen = target.generation();
-        final Class<?> editLayerOwner = source.load(AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER);
-        final Class<?> canvasOwner = source.load(gen.canvasOwner());
-        final Class<?> unitPanelOwner = source.load(gen.unitPanelOwner());
-        final Class<?> cameraOwner = source.load(gen.cameraOwner());
-        final Class<?> scrollDragOwner = source.load(gen.scrollDragOwner());
-        final Class<?> inspectorOwner = source.load(AtlasInteractiveRenderTarget.INSPECTOR_OWNER);
+        final String editLayerOwner = AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER;
+        final String canvasOwner = gen.canvasOwner();
+        final String unitPanelOwner = gen.unitPanelOwner();
+        final String cameraOwner = gen.cameraOwner();
+        final String scrollDragOwner = gen.scrollDragOwner();
+        final String inspectorOwner = AtlasInteractiveRenderTarget.INSPECTOR_OWNER;
 
         for (final AtlasInteractiveRenderTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         for (final AtlasInteractiveRenderTarget.FieldDep dep : target.fieldDependencies()) {
-            HostMemberVerifier.requireField(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyField(dep.owner(), dep.name(), dep.descriptor());
         }
 
         final AtlasInteractiveRenderTransformer transformer = new AtlasInteractiveRenderTransformer(
@@ -156,15 +155,15 @@ public final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHo
                 source.referenceBytes(inspectorOwner));
 
         return List.of(
-                new WeaveTarget(
+                source.target(
                         editLayerOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(canvasOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
+                source.target(canvasOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
                         unitPanelOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(cameraOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
+                source.target(cameraOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                source.target(
                         scrollDragOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
-                new WeaveTarget(
+                source.target(
                         inspectorOwner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 

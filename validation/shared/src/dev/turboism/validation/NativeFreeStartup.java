@@ -1,5 +1,6 @@
 package dev.turboism.validation;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -36,12 +37,16 @@ public final class NativeFreeStartup {
     private static final Set<Window> CLOSED_NEWS_WINDOWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
-    private static final String ANNOUNCEMENT_DIALOG_CLASS = "com.live2d.cubism.appCtrlImpl.ui.dialog.a";
-    private static final String ANNOUNCEMENT_STAGE_FIELD = "d";
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    private static final String ANNOUNCEMENT_DIALOG_CLASS =
+            HOST_MAPPINGS.resolveClassOrThrow("editor.announcementDialog");
+    private static final String ANNOUNCEMENT_STAGE_FIELD =
+            HOST_MAPPINGS.resolveFieldOrThrow("editor.announcementDialog", "stage");
     private static final String JAVAFX_PLATFORM_CLASS = "javafx.application.Platform";
-    private static final String UUCONFIG_CLASS = "com.live2d.util.UUConfig";
-    private static final String UUCONFIG_INSTANCE_FIELD = "a";
-    private static final String UUCONFIG_WRITE_METHOD = "b";
+    private static final String UUCONFIG_CLASS = HOST_MAPPINGS.resolveClassOrThrow("editor.uuConfig");
+    private static final String UUCONFIG_INSTANCE_FIELD =
+            HOST_MAPPINGS.resolveFieldOrThrow("editor.uuConfig", "instance");
+    private static final String UUCONFIG_WRITE_METHOD = HOST_MAPPINGS.resolveMethodOrThrow("editor.uuConfig", "write");
     private static final String ANNOUNCEMENT_DO_NOT_SHOW_TODAY_KEY = "AnnouncementDialog_DoNotShowAgainToday";
     private static final String ANNOUNCEMENT_LAST_OPENED_DATE_KEY = "AnnouncementDialog_LastOpenedDate";
     private static final int ANNOUNCEMENT_SUPPRESSED_DATE = 99991231;

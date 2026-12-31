@@ -87,6 +87,13 @@ interface HostAdapterConnection extends AutoCloseable {
     }
 
     /**
+     * Optional verified temp-snapshot resolver used for modeling-view temporary snapshot services.
+     */
+    default java.util.Optional<VerifiedMemberResolver> tempSnapshotResolver() {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Optional verified editor-command-extended resolver used for paste-blend settings access.
      */
     default java.util.Optional<VerifiedMemberResolver> editorCommandExtendedResolver() {
