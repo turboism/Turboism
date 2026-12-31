@@ -7,9 +7,7 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.util.Collection;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -117,6 +115,11 @@ final class NativeMeshMirrorCounterpartOps {
         return mirrored == null ? null : call(context, HOST_MIRROR_POINT_CONTEXT, new Class<?>[] {vector}, mirrored);
     }
 
+    static Float counterpartTolerance(final Object pack) throws ReflectiveOperationException {
+        final Object scale = call(pack, HOST_COUNTERPART_POINT_SCALE, NO_PARAMS);
+        return scale instanceof Number number ? number.floatValue() : null;
+    }
+
     /**
      * The counterpart rule copied from 5.3.02: take the source position into the
      * context's mirror space, mirror it with the host's own axis, bring it back,
@@ -125,9 +128,9 @@ final class NativeMeshMirrorCounterpartOps {
     static Object counterpartPoint(
             final Object mirror, final Object source, final Object mesh, final Object pack, final Object context)
             throws ReflectiveOperationException {
-        final Object scale = call(pack, HOST_COUNTERPART_POINT_SCALE, NO_PARAMS);
-        if (!(scale instanceof Number number)) return null;
-        return counterpartPoint(mirror, source, mesh, pack, context, number.floatValue(), new MeshFrameIndex(mesh));
+        final Float tolerance = counterpartTolerance(pack);
+        if (tolerance == null) return null;
+        return counterpartPoint(mirror, source, mesh, pack, context, tolerance, new MeshFrameIndex(mesh));
     }
 
     static Object counterpartPoint(
@@ -139,13 +142,17 @@ final class NativeMeshMirrorCounterpartOps {
             final float tolerance,
             final MeshFrameIndex index)
             throws ReflectiveOperationException {
-        final Object position = call(source, "getPos", NO_PARAMS);
+        if (Float.isNaN(tolerance) || tolerance <= 0.0f) return null;
+        final Object position = pointPos(source);
         final Object target = mirrorPoint(context, mirror, position);
         if (target == null) return null;
         final Class<?> vector = target.getClass();
+        if (hasVectorCoordinates(vector) && index.supportsSpatialIndex()) {
+            return index.nearestPoint(vectorX(target), vectorY(target), tolerance);
+        }
 
         return MeshMirrorVertexResolver.nearest(index.points(), tolerance, candidate -> {
-            final Object candidatePosition = call(candidate, "getPos", NO_PARAMS);
+            final Object candidatePosition = pointPos(candidate);
             if (candidatePosition == null) return Double.NaN;
             final Object distance = call(candidatePosition, "distance", new Class<?>[] {vector}, target);
             return distance instanceof Number number ? number.doubleValue() : Double.NaN;
@@ -156,9 +163,9 @@ final class NativeMeshMirrorCounterpartOps {
     static Object counterpartEdge(
             final Object mirror, final Object edge, final Object mesh, final Object pack, final Object context)
             throws ReflectiveOperationException {
-        final Object scale = call(pack, HOST_COUNTERPART_POINT_SCALE, NO_PARAMS);
-        if (!(scale instanceof Number number)) return null;
-        return counterpartEdge(mirror, edge, mesh, pack, context, number.floatValue(), new MeshFrameIndex(mesh));
+        final Float tolerance = counterpartTolerance(pack);
+        if (tolerance == null) return null;
+        return counterpartEdge(mirror, edge, mesh, pack, context, tolerance, new MeshFrameIndex(mesh));
     }
 
     static Object counterpartEdge(
@@ -170,11 +177,11 @@ final class NativeMeshMirrorCounterpartOps {
             final float tolerance,
             final MeshFrameIndex index)
             throws ReflectiveOperationException {
-        final Object firstIndex = call(edge, "getIndex1", NO_PARAMS);
-        final Object secondIndex = call(edge, "getIndex2", NO_PARAMS);
-        if (!(firstIndex instanceof Number first) || !(secondIndex instanceof Number second)) return null;
-        final Object start = index.pointsById().get(first.intValue());
-        final Object end = index.pointsById().get(second.intValue());
+        final Integer firstIndex = edgeIndex1(edge);
+        final Integer secondIndex = edgeIndex2(edge);
+        if (firstIndex == null || secondIndex == null) return null;
+        final Object start = index.pointsById().get(firstIndex);
+        final Object end = index.pointsById().get(secondIndex);
         if (start == null || end == null) return null;
         final Object mirroredStart = counterpartPoint(mirror, start, mesh, pack, context, tolerance, index);
         final Object mirroredEnd = counterpartPoint(mirror, end, mesh, pack, context, tolerance, index);
@@ -183,41 +190,11 @@ final class NativeMeshMirrorCounterpartOps {
         final int endId = pointId(mirroredEnd);
         if (startId == endId) return null;
 
-        final Object type = call(edge, "getType", NO_PARAMS);
-        final Constructor<?> constructor = edgeConstructor(edge.getClass(), type);
-        if (constructor == null) return null;
-        final Object rebuilt = startId < endId
-                ? HostHandleBinder.newInstance(constructor, startId, endId, type)
-                : HostHandleBinder.newInstance(constructor, endId, startId, type);
-        final Object edges = call(mesh, "getEdges", NO_PARAMS);
-        if (!(edges instanceof Collection<?> collection)) return null;
-        for (Object candidate : collection) if (rebuilt.equals(candidate)) return candidate;
-        return null;
-    }
-
-    private static Constructor<?> edgeConstructor(final Class<?> sourceType, final Object edgeType) {
-        final Class<?> edgeClass = edgeType == null ? null : edgeType.getClass().getEnclosingClass();
-        for (final Class<?> current : HostHandleBinder.hierarchy(sourceType)) {
-            if (edgeClass != null && current == edgeClass) break;
-            final Constructor<?> constructor = threeArgumentEdgeConstructor(current);
-            if (constructor != null) return constructor;
-        }
-        return edgeClass == null ? null : threeArgumentEdgeConstructor(edgeClass);
-    }
-
-    private static Constructor<?> threeArgumentEdgeConstructor(final Class<?> type) {
-        for (Constructor<?> candidate : type.getDeclaredConstructors()) {
-            final Class<?>[] parameters = candidate.getParameterTypes();
-            if (parameters.length != 3 || parameters[0] != int.class || parameters[1] != int.class) {
-                continue;
-            }
-            try {
-                HostHandleBinder.open(candidate);
-                return candidate;
-            } catch (RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
+        final Object type = edgeType(edge);
+        final int orderedStart = Math.min(startId, endId);
+        final int orderedEnd = Math.max(startId, endId);
+        final Object rebuilt = newEdge(edge.getClass(), type, orderedStart, orderedEnd);
+        if (rebuilt == null) return null;
+        return index.findMatchingEdge(orderedStart, orderedEnd, rebuilt);
     }
 }
