@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -26,8 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 
 /** Invokes only enabled exact-version native menu items from the verified top-menu root. */
 public final class VerifiedEditorCommandAdapter
@@ -758,6 +757,16 @@ public final class VerifiedEditorCommandAdapter
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
+    /**
+     * Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher for parameterized
+     * texture-atlas commands.
+     *
+     * @param events the session texture-atlas lifecycle publisher
+     */
+    public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        state.bindTextureAtlasLifecycleEvents(events);
+    }
+
     @Override
     public EditorCommandResult execute(final EditorCommand command) {
         Objects.requireNonNull(command, "command");
@@ -985,41 +994,22 @@ public final class VerifiedEditorCommandAdapter
     }
 
     private Set<EditorCommand> availableOnEdt() {
-        if (resolver == null) return Set.of();
-        final JMenuBar bar = VerifiedParameterizedCommandExecutor.MenuSupport.menuBar(requireCallSites());
-        if (bar == null) return Set.of();
-        final EnumSet<EditorCommand> result = EnumSet.noneOf(EditorCommand.class);
-        for (EditorCommand command : supported) {
-            final JMenuItem item =
-                    VerifiedParameterizedCommandExecutor.MenuSupport.find(bar, NativeEditorCommandIds.id(command));
-            if (item != null && item.isEnabled()) result.add(command);
-        }
-        return Set.copyOf(result);
+        return resolver == null
+                ? Set.of()
+                : VerifiedParameterizedCommandExecutor.MenuSupport.available(requireCallSites(), supported);
     }
 
     private EditorCommandResult invoke(final EditorCommand command) {
-        final JMenuBar bar = VerifiedParameterizedCommandExecutor.MenuSupport.menuBar(requireCallSites());
-        if (bar == null) return result(command, EditorCommandResult.Status.UNAVAILABLE);
-        final JMenuItem item =
-                VerifiedParameterizedCommandExecutor.MenuSupport.find(bar, NativeEditorCommandIds.id(command));
-        if (item == null) return result(command, EditorCommandResult.Status.UNAVAILABLE);
-        if (!item.isEnabled()) return result(command, EditorCommandResult.Status.INVALID_STATE);
-        item.doClick(0);
-        return result(command, RuntimeEditorCommandService.executedOrRejected());
+        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(requireCallSites(), command);
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {
         return new EditorCommandResult(status, command.id());
     }
 
-    /**
-     * The sanitized {@code FAILED} result carries no detail by design; the root cause is still
-     * reported to {@code System.err} so host-validation evidence (cubism-console.txt) keeps it.
-     */
     private static void reportFailure(final String commandId, final RuntimeException exception) {
-        System.err.println("TURBOISM_EDITOR_COMMAND_FAILED command=" + commandId
-                + " cause=" + exception.getClass().getName()
-                + " message=" + exception.getMessage());
+        System.err.println("TURBOISM_EDITOR_COMMAND_FAILED command=" + commandId + " cause="
+                + exception.getClass().getName() + " message=" + exception.getMessage());
     }
 
     EditorCommandResult executeCollectedAnimation(

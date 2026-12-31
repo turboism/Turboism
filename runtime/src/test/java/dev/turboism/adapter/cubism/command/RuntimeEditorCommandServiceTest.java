@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -45,6 +46,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
+import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -52,6 +54,7 @@ import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -2069,6 +2072,106 @@ class RuntimeEditorCommandServiceTest {
                                 "SEM_BEFORE:MANAGE_PARAMETER_GROUPS",
                                 "SEM_ON:MANAGE_PARAMETER_GROUPS",
                                 "SEM_AFTER:MANAGE_PARAMETER_GROUPS:true"),
+                        List.copyOf(semanticPhases));
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void textureAtlasCoordinatesBeforeVetoWithDeferredSemanticLifecycle() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final SemanticOperationLifecycleCoordinator semanticCoordinator =
+                    new SemanticOperationLifecycleCoordinator();
+            semanticCoordinator.attachEventBroker(broker);
+            final TextureAtlasLifecycleEvents atlasEvents = new TextureAtlasLifecycleEvents();
+            atlasEvents.attachEventBroker(broker);
+
+            final List<String> atlasPhases = new CopyOnWriteArrayList<>();
+            final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+            final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+            final CountDownLatch[] atlasAfterLatch = {new CountDownLatch(1)};
+            final CountDownLatch[] semAfterLatch = {new CountDownLatch(1)};
+
+            final RuntimeEventBroker.Owner vetoOwner = broker.admit("cmd.texture-atlas.veto");
+            broker.subscribe(vetoOwner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                atlasPhases.add("BEFORE_VETO:" + event.operation());
+                if (shouldVeto.get()) {
+                    event.cancel("blocked by policy");
+                }
+            });
+            vetoOwner.activate();
+
+            final RuntimeEventBroker.Owner obsOwner = broker.admit("cmd.texture-atlas.obs");
+            broker.subscribe(
+                    obsOwner.key(),
+                    TextureAtlasLifecycleEvent.Before.class,
+                    e -> atlasPhases.add("BEFORE:" + e.operation()));
+            broker.subscribe(
+                    obsOwner.key(), TextureAtlasLifecycleEvent.On.class, e -> atlasPhases.add("ON:" + e.operation()));
+            broker.subscribe(obsOwner.key(), TextureAtlasLifecycleEvent.After.class, e -> {
+                atlasPhases.add("AFTER:" + e.operation() + ":" + e.succeeded());
+                atlasAfterLatch[0].countDown();
+            });
+            broker.subscribe(
+                    obsOwner.key(),
+                    CubismOperationLifecycleEvent.Before.class,
+                    e -> semanticPhases.add("SEM_BEFORE:" + e.operation().operation()));
+            broker.subscribe(
+                    obsOwner.key(),
+                    CubismOperationLifecycleEvent.On.class,
+                    e -> semanticPhases.add("SEM_ON:" + e.operation().operation()));
+            broker.subscribe(obsOwner.key(), CubismOperationLifecycleEvent.After.class, e -> {
+                semanticPhases.add("SEM_AFTER:" + e.operation().operation() + ":" + e.confirmed());
+                semAfterLatch[0].countDown();
+            });
+            obsOwner.activate();
+
+            final VerifiedExtendedEditorCommandsTest.FakeHost host = new VerifiedExtendedEditorCommandsTest.FakeHost();
+            try (VerifiedEditorCommandAdapter verifiedAdapter = host.commandAdapter()) {
+                verifiedAdapter.bindTextureAtlasLifecycleEvents(atlasEvents);
+                final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                        verifiedAdapter,
+                        fullFileAndModelGate(),
+                        EditorFileCommandResolver.unavailable(),
+                        () -> true,
+                        semanticCoordinator);
+
+                // 1. Vetoed existing-atlas update -> REJECTED, zero semantic events leaked.
+                final EditorCommandResult vetoedUpdate =
+                        service.execute(new EditorTextureAtlasRequest(2048, 2048, "BlockedUpdate"));
+                assertEquals(EditorCommandResult.Status.REJECTED, vetoedUpdate.status());
+                assertEquals(List.of("BEFORE_VETO:RESIZE_TEXTURE_ATLAS"), List.copyOf(atlasPhases));
+                assertTrue(
+                        semanticPhases.isEmpty(),
+                        "Vetoed TEXTURE_ATLAS update must not leak CubismOperationLifecycleEvent");
+
+                // 2. Admitted existing-atlas update -> both atlas and semantic lifecycles fire.
+                atlasPhases.clear();
+                semanticPhases.clear();
+                shouldVeto.set(false);
+                atlasAfterLatch[0] = new CountDownLatch(1);
+                semAfterLatch[0] = new CountDownLatch(1);
+                final EditorCommandResult admittedUpdate =
+                        service.execute(new EditorTextureAtlasRequest(2048, 2048, "AllowedUpdate"));
+                assertEquals(EditorCommandResult.Status.EXECUTED, admittedUpdate.status());
+                assertTrue(atlasAfterLatch[0].await(5, TimeUnit.SECONDS));
+                assertTrue(semAfterLatch[0].await(5, TimeUnit.SECONDS));
+                assertEquals(
+                        List.of(
+                                "BEFORE_VETO:RESIZE_TEXTURE_ATLAS",
+                                "BEFORE:RESIZE_TEXTURE_ATLAS",
+                                "ON:RESIZE_TEXTURE_ATLAS",
+                                "AFTER:RESIZE_TEXTURE_ATLAS:true"),
+                        List.copyOf(atlasPhases));
+                assertEquals(
+                        List.of(
+                                "SEM_BEFORE:UPDATE_MODEL_TEXTURES",
+                                "SEM_ON:UPDATE_MODEL_TEXTURES",
+                                "SEM_AFTER:UPDATE_MODEL_TEXTURES:true"),
                         List.copyOf(semanticPhases));
             }
         } finally {
