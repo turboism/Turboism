@@ -23,6 +23,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -30,6 +36,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
 
 final class AcpComposerOptionsPresenter {
 
@@ -38,9 +45,72 @@ final class AcpComposerOptionsPresenter {
     private static final String USER_HOME_PROPERTY = "user.home";
     final AcpChatWindow window;
     AcpPluginSettings settings;
+    volatile List<NativeCustomModelDiscovery.DiscoveredModel> discoveredDeepSeekModels = List.of();
+    private final AtomicBoolean refreshScheduled = new AtomicBoolean(false);
+    private final AtomicBoolean refreshPending = new AtomicBoolean(false);
+    private final AtomicBoolean disposed = new AtomicBoolean(false);
+    private final AtomicLong discoveryGeneration = new AtomicLong(0L);
+    private volatile Executor deepSeekDiscoveryExecutor;
+    private volatile ExecutorService ownedDeepSeekDiscoveryExecutor;
+    private volatile Supplier<List<NativeCustomModelDiscovery.DiscoveredModel>> deepSeekModelSupplier;
 
     AcpComposerOptionsPresenter(final AcpChatWindow window) {
+        this(window, null, AcpComposerOptionsPresenter::discoverDeepSeekModelsFromDisk);
+    }
+
+    AcpComposerOptionsPresenter(
+            final AcpChatWindow window,
+            final Executor deepSeekDiscoveryExecutor,
+            final Supplier<List<NativeCustomModelDiscovery.DiscoveredModel>> deepSeekModelSupplier) {
         this.window = Objects.requireNonNull(window, "window");
+        if (deepSeekDiscoveryExecutor == null) {
+            final ExecutorService owned = createDeepSeekDiscoveryExecutor();
+            this.ownedDeepSeekDiscoveryExecutor = owned;
+            this.deepSeekDiscoveryExecutor = owned;
+        } else {
+            this.ownedDeepSeekDiscoveryExecutor = null;
+            this.deepSeekDiscoveryExecutor = deepSeekDiscoveryExecutor;
+        }
+        this.deepSeekModelSupplier = Objects.requireNonNull(deepSeekModelSupplier, "deepSeekModelSupplier");
+    }
+
+    void configureDeepSeekDiscoveryForTest(
+            final Executor executor, final Supplier<List<NativeCustomModelDiscovery.DiscoveredModel>> supplier) {
+        Objects.requireNonNull(executor, "executor");
+        Objects.requireNonNull(supplier, "supplier");
+        discoveryGeneration.incrementAndGet();
+        final ExecutorService previousOwned = ownedDeepSeekDiscoveryExecutor;
+        ownedDeepSeekDiscoveryExecutor = null;
+        if (previousOwned != null) {
+            previousOwned.shutdownNow();
+        }
+        this.deepSeekDiscoveryExecutor = executor;
+        this.deepSeekModelSupplier = supplier;
+        this.discoveredDeepSeekModels = List.of();
+        this.refreshPending.set(false);
+        this.refreshScheduled.set(false);
+    }
+
+    void dispose() {
+        if (!disposed.compareAndSet(false, true)) return;
+        refreshPending.set(false);
+        discoveryGeneration.incrementAndGet();
+        final ExecutorService owned = ownedDeepSeekDiscoveryExecutor;
+        if (owned != null) {
+            owned.shutdownNow();
+        }
+        final Executor executor = deepSeekDiscoveryExecutor;
+        if (executor != owned && executor instanceof ExecutorService service) {
+            service.shutdownNow();
+        }
+    }
+
+    private static ExecutorService createDeepSeekDiscoveryExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "turboism-acp-deepseek-models");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     void setSettings(final AcpPluginSettings settings) {
@@ -241,6 +311,65 @@ final class AcpComposerOptionsPresenter {
 
     private List<NativeCustomModelDiscovery.DiscoveredModel> discoveredCustomModels() {
         if (!DEEPSEEK_AGENT_ID.equals(window.agentId())) return List.of();
+        return discoveredDeepSeekModels;
+    }
+
+    void refreshDeepSeekModelsAsync() {
+        if (disposed.get() || !window.acceptingEvents.get()) return;
+        if (!DEEPSEEK_AGENT_ID.equals(window.agentId())) return;
+        refreshPending.set(true);
+        scheduleDeepSeekRefreshIfNeeded();
+    }
+
+    private void scheduleDeepSeekRefreshIfNeeded() {
+        if (disposed.get() || !window.acceptingEvents.get()) {
+            refreshPending.set(false);
+            return;
+        }
+        if (!refreshScheduled.compareAndSet(false, true)) return;
+        try {
+            deepSeekDiscoveryExecutor.execute(this::runDeepSeekDiscoveryTask);
+        } catch (RuntimeException failure) {
+            refreshScheduled.set(false);
+            refreshPending.set(false);
+        }
+    }
+
+    private void runDeepSeekDiscoveryTask() {
+        try {
+            if (disposed.get() || !window.acceptingEvents.get()) {
+                refreshPending.set(false);
+                return;
+            }
+            refreshPending.set(false);
+            final long generation = discoveryGeneration.incrementAndGet();
+            final List<NativeCustomModelDiscovery.DiscoveredModel> discovered;
+            try {
+                final List<NativeCustomModelDiscovery.DiscoveredModel> raw = deepSeekModelSupplier.get();
+                discovered = raw == null ? List.of() : List.copyOf(raw);
+            } catch (RuntimeException failure) {
+                return;
+            }
+            if (disposed.get() || !window.acceptingEvents.get() || generation != discoveryGeneration.get()) {
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                if (disposed.get() || !window.acceptingEvents.get()) return;
+                if (generation != discoveryGeneration.get()) return;
+                if (!DEEPSEEK_AGENT_ID.equals(window.agentId())) return;
+                if (discovered.equals(discoveredDeepSeekModels)) return;
+                discoveredDeepSeekModels = discovered;
+                rebuildComposerOptions(window.currentConfigOptions);
+            });
+        } finally {
+            refreshScheduled.set(false);
+            if (refreshPending.get() && !disposed.get() && window.acceptingEvents.get()) {
+                scheduleDeepSeekRefreshIfNeeded();
+            }
+        }
+    }
+
+    private static List<NativeCustomModelDiscovery.DiscoveredModel> discoverDeepSeekModelsFromDisk() {
         return NativeCustomModelDiscovery.discoverDeepSeekModels(processEnvironment(), processHome())
                 .models();
     }
