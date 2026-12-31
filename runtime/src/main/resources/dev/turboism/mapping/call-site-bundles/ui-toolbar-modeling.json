@@ -1,0 +1,45 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.toolbar",
+  "className": "GeneratedUiToolbarModelingCallSites",
+  "description": "Declarative call-site bundle for modeling tool selection bindings used by main toolbar host operations.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.main-frame",
+      "optional": true
+    },
+    "mainFrameToolButtons": {
+      "kind": "method",
+      "alias": "cubism.editor-model.main-frame.tool-buttons",
+      "optional": true
+    },
+    "mainFrameViewBrushAnchor": {
+      "kind": "field",
+      "alias": "cubism.editor-model.main-frame-view.brush-selection-button",
+      "optional": true
+    },
+    "mainFrameViewArrowButton": {
+      "kind": "field",
+      "alias": "cubism.editor-model.main-frame-view.arrow-button",
+      "optional": true
+    },
+    "modelingToolToggleCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.modeling-tool.toggle-create",
+      "optional": true
+    },
+    "modelingToolSetRolloverIcon": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-tool.set-rollover-icon",
+      "optional": true
+    }
+  }
+}

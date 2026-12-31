@@ -91,8 +91,8 @@ public final class NativeAutoYureBridge {
             validateThreeKeyforms(resolver, creator, warp, parameter);
 
             final Object nativeConfig = toNativeConfig(resolver, binding.config());
-            final NativeExtensionBridgeSupport.ExtensionMatch existing =
-                    NativeExtensionBridgeSupport.findExtension(resolver, warp.source(), ALIAS_EXTENSION_CLASS);
+            final NativeExtensionBridgeSupport.ExtensionMatch existing = NativeExtensionBridgeSupport.findExtension(
+                    resolver, warp.source(), GeneratedEditorBridgeExtensionsCallSites::autoYureConfigExtensionClass);
             final Object[] createdExtension = new Object[1];
             final String subjectId = identity + ":auto-yure:"
                     + binding.deformerId().value() + ":" + binding.parameterId().value();
@@ -110,8 +110,14 @@ public final class NativeAutoYureBridge {
                                         warp.source(),
                                         "Editor warp deformer handler is unavailable for Auto Sway Undo.");
                                 if (existing == null) {
-                                    createdExtension[0] = resolver.construct(ALIAS_EXTENSION_CREATE, warp.source());
-                                    if (!resolver.isInstance(ALIAS_EXTENSION_CLASS, createdExtension[0])) {
+                                    createdExtension[0] = NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.autoYureConfigExtensionCreate()
+                                                    .construct(warp.source()));
+                                    if (!NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.autoYureConfigExtensionClass()
+                                                    .isInstance(createdExtension[0]))) {
                                         throw new IllegalStateException(
                                                 "Editor returned an invalid Auto Sway config extension.");
                                     }
@@ -133,21 +139,21 @@ public final class NativeAutoYureBridge {
                                 }
                             })
                             .mutate(() -> {
-                                resolver.invoke(
-                                        ALIAS_CREATOR_APPLY,
-                                        creator,
-                                        warp.deformer(),
-                                        parameter.parameter(),
-                                        nativeConfig);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.autoYureCreatorApply()
+                                                .invoke(creator, warp.deformer(), parameter.parameter(), nativeConfig));
                                 final Object targetExtension =
                                         createdExtension[0] != null ? createdExtension[0] : existing.extension();
-                                resolver.invoke(
-                                        ALIAS_EXTENSION_ADD_CONFIG, targetExtension, parameter.guid(), nativeConfig);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.autoYureConfigExtensionAddConfig()
+                                                .invoke(targetExtension, parameter.guid(), nativeConfig));
                                 if (createdExtension[0] != null) {
-                                    resolver.invoke(
-                                            NativeExtensionBridgeSelectors.ALIAS_ADD_EXTENSION,
-                                            warp.source(),
-                                            createdExtension[0]);
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.parameterControllableSourceAddExtension()
+                                                    .invoke(warp.source(), createdExtension[0]));
                                 }
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
@@ -193,8 +199,8 @@ public final class NativeAutoYureBridge {
                     resolveWarpDeformer(resolver, model, deformerId);
             final NativeExtensionBridgeSupport.ParameterTarget parameter =
                     NativeExtensionBridgeSupport.resolveParameterTarget(resolver, model, parameterId);
-            final NativeExtensionBridgeSupport.ExtensionMatch existing =
-                    NativeExtensionBridgeSupport.findExtension(resolver, warp.source(), ALIAS_EXTENSION_CLASS);
+            final NativeExtensionBridgeSupport.ExtensionMatch existing = NativeExtensionBridgeSupport.findExtension(
+                    resolver, warp.source(), GeneratedEditorBridgeExtensionsCallSites::autoYureConfigExtensionClass);
             if (existing == null || !hasBinding(resolver, warp.source(), parameter.guidValue())) {
                 return null;
             }
@@ -226,12 +232,15 @@ public final class NativeAutoYureBridge {
                                 }
                             })
                             .mutate(() -> {
-                                resolver.invoke(ALIAS_EXTENSION_REMOVE_CONFIG, existing.extension(), parameter.guid());
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.autoYureConfigExtensionRemoveConfig()
+                                                .invoke(existing.extension(), parameter.guid()));
                                 if (removeExtension) {
-                                    resolver.invoke(
-                                            NativeExtensionBridgeSelectors.ALIAS_REMOVE_EXTENSION,
-                                            warp.source(),
-                                            existing.extension());
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.parameterControllableSourceRemoveExtension()
+                                                    .invoke(warp.source(), existing.extension()));
                                 }
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
@@ -250,7 +259,7 @@ public final class NativeAutoYureBridge {
                 resolver,
                 model,
                 deformerId,
-                ALIAS_WARP_CLASS,
+                GeneratedEditorBridgeExtensionsCallSites::warpClass,
                 "Auto Sway requires a warp deformer, but '" + deformerId.value() + "' is not a warp deformer.");
     }
 
@@ -258,7 +267,8 @@ public final class NativeAutoYureBridge {
         final NativeExtensionBridgeSupport.ModelingContext context =
                 NativeExtensionBridgeSupport.resolveModelingContext(
                         resolver, "Editor modeling context for Auto Sway generation is unavailable.");
-        return resolver.construct(ALIAS_CREATOR_CREATE, context.completePack(), model, context.editMode());
+        return NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoYureCreatorCreate().construct(context.completePack(), model, context.editMode()));
     }
 
     private static void validateThreeKeyforms(
@@ -266,7 +276,8 @@ public final class NativeAutoYureBridge {
             final Object creator,
             final NativeExtensionBridgeSupport.WarpDeformerMatch warp,
             final NativeExtensionBridgeSupport.ParameterTarget parameter) {
-        final Object rawKeys = resolver.invoke(ALIAS_CREATOR_KEY_VALUES, creator, warp.source(), parameter.source());
+        final Object rawKeys = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoYureCreatorKeyValues().invoke(creator, warp.source(), parameter.source()));
         final int count = rawKeys instanceof List<?> keys ? keys.size() : 0;
         if (count != REQUIRED_SWAY_KEY_COUNT) {
             throw new IllegalArgumentException("Auto Sway requires exactly " + REQUIRED_SWAY_KEY_COUNT
@@ -278,35 +289,40 @@ public final class NativeAutoYureBridge {
         final Object left = toNativeDeformConfig(resolver, config.left());
         final Object right = toNativeDeformConfig(resolver, config.right());
         final Object rootDirection = toNativeRootDirection(resolver, config.rootDirection());
-        return resolver.construct(
-                ALIAS_AUTO_YURE_CONFIG_CREATE,
-                left,
-                right,
-                Boolean.valueOf(config.syncLeftRight()),
-                rootDirection,
-                Boolean.valueOf(config.isFlip()));
+        return NativeExtensionBridgeSupport.withHandles(
+                resolver,
+                h -> h.autoYureConfigCreate()
+                        .construct(
+                                left,
+                                right,
+                                Boolean.valueOf(config.syncLeftRight()),
+                                rootDirection,
+                                Boolean.valueOf(config.isFlip())));
     }
 
     private static Object toNativeDeformConfig(
             final VerifiedMemberResolver resolver, final YureDeformConfig.Spec config) {
-        return resolver.construct(
-                ALIAS_YURE_DEFORM_CREATE,
-                Float.valueOf(config.scalePercentX()),
-                Float.valueOf(config.scalePercentY()),
-                Float.valueOf(config.expandScale()),
-                Double.valueOf(config.decayLevel()));
+        return NativeExtensionBridgeSupport.withHandles(
+                resolver,
+                h -> h.yureDeformConfigCreate()
+                        .construct(
+                                Float.valueOf(config.scalePercentX()),
+                                Float.valueOf(config.scalePercentY()),
+                                Float.valueOf(config.expandScale()),
+                                Double.valueOf(config.decayLevel())));
     }
 
     private static Object toNativeRootDirection(
             final VerifiedMemberResolver resolver, final YureRootDirection direction) {
-        final String alias =
-                switch (direction) {
-                    case TOP -> ALIAS_ROOT_TOP;
-                    case RIGHT -> ALIAS_ROOT_RIGHT;
-                    case BOTTOM -> ALIAS_ROOT_BOTTOM;
-                    case LEFT -> ALIAS_ROOT_LEFT;
-                };
-        final Object value = resolver.readStaticField(alias);
+        final Object value = NativeExtensionBridgeSupport.withHandles(
+                resolver,
+                handles -> (switch (direction) {
+                            case TOP -> handles.autoYureConfigRootDirectionTop();
+                            case RIGHT -> handles.autoYureConfigRootDirectionRight();
+                            case BOTTOM -> handles.autoYureConfigRootDirectionBottom();
+                            case LEFT -> handles.autoYureConfigRootDirectionLeft();
+                        })
+                        .readStatic());
         if (value == null) {
             throw new IllegalStateException("Native YureRootDirection constant is unavailable for: " + direction);
         }
@@ -314,7 +330,8 @@ public final class NativeAutoYureBridge {
     }
 
     private static Map<?, ?> configMap(final VerifiedMemberResolver resolver, final Object extension) {
-        final Object rawMap = resolver.invoke(ALIAS_EXTENSION_MAP, extension);
+        final Object rawMap = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.autoYureConfigExtensionParamToConfigMap().invoke(extension));
         if (!(rawMap instanceof Map<?, ?> map)) {
             throw new IllegalStateException("Editor Auto Sway configuration map is invalid.");
         }
@@ -323,8 +340,8 @@ public final class NativeAutoYureBridge {
 
     private static boolean hasBinding(
             final VerifiedMemberResolver resolver, final Object warpSource, final String targetGuidValue) {
-        final NativeExtensionBridgeSupport.ExtensionMatch match =
-                NativeExtensionBridgeSupport.findExtension(resolver, warpSource, ALIAS_EXTENSION_CLASS);
+        final NativeExtensionBridgeSupport.ExtensionMatch match = NativeExtensionBridgeSupport.findExtension(
+                resolver, warpSource, GeneratedEditorBridgeExtensionsCallSites::autoYureConfigExtensionClass);
         if (match == null) {
             return false;
         }

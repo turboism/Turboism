@@ -1,0 +1,550 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.physics",
+  "className": "GeneratedEditorPhysicsCallSites",
+  "description": "Prebound verified call-site handle table for editor physics settings, physics bake, and physics authoring runtime.",
+  "strictAccessors": true,
+  "entries": {
+    "animationClass": {
+      "alias": "cubism.editor-model.animation.class",
+      "kind": "class",
+      "optional": true
+    },
+    "animationFileContentAddScene": {
+      "alias": "cubism.editor-model.animation-file-content.add-scene",
+      "kind": "method",
+      "optional": true
+    },
+    "animationFileContentAnimation": {
+      "alias": "cubism.editor-model.animation-file-content.animation",
+      "kind": "method",
+      "optional": true
+    },
+    "animationFileContentClass": {
+      "alias": "cubism.editor-model.animation-file-content.class",
+      "kind": "class",
+      "optional": true
+    },
+    "animationFileContentDeleteScene": {
+      "alias": "cubism.editor-model.animation-file-content.delete-scene",
+      "kind": "method",
+      "optional": true
+    },
+    "animationFileContentSceneDocs": {
+      "alias": "cubism.editor-model.animation-file-content.scene-docs",
+      "kind": "method",
+      "optional": true
+    },
+    "animationName": {
+      "alias": "cubism.editor-model.animation.name",
+      "kind": "method",
+      "optional": true
+    },
+    "animationScenes": {
+      "alias": "cubism.editor-model.animation.scenes",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerCurrentProject": {
+      "alias": "cubism.editor-model.app-controller.current-project",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "attrFClass": {
+      "alias": "cubism.editor-model.attr-f.class",
+      "kind": "class",
+      "optional": true
+    },
+    "attrFValueData": {
+      "alias": "cubism.editor-model.attr-f.value-data",
+      "kind": "method",
+      "optional": true
+    },
+    "attrId": {
+      "alias": "cubism.editor-model.attr.id",
+      "kind": "method",
+      "optional": true
+    },
+    "attrKeyFrames": {
+      "alias": "cubism.editor-model.attr.key-frames",
+      "kind": "method",
+      "optional": true
+    },
+    "attrRemoveValueAuto": {
+      "alias": "cubism.editor-model.attr.remove-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointCorner": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.corner",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointPos": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetCorner": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetPos": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetValue": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointValue": {
+      "alias": "cubism.editor-model.bezier-ctrl-point.value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointNext": {
+      "alias": "cubism.editor-model.bezier-point.next",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointPos": {
+      "alias": "cubism.editor-model.bezier-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointPrev": {
+      "alias": "cubism.editor-model.bezier-point.prev",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointValue": {
+      "alias": "cubism.editor-model.bezier-point.value",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackRepaintCanvas": {
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdateProject": {
+      "alias": "cubism.editor-model.complete-pack.update-project",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeBaseBegin": {
+      "alias": "cubism.editor-model.edit-mode-base.begin",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeBaseEnd": {
+      "alias": "cubism.editor-model.edit-mode-base.end",
+      "kind": "method",
+      "optional": true
+    },
+    "effectAttrs": {
+      "alias": "cubism.editor-model.effect.attrs",
+      "kind": "method",
+      "optional": true
+    },
+    "effectManagerEffects": {
+      "alias": "cubism.editor-model.effect-manager.effects",
+      "kind": "method",
+      "optional": true
+    },
+    "effectParameterClass": {
+      "alias": "cubism.editor-model.effect-parameter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "lambdaUndoCreate": {
+      "alias": "cubism.editor-model.lambda-undo.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelLoadParameters": {
+      "alias": "cubism.editor-model.model.load-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelParameterSet": {
+      "alias": "cubism.editor-model.model.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSaveParameters": {
+      "alias": "cubism.editor-model.model.save-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceCreateModelInstance": {
+      "alias": "cubism.editor-model.model-source.create-model-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourcePhysicsSettingsSourceSet": {
+      "alias": "cubism.editor-model.model-source.physics-settings-source-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "movieInfoDuration": {
+      "alias": "cubism.editor-model.movie-info.duration",
+      "kind": "method",
+      "optional": true
+    },
+    "movieInfoFps": {
+      "alias": "cubism.editor-model.movie-info.fps",
+      "kind": "method",
+      "optional": true
+    },
+    "movieInfoLoopMotion": {
+      "alias": "cubism.editor-model.movie-info.loop-motion",
+      "kind": "method",
+      "optional": true
+    },
+    "movieInfoStartFrame": {
+      "alias": "cubism.editor-model.movie-info.start-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceClass": {
+      "alias": "cubism.editor-model.mutable-sequence.class",
+      "kind": "class",
+      "optional": true
+    },
+    "mutableSequenceClear": {
+      "alias": "cubism.editor-model.mutable-sequence.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceCompanion": {
+      "alias": "cubism.editor-model.mutable-sequence.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mutableSequenceCreate": {
+      "alias": "cubism.editor-model.mutable-sequence.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "mutableSequenceCurveType": {
+      "alias": "cubism.editor-model.mutable-sequence.curve-type",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceDoubleValue": {
+      "alias": "cubism.editor-model.mutable-sequence.double-value",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceForceUpdate": {
+      "alias": "cubism.editor-model.mutable-sequence.force-update",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceOptimizeCurve": {
+      "alias": "cubism.editor-model.mutable-sequence.optimize-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoint": {
+      "alias": "cubism.editor-model.mutable-sequence.point",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoints": {
+      "alias": "cubism.editor-model.mutable-sequence.points",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetCurveType": {
+      "alias": "cubism.editor-model.mutable-sequence.set-curve-type",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetDoubleValueAuto": {
+      "alias": "cubism.editor-model.mutable-sequence.set-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterId": {
+      "alias": "cubism.editor-model.parameter.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSetParameters": {
+      "alias": "cubism.editor-model.parameter-set.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSetValue": {
+      "alias": "cubism.editor-model.parameter.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSource": {
+      "alias": "cubism.editor-model.parameter.source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceDefault": {
+      "alias": "cubism.editor-model.parameter-source.default",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceGuid": {
+      "alias": "cubism.editor-model.parameter-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterValue": {
+      "alias": "cubism.editor-model.parameter.value",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsBakeNoopCallback": {
+      "alias": "cubism.editor-model.physics-bake.noop-callback",
+      "kind": "staticField",
+      "optional": true
+    },
+    "physicsControllerCompanion": {
+      "alias": "cubism.editor-model.physics-controller.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "physicsControllerStep": {
+      "alias": "cubism.editor-model.physics-controller.step",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsEngineCreate": {
+      "alias": "cubism.editor-model.physics-engine.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "physicsOutputDestination": {
+      "alias": "cubism.editor-model.physics-output.destination",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceEnable": {
+      "alias": "cubism.editor-model.physics-settings-source.enable",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceId": {
+      "alias": "cubism.editor-model.physics-settings-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceInputs": {
+      "alias": "cubism.editor-model.physics-settings-source.inputs",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceName": {
+      "alias": "cubism.editor-model.physics-settings-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceOutputs": {
+      "alias": "cubism.editor-model.physics-settings-source.outputs",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceSetClass": {
+      "alias": "cubism.editor-model.physics-settings-source-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "physicsSettingsSourceSetGravity": {
+      "alias": "cubism.editor-model.physics-settings-source-set.gravity",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceSetSettingFps": {
+      "alias": "cubism.editor-model.physics-settings-source-set.setting-fps",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceSetSources": {
+      "alias": "cubism.editor-model.physics-settings-source-set.sources",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceSetWind": {
+      "alias": "cubism.editor-model.physics-settings-source-set.wind",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSourceVertices": {
+      "alias": "cubism.editor-model.physics-settings-source.vertices",
+      "kind": "method",
+      "optional": true
+    },
+    "projectChildren": {
+      "alias": "cubism.editor-model.project.children",
+      "kind": "method",
+      "optional": true
+    },
+    "renderTypeNormal": {
+      "alias": "cubism.editor-model.render-type.normal",
+      "kind": "staticField",
+      "optional": true
+    },
+    "sceneDocumentClass": {
+      "alias": "cubism.editor-model.scene-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneDocumentCompletePack": {
+      "alias": "cubism.editor-model.scene-document.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneDocumentCurrentEditMode": {
+      "alias": "cubism.editor-model.scene-document.current-edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneDocumentSceneSource": {
+      "alias": "cubism.editor-model.scene-document.scene-source",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneDocumentUpdateModified": {
+      "alias": "cubism.editor-model.scene-document.update-modified",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneGuidCreate": {
+      "alias": "cubism.editor-model.scene-guid.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "sceneInstanceClass": {
+      "alias": "cubism.editor-model.scene-instance.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneInstanceCurrentTime": {
+      "alias": "cubism.editor-model.scene-instance.current-time",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceClass": {
+      "alias": "cubism.editor-model.scene-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneSourceDeepCopy": {
+      "alias": "cubism.editor-model.scene-source.deep-copy",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceGuid": {
+      "alias": "cubism.editor-model.scene-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceMovieInfo": {
+      "alias": "cubism.editor-model.scene-source.movie-info",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceRootTrack": {
+      "alias": "cubism.editor-model.scene-source.root-track",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceSceneInstances": {
+      "alias": "cubism.editor-model.scene-source.scene-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceSceneName": {
+      "alias": "cubism.editor-model.scene-source.scene-name",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceSetGuid": {
+      "alias": "cubism.editor-model.scene-source.set-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceSetSceneName": {
+      "alias": "cubism.editor-model.scene-source.set-scene-name",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneTimeFrame": {
+      "alias": "cubism.editor-model.scene-time.frame",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneTimeSetFrame": {
+      "alias": "cubism.editor-model.scene-time.set-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "simpleUndoCreate": {
+      "alias": "cubism.editor-model.simple-undo.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "trackGroupChildren": {
+      "alias": "cubism.editor-model.track-group.children",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGroupClass": {
+      "alias": "cubism.editor-model.track-group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSourceEffectManager": {
+      "alias": "cubism.editor-model.track-source.effect-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceGuid": {
+      "alias": "cubism.editor-model.track-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAdd": {
+      "alias": "cubism.editor-model.undo.add",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAddListener": {
+      "alias": "cubism.editor-model.undo.add-listener",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

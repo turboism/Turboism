@@ -51,7 +51,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerWr
     }
 
     @Override
-    NativeParameterControllerCallSites handles() {
+    GeneratedParameterControllerCallSites handles() {
         return super.handles();
     }
 

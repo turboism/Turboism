@@ -598,7 +598,9 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
         if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)) {
             try {
-                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS, manager)) {
+                if (EditorHistoryCallSiteHelper.withHandles(
+                        swingResolver,
+                        h -> h.editorSwingHistoryManagerInterfaceClass().isInstance(manager))) {
                     return false;
                 }
             } catch (RuntimeException unavailable) {
@@ -607,7 +609,8 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
         if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)) {
             try {
-                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, manager)) {
+                if (EditorHistoryCallSiteHelper.withHandles(
+                        swingResolver, h -> h.editorSwingHistoryManagerClass().isInstance(manager))) {
                     return false;
                 }
             } catch (RuntimeException unavailable) {
@@ -623,11 +626,13 @@ public final class SwingUndoIngress implements AutoCloseable {
             return false;
         }
         try {
-            if (!swingResolver.isExactInstance(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
+            if (!EditorHistoryCallSiteHelper.withHandles(
+                    swingResolver, h -> h.editorSwingHistoryBridgeWrapperClass().isExactInstance(edit))) {
                 return false;
             }
-            final Object wrapped =
-                    swingResolver.readField(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS, edit);
+            final Object wrapped = EditorHistoryCallSiteHelper.withHandles(
+                    swingResolver,
+                    h -> h.editorSwingHistoryBridgeWrapperWrappedEdit().read(edit));
             if (wrapped == null) {
                 return false;
             }

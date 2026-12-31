@@ -86,7 +86,6 @@ dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent
 dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent
-dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent
 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent

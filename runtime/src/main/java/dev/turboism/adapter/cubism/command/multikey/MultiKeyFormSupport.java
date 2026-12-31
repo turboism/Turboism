@@ -296,20 +296,18 @@ final class MultiKeyFormSupport {
             final MultiKeyFormKind kind,
             final float value,
             final EditorEditMultiKeyRequest.MultiKeyValueMode mode) {
-        final String getterAlias =
+        final VerifiedMethodCallSite getter =
                 switch (kind) {
-                    case DRAWABLE -> MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_OPACITY;
-                    case DEFORMER -> MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_OPACITY;
-                    case OFFSCREEN_PART -> MultiKeyCommandAliases.MODELING_PART_FORM_GET_OPACITY;
+                    case DRAWABLE -> bundle.modelingDrawableFormGetOpacity();
+                    case DEFORMER -> bundle.modelingDeformerFormGetOpacity();
+                    case OFFSCREEN_PART -> bundle.modelingPartFormGetOpacity();
                 };
-        final String setterAlias =
+        final VerifiedMethodCallSite setter =
                 switch (kind) {
-                    case DRAWABLE -> MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_SET_OPACITY;
-                    case DEFORMER -> MultiKeyCommandAliases.MODELING_DEFORMER_FORM_SET_OPACITY;
-                    case OFFSCREEN_PART -> MultiKeyCommandAliases.MODELING_PART_FORM_SET_OPACITY;
+                    case DRAWABLE -> bundle.modelingDrawableFormSetOpacity();
+                    case DEFORMER -> bundle.modelingDeformerFormSetOpacity();
+                    case OFFSCREEN_PART -> bundle.modelingPartFormSetOpacity();
                 };
-        final VerifiedMethodCallSite getter = bundle.methodByAlias(getterAlias);
-        final VerifiedMethodCallSite setter = bundle.methodByAlias(setterAlias);
         final float targetOpacity = mode == EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE
                 ? clampFloat(((Float) getter.invoke(form)) + value, 0.0f, 1.0f)
                 : clampFloat(value, 0.0f, 1.0f);
@@ -327,14 +325,12 @@ final class MultiKeyFormSupport {
             final MultiKeyFormKind kind,
             final int value,
             final EditorEditMultiKeyRequest.MultiKeyValueMode mode) {
-        final String getterAlias = kind == MultiKeyFormKind.OFFSCREEN_PART
-                ? MultiKeyCommandAliases.MODELING_PART_FORM_GET_DRAW_ORDER
-                : MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER;
-        final String setterAlias = kind == MultiKeyFormKind.OFFSCREEN_PART
-                ? MultiKeyCommandAliases.MODELING_PART_FORM_SET_DRAW_ORDER
-                : MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER;
-        final VerifiedMethodCallSite getter = bundle.methodByAlias(getterAlias);
-        final VerifiedMethodCallSite setter = bundle.methodByAlias(setterAlias);
+        final VerifiedMethodCallSite getter = kind == MultiKeyFormKind.OFFSCREEN_PART
+                ? bundle.modelingPartFormGetDrawOrder()
+                : bundle.modelingDrawableFormGetDrawOrder();
+        final VerifiedMethodCallSite setter = kind == MultiKeyFormKind.OFFSCREEN_PART
+                ? bundle.modelingPartFormSetDrawOrder()
+                : bundle.modelingDrawableFormSetDrawOrder();
         final int targetOrder = mode == EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE
                 ? Math.max(DRAW_ORDER_MIN, Math.min(DRAW_ORDER_MAX, ((Integer) getter.invoke(form)) + value))
                 : Math.max(DRAW_ORDER_MIN, Math.min(DRAW_ORDER_MAX, value));
@@ -353,22 +349,22 @@ final class MultiKeyFormSupport {
             final boolean isMultiply,
             final EditorEditMultiKeyRequest.MultiKeyColor target,
             final EditorEditMultiKeyRequest.MultiKeyColorBlendMode mode) {
-        final String colorGetterAlias =
+        final VerifiedMethodCallSite colorGetter =
                 switch (kind) {
                     case DRAWABLE ->
                         isMultiply
-                                ? MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_MULTIPLY_COLOR
-                                : MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_GET_SCREEN_COLOR;
+                                ? bundle.modelingDrawableFormGetMultiplyColor()
+                                : bundle.modelingDrawableFormGetScreenColor();
                     case DEFORMER ->
                         isMultiply
-                                ? MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_MULTIPLY_COLOR
-                                : MultiKeyCommandAliases.MODELING_DEFORMER_FORM_GET_SCREEN_COLOR;
+                                ? bundle.modelingDeformerFormGetMultiplyColor()
+                                : bundle.modelingDeformerFormGetScreenColor();
                     case OFFSCREEN_PART ->
                         isMultiply
-                                ? MultiKeyCommandAliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR
-                                : MultiKeyCommandAliases.MODELING_PART_FORM_GET_SCREEN_COLOR;
+                                ? bundle.modelingPartFormGetMultiplyColor()
+                                : bundle.modelingPartFormGetScreenColor();
                 };
-        final Object floatColor = bundle.methodByAlias(colorGetterAlias).invoke(form);
+        final Object floatColor = colorGetter.invoke(form);
         if (floatColor == null) {
             throw new IllegalStateException("Keyform color object must not be null");
         }
