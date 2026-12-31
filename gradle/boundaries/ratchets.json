@@ -869,7 +869,7 @@
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
         "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
+        "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1009,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
       }
     },

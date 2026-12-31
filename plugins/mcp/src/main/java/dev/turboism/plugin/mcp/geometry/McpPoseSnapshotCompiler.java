@@ -144,6 +144,148 @@ final class McpPoseSnapshotCompiler {
     }
 
     /**
+     * Precompiles a pose evaluation index pruned to the minimal dependency subgraph required for
+     * {@code targetArtMeshIds}: active target drawables, their own and ancestor-Part clipping
+     * masks, undirected transitive closure over non-empty Glue bindings (preserving original
+     * snapshot Glue order), ancestor Deformers, and ancestor Parts. ArtPaths and Aliases are
+     * omitted. When {@code targetArtMeshIds} is {@code null} or empty, delegates to
+     * {@link #compile(ModelPoseSnapshot)}.
+     *
+     * @param snapshot immutable model pose snapshot
+     * @param targetArtMeshIds optional target ArtMesh IDs
+     * @return immutable precompiled pose snapshot
+     */
+    public static CompiledPoseSnapshot compile(final ModelPoseSnapshot snapshot, final Set<String> targetArtMeshIds) {
+        if (targetArtMeshIds == null || targetArtMeshIds.isEmpty()) {
+            return compile(snapshot);
+        }
+        final Map<String, ParameterSpec> paramsById = snapshot.parametersById();
+        final Map<String, String> guidToId = snapshot.parameterGuidToId();
+        final List<ParameterSpec> parameters = List.copyOf(paramsById.values());
+
+        final List<DrawableNode> allDrawables = snapshot.drawables();
+        if (allDrawables.isEmpty()) {
+            return new CompiledPoseSnapshot(
+                    snapshot, parameters, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        }
+
+        // 1. Collect active drawables using the exact same eligibility predicate as full compile().
+        final Map<String, DrawableNode> activeDrawablesById =
+                new HashMap<>(Math.max(16, (int) (allDrawables.size() / 0.75F) + 1));
+        for (DrawableNode drawable : allDrawables) {
+            if (isActiveDrawable(snapshot, drawable)) {
+                activeDrawablesById.put(drawable.id(), drawable);
+            }
+        }
+
+        // 2. Seed required drawables with active targets and their own + ancestor-Part clipping masks.
+        final Map<String, PartNode> partsById = snapshot.partsById();
+        final Set<String> requiredDrawableIds =
+                new HashSet<>(Math.max(16, (int) (targetArtMeshIds.size() / 0.75F) + 1));
+        for (String id : targetArtMeshIds) {
+            final DrawableNode target = activeDrawablesById.get(id);
+            if (target == null) {
+                continue;
+            }
+            requiredDrawableIds.add(id);
+            for (String maskId : target.maskIds()) {
+                if (activeDrawablesById.containsKey(maskId)) {
+                    requiredDrawableIds.add(maskId);
+                }
+            }
+            String partId = target.parentPartId();
+            int depth = 0;
+            Set<String> visitedParts = null;
+            while (partId != null && depth < MAX_DEFORMER_DEPTH) {
+                final PartNode part = partsById.get(partId);
+                if (part == null) {
+                    break;
+                }
+                if (visitedParts == null) {
+                    visitedParts = new HashSet<>();
+                }
+                if (!visitedParts.add(partId)) {
+                    break;
+                }
+                for (String maskId : part.maskIds()) {
+                    if (activeDrawablesById.containsKey(maskId)) {
+                        requiredDrawableIds.add(maskId);
+                    }
+                }
+                partId = part.parentPartId();
+                depth++;
+            }
+        }
+        if (requiredDrawableIds.isEmpty()) {
+            return new CompiledPoseSnapshot(
+                    snapshot, parameters, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        }
+
+        // 3. Expand undirected transitive closure across non-empty Glue bindings.
+        final List<CompiledGlue> compiledGlues =
+                expandAndCompileGlues(snapshot, activeDrawablesById, requiredDrawableIds, paramsById, guidToId);
+
+        // 4. Compile required drawables in snapshot order and collect ancestor deformers and parts.
+        final Map<String, DeformerNode> deformersById = snapshot.deformersById();
+        final Set<String> requiredDeformerIds = new HashSet<>();
+        final Set<String> walkedDeformerParents = new HashSet<>();
+        final Set<String> requiredPartIds = new HashSet<>();
+        final Set<String> walkedPartParents = new HashSet<>();
+        final List<CompiledDrawable> compiledDrawables = new ArrayList<>(requiredDrawableIds.size());
+        for (DrawableNode drawable : allDrawables) {
+            if (!requiredDrawableIds.contains(drawable.id())) {
+                continue;
+            }
+            compiledDrawables.add(compileDrawable(drawable, paramsById, guidToId));
+            final String directDeformer = drawable.parentDeformerId();
+            if (directDeformer != null && walkedDeformerParents.add(directDeformer)) {
+                collectAncestorDeformers(directDeformer, deformersById, requiredDeformerIds);
+            }
+            final String directPart = drawable.parentPartId();
+            if (directPart != null && walkedPartParents.add(directPart)) {
+                collectAncestorParts(directPart, partsById, requiredPartIds);
+            }
+        }
+
+        // 5. Compile only required ancestor deformers and parts in snapshot order.
+        final List<CompiledDeformer> compiledDeformers;
+        if (requiredDeformerIds.isEmpty()) {
+            compiledDeformers = List.of();
+        } else {
+            final List<CompiledDeformer> deformerList = new ArrayList<>(requiredDeformerIds.size());
+            for (DeformerNode node : deformersById.values()) {
+                if (requiredDeformerIds.contains(node.id())) {
+                    deformerList.add(compileDeformer(node, paramsById, guidToId));
+                }
+            }
+            compiledDeformers = List.copyOf(deformerList);
+        }
+
+        final List<CompiledPart> compiledParts;
+        if (requiredPartIds.isEmpty()) {
+            compiledParts = List.of();
+        } else {
+            final List<CompiledPart> partList = new ArrayList<>(requiredPartIds.size());
+            for (PartNode part : partsById.values()) {
+                if (requiredPartIds.contains(part.id())) {
+                    partList.add(compilePart(part, paramsById, guidToId));
+                }
+            }
+            compiledParts = List.copyOf(partList);
+        }
+
+        return new CompiledPoseSnapshot(
+                snapshot,
+                parameters,
+                compiledParts,
+                compiledDeformers,
+                List.copyOf(compiledDrawables),
+                List.of(),
+                compiledGlues,
+                List.of());
+    }
+
+    /**
      * Precompiles a geometry-only evaluation index pruned to the minimal dependency subgraph
      * required for {@code targetDrawableIds}: the requested active drawables, their undirected
      * transitive closure over non-empty Glue bindings (preserving original snapshot Glue order),
@@ -187,48 +329,8 @@ final class McpPoseSnapshotCompiler {
 
         // 2. Compute undirected transitive closure across non-empty Glue bindings whose both
         // endpoints are active drawables, and retain matching Glues in original snapshot order.
-        final List<CompiledGlue> compiledGlues;
-        if (snapshot.glues().isEmpty()) {
-            compiledGlues = List.of();
-        } else {
-            final Map<String, List<String>> adjacency = new HashMap<>();
-            for (GlueNode glue : snapshot.glues()) {
-                if (isEffectiveGlue(glue, activeDrawablesById)) {
-                    adjacency
-                            .computeIfAbsent(glue.drawableAId(), k -> new ArrayList<>())
-                            .add(glue.drawableBId());
-                    adjacency
-                            .computeIfAbsent(glue.drawableBId(), k -> new ArrayList<>())
-                            .add(glue.drawableAId());
-                }
-            }
-            if (!adjacency.isEmpty()) {
-                final ArrayDeque<String> queue = new ArrayDeque<>(requiredDrawableIds);
-                while (!queue.isEmpty()) {
-                    final String current = queue.poll();
-                    final List<String> neighbors = adjacency.get(current);
-                    if (neighbors == null) {
-                        continue;
-                    }
-                    for (String neighbor : neighbors) {
-                        if (requiredDrawableIds.add(neighbor)) {
-                            queue.add(neighbor);
-                        }
-                    }
-                }
-                final List<CompiledGlue> filteredGlues = new ArrayList<>();
-                for (GlueNode glue : snapshot.glues()) {
-                    if (isEffectiveGlue(glue, activeDrawablesById)
-                            && requiredDrawableIds.contains(glue.drawableAId())
-                            && requiredDrawableIds.contains(glue.drawableBId())) {
-                        filteredGlues.add(compileGlue(glue, paramsById, guidToId));
-                    }
-                }
-                compiledGlues = filteredGlues.isEmpty() ? List.of() : List.copyOf(filteredGlues);
-            } else {
-                compiledGlues = List.of();
-            }
-        }
+        final List<CompiledGlue> compiledGlues =
+                expandAndCompileGlues(snapshot, activeDrawablesById, requiredDrawableIds, paramsById, guidToId);
 
         // 3. Compile required drawables in snapshot order and collect their ancestor deformers.
         final Map<String, DeformerNode> deformersById = snapshot.deformersById();
@@ -278,6 +380,89 @@ final class McpPoseSnapshotCompiler {
                 && glue.drawableBId() != null
                 && activeDrawablesById.containsKey(glue.drawableAId())
                 && activeDrawablesById.containsKey(glue.drawableBId());
+    }
+
+    private static List<CompiledGlue> expandAndCompileGlues(
+            final ModelPoseSnapshot snapshot,
+            final Map<String, DrawableNode> activeDrawablesById,
+            final Set<String> requiredDrawableIds,
+            final Map<String, ParameterSpec> paramsById,
+            final Map<String, String> guidToId) {
+        if (snapshot.glues().isEmpty()) {
+            return List.of();
+        }
+        final Map<String, List<String>> adjacency = new HashMap<>();
+        for (GlueNode glue : snapshot.glues()) {
+            if (isEffectiveGlue(glue, activeDrawablesById)) {
+                adjacency
+                        .computeIfAbsent(glue.drawableAId(), k -> new ArrayList<>())
+                        .add(glue.drawableBId());
+                adjacency
+                        .computeIfAbsent(glue.drawableBId(), k -> new ArrayList<>())
+                        .add(glue.drawableAId());
+            }
+        }
+        if (adjacency.isEmpty()) {
+            return List.of();
+        }
+        final ArrayDeque<String> queue = new ArrayDeque<>(requiredDrawableIds);
+        while (!queue.isEmpty()) {
+            final String current = queue.poll();
+            final List<String> neighbors = adjacency.get(current);
+            if (neighbors == null) {
+                continue;
+            }
+            for (String neighbor : neighbors) {
+                if (requiredDrawableIds.add(neighbor)) {
+                    queue.add(neighbor);
+                }
+            }
+        }
+        final List<CompiledGlue> filteredGlues = new ArrayList<>();
+        for (GlueNode glue : snapshot.glues()) {
+            if (isEffectiveGlue(glue, activeDrawablesById)
+                    && requiredDrawableIds.contains(glue.drawableAId())
+                    && requiredDrawableIds.contains(glue.drawableBId())) {
+                filteredGlues.add(compileGlue(glue, paramsById, guidToId));
+            }
+        }
+        return filteredGlues.isEmpty() ? List.of() : List.copyOf(filteredGlues);
+    }
+
+    private static void collectAncestorParts(
+            final String directPartId, final Map<String, PartNode> partsById, final Set<String> requiredPartIds) {
+        String partId = directPartId;
+        int depth = 0;
+        Set<String> visitedInChain = null;
+        while (partId != null && depth < MAX_DEFORMER_DEPTH) {
+            final PartNode part = partsById.get(partId);
+            if (part == null) {
+                break;
+            }
+            if (visitedInChain == null) {
+                visitedInChain = new HashSet<>();
+            }
+            if (!visitedInChain.add(partId)) {
+                break;
+            }
+            requiredPartIds.add(partId);
+            partId = part.parentPartId();
+            depth++;
+        }
+    }
+
+    private static CompiledPart compilePart(
+            final PartNode part, final Map<String, ParameterSpec> paramsById, final Map<String, String> guidToId) {
+        McpSoftwareInterpolation.CompiledKeyformGrid<PartAuthoringSnapshot.Form> grid = null;
+        Map<String, PartAuthoringSnapshot.Form> formByGuid = Map.of();
+        final PartAuthoringSnapshot snap = part.authoringSnapshot();
+        if (snap != null && !snap.forms().isEmpty()) {
+            formByGuid = indexPartForms(snap);
+            if (!snap.axes().isEmpty() && !snap.cells().isEmpty()) {
+                grid = compilePartGrid(snap, part.axisInterpolations(), formByGuid, paramsById, guidToId);
+            }
+        }
+        return new CompiledPart(part, grid, formByGuid);
     }
 
     private static void collectAncestorDeformers(
