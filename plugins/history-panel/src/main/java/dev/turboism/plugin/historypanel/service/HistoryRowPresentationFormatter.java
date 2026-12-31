@@ -54,7 +54,7 @@ final class HistoryRowPresentationFormatter {
     RowPresentation format(final HistoryEntryDetail semantic, final String unavailable) {
         final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, unavailable)
                 .or(() -> promotedChildLabel(semantic, unavailable))
-                .or(() -> groupedMultiTargetLabel(semantic, unavailable));
+                .or(() -> groupedInlineLabel(semantic, unavailable));
         if (richLabel.isPresent()) {
             return new RowPresentation(richLabel, richLabel.orElseThrow().fallbackText());
         }
@@ -199,13 +199,14 @@ final class HistoryRowPresentationFormatter {
     }
 
     /** Gives related edits one action so the timeline can retain their shared undo step. */
-    private Optional<UiInlineLabel> groupedMultiTargetLabel(final HistoryEntryDetail detail, final String unavailable) {
+    private Optional<UiInlineLabel> groupedInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
                 || detail.group().isEmpty()) {
             return Optional.empty();
         }
         final List<HistoryTarget> targets = collectUniqueTargets(detail);
-        if (targets.size() < 2
+        if (targets.isEmpty()
+                || (targets.size() == 1 && !detail.changes().isEmpty())
                 || targets.stream()
                         .anyMatch(target -> iconFor(target.type()).isEmpty()
                                 && VOCABULARY.target(target.type()).isEmpty())) {
@@ -415,14 +416,14 @@ final class HistoryRowPresentationFormatter {
             case ADD ->
                 change.property().isEmpty()
                                 || change.property().flatMap(this::property).isPresent()
-                        ? Optional.of(localization.text("history.entry.action.add"))
+                        ? Optional.of(appendActionContext(localization.text("history.entry.action.add"), change))
                         : Optional.empty();
             case REMOVE ->
                 change.property().isEmpty()
                                 || change.property().flatMap(this::property).isPresent()
-                        ? Optional.of(localization.text("history.entry.action.remove"))
+                        ? Optional.of(appendActionContext(localization.text("history.entry.action.remove"), change))
                         : Optional.empty();
-            case MOVE -> Optional.of(localization.text("history.entry.action.move"));
+            case MOVE -> Optional.of(appendActionContext(localization.text("history.entry.action.move"), change));
             case UNKNOWN -> Optional.empty();
         };
     }
@@ -462,6 +463,10 @@ final class HistoryRowPresentationFormatter {
         } else {
             base = localization.format("history.entry.action.set", property);
         }
+        return appendActionContext(base, change);
+    }
+
+    private String appendActionContext(final String base, final HistoryChange change) {
         return actionContext(change.context())
                 .map(ctx -> localization.format("history.entry.action.with-context", base, ctx))
                 .orElse(base);
