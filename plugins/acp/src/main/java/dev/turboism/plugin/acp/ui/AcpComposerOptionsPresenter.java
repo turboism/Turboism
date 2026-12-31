@@ -33,7 +33,6 @@ import javax.swing.JScrollPane;
 
 final class AcpComposerOptionsPresenter {
 
-    private static final String SETTINGS_SAVE_FAILED = "status.settings-save-failed";
     private static final String DEEPSEEK_AGENT_ID = "deepseek";
     private static final String USER_HOME_PROPERTY = "user.home";
     final AcpChatWindow window;

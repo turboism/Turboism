@@ -58,7 +58,6 @@ public final class AcpPluginSettings implements AutoCloseable {
 
     static final Set<String> PORTABLE_KEYS =
             Set.of(INITIAL_PROMPT, TARGET_SDK, MCP_TOOL_SHAPE, GUIDE_SHOWN, QUICK_COMMANDS);
-    static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
 
     private final ScopedPropertiesBridge properties;
     private final PluginLogger logger;
