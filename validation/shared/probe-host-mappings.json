@@ -33,6 +33,317 @@
       "overrides": {
         "5.0.00..5.2.03": null
       }
+    },
+    "atlasImage.tiledDrawWorkaround": {
+      "default": "com.live2d.util.f.g",
+      "overrides": {
+        "5.0.00..5.0.02": "com.live2d.util.d.g",
+        "5.0.03..5.2.03": "com.live2d.util.e.g"
+      },
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "draw": {
+          "default": "a"
+        }
+      }
+    },
+    "atlasImage.tiledDrawNeighbor": {
+      "default": "com.live2d.util.f.h",
+      "overrides": {
+        "5.0.03..5.2.03": null
+      }
+    },
+    "atlasImage.progressToken": {
+      "default": "com.live2d.util.a.a"
+    },
+    "atlasImage.edgeFillHelper": {
+      "default": "jp.noids.graphics.h",
+      "methods": {
+        "edgeFill": {
+          "default": "a"
+        }
+      }
+    },
+    "atlasImage.pixelBufferHelper": {
+      "default": "jp.noids.graphics.i",
+      "methods": {
+        "opA": {
+          "default": "a"
+        },
+        "opB": {
+          "default": "b"
+        },
+        "opC": {
+          "default": "c"
+        }
+      }
+    },
+    "atlasImage.imageOps": {
+      "default": "jp.noids.graphics.f",
+      "methods": {
+        "copyOrFill": {
+          "default": "a"
+        },
+        "opC": {
+          "default": "c"
+        },
+        "opF": {
+          "default": "f"
+        }
+      }
+    },
+    "atlasImage.editorWindow": {
+      "default": "com.live2d.cubism.doc.modeling.ui.atlasEditor.f$b"
+    },
+    "atlasImage.editorController": {
+      "default": "com.live2d.cubism.doc.modeling.ui.atlasEditor.f"
+    },
+    "atlasImage.layoutScaleControl": {
+      "default": "com.live2d.ui.control.a.a.j"
+    },
+    "atlasImage.layoutDialog": {
+      "default": "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f"
+    },
+    "atlasImage.frameworkEvent": {
+      "default": "jp.noids.framework.e.a.f"
+    },
+    "meshHash.cornerTriple": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.l"
+    },
+    "meshHash.updateMeshInput": {
+      "default": "com.live2d.util.j.a",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "triangulation.editableMeshHelper": {
+      "default": "com.live2d.graphics3d.editableMesh.b"
+    },
+    "triangulation.hostEngine": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.h"
+    },
+    "triangulation.edgeList": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.j"
+    },
+    "triangulation.angleGuard": {
+      "default": "com.live2d.graphics3d.editableMesh.triangulation.r",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "check": {
+          "default": "a"
+        }
+      }
+    },
+    "triangulation.point2d": {
+      "default": "com.live2d.util.L",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "x": {
+          "default": "a"
+        },
+        "y": {
+          "default": "f",
+          "overrides": {
+            "5.0.00..5.1.03": null
+          }
+        }
+      }
+    },
+    "externalPsd.actionResult": {
+      "default": "com.live2d.util.aM",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
+    "externalPsd.windowFrame": {
+      "default": "com.live2d.ui.window.V"
+    },
+    "externalPsd.windowDialog": {
+      "default": "com.live2d.ui.window.E"
+    },
+    "externalPsd.windowModal": {
+      "default": "com.live2d.ui.window.m"
+    },
+    "externalPsd.actionBase": {
+      "default": "com.live2d.util.Q"
+    },
+    "externalPsd.importDialogOptionA": {
+      "default": "com.live2d.cubism.process.psd.a$a"
+    },
+    "externalPsd.importDialogOptionB": {
+      "default": "com.live2d.cubism.process.psd.a$b"
+    },
+    "externalPsd.psdImportProcessor": {
+      "default": "com.live2d.cubism.process.psd.e"
+    },
+    "externalPsd.psdImportTarget": {
+      "default": "com.live2d.cubism.process.psd.f"
+    },
+    "externalPsd.modelingUiHost": {
+      "default": "com.live2d.cubism.doc.modeling.ui.b"
+    },
+    "externalPsd.swingRadioControl": {
+      "default": "com.live2d.ui.swingImpl.q"
+    },
+    "externalPsd.swingButtonControl": {
+      "default": "com.live2d.ui.swingImpl.j"
+    },
+    "externalPsd.buttonControlState": {
+      "default": "com.live2d.ui.control.CButton$b"
+    },
+    "externalPsd.appUiDialog": {
+      "default": "com.live2d.cubism.appCtrlImpl.ui.e.a"
+    },
+    "externalPsd.appController": {
+      "default": "com.live2d.cubism.appCtrlImpl.O"
+    },
+    "externalPsd.targetVersionOption": {
+      "default": "com.live2d.cubism.CETargetVersion$a"
+    },
+    "externalPsd.localizer": {
+      "default": "b.c",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      }
+    },
+    "externalPsd.treeTable": {
+      "default": "com.live2d.ui.treeTable.j",
+      "fields": {
+        "treeModel": {
+          "default": "a",
+          "overrides": {
+            "5.3.03..5.3.05": null
+          }
+        },
+        "tree": {
+          "default": "b",
+          "overrides": {
+            "5.3.03..5.3.05": null
+          }
+        }
+      }
+    },
+    "externalPsd.treeTableNodeA": {
+      "default": "com.live2d.ui.treeTable.a"
+    },
+    "externalPsd.treeTableNodeB": {
+      "default": "com.live2d.ui.treeTable.b"
+    },
+    "externalPsd.treeTableNodeC": {
+      "default": "com.live2d.ui.treeTable.c"
+    },
+    "externalPsd.partsTreeTableNodeA": {
+      "default": "com.live2d.cubism.view.palette.parts.CPartsTreeTable.a"
+    },
+    "externalPsd.partsTreeTableNodeB": {
+      "default": "com.live2d.cubism.view.palette.parts.CPartsTreeTable.b"
+    },
+    "externalPsd.deformerTreeTableNodeA": {
+      "default": "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable.a"
+    },
+    "warpSymmetry.contextComponent": {
+      "default": "com.live2d.cubism.view.context.bH"
+    },
+    "warpSymmetry.selectionSpace": {
+      "default": "com.live2d.doc.selection.d",
+      "fields": {
+        "companion": {
+          "default": "b"
+        }
+      }
+    },
+    "protectedExport.dialogOwner": {
+      "default": "com.live2d.cubism.doc.model.exporter.e"
+    },
+    "protectedExport.optionsPeer": {
+      "default": "com.live2d.ui.swingImpl.u"
+    },
+    "protectedExport.ioMarker": {
+      "default": "com.live2d.cubism.doc.model.io.b.c"
+    },
+    "protectedExport.textureRelinker": {
+      "default": "com.live2d.cubism.doc.model.texture.r",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      }
+    },
+    "protectedExport.artMeshCollector": {
+      "default": "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshHandler$c"
+    },
+    "protectedExport.docCacheHandle": {
+      "default": "com.live2d.cubism.doc.a.b.a"
+    },
+    "protectedExport.docCacheOwner": {
+      "default": "com.live2d.cubism.doc.a.e",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      }
+    },
+    "editor.announcementDialog": {
+      "default": "com.live2d.cubism.appCtrlImpl.ui.dialog.a",
+      "fields": {
+        "stage": {
+          "default": "d"
+        }
+      }
+    },
+    "editor.uuConfig": {
+      "default": "com.live2d.util.UUConfig",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "write": {
+          "default": "b"
+        }
+      }
+    },
+    "editor.appMain": {
+      "default": "com.live2d.cubism.CECubismEditorApp",
+      "fields": {
+        "instance": {
+          "default": "a"
+        }
+      },
+      "methods": {
+        "startup": {
+          "default": "a"
+        }
+      }
+    },
+    "editor.uiEventMouse": {
+      "default": "com.live2d.ui.event.m"
+    },
+    "editor.uiEventDrag": {
+      "default": "com.live2d.ui.event.l",
+      "methods": {
+        "drag": {
+          "default": "a"
+        },
+        "release": {
+          "default": "b"
+        }
+      }
     }
   }
 }

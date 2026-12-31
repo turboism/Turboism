@@ -676,6 +676,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 ### 0.68.49
 
 - モデリングビューのソロモード操作ツール（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）と読み取り専用リソース `turboism://active/modeling/solo`（Cubism 5.3.00+ のソロ不透明度・カラー表示制御を含む）を追加しました。
+- 単一の UI スレッドスナップショットで最大 32 個の対象読み取り専用ツールと後方 `$ref` 解決を原子的に実行するツール（`turboism.transaction.read_batch`）を追加し、`turboism.render.pick` を矩形領域のヒットテストと任意の分離ポーズオーバーライドに対応させました。
 
 ### 0.68.48
 

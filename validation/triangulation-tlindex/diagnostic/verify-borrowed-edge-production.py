@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Execute compiled production borrowed-edge weave with owned eligibility; no live admission claim."""
+
 import argparse
 import hashlib
 import json
@@ -10,7 +11,7 @@ import shutil
 import subprocess
 
 
-WRAPPER = r'''import java.lang.reflect.*;
+WRAPPER = r"""import java.lang.reflect.*;
 import java.security.*;
 import java.util.*;
 import org.objectweb.asm.*;
@@ -71,82 +72,131 @@ final class BorrowedEdgeBytecodePrototype {
   return out.toByteArray();
  }
 }
-'''
+"""
 
 
 def sha(path):
-    with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for profile in ('5203', '5302', '5303'):
-        parser.add_argument('--jar-' + profile, required=True, type=Path)
-    parser.add_argument('--runtime-classes', required=True, type=Path)
-    parser.add_argument('--output', required=True, type=Path)
+    for profile in ("5203", "5302", "5303"):
+        parser.add_argument("--jar-" + profile, required=True, type=Path)
+    parser.add_argument("--runtime-classes", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     root = Path.cwd()
-    authority = root / 'runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java'
-    preparation = root / 'runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java'
-    jars = {profile: getattr(args, 'jar_' + profile).resolve() for profile in ('5203', '5302', '5303')}
+    authority = (
+        root / "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java"
+    )
+    preparation = (
+        root
+        / "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java"
+    )
+    jars = {
+        profile: getattr(args, "jar_" + profile).resolve() for profile in ("5203", "5302", "5303")
+    }
     # Production admits the Kotlin JAR by presence inside the reviewed host directory;
     # the internal SHA-256 pin was removed. Record the observed digest instead.
     kotlin_sha = None
     for profile, jar in jars.items():
-        name = {'5203': 'CUBISM_5_2_03', '5302': 'CUBISM_5_3_02', '5303': 'CUBISM_5_3_03'}[profile]
-        match = re.search(r'\b' + name + r'\s*=\s*new HostArtifactDigest\(([\d_]+)L,\s*"([a-f0-9]{64})"\)', authority.read_text())
-        if not match or jar.stat().st_size != int(match[1].replace('_', '')) or sha(jar) != match[2]:
-            raise ValueError('official artifact mismatch ' + profile)
-        observed = sha(jar.parent / 'kotlin-stdlib-1.7.21.jar')
+        name = {"5203": "CUBISM_5_2_03", "5302": "CUBISM_5_3_02", "5303": "CUBISM_5_3_03"}[profile]
+        match = re.search(
+            r"\b" + name + r'\s*=\s*new HostArtifactDigest\(([\d_]+)L,\s*"([a-f0-9]{64})"\)',
+            authority.read_text(),
+        )
+        if (
+            not match
+            or jar.stat().st_size != int(match[1].replace("_", ""))
+            or sha(jar) != match[2]
+        ):
+            raise ValueError("official artifact mismatch " + profile)
+        observed = sha(jar.parent / "kotlin-stdlib-1.7.21.jar")
         if kotlin_sha is None:
             kotlin_sha = observed
         elif observed != kotlin_sha:
-            raise ValueError('Kotlin artifact mismatch ' + profile)
+            raise ValueError("Kotlin artifact mismatch " + profile)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    sources = output / 'sources'
+    sources = output / "sources"
     sources.mkdir()
-    classes = output / 'classes'
+    classes = output / "classes"
     classes.mkdir()
     base = Path(__file__).resolve().parent
-    for name in ('BorrowedEdgeBytecodePrototype.java', 'BorrowedEdgeNativeSelfCheck.java'):
+    for name in ("BorrowedEdgeBytecodePrototype.java", "BorrowedEdgeNativeSelfCheck.java"):
         shutil.copy2(base / name, sources / name)
-    cache = Path.home() / '.gradle/caches/modules-2/files-2.1/org.ow2.asm'
-    asm = next((cache / 'asm/9.7.1').glob('*/*.jar'))
-    tree = next((cache / 'asm-tree/9.7.1').glob('*/*.jar'))
+    cache = Path.home() / ".gradle/caches/modules-2/files-2.1/org.ow2.asm"
+    asm = next((cache / "asm/9.7.1").glob("*/*.jar"))
+    tree = next((cache / "asm-tree/9.7.1").glob("*/*.jar"))
     runtime = args.runtime_classes.resolve()
     cp = os.pathsep.join(map(str, (runtime, asm, tree)))
-    (sources / 'BorrowedEdgeBytecodePrototype.java').write_text(WRAPPER)
-    compiled = ['javac', '--release', '17', '-Xlint:all', '-Werror', '-cp', cp,
-                '-d', str(classes), *map(str, sorted(sources.glob('*.java')))]
+    (sources / "BorrowedEdgeBytecodePrototype.java").write_text(WRAPPER)
+    compiled = [
+        "javac",
+        "--release",
+        "17",
+        "-Xlint:all",
+        "-Werror",
+        "-cp",
+        cp,
+        "-d",
+        str(classes),
+        *map(str, sorted(sources.glob("*.java"))),
+    ]
     run = subprocess.run(compiled, text=True, capture_output=True, timeout=60)
-    (output / 'compile.txt').write_text(run.stdout + run.stderr)
+    (output / "compile.txt").write_text(run.stdout + run.stderr)
     if run.returncode:
         raise ValueError(run.stdout + run.stderr)
-    argv = ['java', '-Djava.awt.headless=true', '-Xverify:all', '-cp', str(classes) + os.pathsep + cp,
-            'BorrowedEdgeNativeSelfCheck', *map(str, jars.values())]
+    argv = [
+        "java",
+        "-Djava.awt.headless=true",
+        "-Xverify:all",
+        "-cp",
+        str(classes) + os.pathsep + cp,
+        "BorrowedEdgeNativeSelfCheck",
+        *map(str, jars.values()),
+    ]
     env = dict(os.environ)
-    for key in ('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'):
+    for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"):
         env.pop(key, None)
     run = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=180)
-    (output / 'native.txt').write_text(run.stdout + run.stderr)
-    passed = run.returncode == 0 and 'FULL_BORROWED_NATIVE_FINISHED' in run.stdout
+    (output / "native.txt").write_text(run.stdout + run.stderr)
+    passed = run.returncode == 0 and "FULL_BORROWED_NATIVE_FINISHED" in run.stdout
     pins = {}
-    for path in [authority, preparation, Path(__file__).resolve(), asm, tree,
-                 *[base / name for name in ('BorrowedEdgeBytecodePrototype.java', 'BorrowedEdgeNativeSelfCheck.java')],
-                 *sources.glob('*.java'), *classes.rglob('*.class'), *jars.values(),
-                 *[p.parent / 'kotlin-stdlib-1.7.21.jar' for p in jars.values()],
-                 output / 'compile.txt', output / 'native.txt',
-                 *runtime.glob('dev/turboism/adapter/cubism/mesh/TriangulationBorrowedEdgePatcher*.class')]:
+    for path in [
+        authority,
+        preparation,
+        Path(__file__).resolve(),
+        asm,
+        tree,
+        *[
+            base / name
+            for name in ("BorrowedEdgeBytecodePrototype.java", "BorrowedEdgeNativeSelfCheck.java")
+        ],
+        *sources.glob("*.java"),
+        *classes.rglob("*.class"),
+        *jars.values(),
+        *[p.parent / "kotlin-stdlib-1.7.21.jar" for p in jars.values()],
+        output / "compile.txt",
+        output / "native.txt",
+        *runtime.glob("dev/turboism/adapter/cubism/mesh/TriangulationBorrowedEdgePatcher*.class"),
+    ]:
         pins[str(path)] = sha(path)
-    report = {'scope': 'COMPILED_PRODUCTION_PATCHER_OWNED_ELIGIBILITY_NO_ADMISSION_OR_HOST_CLAIM',
-              'passed': passed, 'exit': run.returncode, 'compile': compiled, 'argv': argv, 'pins': pins}
-    (output / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
-    print(run.stdout + run.stderr, end='')
+    report = {
+        "scope": "COMPILED_PRODUCTION_PATCHER_OWNED_ELIGIBILITY_NO_ADMISSION_OR_HOST_CLAIM",
+        "passed": passed,
+        "exit": run.returncode,
+        "compile": compiled,
+        "argv": argv,
+        "pins": pins,
+    }
+    (output / "review.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(run.stdout + run.stderr, end="")
     if not passed:
-        raise ValueError('owned complete method controls failed')
+        raise ValueError("owned complete method controls failed")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
