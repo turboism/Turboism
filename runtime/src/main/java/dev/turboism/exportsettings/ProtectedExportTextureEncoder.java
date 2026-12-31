@@ -1,6 +1,6 @@
 package dev.turboism.exportsettings;
 
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;

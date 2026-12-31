@@ -100,7 +100,7 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             final EditorModelGuard modelGuard,
             final EditorObjectBindingReadAccess bindingReads,
             final EditorAuthoringWriter authoringWriter,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.bindingReads = Objects.requireNonNull(bindingReads, "bindingReads");
@@ -359,17 +359,16 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     @Override
     Object resolveReferenceTargetGuid(final Object modelSource, final ModelObjectReference ref) {
-        final String collectionAlias =
+        final var collectionMethod =
                 switch (ref.kind()) {
-                    case PART -> "cubism.editor-model.model-source.parts";
-                    case ART_MESH -> "cubism.editor-model.model-source.all-art-meshes";
-                    case WARP_DEFORMER, ROTATION_DEFORMER -> "cubism.editor-model.model-source.all-deformers";
-                    case ALIAS -> "cubism.editor-model.model-source.all-aliases";
+                    case PART -> handles().modelSourceParts();
+                    case ART_MESH -> handles().modelSourceAllArtMeshes();
+                    case WARP_DEFORMER, ROTATION_DEFORMER -> handles().modelSourceAllDeformers();
+                    case ALIAS -> handles().modelSourceAllAliases();
                     case GLUE, ART_PATH ->
                         throw new IllegalArgumentException("Unsupported Alias reference target kind: " + ref.kind());
                 };
-        for (final Object candidate :
-                list(handles().methodByAlias(collectionAlias).invoke(modelSource), "reference candidates")) {
+        for (final Object candidate : list(collectionMethod.invoke(modelSource), "reference candidates")) {
             final Object idObj = handles().parameterControllableSourceId().invoke(candidate);
             final String idText = text(handles().idValue().invoke(idObj), "object ID");
             if (idText.equals(ref.id())) {
@@ -382,11 +381,10 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
     @Override
     Optional<ModelObjectReference> resolveModelObjectByGuid(final Object modelSource, final String targetGuid) {
         for (final var entry : List.of(
-                Map.entry("cubism.editor-model.model-source.parts", ModelObjectKind.PART),
-                Map.entry("cubism.editor-model.model-source.all-art-meshes", ModelObjectKind.ART_MESH),
-                Map.entry("cubism.editor-model.model-source.all-aliases", ModelObjectKind.ALIAS))) {
-            for (final Object candidate :
-                    list(handles().methodByAlias(entry.getKey()).invoke(modelSource), "objects")) {
+                Map.entry(handles().modelSourceParts(), ModelObjectKind.PART),
+                Map.entry(handles().modelSourceAllArtMeshes(), ModelObjectKind.ART_MESH),
+                Map.entry(handles().modelSourceAllAliases(), ModelObjectKind.ALIAS))) {
+            for (final Object candidate : list(entry.getKey().invoke(modelSource), "objects")) {
                 final String g = guid(invoke("cubism.editor-model.art-mesh-source.guid", candidate));
                 if (targetGuid.equals(g)) {
                     final Object idObj =
@@ -490,7 +488,8 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     @Override
     Object resolveHostEnum(final String valuesAlias, final String enumName, final String label) {
-        final Object raw = handles().staticMethodByAlias(valuesAlias).invokeStatic();
+        final Object raw =
+                EditorObjectCallSiteRouting.staticMethod(handles(), valuesAlias).invokeStatic();
         if (raw instanceof Object[] constants) {
             for (final Object constant : constants) {
                 if (constant instanceof Enum<?> e && e.name().equals(enumName)) {
@@ -588,7 +587,8 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     @Override
     Object invoke(final String alias, final Object target, final Object... arguments) {
-        return handles().methodByAlias(alias).invoke(Objects.requireNonNull(target, alias), arguments);
+        return EditorObjectCallSiteRouting.method(handles(), alias)
+                .invoke(Objects.requireNonNull(target, alias), arguments);
     }
 
     @Override

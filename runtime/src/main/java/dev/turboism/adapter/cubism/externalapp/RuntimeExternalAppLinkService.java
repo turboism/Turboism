@@ -3,9 +3,12 @@ package dev.turboism.adapter.cubism.externalapp;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest;
 import dev.turboism.mapping.verification.IntegrationExternalAppAliases;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Descriptor;
@@ -27,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -39,6 +43,15 @@ import java.util.function.Supplier;
  * or subsequently registered host callback chain through {@link ExternalAppCallbackBridge}.</p>
  */
 public final class RuntimeExternalAppLinkService implements ExternalAppLinkService, AutoCloseable {
+
+    private static final CallSiteScope<GeneratedExternalAppLinkCallSites> EXTERNAL_CALL_SITES = new CallSiteScope<>(
+            GeneratedExternalAppLinkCallSites::bind,
+            GeneratedExternalAppLinkCallSites::isClosed,
+            GeneratedExternalAppLinkCallSites::close);
+    private static final CallSiteScope<GeneratedExternalAppConfigCallSites> CONFIG_CALL_SITES = new CallSiteScope<>(
+            GeneratedExternalAppConfigCallSites::bind,
+            GeneratedExternalAppConfigCallSites::isClosed,
+            GeneratedExternalAppConfigCallSites::close);
 
     private static final String DIAGNOSTIC_COMPONENT = "external-app-link";
     private static final String UNAVAILABLE_REASON =
@@ -146,7 +159,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                 return false;
             }
             final Object instance = resolveServerInstance();
-            final Object existing = externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
+            final Object existing = extField(h -> h.externalAppCallbackField(), instance);
             this.previousHostCallback = existing;
             final Object proxy = externalResolver.createFunctionalArgumentProxy(
                     IntegrationExternalAppAliases.SET_CALLBACK, 0, ignored -> {
@@ -167,7 +180,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             this.callbackInterceptor = interceptor;
             ExternalAppCallbackBridge.register(interceptor);
             try {
-                externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, proxy);
+                callExt(h -> h.externalAppSetCallback(), instance, proxy);
             } catch (RuntimeException | Error failure) {
                 ExternalAppCallbackBridge.unregister(interceptor);
                 this.callbackInterceptor = null;
@@ -217,10 +230,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                 if (proxy == null || instance == null || !isAuthorized()) {
                     return;
                 }
-                final Object current =
-                        externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
+                final Object current = extField(h -> h.externalAppCallbackField(), instance);
                 if (current == proxy) {
-                    externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, previous);
+                    callExt(h -> h.externalAppSetCallback(), instance, previous);
                 }
             } catch (RuntimeException ignored) {
                 // Best-effort restore during host disconnect or shutdown.
@@ -241,9 +253,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             return ExternalAppLinkStatus.unavailable();
         }
         final Object instance = resolveServerInstance();
-        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-        final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-        final boolean allowRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final boolean connected = (Boolean) callExt(h -> h.externalAppConnected(), instance);
+        final int port = (Integer) callExt(h -> h.externalAppGetPort(), instance);
+        final boolean allowRemote = (Boolean) callExtStatic(h -> h.externalAppGetRemote());
         final int sessionCount = readSessionsInternal(instance).size();
         return new ExternalAppLinkStatus(
                 true, connected, port, allowRemote, sessionCount, externalResolver.admittedCubismVersion());
@@ -312,13 +324,11 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         if (!isAuthorized()) {
             return ExternalAppAuthState.unavailable(UNAVAILABLE_REASON);
         }
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
-        final boolean known =
-                (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_EXISTS, authManager, token);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
+        final boolean known = (Boolean) callExt(h -> h.externalAppAuthExists(), authManager, token);
         final boolean authorized = isV2Auth()
-                ? (Boolean)
-                        externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_V2, authManager, token, origin)
-                : (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_V1, authManager, token);
+                ? (Boolean) callExt(h -> h.externalAppAuthGetV2(), authManager, token, origin)
+                : (Boolean) callExt(h -> h.externalAppAuthGetV1(), authManager, token);
         return new ExternalAppAuthState(true, known, authorized, "");
     }
 
@@ -382,25 +392,24 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppOperationResult executeStartHost(final ExternalAppLinkConfig config) {
-        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        final Object manager = extStaticField(h -> h.externalAppManager());
+        final Object instance = callExt(h -> h.externalAppInstance(), manager);
+        final boolean connected = (Boolean) callExt(h -> h.externalAppConnected(), instance);
         if (connected) {
             return new ExternalAppOperationResult(
                     Status.ALREADY_CONNECTED,
                     "External-application WebSocket server is already running.",
                     statusOf(instance));
         }
-        final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-        final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
-        final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+        final int oldPort = (Integer) callExt(h -> h.externalAppGetPort(), instance);
+        final boolean oldRemote = (Boolean) callExtStatic(h -> h.externalAppGetRemote());
+        final Object companion = extStaticField(h -> h.externalAppCompanion());
         final ConfigState configState = readRemoteConfigIfSupported();
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
-            externalResolver.invoke(
-                    IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+            callExt(h -> h.externalAppSetPort(), instance, config.port());
+            callExt(h -> h.externalAppSetRemote(), companion, config.allowRemoteConnections());
             writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
-            externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            callExt(h -> h.externalAppStart(), instance);
             return new ExternalAppOperationResult(
                     Status.OK,
                     "External-application WebSocket server started on port " + config.port() + ".",
@@ -418,15 +427,15 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppOperationResult executeStopHost() {
-        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        final Object manager = extStaticField(h -> h.externalAppManager());
+        final Object instance = callExt(h -> h.externalAppInstance(), manager);
+        final boolean connected = (Boolean) callExt(h -> h.externalAppConnected(), instance);
         if (!connected) {
             return new ExternalAppOperationResult(
                     Status.NOT_CONNECTED, "External-application WebSocket server is not running.", statusOf(instance));
         }
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+            callExt(h -> h.externalAppStop(), manager);
             return new ExternalAppOperationResult(
                     Status.OK, "External-application WebSocket server stopped.", statusOf(instance));
         } catch (RuntimeException failure) {
@@ -438,23 +447,21 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppOperationResult executeRestartHost(final ExternalAppLinkConfig config) {
-        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-        final boolean wasConnected =
-                (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-        final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-        final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
-        final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+        final Object manager = extStaticField(h -> h.externalAppManager());
+        final Object instance = callExt(h -> h.externalAppInstance(), manager);
+        final boolean wasConnected = (Boolean) callExt(h -> h.externalAppConnected(), instance);
+        final int oldPort = (Integer) callExt(h -> h.externalAppGetPort(), instance);
+        final boolean oldRemote = (Boolean) callExtStatic(h -> h.externalAppGetRemote());
+        final Object companion = extStaticField(h -> h.externalAppCompanion());
         final ConfigState configState = readRemoteConfigIfSupported();
         try {
             if (wasConnected) {
-                externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+                callExt(h -> h.externalAppStop(), manager);
             }
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
-            externalResolver.invoke(
-                    IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+            callExt(h -> h.externalAppSetPort(), instance, config.port());
+            callExt(h -> h.externalAppSetRemote(), companion, config.allowRemoteConnections());
             writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
-            externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            callExt(h -> h.externalAppStart(), instance);
             return new ExternalAppOperationResult(
                     Status.OK,
                     "External-application WebSocket server restarted on port " + config.port() + ".",
@@ -473,13 +480,12 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
 
     private ExternalAppOperationResult executeSetAuthHost(
             final String token, final String origin, final boolean authorized) {
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
         try {
             if (isV2Auth()) {
-                externalResolver.invoke(
-                        IntegrationExternalAppAliases.AUTH_SET_V2, authManager, token, origin, authorized);
+                callExt(h -> h.externalAppAuthSetV2(), authManager, token, origin, authorized);
             } else {
-                externalResolver.invoke(IntegrationExternalAppAliases.AUTH_SET_V1, authManager, token, authorized);
+                callExt(h -> h.externalAppAuthSetV1(), authManager, token, authorized);
             }
             return new ExternalAppOperationResult(
                     Status.OK,
@@ -501,9 +507,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppOperationResult executeSaveAuthHost() {
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_SAVE, authManager);
+            callExt(h -> h.externalAppAuthSave(), authManager);
             return new ExternalAppOperationResult(
                     Status.OK, "Saved external-application authorization table.", status());
         } catch (RuntimeException failure) {
@@ -515,9 +521,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private ExternalAppOperationResult executeClearOldAuthHost() {
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_CLEAR_OLD, authManager);
+            callExt(h -> h.externalAppAuthClearOld(), authManager);
             return new ExternalAppOperationResult(
                     Status.OK, "Cleared expired external-application authorization entries.", status());
         } catch (RuntimeException failure) {
@@ -533,9 +539,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                     "resetAuth requires Cubism 5.1.02 or later; clear() is not used as a fallback.",
                     status());
         }
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_RESET, authManager);
+            callExt(h -> h.externalAppAuthReset(), authManager);
             return new ExternalAppOperationResult(
                     Status.OK, "Reset external-application authorization table.", status());
         } catch (RuntimeException failure) {
@@ -680,12 +686,12 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         if (!isAuthorized()) {
             return List.of();
         }
-        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
-        final Object appData = externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_DATA, authManager);
+        final Object authManager = extStaticField(h -> h.externalAppAuthInstance());
+        final Object appData = callExt(h -> h.externalAppAuthGetData(), authManager);
         if (appData == null) {
             return List.of();
         }
-        final Object rawApps = externalResolver.invoke(IntegrationExternalAppAliases.AUTH_DATA_GET_APPS, appData);
+        final Object rawApps = callExt(h -> h.externalAppAuthDataGetApps(), appData);
         if (!(rawApps instanceof Map<?, ?> apps) || apps.isEmpty()) {
             return List.of();
         }
@@ -697,15 +703,10 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             if (memory == null) {
                 continue;
             }
-            final long accessTime =
-                    (Long) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_ACCESS_TIME, memory);
-            final boolean authorized =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_AUTHORIZED, memory);
-            final boolean unauthorized =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_UNAUTHORIZED, memory);
-            final String origin = hasOrigin
-                    ? stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_ORIGIN, memory))
-                    : "";
+            final long accessTime = (Long) callExt(h -> h.externalAppAuthEntryAccessTime(), memory);
+            final boolean authorized = (Boolean) callExt(h -> h.externalAppAuthEntryAuthorized(), memory);
+            final boolean unauthorized = (Boolean) callExt(h -> h.externalAppAuthEntryUnauthorized(), memory);
+            final String origin = hasOrigin ? stringOrEmpty(callExt(h -> h.externalAppAuthEntryOrigin(), memory)) : "";
             clients.add(new ExternalAppAuthorizedClient(
                     token, ExternalAppAuthorizedClient.maskToken(token), origin, authorized, unauthorized, accessTime));
         }
@@ -746,8 +747,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private Object resolveServerInstance() {
-        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-        return externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+        final Object manager = extStaticField(h -> h.externalAppManager());
+        return callExt(h -> h.externalAppInstance(), manager);
     }
 
     private ExternalAppLinkStatus statusOf(final Object instance) {
@@ -760,22 +761,22 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private boolean isServerConnected(final Object instance) {
-        return (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        return (Boolean) callExt(h -> h.externalAppConnected(), instance);
     }
 
     private int readServerPort(final Object instance) {
-        return (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+        return (Integer) callExt(h -> h.externalAppGetPort(), instance);
     }
 
     private boolean readAllowRemote() {
-        return (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        return (Boolean) callExtStatic(h -> h.externalAppGetRemote());
     }
 
     private List<ExternalAppSessionSummary> readSessionsInternal(final Object instance) {
         if (!externalResolver.hasAlias(IntegrationExternalAppAliases.SESSIONS)) {
             return List.of();
         }
-        final Object raw = externalResolver.invoke(IntegrationExternalAppAliases.SESSIONS, instance);
+        final Object raw = callExt(h -> h.externalAppSessions(), instance);
         if (!(raw instanceof Collection<?> sessions) || sessions.isEmpty()) {
             return List.of();
         }
@@ -785,19 +786,12 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             if (session == null) {
                 continue;
             }
-            final String sessionId =
-                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_ID, session));
-            final String clientName =
-                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_NAME, session));
-            final String rawToken =
-                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_TOKEN, session));
-            final String origin = hasOrigin
-                    ? stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_ORIGIN, session))
-                    : "";
-            final boolean authorized =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.SESSION_AUTHORIZED, session);
-            final boolean connected =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.SESSION_CONNECTED, session);
+            final String sessionId = stringOrEmpty(callExt(h -> h.externalAppSessionId(), session));
+            final String clientName = stringOrEmpty(callExt(h -> h.externalAppSessionName(), session));
+            final String rawToken = stringOrEmpty(callExt(h -> h.externalAppSessionToken(), session));
+            final String origin = hasOrigin ? stringOrEmpty(callExt(h -> h.externalAppSessionOrigin(), session)) : "";
+            final boolean authorized = (Boolean) callExt(h -> h.externalAppSessionAuthorized(), session);
+            final boolean connected = (Boolean) callExt(h -> h.externalAppSessionConnected(), session);
             summaries.add(new ExternalAppSessionSummary(
                     sessionId,
                     clientName,
@@ -857,18 +851,18 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             final boolean restoreRunning) {
         Throwable failure = null;
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+            callExt(h -> h.externalAppStop(), manager);
         } catch (RuntimeException stopFailure) {
             // Continue restoring configuration even if stop reports already-stopped or fails.
             failure = stopFailure;
         }
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, oldPort);
+            callExt(h -> h.externalAppSetPort(), instance, oldPort);
         } catch (RuntimeException portFailure) {
             failure = failure == null ? portFailure : failure;
         }
         try {
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_REMOTE, companion, oldRemote);
+            callExt(h -> h.externalAppSetRemote(), companion, oldRemote);
         } catch (RuntimeException remoteFailure) {
             failure = failure == null ? remoteFailure : failure;
         }
@@ -879,7 +873,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
         if (restoreRunning) {
             try {
-                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+                callExt(h -> h.externalAppStart(), instance);
             } catch (RuntimeException startFailure) {
                 failure = failure == null ? startFailure : failure;
             }
@@ -910,7 +904,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private Object readRemoteConfigValue(final Object config) {
-        return configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
+        return CONFIG_CALL_SITES.call(
+                configResolver, GeneratedExternalAppConfigCallSites::configRead, config, REMOTE_CONFIG_KEY, false);
     }
 
     private ConfigState readRemoteConfigIfSupported() {
@@ -921,7 +916,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             return null;
         }
         try {
-            final Object config = configResolver.readStaticField(CONFIG_INSTANCE_ALIAS);
+            final Object config = CONFIG_CALL_SITES.getStaticField(
+                    configResolver, GeneratedExternalAppConfigCallSites::configInstance);
             final Object oldValue = readRemoteConfigValue(config);
             return new ConfigState(config, oldValue);
         } catch (RuntimeException ignored) {
@@ -933,7 +929,12 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         if (state == null || configResolver == null) {
             return;
         }
-        configResolver.invoke(CONFIG_WRITE_ALIAS, state.config(), REMOTE_CONFIG_KEY, value);
+        CONFIG_CALL_SITES.call(
+                configResolver,
+                GeneratedExternalAppConfigCallSites::configWrite,
+                state.config(),
+                REMOTE_CONFIG_KEY,
+                value);
     }
 
     private void dispatchStateChangedSafely() {
@@ -943,11 +944,9 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         try {
             final Object instance = resolveServerInstance();
             final List<ExternalAppSessionSummary> sessions = readSessionsInternal(instance);
-            final boolean connected =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-            final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-            final boolean allowRemote =
-                    (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+            final boolean connected = (Boolean) callExt(h -> h.externalAppConnected(), instance);
+            final int port = (Integer) callExt(h -> h.externalAppGetPort(), instance);
+            final boolean allowRemote = (Boolean) callExtStatic(h -> h.externalAppGetRemote());
             final ExternalAppLinkStatus snapshot = new ExternalAppLinkStatus(
                     true, connected, port, allowRemote, sessions.size(), externalResolver.admittedCubismVersion());
             eventPublisher.accept(new ExternalAppLinkStateChangedEvent(snapshot, sessions, clock.instant()));
@@ -978,5 +977,23 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
 
     private record RollbackOutcome(Throwable failure, boolean verified, String detail) {
         private static final RollbackOutcome VERIFIED = new RollbackOutcome(null, true, "");
+    }
+
+    private Object callExt(
+            Function<GeneratedExternalAppLinkCallSites, VerifiedMethodCallSite> fn, Object target, Object... args) {
+        return EXTERNAL_CALL_SITES.call(externalResolver, fn, target, args);
+    }
+
+    private Object callExtStatic(
+            Function<GeneratedExternalAppLinkCallSites, VerifiedMethodCallSite> fn, Object... args) {
+        return EXTERNAL_CALL_SITES.callStatic(externalResolver, fn, args);
+    }
+
+    private Object extField(Function<GeneratedExternalAppLinkCallSites, VerifiedFieldHandle> fn, Object target) {
+        return EXTERNAL_CALL_SITES.readField(externalResolver, fn, target);
+    }
+
+    private Object extStaticField(Function<GeneratedExternalAppLinkCallSites, VerifiedFieldHandle> fn) {
+        return EXTERNAL_CALL_SITES.getStaticField(externalResolver, fn);
     }
 }

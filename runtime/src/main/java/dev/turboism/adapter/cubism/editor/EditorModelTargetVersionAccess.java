@@ -23,7 +23,7 @@ final class EditorModelTargetVersionAccess implements AutoCloseable {
     private static final int IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS = 0;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
@@ -34,10 +34,10 @@ final class EditorModelTargetVersionAccess implements AutoCloseable {
     EditorModelTargetVersionAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 

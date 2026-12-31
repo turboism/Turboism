@@ -148,7 +148,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this(
                 resolver,
                 currentGuard,
@@ -170,8 +170,8 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
-            final EditorObjectCallSites sharedObjectCallSites,
-            final EditorCoreCallSites sharedCoreCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites,
+            final GeneratedEditorCoreCallSites sharedCoreCallSites) {
         this(
                 resolver,
                 currentGuard,
@@ -216,7 +216,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this(
                 resolver,
                 currentGuard,
@@ -239,15 +239,16 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
-            final EditorObjectCallSites sharedObjectCallSites,
-            final EditorCoreCallSites sharedCoreCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites,
+            final GeneratedEditorCoreCallSites sharedCoreCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsObjectCallSites = sharedObjectCallSites == null;
-        this.objectCallSites =
-                sharedObjectCallSites != null ? sharedObjectCallSites : EditorObjectCallSites.open(this.resolver);
+        this.objectCallSites = sharedObjectCallSites != null
+                ? sharedObjectCallSites
+                : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.ownsCoreCallSites = sharedCoreCallSites == null;
         this.coreCallSites =
-                sharedCoreCallSites != null ? sharedCoreCallSites : EditorCoreCallSites.open(this.resolver);
+                sharedCoreCallSites != null ? sharedCoreCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
         this.core = new EditorObjectReadCore(

@@ -31,13 +31,13 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
     }
 
     void append(VerifiedMemberResolver resolver, Object owner, Object page) {
-        EditorTextureCallSites.withHandles(resolver, handles -> {
+        EditorTextureAccessSupport.withHandles(resolver, handles -> {
             append(handles, owner, page);
             return null;
         });
     }
 
-    void append(EditorTextureCallSites handles, Object owner, Object page) {
+    void append(GeneratedEditorTextureCallSites handles, Object owner, Object page) {
         final var layers = (List<?>) handles.layeredImageChildren().invoke(page);
         if (layers.size() != SINGLE) throw new IllegalStateException(FAILURE);
         final Object child = layers.get(FIRST);

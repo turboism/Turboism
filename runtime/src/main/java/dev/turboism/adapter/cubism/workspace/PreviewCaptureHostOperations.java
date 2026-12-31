@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.workspace.PreviewCaptureHostBindings.Drawable
 import dev.turboism.adapter.cubism.workspace.PreviewCaptureHostBindings.GlReadbackBindings;
 import dev.turboism.adapter.cubism.workspace.PreviewCaptureHostBindings.HostTypeBindings;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.RecentPreviewAliases;
 import dev.turboism.mapping.verification.RecentPreviewVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -340,7 +339,8 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
      * fallback is applied by the caller).
      */
     static Component resolveCaptureComponent(final VerifiedMemberResolver panelResolver) {
-        final Object app = panelResolver.invokeStatic(RecentPreviewAliases.UI_PANEL_APP_CONTROLLER_INSTANCE);
+        final Object app = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.callStatic(
+                panelResolver, GeneratedWorkspacePanelCallSites::appControllerInstance);
         final Object completePack = invokeChainStep(
                 app,
                 app == null ? null : PreviewCaptureHostBindings.hostType(app.getClass()).appGetCompletePack,
@@ -742,7 +742,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             }
             if (--attemptsLeft > 0) {
                 // No sleep on the EDT: the next attempt runs on a later event-dispatch cycle.
-                SwingUtilities.invokeLater(this::attempt);
+                EdtDispatch.postDeferred("preview-capture-host-operations", this::attempt);
             } else {
                 diagnose("captureDrawable:readback-null-after-3 class=" + className(drawable));
                 finish(null);

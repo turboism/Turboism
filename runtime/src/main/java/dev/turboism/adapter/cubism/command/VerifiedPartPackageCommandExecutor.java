@@ -75,7 +75,8 @@ final class VerifiedPartPackageCommandExecutor {
         }
         final record PartPackageExportStage(EditorCommandResult earlyResult, Object exportData) {}
         final PartPackageExportStage staged = EdtDispatch.call(PART_PACKAGE_EXPORT_LABEL, () -> {
-            final Object app = ops.callSites(ops.resolver).appInstance().invokeStatic();
+            final Object app = CommandAppInstanceRouting.invokeAppInstance(
+                    ops.callSites(ops.resolver), ops.resolver, ops.appInstanceAlias);
             if (app == null) return new PartPackageExportStage(unavailable(command), null);
             final Object editMode = ops.callSites(ops.resolver)
                     .filePartPackageAppCurrentEditMode()
@@ -215,7 +216,8 @@ final class VerifiedPartPackageCommandExecutor {
             return rejected(command);
         }
         return EdtDispatch.call(PART_PACKAGE_IMPORT_LABEL, () -> {
-            final Object app = ops.callSites(ops.resolver).appInstance().invokeStatic();
+            final Object app = CommandAppInstanceRouting.invokeAppInstance(
+                    ops.callSites(ops.resolver), ops.resolver, ops.appInstanceAlias);
             if (app == null) return unavailable(command);
             final Object editMode = ops.callSites(ops.resolver)
                     .filePartPackageAppCurrentEditMode()

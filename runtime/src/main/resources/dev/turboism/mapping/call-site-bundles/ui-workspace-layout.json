@@ -1,0 +1,55 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.workspace.layout",
+  "className": "GeneratedWorkspaceLayoutCallSites",
+  "description": "Prebound call-site handles for workspace layout host provider.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.ui-panel.app-controller.instance",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.app-controller.main-frame",
+      "optional": true
+    },
+    "dockPaletteManager": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.dock.palette-manager",
+      "optional": true
+    },
+    "mainFrameDockManager": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.main-frame.dock-manager",
+      "optional": true
+    },
+    "paletteBoxPalettes": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.palette-box.palettes",
+      "optional": true
+    },
+    "paletteId": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.palette.id",
+      "optional": true
+    },
+    "paletteManagerCurrentWorkspace": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.palette-manager.current-workspace",
+      "optional": true
+    },
+    "rootComponent": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.root.component",
+      "optional": true
+    },
+    "workspaceRootContainer": {
+      "kind": "method",
+      "alias": "cubism.ui-panel.workspace.root-container",
+      "optional": true
+    }
+  }
+}

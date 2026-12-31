@@ -30,7 +30,7 @@ final class EditorRenderPixelsAccess implements AutoCloseable {
     private static final String IMAGE_CLASS_ALIAS = "cubism.editor-model.writable-image.class";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
 
@@ -41,10 +41,10 @@ final class EditorRenderPixelsAccess implements AutoCloseable {
     EditorRenderPixelsAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
@@ -199,7 +199,17 @@ final class EditorRenderPixelsAccess implements AutoCloseable {
     }
 
     private void requireInstance(final String classAlias, final Object value, final String message) {
-        if (!callSites.classByAlias(classAlias).isInstance(value)) {
+        if (!(switch (classAlias) {
+                    case "cubism.editor-model.color.class" -> callSites.colorClass();
+                    case "cubism.editor-model.image-canvas.class" -> callSites.imageCanvasClass();
+                    case "cubism.editor-model.label-color.class" -> callSites.labelColorClass();
+                    case "cubism.editor-model.parameter-set.class" -> callSites.parameterSetClass();
+                    case "cubism.editor-model.texture-input-model-image.class" ->
+                        callSites.textureInputModelImageClass();
+                    case "cubism.editor-model.writable-image.class" -> callSites.writableImageClass();
+                    default -> throw new IllegalArgumentException("Unknown render-pixels class alias: " + classAlias);
+                })
+                .isInstance(value)) {
             throw unavailable(message);
         }
     }

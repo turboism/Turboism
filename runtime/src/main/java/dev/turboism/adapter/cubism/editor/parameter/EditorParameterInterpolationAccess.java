@@ -50,7 +50,7 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
             "cubism.editor-model.extended-morph-setting.scale",
             "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorAuthoringWriter writer;
 
@@ -59,9 +59,12 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     }
 
     EditorParameterInterpolationAccess(
-            VerifiedMemberResolver resolver, EditorAuthoringWriter writer, EditorParameterCallSites sharedCallSites) {
+            VerifiedMemberResolver resolver,
+            EditorAuthoringWriter writer,
+            GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.writer = writer;
     }
@@ -1286,7 +1289,7 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     }
 
     private Object nativeType(ParameterInterpolation.Method method) {
-        return callSites.extendedTypeHandle(method).readStatic();
+        return BlendShapeCallSiteRouting.extendedTypeHandle(callSites, method).readStatic();
     }
 
     private void requireReadAuthorized() {
@@ -1390,11 +1393,8 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
         }
 
         void text(final String value) {
-            final int length = value.length();
-            integer(length);
-            for (int i = 0; i < length; i++) {
-                state = mix(state ^ value.charAt(i));
-            }
+            integer(value.length());
+            for (int i = 0; i < value.length(); i++) state = mix(state ^ value.charAt(i));
         }
 
         long finish() {

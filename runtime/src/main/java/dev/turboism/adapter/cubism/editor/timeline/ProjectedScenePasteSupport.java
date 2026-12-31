@@ -471,8 +471,8 @@ final class ProjectedScenePasteSupport {
             return trackCache.get(paramId);
         }
         if (!core.handles().trackCurve().hasTrackModelModel()
-                || core.handles().pasteParameter().modelSourceParameterSourceSet == null
-                || core.handles().pasteParameter().parameterSourceSetGetById == null) {
+                || !core.handles().pasteParameter().hasModelSourceParameterSourceSet()
+                || !core.handles().pasteParameter().hasParameterSourceSetGetById()) {
             trackCache.put(paramId, null);
             return null;
         }
@@ -482,7 +482,7 @@ final class ProjectedScenePasteSupport {
             return null;
         }
         final Object paramSet =
-                core.handles().pasteParameter().modelSourceParameterSourceSet.invoke(modelSource);
+                core.handles().pasteParameter().modelSourceParameterSourceSet().invoke(modelSource);
         if (paramSet == null) {
             trackCache.put(paramId, null);
             return null;
@@ -490,19 +490,19 @@ final class ProjectedScenePasteSupport {
         final Object paramIdObj =
                 core.handles().pasteParameter().parameterIdCreate().construct(paramId);
         final Object paramSource =
-                core.handles().pasteParameter().parameterSourceSetGetById.invoke(paramSet, paramIdObj);
+                core.handles().pasteParameter().parameterSourceSetGetById().invoke(paramSet, paramIdObj);
         trackCache.put(paramId, paramSource);
         return paramSource;
     }
 
     private double[] readAttrRange(final ProjectedAttribute pa) {
         if (pa.kind() != AnimationAttributeKind.FLOAT
-                || core.handles().pasteParameter().attrFRangeMin == null
-                || core.handles().pasteParameter().attrFRangeMax == null) {
+                || !core.handles().pasteParameter().hasAttrFRangeMin()
+                || !core.handles().pasteParameter().hasAttrFRangeMax()) {
             return null;
         }
-        final Object minObj = core.handles().pasteParameter().attrFRangeMin.invoke(pa.nativeAttribute());
-        final Object maxObj = core.handles().pasteParameter().attrFRangeMax.invoke(pa.nativeAttribute());
+        final Object minObj = core.handles().pasteParameter().attrFRangeMin().invoke(pa.nativeAttribute());
+        final Object maxObj = core.handles().pasteParameter().attrFRangeMax().invoke(pa.nativeAttribute());
         if (minObj instanceof Number minN && maxObj instanceof Number maxN) {
             final double min = minN.doubleValue();
             final double max = maxN.doubleValue();
@@ -514,14 +514,14 @@ final class ProjectedScenePasteSupport {
     }
 
     private double[] readParameterSourceRange(final Object paramSource) {
-        if (core.handles().pasteParameter().parameterSourceMinimum == null
-                || core.handles().pasteParameter().parameterSourceMaximum == null) {
+        if (!core.handles().pasteParameter().hasParameterSourceMinimum()
+                || !core.handles().pasteParameter().hasParameterSourceMaximum()) {
             return null;
         }
         final Object minObj =
-                core.handles().pasteParameter().parameterSourceMinimum.invoke(paramSource);
+                core.handles().pasteParameter().parameterSourceMinimum().invoke(paramSource);
         final Object maxObj =
-                core.handles().pasteParameter().parameterSourceMaximum.invoke(paramSource);
+                core.handles().pasteParameter().parameterSourceMaximum().invoke(paramSource);
         if (minObj instanceof Number minN && maxObj instanceof Number maxN) {
             final double min = minN.doubleValue();
             final double max = maxN.doubleValue();

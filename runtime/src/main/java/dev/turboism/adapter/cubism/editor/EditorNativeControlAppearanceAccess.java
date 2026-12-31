@@ -38,7 +38,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
     private static final String ACTION_NAME = "Turboism: Set Native Label Color";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final Supplier<BoundModel> currentBinding;
     private final EditorAuthoringWriter authoringWriter;
@@ -60,10 +60,10 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             final VerifiedMemberResolver resolver,
             final Supplier<BoundModel> currentBinding,
             final EditorAuthoringWriter authoringWriter,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.currentBinding = Objects.requireNonNull(currentBinding, "currentBinding");
         this.authoringWriter = authoringWriter;
     }

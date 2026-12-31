@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.core;
 
 import dev.turboism.adapter.cubism.core.composition.GeneratedCorePartialUpdateCallSites;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
 import dev.turboism.mapping.verification.selector.OwnedMocSelectorContract;
 import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
@@ -11,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Admits an exact-profile Core provider from an already verified resolver.
@@ -19,6 +23,11 @@ import java.util.Set;
  * an independently reviewed, digest-pinned Core resolver factory is available.</p>
  */
 public final class CorePublicApiProviderFactory {
+
+    private static final CallSiteScope<GeneratedCoreProviderCallSites> PROVIDER_CALL_SITES = new CallSiteScope<>(
+            GeneratedCoreProviderCallSites::bind,
+            GeneratedCoreProviderCallSites::isClosed,
+            GeneratedCoreProviderCallSites::close);
 
     private CorePublicApiProviderFactory() {}
 
@@ -105,38 +114,40 @@ public final class CorePublicApiProviderFactory {
     private static CoreProviderResult<CoreRuntimeVersion> probeVersion(
             final VerifiedMemberResolver resolver, final CoreVersionExpectation expectation) {
         try {
-            final Object rawVersion = resolver.invokeStatic(CorePublicApiSelectorContract.GET_VERSION);
-            if (!resolver.isInstance(CorePublicApiSelectorContract.CORE_VERSION_CLASS, rawVersion)) {
-                return failed(
-                        CoreProviderFailure.Code.INVALID_VERSION, "Core version probe returned an invalid value.");
-            }
+            return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                final Object rawVersion = sites.getVersion().invokeStatic();
+                if (!sites.coreVersionClass().isInstance(rawVersion)) {
+                    return failed(
+                            CoreProviderFailure.Code.INVALID_VERSION, "Core version probe returned an invalid value.");
+                }
 
-            final Object major = resolver.invoke(CorePublicApiSelectorContract.GET_MAJOR, rawVersion);
-            final Object minor = resolver.invoke(CorePublicApiSelectorContract.GET_MINOR, rawVersion);
-            final Object patch = resolver.invoke(CorePublicApiSelectorContract.GET_PATCH, rawVersion);
-            if (!(major instanceof Integer majorValue)
-                    || !(minor instanceof Integer minorValue)
-                    || !(patch instanceof Integer patchValue)) {
-                return failed(
-                        CoreProviderFailure.Code.INVALID_VERSION,
-                        "Core version components have an invalid representation.");
-            }
+                final Object major = sites.getMajor().invoke(rawVersion);
+                final Object minor = sites.getMinor().invoke(rawVersion);
+                final Object patch = sites.getPatch().invoke(rawVersion);
+                if (!(major instanceof Integer majorValue)
+                        || !(minor instanceof Integer minorValue)
+                        || !(patch instanceof Integer patchValue)) {
+                    return failed(
+                            CoreProviderFailure.Code.INVALID_VERSION,
+                            "Core version components have an invalid representation.");
+                }
 
-            final CoreRuntimeVersion actual;
-            try {
-                actual = new CoreRuntimeVersion(majorValue, minorValue, patchValue);
-            } catch (IllegalArgumentException exception) {
-                return failed(
-                        CoreProviderFailure.Code.INVALID_VERSION,
-                        "Core version components are outside the accepted domain.");
-            }
-            if (!expectation.matches(actual)) {
-                return failed(
-                        CoreProviderFailure.Code.VERSION_MISMATCH,
-                        "Core runtime version " + actual + " does not match reviewed expectation "
-                                + expectation.exactVersion() + ".");
-            }
-            return CoreProviderResult.success(actual);
+                final CoreRuntimeVersion actual;
+                try {
+                    actual = new CoreRuntimeVersion(majorValue, minorValue, patchValue);
+                } catch (IllegalArgumentException exception) {
+                    return failed(
+                            CoreProviderFailure.Code.INVALID_VERSION,
+                            "Core version components are outside the accepted domain.");
+                }
+                if (!expectation.matches(actual)) {
+                    return failed(
+                            CoreProviderFailure.Code.VERSION_MISMATCH,
+                            "Core runtime version " + actual + " does not match reviewed expectation "
+                                    + expectation.exactVersion() + ".");
+                }
+                return CoreProviderResult.success(actual);
+            });
         } catch (VerifiedAccessException exception) {
             if (exception.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
                 return failed(
@@ -222,13 +233,13 @@ public final class CorePublicApiProviderFactory {
 
         @Override
         public CoreProviderResult<Integer> latestMocVersion() {
-            return invokeScalar(CorePublicApiSelectorContract.GET_LATEST_MOC_VERSION, Integer.class);
+            return invokeScalar(GeneratedCoreProviderCallSites::getLatestMocVersion, Integer.class);
         }
 
         @Override
         public CoreProviderResult<Integer> mocVersion(final byte[] bytes) {
             return invokeScalar(
-                    CorePublicApiSelectorContract.GET_MOC_VERSION,
+                    GeneratedCoreProviderCallSites::getMocVersion,
                     Integer.class,
                     Objects.requireNonNull(bytes, "bytes"));
         }
@@ -236,7 +247,7 @@ public final class CorePublicApiProviderFactory {
         @Override
         public CoreProviderResult<Boolean> hasMocConsistency(final byte[] bytes) {
             return invokeScalar(
-                    CorePublicApiSelectorContract.HAS_MOC_CONSISTENCY,
+                    GeneratedCoreProviderCallSites::hasMocConsistency,
                     Boolean.class,
                     Objects.requireNonNull(bytes, "bytes"));
         }
@@ -245,25 +256,24 @@ public final class CorePublicApiProviderFactory {
         public CoreProviderResult<Integer> mocVersionOfModel(final Object model) {
             Objects.requireNonNull(model, "model");
             if (!resolver.authorizesFeature(
-                    dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.ADAPTER_SLICE_ID,
-                    dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.CAPABILITY_ID,
-                    dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.REQUIRED_ALIASES)) {
+                    CoreMocInfoSelectorContract.ADAPTER_SLICE_ID,
+                    CoreMocInfoSelectorContract.CAPABILITY_ID,
+                    CoreMocInfoSelectorContract.REQUIRED_ALIASES)) {
                 return failed(
                         CoreProviderFailure.Code.ADAPTER_UNAVAILABLE,
                         "Core MOC metadata selectors are not admitted for this artifact profile.");
             }
-            try {
-                final Object moc = resolver.invoke(
-                        dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.MODEL_GET_MOC, model);
-                if (!resolver.isInstance(
-                        dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.MOC_CLASS, moc)) {
+            try (VerifiedMethodCallSite getMoc = resolver.bind(CoreMocInfoSelectorContract.MODEL_GET_MOC);
+                    VerifiedClassCheck mocClass = resolver.bindClass(CoreMocInfoSelectorContract.MOC_CLASS);
+                    VerifiedMethodCallSite getMocVersion =
+                            resolver.bind(CoreMocInfoSelectorContract.MOC_GET_MOC_VERSION)) {
+                final Object moc = getMoc.invoke(model);
+                if (!mocClass.isInstance(moc)) {
                     return failed(
                             CoreProviderFailure.Code.INVALID_STRUCTURE,
                             "Borrowed Core model returned an invalid MOC instance.");
                 }
-                final Object version = resolver.invoke(
-                        dev.turboism.mapping.verification.selector.CoreMocInfoSelectorContract.MOC_GET_MOC_VERSION,
-                        moc);
+                final Object version = getMocVersion.invoke(moc);
                 if (!(version instanceof Integer value)) {
                     return failed(
                             CoreProviderFailure.Code.INVALID_STRUCTURE,
@@ -288,13 +298,15 @@ public final class CorePublicApiProviderFactory {
                 return ownedMocUnavailable();
             }
             try {
-                final Object moc = resolver.invokeStatic(OwnedMocSelectorContract.MOC_INSTANTIATE, bytes.clone());
-                if (!resolver.isInstance(OwnedMocSelectorContract.MOC_CLASS, moc)) {
-                    return failed(
-                            CoreProviderFailure.Code.INVALID_STRUCTURE,
-                            "Core MOC instantiation returned an invalid instance.");
-                }
-                return CoreProviderResult.success(moc);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    final Object moc = sites.mocInstantiate().invokeStatic(bytes.clone());
+                    if (!sites.mocClass().isInstance(moc)) {
+                        return failed(
+                                CoreProviderFailure.Code.INVALID_STRUCTURE,
+                                "Core MOC instantiation returned an invalid instance.");
+                    }
+                    return CoreProviderResult.success(moc);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core MOC instantiation failed safely.");
             } catch (RuntimeException exception) {
@@ -311,13 +323,15 @@ public final class CorePublicApiProviderFactory {
                 return ownedMocUnavailable();
             }
             try {
-                final Object model = resolver.invoke(OwnedMocSelectorContract.MOC_INSTANTIATE_MODEL, moc);
-                if (!resolver.isInstance(CorePublicApiSelectorContract.MODEL_CLASS, model)) {
-                    return failed(
-                            CoreProviderFailure.Code.INVALID_STRUCTURE,
-                            "Core owned model instantiation returned an invalid instance.");
-                }
-                return CoreProviderResult.success(model);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    final Object model = sites.mocInstantiateModel().invoke(moc);
+                    if (!sites.modelClass().isInstance(model)) {
+                        return failed(
+                                CoreProviderFailure.Code.INVALID_STRUCTURE,
+                                "Core owned model instantiation returned an invalid instance.");
+                    }
+                    return CoreProviderResult.success(model);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core owned model instantiation failed safely.");
             } catch (RuntimeException exception) {
@@ -330,13 +344,13 @@ public final class CorePublicApiProviderFactory {
         @Override
         public CoreProviderResult<Long> mocNativeHandle(final Object moc) {
             Objects.requireNonNull(moc, "moc");
-            return nativeHandle(OwnedMocSelectorContract.MOC_GET_NATIVE_HANDLE, moc);
+            return nativeHandle(GeneratedCoreProviderCallSites::mocGetNativeHandle, moc);
         }
 
         @Override
         public CoreProviderResult<Long> modelNativeHandle(final Object model) {
             Objects.requireNonNull(model, "model");
-            return nativeHandle(OwnedMocSelectorContract.MODEL_GET_NATIVE_HANDLE, model);
+            return nativeHandle(GeneratedCoreProviderCallSites::modelGetNativeHandle, model);
         }
 
         @Override
@@ -346,8 +360,10 @@ public final class CorePublicApiProviderFactory {
                 return ownedMocUnavailable();
             }
             try {
-                resolver.invoke(OwnedMocSelectorContract.MODEL_UPDATE, model);
-                return CoreProviderResult.success(true);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    sites.modelUpdate().invoke(model);
+                    return CoreProviderResult.success(true);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core owned model update failed safely.");
             } catch (RuntimeException exception) {
@@ -440,8 +456,10 @@ public final class CorePublicApiProviderFactory {
                 return ownedMocUnavailable();
             }
             try {
-                resolver.invoke(OwnedMocSelectorContract.MOC_CLOSE, moc);
-                return CoreProviderResult.success(true);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    sites.mocClose().invoke(moc);
+                    return CoreProviderResult.success(true);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core owned MOC close failed safely.");
             } catch (RuntimeException exception) {
@@ -457,8 +475,10 @@ public final class CorePublicApiProviderFactory {
                 return ownedMocUnavailable();
             }
             try {
-                resolver.invoke(OwnedMocSelectorContract.MODEL_CLOSE, model);
-                return CoreProviderResult.success(true);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    sites.modelClose().invoke(model);
+                    return CoreProviderResult.success(true);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core owned model close failed safely.");
             } catch (RuntimeException exception) {
@@ -489,18 +509,22 @@ public final class CorePublicApiProviderFactory {
                     OFFSCREEN_PARTIAL_UPDATE_ALIASES);
         }
 
-        private CoreProviderResult<Long> nativeHandle(final String alias, final Object instance) {
+        private CoreProviderResult<Long> nativeHandle(
+                final Function<GeneratedCoreProviderCallSites, VerifiedMethodCallSite> accessor,
+                final Object instance) {
             if (!authorizesOwnedMoc()) {
                 return ownedMocUnavailable();
             }
             try {
-                final Object handle = resolver.invoke(alias, instance);
-                if (!(handle instanceof Long value)) {
-                    return failed(
-                            CoreProviderFailure.Code.INVALID_STRUCTURE,
-                            "Core native-handle selector returned an invalid value.");
-                }
-                return CoreProviderResult.success(value);
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    final Object handle = accessor.apply(sites).invoke(instance);
+                    if (!(handle instanceof Long value)) {
+                        return failed(
+                                CoreProviderFailure.Code.INVALID_STRUCTURE,
+                                "Core native-handle selector returned an invalid value.");
+                    }
+                    return CoreProviderResult.success(value);
+                });
             } catch (VerifiedAccessException exception) {
                 return verifiedFailure(exception, "Core native-handle read failed safely.");
             } catch (RuntimeException exception) {
@@ -526,15 +550,19 @@ public final class CorePublicApiProviderFactory {
         }
 
         private <T> CoreProviderResult<T> invokeScalar(
-                final String alias, final Class<T> type, final Object... arguments) {
+                final Function<GeneratedCoreProviderCallSites, VerifiedMethodCallSite> accessor,
+                final Class<T> type,
+                final Object... arguments) {
             try {
-                final Object value = resolver.invokeStatic(alias, arguments);
-                if (!type.isInstance(value)) {
-                    return failed(
-                            CoreProviderFailure.Code.INVALID_STRUCTURE,
-                            "Core metadata selector returned an invalid value.");
-                }
-                return CoreProviderResult.success(type.cast(value));
+                return PROVIDER_CALL_SITES.withHandles(resolver, sites -> {
+                    final Object value = accessor.apply(sites).invokeStatic(arguments);
+                    if (!type.isInstance(value)) {
+                        return failed(
+                                CoreProviderFailure.Code.INVALID_STRUCTURE,
+                                "Core metadata selector returned an invalid value.");
+                    }
+                    return CoreProviderResult.success(type.cast(value));
+                });
             } catch (VerifiedAccessException exception) {
                 return failed(
                         exception.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION

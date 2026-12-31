@@ -1,0 +1,150 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.workspace",
+  "className": "GeneratedProjectWorkspaceCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Editor project workspace host operations.",
+  "strictAccessors": true,
+  "entries": {
+    "animation": {
+      "alias": "cubism.animation-content.animation",
+      "kind": "method",
+      "optional": true
+    },
+    "classHandle": {
+      "alias": "cubism.resource-file.class",
+      "kind": "class",
+      "optional": true
+    },
+    "classHandle2": {
+      "alias": "cubism.resource-linked-image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "classHandle3": {
+      "alias": "cubism.resource-linked-sound.class",
+      "kind": "class",
+      "optional": true
+    },
+    "classHandleClass": {
+      "alias": "cubism.resource-linked-guide-images.class",
+      "kind": "class",
+      "optional": true
+    },
+    "currentDocument": {
+      "alias": "cubism.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "currentProject": {
+      "alias": "cubism.app-controller.current-project",
+      "kind": "method",
+      "optional": true
+    },
+    "dockManager": {
+      "alias": "cubism.main-frame.dock-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "document": {
+      "alias": "cubism.view-context.document",
+      "kind": "method",
+      "optional": true
+    },
+    "documents": {
+      "alias": "cubism.project.documents",
+      "kind": "method",
+      "optional": true
+    },
+    "file": {
+      "alias": "cubism.file-content.file",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContent": {
+      "alias": "cubism.document.file-content",
+      "kind": "method",
+      "optional": true
+    },
+    "guid": {
+      "alias": "cubism.resource-data.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "guidMethod": {
+      "alias": "cubism.workspace.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "id": {
+      "alias": "cubism.workspace.id",
+      "kind": "method",
+      "optional": true
+    },
+    "instance": {
+      "alias": "cubism.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "lastWorkspace": {
+      "alias": "cubism.dock-wrapper.last-workspace",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrame": {
+      "alias": "cubism.app-controller.main-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "name": {
+      "alias": "cubism.resource-data.name",
+      "kind": "method",
+      "optional": true
+    },
+    "nameMethod": {
+      "alias": "cubism.workspace.name",
+      "kind": "method",
+      "optional": true
+    },
+    "ref": {
+      "alias": "cubism.resource-data.ref",
+      "kind": "method",
+      "optional": true
+    },
+    "refList": {
+      "alias": "cubism.resource-manager.ref-list",
+      "kind": "method",
+      "optional": true
+    },
+    "resourceManager": {
+      "alias": "cubism.animation.resource-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "srcFile": {
+      "alias": "cubism.resource-file.src-file",
+      "kind": "method",
+      "optional": true
+    },
+    "uuidString": {
+      "alias": "cubism.guid.uuid-string",
+      "kind": "method",
+      "optional": true
+    },
+    "value": {
+      "alias": "cubism.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "valueMethod": {
+      "alias": "cubism.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "viewContextHistory": {
+      "alias": "cubism.app-controller.view-context-history",
+      "kind": "field",
+      "optional": true
+    }
+  }
+}

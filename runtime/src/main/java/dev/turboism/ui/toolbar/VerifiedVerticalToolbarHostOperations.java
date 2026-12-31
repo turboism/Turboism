@@ -182,12 +182,12 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                     return;
                 }
                 checkQueued[0] = true;
-                SwingUtilities.invokeLater(checkCanvas);
+                EdtDispatch.postDeferred("verified-vertical-toolbar-host-operations", checkCanvas);
             };
             final Consumer<dev.turboism.sdk.cubism.ProjectFileOperationResult> closeListener = result -> {
                 if (result.succeeded()
                         && result.request().operation() == dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE) {
-                    SwingUtilities.invokeLater(() -> {
+                    EdtDispatch.postDeferred("verified-vertical-toolbar-host-operations", () -> {
                         if (!closed[0] && !installedHosts.isEmpty() && !hasOpenDocuments()) {
                             dismissAllRightDocks();
                         }
@@ -199,7 +199,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             }
             final java.beans.PropertyChangeListener themeListener = event -> {
                 if ("lookAndFeel".equals(event.getPropertyName())) {
-                    SwingUtilities.invokeLater(() -> {
+                    EdtDispatch.postDeferred("verified-vertical-toolbar-host-operations", () -> {
                         if (!closed[0]) {
                             lastDark[0] = isDarkUi();
                             reconcile.run();

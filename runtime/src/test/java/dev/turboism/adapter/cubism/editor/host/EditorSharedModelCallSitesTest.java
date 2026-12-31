@@ -22,37 +22,27 @@ final class EditorSharedModelCallSitesTest {
     private static final String OWNER = SampleHost.class.getName().replace('.', '/');
 
     @Test
-    void bindsLazilyCachesAcrossSharedAndBackingTableAndRejectsAfterClose() {
+    void prebindsCachesAndRejectsAfterClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        final EditorDynamicCallSiteTable backing = new EditorDynamicCallSiteTable(resolver, "CustomOwnerCallSites");
-        final EditorSharedModelCallSites shared = new EditorSharedModelCallSites(backing);
+        final EditorSharedModelCallSites shared = EditorSharedModelCallSites.bind(resolver);
 
-        assertEquals(0, shared.boundHandleCount());
         assertFalse(shared.isClosed());
-        assertSame(backing, shared.table());
 
         final SampleHost host = new SampleHost("part-1");
         final VerifiedMethodCallSite floatColorAlpha = shared.floatColorAlpha();
-        assertEquals(1, shared.boundHandleCount());
         assertSame(floatColorAlpha, shared.floatColorAlpha());
-        assertSame(floatColorAlpha, backing.requireMethod("cubism.editor-model.float-color.alpha"));
         assertEquals(0.75f, floatColorAlpha.invoke(host));
 
         final VerifiedMethodCallSite partIdValue = shared.partIdValue();
-        assertEquals(2, shared.boundHandleCount());
-        assertSame(partIdValue, backing.requireMethod("cubism.editor-model.part-id.value"));
         assertEquals("part-1", partIdValue.invoke(host));
 
         final VerifiedMethodCallSite appInstance = shared.appControllerInstance();
-        assertEquals(3, shared.boundHandleCount());
         assertEquals("app", appInstance.invokeStatic());
 
         final VerifiedClassCheck artMeshSourceClass = shared.artMeshSourceClass();
-        assertEquals(4, shared.boundHandleCount());
         assertTrue(artMeshSourceClass.isInstance(host));
 
         final VerifiedConstructorCallSite simpleUndoCtor = shared.newSimpleUndoCreate();
-        assertEquals(5, shared.boundHandleCount());
         final Object created = simpleUndoCtor.construct("created");
         assertTrue(created instanceof SampleHost);
         assertEquals("created", ((SampleHost) created).partId());
@@ -62,26 +52,25 @@ final class EditorSharedModelCallSitesTest {
 
         shared.close();
         assertTrue(shared.isClosed());
-        assertTrue(backing.isClosed());
-        assertEquals(0, shared.boundHandleCount());
 
-        final VerifiedAccessException closed = assertThrows(VerifiedAccessException.class, shared::floatColorAlpha);
-        assertTrue(closed.getMessage().contains("CustomOwnerCallSites"));
+        assertThrows(VerifiedAccessException.class, () -> floatColorAlpha.invoke(host));
+        assertThrows(VerifiedAccessException.class, appInstance::invokeStatic);
     }
 
     @Test
-    void openCreatesStandaloneLifecycleManagedSharedTable() {
+    void bindCreatesStandaloneLifecycleManagedSharedBundle() {
         final VerifiedMemberResolver resolver = createResolver();
-        final EditorSharedModelCallSites shared = EditorSharedModelCallSites.open(resolver);
+        final EditorSharedModelCallSites shared = EditorSharedModelCallSites.bind(resolver);
+        final VerifiedMethodCallSite appInstance;
         try {
-            assertEquals(0, shared.boundHandleCount());
-            assertEquals("app", shared.appControllerInstance().invokeStatic());
-            assertEquals(1, shared.boundHandleCount());
+            assertFalse(shared.isClosed());
+            appInstance = shared.appControllerInstance();
+            assertEquals("app", appInstance.invokeStatic());
         } finally {
             shared.close();
         }
         assertTrue(shared.isClosed());
-        assertThrows(VerifiedAccessException.class, shared::appControllerInstance);
+        assertThrows(VerifiedAccessException.class, appInstance::invokeStatic);
     }
 
     private static VerifiedMemberResolver createResolver() {

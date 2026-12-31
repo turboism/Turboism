@@ -254,17 +254,17 @@ abstract class BlendShapeHostSupport {
     static final int MAX_KEYS = 64, MAX_POINTS = 32768, COMPONENTS = 2;
 
     VerifiedMemberResolver resolver;
-    volatile EditorParameterCallSites paramCallSites;
+    volatile GeneratedEditorParameterCallSites paramCallSites;
 
-    EditorParameterCallSites paramHandles() {
-        EditorParameterCallSites current = paramCallSites;
+    GeneratedEditorParameterCallSites paramHandles() {
+        GeneratedEditorParameterCallSites current = paramCallSites;
         if (current != null && !current.isClosed()) {
             return current;
         }
         synchronized (this) {
             current = paramCallSites;
             if (current == null || current.isClosed()) {
-                current = EditorParameterCallSites.open(resolver);
+                current = GeneratedEditorParameterCallSites.bind(resolver);
                 paramCallSites = current;
             }
             return current;
@@ -641,7 +641,7 @@ abstract class BlendShapeHostSupport {
     }
 
     Object call(String alias, Object receiver, Object... args) {
-        return paramHandles().methodByAlias(alias).invoke(receiver, args);
+        return BlendShapeCallSiteRouting.call(paramHandles(), alias, receiver, args);
     }
 
     static List<?> list(Object raw) {

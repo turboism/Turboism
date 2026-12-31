@@ -1,0 +1,80 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.workspace",
+  "className": "GeneratedWorkspaceReflectionCallSites",
+  "description": "Prebound call-site handles for workspace reflection engine.",
+  "strictAccessors": true,
+  "entries": {
+    "dockResetDefault": {
+      "kind": "method",
+      "alias": "workspace.dock.reset-default",
+      "optional": true
+    },
+    "dockUpdateDefault": {
+      "kind": "method",
+      "alias": "workspace.dock.update-default",
+      "optional": true
+    },
+    "workspaceAppInstance": {
+      "kind": "staticMethod",
+      "alias": "workspace.app.instance",
+      "optional": true
+    },
+    "workspaceAppMainFrame": {
+      "kind": "method",
+      "alias": "workspace.app.main-frame",
+      "optional": true
+    },
+    "workspaceDockChange": {
+      "kind": "method",
+      "alias": "workspace.dock.change",
+      "optional": true
+    },
+    "workspaceDockCustom": {
+      "kind": "method",
+      "alias": "workspace.dock.custom",
+      "optional": true
+    },
+    "workspaceDockPaletteManager": {
+      "kind": "method",
+      "alias": "workspace.dock.palette-manager",
+      "optional": true
+    },
+    "workspaceDockPreset": {
+      "kind": "method",
+      "alias": "workspace.dock.preset",
+      "optional": true
+    },
+    "workspaceIdValue": {
+      "kind": "method",
+      "alias": "workspace.id.value",
+      "optional": true
+    },
+    "workspaceMainFrameDock": {
+      "kind": "method",
+      "alias": "workspace.main-frame.dock",
+      "optional": true
+    },
+    "workspacePaletteManagerCurrent": {
+      "kind": "method",
+      "alias": "workspace.palette-manager.current",
+      "optional": true
+    },
+    "workspaceWorkspaceDefaultLayout": {
+      "kind": "method",
+      "alias": "workspace.workspace.default-layout",
+      "optional": true
+    },
+    "workspaceWorkspaceId": {
+      "kind": "method",
+      "alias": "workspace.workspace.id",
+      "optional": true
+    },
+    "workspaceWorkspaceName": {
+      "kind": "method",
+      "alias": "workspace.workspace.name",
+      "optional": true
+    }
+  }
+}

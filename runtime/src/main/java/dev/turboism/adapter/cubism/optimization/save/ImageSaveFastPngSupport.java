@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
+import dev.turboism.core.io.png.FastPngEncoder;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;

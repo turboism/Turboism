@@ -6,6 +6,7 @@ import dev.turboism.sdk.ui.SelectionTableDialogResultListener;
 import dev.turboism.sdk.ui.SelectionTableFooter;
 import dev.turboism.sdk.ui.resource.UiResourceService;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.resource.RuntimeUiResourceService;
 import java.awt.*;
 import java.awt.event.*;
@@ -35,7 +36,7 @@ final class RuntimeSelectionTableDialog extends JDialog {
         if (footer != null) SelectionTableFooter.requireValid(footer);
         AtomicBoolean cancelled = new AtomicBoolean();
         AtomicReference<RuntimeSelectionTableDialog> active = new AtomicReference<>();
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("runtime-selection-table-dialog", () -> {
             if (cancelled.get() || GraphicsEnvironment.isHeadless()) {
                 listener.onResult(false, List.of());
                 return;
@@ -52,7 +53,7 @@ final class RuntimeSelectionTableDialog extends JDialog {
         });
         return () -> {
             cancelled.set(true);
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("runtime-selection-table-dialog", () -> {
                 var dialog = active.get();
                 if (dialog != null) dialog.dispose();
             });

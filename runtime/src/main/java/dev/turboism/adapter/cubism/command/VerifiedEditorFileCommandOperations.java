@@ -753,7 +753,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     }
 
     Object appInstance() {
-        return callSites(resolver).appInstance().invokeStatic();
+        return CommandAppInstanceRouting.invokeAppInstance(callSites(resolver), resolver, appInstanceAlias);
     }
 
     record ActiveModelingContext(Object viewContext, Object modelingDocument, Object modelSource) {}
@@ -787,7 +787,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         if (sceneDoc == null) return null;
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
-        final VerifiedCommandCallSites sites = callSites(resolver);
+        final GeneratedCommandCallSites sites = callSites(resolver);
         final Object scene = sites.fileAnimationCurrentScene().invoke(animation);
         if (scene == null) return null;
         return sites.fileSceneMovieInfo().invoke(scene);
@@ -1018,15 +1018,14 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
     }
 
-    private final java.util.Map<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
+    private final java.util.Map<VerifiedMemberResolver, GeneratedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
     private final java.util.Map<VerifiedMemberResolver, GeneratedCommandMotionImportCallSites>
             motionImportCallSitesByResolver = new java.util.IdentityHashMap<>();
 
-    synchronized VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+    synchronized GeneratedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
         return callSitesByResolver.computeIfAbsent(
-                Objects.requireNonNull(targetResolver, "resolver"),
-                r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
+                Objects.requireNonNull(targetResolver, "resolver"), r -> GeneratedCommandCallSites.bind(r));
     }
 
     synchronized GeneratedCommandMotionImportCallSites motionImportCallSites(final VerifiedMemberResolver r) {

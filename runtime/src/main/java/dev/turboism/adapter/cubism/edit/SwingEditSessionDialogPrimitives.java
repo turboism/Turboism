@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.FlowLayout;
@@ -106,7 +107,7 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
                 // The official call site blocks its own handler on the modal's nested event
                 // loop for the pulse duration; posting the show instead keeps the session's
                 // dispatch task free while the invisible dialog still intercepts host input.
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("swing-edit-session-dialog-primitives", () -> {
                     // A session admitted and terminated inside one dispatch task (the
                     // official WS dispatcher runs on the host UI thread, so a transient
                     // silent read opens and cancels before this queued show runs) reaches
@@ -123,7 +124,7 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
 
             @Override
             public void hide() {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("swing-edit-session-dialog-primitives", () -> {
                     if (!released.get()) {
                         dialog.setVisible(false);
                     }
@@ -260,7 +261,7 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
                     if (cancelled.get()) {
                         return;
                     }
-                    SwingUtilities.invokeLater(() -> {
+                    EdtDispatch.postDeferred("swing-edit-session-dialog-primitives", () -> {
                         if (!cancelled.get()) {
                             action.run();
                         }
