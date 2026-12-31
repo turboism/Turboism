@@ -169,6 +169,14 @@ def _validate_manifest_catalog_metadata(
                     f"category must be one of {sorted(OFFICIAL_CATEGORIES)}",
                 )
             )
+    elif effective_schema >= 3:
+        issues.append(
+            ValidationIssue(
+                "PLUGIN_META_MISSING",
+                "category",
+                "Missing required string field: category",
+            )
+        )
 
     tags = manifest.get("tags")
     if tags is not None:

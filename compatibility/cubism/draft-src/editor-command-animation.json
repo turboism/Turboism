@@ -101,6 +101,66 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.bezier-ctrl-point.corner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-ctrl-point.pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-ctrl-point.set-corner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-ctrl-point.set-pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-ctrl-point.set-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-ctrl-point.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-point.next": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-point.pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-point.prev": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.bezier-point.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.carray-list.create": [
       {
         "versions": "5.0.00-5.3.05",
@@ -335,6 +395,30 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.mutable-sequence.clear": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.curve-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.mutable-sequence.force-update": [
       {
         "versions": "5.0.00-5.3.05",
@@ -347,7 +431,31 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.mutable-sequence.optimize-curve": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.points": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.mutable-sequence.set-curve-type": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -480,6 +588,12 @@
       }
     ],
     "cubism.editor-command.animation.setup": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.simple-undo.create": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

@@ -301,6 +301,18 @@ public final class SessionAnimationTrack
             final AnimationLipSyncEffect.VolumeType volumeType,
             final OptionalInt startFrame,
             final OptionalInt endFrame,
+            final int frameStep,
+            final boolean fitCurve) {
+        return lease.guarded(() ->
+                delegate.bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep, fitCurve));
+    }
+
+    @Override
+    public int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
             final int frameStep) {
         return lease.guarded(
                 () -> delegate.bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep));

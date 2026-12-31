@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.52` |
+| Version | `0.68.53` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -712,9 +712,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.52
+### 0.68.53
 
 - Extend the typed `texture_atlas` Editor command contract (`turboism.editor_commands.execute`) with optional `autoInsertType` (`VISIBLE`, `ALL`, `NONE`) and optional `autoLayout` (`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) parameters for native synchronous first-atlas auto-layout.
+
+### 0.68.52
+
+- Expose the optional `fitCurve` (default `true`) and baking options on the parameterized `lipsync` command contract to support native Bezier curve fitting and raw-frame baking modes.
 
 ### 0.68.51
 

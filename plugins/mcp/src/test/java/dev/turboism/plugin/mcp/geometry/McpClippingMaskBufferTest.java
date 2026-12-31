@@ -566,6 +566,596 @@ final class McpClippingMaskBufferTest {
         return maxAlpha;
     }
 
+    /**
+     * Verifies bit-for-bit equivalence between the on-demand 2D uniform grid spatial index and
+     * full-scan {@link #referenceCoverage} across random meshes, 16x16 grids with and without
+     * precomputed bounds, shared edges, vertices, near-boundary points, multi-mask Porter-Duff
+     * unions, degenerate zero-area bounds, and oversized-triangle fallback meshes.
+     */
+    @Test
+    void spatialGridMatchesReferenceCoverageAcrossRandomSharedEdgesAndDegenerateMeshes() {
+        final float[] gridPos = gridPositions(-1.0, -1.0);
+        final float[] gridUvs = gridUvs(gridPos, -1.0, -1.0);
+        final TexturePixels gradient = gradientAlphaTexture(8);
+
+        // Build a deterministic pseudo-random mesh with 120 triangles over [-1, 3] x [-1, 3].
+        final java.util.Random rng = new java.util.Random(42L);
+        final int randTriCount = 120;
+        final float[] randPos = new float[randTriCount * 3 * 2];
+        final float[] randUvs = new float[randTriCount * 3 * 2];
+        final int[] randIdx = new int[randTriCount * 3];
+        for (int t = 0; t < randTriCount; t++) {
+            final double cx = -1.0 + rng.nextDouble() * 4.0;
+            final double cy = -1.0 + rng.nextDouble() * 4.0;
+            for (int v = 0; v < 3; v++) {
+                final int vi = t * 3 + v;
+                final double vx = cx + (rng.nextDouble() - 0.5) * 0.6;
+                final double vy = cy + (rng.nextDouble() - 0.5) * 0.6;
+                randPos[vi * 2] = (float) vx;
+                randPos[vi * 2 + 1] = (float) vy;
+                randUvs[vi * 2] = (float) Math.max(0.0, Math.min(1.0, (vx + 1.0) / 4.0));
+                randUvs[vi * 2 + 1] = (float) Math.max(0.0, Math.min(1.0, (vy + 1.0) / 4.0));
+                randIdx[vi] = vi;
+            }
+        }
+
+        // Degenerate zero-height mesh (>= 32 triangles, all collinear on y = 0) -> falls back to linear scan.
+        final int degenTriCount = 40;
+        final float[] degenPos = new float[degenTriCount * 3 * 2];
+        final int[] degenIdx = new int[degenTriCount * 3];
+        for (int t = 0; t < degenTriCount; t++) {
+            for (int v = 0; v < 3; v++) {
+                final int vi = t * 3 + v;
+                degenPos[vi * 2] = (float) (t * 0.1 + v * 0.05);
+                degenPos[vi * 2 + 1] = 0.0F;
+                degenIdx[vi] = vi;
+            }
+        }
+
+        // Oversized-triangle mesh: 400 full-domain triangles that would exceed the grid entry cap -> linear fallback.
+        final int hugeTriCount = 400;
+        final float[] hugePos = new float[hugeTriCount * 3 * 2];
+        final float[] hugeUvs = new float[hugeTriCount * 3 * 2];
+        final int[] hugeIdx = new int[hugeTriCount * 3];
+        for (int t = 0; t < hugeTriCount; t++) {
+            final int b = t * 3;
+            hugePos[b * 2] = -1.0F;
+            hugePos[b * 2 + 1] = -1.0F;
+            hugePos[(b + 1) * 2] = 3.0F;
+            hugePos[(b + 1) * 2 + 1] = -1.0F;
+            hugePos[(b + 2) * 2] = 3.0F;
+            hugePos[(b + 2) * 2 + 1] = 3.0F;
+            hugeUvs[(b + 1) * 2] = 1.0F;
+            hugeUvs[(b + 2) * 2] = 1.0F;
+            hugeUvs[(b + 2) * 2 + 1] = 1.0F;
+            hugeIdx[b] = b;
+            hugeIdx[b + 1] = b + 1;
+            hugeIdx[b + 2] = b + 2;
+        }
+
+        final Map<String, McpRasterPickTypes.PickMesh> masks = new LinkedHashMap<>();
+        masks.put(
+                "grid",
+                mesh("grid", 1, 0, gridPos, gridUvs, gridIndices(), gradient, List.of(), false, bounds(gridPos)));
+        masks.put(
+                "grid-no-bounds",
+                mesh("grid-no-bounds", 1, 1, gridPos, gridUvs, gridIndices(), gradient, List.of(), false, null));
+        masks.put(
+                "random", mesh("random", 1, 2, randPos, randUvs, randIdx, gradient, List.of(), false, bounds(randPos)));
+        masks.put(
+                "degen",
+                mesh("degen", 1, 3, degenPos, new float[degenPos.length], degenIdx, null, List.of(), false, null));
+        masks.put(
+                "oversized",
+                mesh(
+                        "oversized",
+                        1,
+                        4,
+                        hugePos,
+                        hugeUvs,
+                        hugeIdx,
+                        uniformAlphaTexture(96),
+                        List.of(),
+                        false,
+                        bounds(hugePos)));
+
+        final McpClippingMaskBuffer.MaskSpatialIndex spatialIndex = new McpClippingMaskBuffer.MaskSpatialIndex();
+        final double[] texCoord = new double[2];
+        final List<List<String>> groups = List.of(
+                List.of("grid"),
+                List.of("grid-no-bounds"),
+                List.of("random"),
+                List.of("grid", "random"),
+                List.of("degen"),
+                List.of("oversized"));
+        final double[] coords = {
+            -1.5, -1.0000001, -1.0, -0.9999999, -0.5, 0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 2.75, 3.0, 3.0000001, 3.5
+        };
+
+        for (List<String> maskIds : groups) {
+            for (boolean inverted : new boolean[] {false, true}) {
+                for (double y : coords) {
+                    for (double x : coords) {
+                        final double expected = referenceCoverage(x, y, maskIds, masks, inverted);
+                        final double actual = McpClippingMaskBuffer.evaluateModelPointCoverage(
+                                x, y, maskIds, inverted, masks, spatialIndex, texCoord);
+                        assertEquals(
+                                expected,
+                                actual,
+                                EXACT,
+                                "spatial grid mismatch for " + maskIds + " inverted=" + inverted + " at " + x + ","
+                                        + y);
+                    }
+                }
+            }
+        }
+
+        assertTrue(spatialIndex.hasGrid("grid"), "512-triangle grid mask must build a spatial grid");
+        assertTrue(spatialIndex.hasGrid("grid-no-bounds"), "no-AABB mask must build a spatial grid on demand");
+        assertTrue(spatialIndex.hasGrid("random"), "120-triangle random mesh must build a spatial grid");
+        assertEquals(false, spatialIndex.hasGrid("degen"), "degenerate zero-height mesh must fall back to linear scan");
+        assertEquals(false, spatialIndex.hasGrid("oversized"), "oversized-triangle mesh must fall back to linear scan");
+
+        // In the 512-triangle grid, any interior point must inspect an order of magnitude fewer
+        // candidate triangles than the full 512-triangle linear scan.
+        final int interiorCandidates = spatialIndex.candidateCount("grid", 1.1, 1.3);
+        assertTrue(
+                interiorCandidates > 0 && interiorCandidates <= 16,
+                "expected <= 16 candidates in cell for 512-triangle mask, got " + interiorCandidates);
+        assertEquals(0, spatialIndex.candidateCount("grid", -10.0, -10.0), "outside point has 0 candidates");
+    }
+
+    /**
+     * Verifies that {@link McpMeshRasterizerPicker#pickRects} produces bit-for-bit identical
+     * {@link McpRasterPickTypes.PickRectResult} outputs (including {@code intersectingTriangleCount},
+     * {@code bestSampleModel}, {@code sampledAlpha}, and {@code effectiveAlpha}) to an unoptimized
+     * reference implementation across opaque, semi-transparent, untextured, positive-mask,
+     * inverted-mask, and multi-mask union combinations, while dramatically reducing mask walks and
+     * triangle area tests on normal hits.
+     */
+    @Test
+    void pickRectsMatchesReferenceAndPrunesMaskEvaluationsAcrossMaskAndTextureCombinations() {
+        final float[] maskPos1 = gridPositions(0.0, 0.0);
+        final float[] maskUvs1 = gridUvs(maskPos1, 0.0, 0.0);
+        final float[] maskPos2 = gridPositions(1.0, 1.0);
+        final float[] maskUvs2 = gridUvs(maskPos2, 1.0, 1.0);
+        final int[] maskIndices = gridIndices();
+
+        final Map<String, McpRasterPickTypes.PickMesh> extraMasks = new LinkedHashMap<>();
+        extraMasks.put(
+                "mask-opaque",
+                mesh("mask-opaque", 1, 0, maskPos1, maskUvs1, maskIndices, null, List.of(), false, bounds(maskPos1)));
+        extraMasks.put(
+                "mask-grad",
+                mesh(
+                        "mask-grad",
+                        1,
+                        1,
+                        maskPos1,
+                        maskUvs1,
+                        maskIndices,
+                        gradientAlphaTexture(8),
+                        List.of(),
+                        false,
+                        bounds(maskPos1)));
+        extraMasks.put(
+                "mask-semi",
+                mesh(
+                        "mask-semi",
+                        1,
+                        2,
+                        maskPos2,
+                        maskUvs2,
+                        maskIndices,
+                        uniformAlphaTexture(128),
+                        List.of(),
+                        false,
+                        bounds(maskPos2)));
+
+        final float[] meshPos = gridPositions(0.0, 0.0);
+        final float[] meshUvs = gridUvs(meshPos, 0.0, 0.0);
+        final double[] meshBounds = bounds(meshPos);
+        final List<McpRasterPickTypes.PickMesh> meshes = List.of(
+                mesh(
+                        "opaque-pos-mask",
+                        60,
+                        0,
+                        meshPos,
+                        meshUvs,
+                        maskIndices,
+                        uniformAlphaTexture(255),
+                        List.of("mask-opaque"),
+                        false,
+                        meshBounds),
+                mesh(
+                        "semi-grad-mask",
+                        50,
+                        1,
+                        meshPos,
+                        meshUvs,
+                        maskIndices,
+                        gradientAlphaTexture(8),
+                        List.of("mask-grad"),
+                        false,
+                        meshBounds),
+                mesh(
+                        "untextured-inv-mask",
+                        40,
+                        2,
+                        meshPos,
+                        meshUvs,
+                        maskIndices,
+                        null,
+                        List.of("mask-opaque"),
+                        true,
+                        meshBounds),
+                mesh(
+                        "semi-union-mask",
+                        30,
+                        3,
+                        meshPos,
+                        meshUvs,
+                        maskIndices,
+                        gradientAlphaTexture(8),
+                        List.of("mask-grad", "mask-semi"),
+                        false,
+                        meshBounds),
+                mesh(
+                        "opaque-unmasked",
+                        20,
+                        4,
+                        meshPos,
+                        meshUvs,
+                        maskIndices,
+                        uniformAlphaTexture(255),
+                        List.of(),
+                        false,
+                        meshBounds));
+
+        final List<McpRasterPickTypes.PickQueryRect> rects = List.of(
+                new McpRasterPickTypes.PickQueryRect(0.2, 0.2, 3.8, 3.8),
+                new McpRasterPickTypes.PickQueryRect(1.1, 1.1, 2.3, 2.3),
+                new McpRasterPickTypes.PickQueryRect(3.9, 3.9, 4.5, 4.5));
+
+        for (boolean includeTransparent : new boolean[] {false, true}) {
+            final List<McpRasterPickTypes.PickRectResult> expected =
+                    referencePickRects(meshes, extraMasks, rects, includeTransparent, 10);
+            final List<McpRasterPickTypes.PickRectResult> actual = McpMeshRasterizerPicker.pickRects(
+                    meshes,
+                    extraMasks,
+                    Set.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    rects,
+                    null,
+                    includeTransparent,
+                    10);
+            assertEquals(expected, actual, "pickRects mismatch for includeTransparent=" + includeTransparent);
+        }
+
+        // Verify Level-1 pruning dramatically reduces mask walks and triangle area tests on an
+        // opaque 512-triangle mesh covered by an opaque 512-triangle mask.
+        final List<McpRasterPickTypes.PickMesh> singleOpaque = List.of(meshes.get(0));
+        McpClippingMaskBuffer.resetSamplingCounts();
+        final List<McpRasterPickTypes.PickRectResult> prunedRes = McpMeshRasterizerPicker.pickRects(
+                singleOpaque,
+                extraMasks,
+                Set.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of(new McpRasterPickTypes.PickQueryRect(0.2, 0.2, 3.8, 3.8)),
+                null,
+                false,
+                10);
+        assertEquals(1, prunedRes.get(0).hits().size());
+        assertTrue(
+                prunedRes.get(0).hits().get(0).intersectingTriangleCount() > 400,
+                "all intersecting triangles must still be counted");
+        assertEquals(
+                1L,
+                McpClippingMaskBuffer.maskGeometryWalkCount(),
+                "Level-1 opacity ceiling pruning must evaluate the mask only once instead of >400 times");
+        assertEquals(
+                1L,
+                McpClippingMaskBuffer.triangleAreaTestCount(),
+                "only 1 mask triangle area test should run instead of >400");
+    }
+
+    /**
+     * Unoptimized pre-pruning reference implementation of {@link McpMeshRasterizerPicker#pickRects}
+     * kept as a bit-exact oracle for parity verification.
+     */
+    private static List<McpRasterPickTypes.PickRectResult> referencePickRects(
+            final List<McpRasterPickTypes.PickMesh> meshes,
+            final Map<String, McpRasterPickTypes.PickMesh> extraMasks,
+            final List<McpRasterPickTypes.PickQueryRect> queryRects,
+            final boolean includeTransparent,
+            final int maxHitsPerRect) {
+        final Map<String, McpRasterPickTypes.PickMesh> maskMeshesById = new LinkedHashMap<>(extraMasks);
+        for (McpRasterPickTypes.PickMesh mesh : meshes) {
+            maskMeshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final List<McpRasterPickTypes.PickMesh> topToBottom = new ArrayList<>(meshes);
+        topToBottom.sort(java.util.Comparator.comparingInt(McpRasterPickTypes.PickMesh::drawOrder)
+                .reversed()
+                .thenComparing(java.util.Comparator.comparingInt(McpRasterPickTypes.PickMesh::stableOrder)
+                        .reversed()));
+        final double[] texCoord = new double[2];
+        final List<McpRasterPickTypes.PickRectResult> results = new ArrayList<>(queryRects.size());
+        for (McpRasterPickTypes.PickQueryRect query : queryRects) {
+            final double rMinX = Math.min(query.minX(), query.maxX());
+            final double rMaxX = Math.max(query.minX(), query.maxX());
+            final double rMinY = Math.min(query.minY(), query.maxY());
+            final double rMaxY = Math.max(query.minY(), query.maxY());
+            final McpRasterPickTypes.PickQueryRect modelRect =
+                    new McpRasterPickTypes.PickQueryRect(rMinX, rMinY, rMaxX, rMaxY);
+            final List<McpRasterPickTypes.PickRectHit> hits = new ArrayList<>();
+            for (McpRasterPickTypes.PickMesh mesh : topToBottom) {
+                final double[] aabb =
+                        mesh.aabb() != null ? mesh.aabb() : McpMeshRasterizer.computePositionAabb(mesh.positions());
+                if (aabb == null || aabb[2] < rMinX || aabb[0] > rMaxX || aabb[3] < rMinY || aabb[1] > rMaxY) {
+                    continue;
+                }
+                final float[] pos = mesh.positions();
+                final float[] uvs = mesh.uvs();
+                final int[] indices = mesh.indices();
+                final int vertexCount = pos.length / 2;
+                final int uvCount = uvs.length / 2;
+                int intersectingTriangles = 0;
+                boolean hasBest = false;
+                double bestSampleX = 0.0;
+                double bestSampleY = 0.0;
+                boolean bestHasSampledAlpha = false;
+                double bestSampledAlpha = 0.0;
+                double bestEffectiveAlpha = Double.NEGATIVE_INFINITY;
+                final double[] out = new double[5];
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                        continue;
+                    }
+                    final double x0 = pos[i0 * 2];
+                    final double y0 = pos[i0 * 2 + 1];
+                    final double x1 = pos[i1 * 2];
+                    final double y1 = pos[i1 * 2 + 1];
+                    final double x2 = pos[i2 * 2];
+                    final double y2 = pos[i2 * 2 + 1];
+                    if (Math.max(x0, Math.max(x1, x2)) < rMinX
+                            || Math.min(x0, Math.min(x1, x2)) > rMaxX
+                            || Math.max(y0, Math.max(y1, y2)) < rMinY
+                            || Math.min(y0, Math.min(y1, y2)) > rMaxY) {
+                        continue;
+                    }
+                    final double area = referenceEdge(x0, y0, x1, y1, x2, y2);
+                    if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                        continue;
+                    }
+                    if (!referenceIntersectTriangleWithRect(
+                            x0, y0, x1, y1, x2, y2, area, rMinX, rMinY, rMaxX, rMaxY, out)) {
+                        continue;
+                    }
+                    intersectingTriangles++;
+                    final double u;
+                    final double v;
+                    if (i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                        u = out[2] * uvs[i0 * 2] + out[3] * uvs[i1 * 2] + out[4] * uvs[i2 * 2];
+                        v = out[2] * uvs[i0 * 2 + 1] + out[3] * uvs[i1 * 2 + 1] + out[4] * uvs[i2 * 2 + 1];
+                    } else {
+                        u = 0.0;
+                        v = 0.0;
+                    }
+                    final boolean hasSampledAlpha;
+                    final double sampledAlphaValue;
+                    double effectiveAlpha;
+                    if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                        mesh.pixels().uvToPixel(u, v, texCoord);
+                        final int sampled = McpMeshRasterizer.sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
+                        final double alpha = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                        hasSampledAlpha = true;
+                        sampledAlphaValue = alpha;
+                        effectiveAlpha = alpha * mesh.opacity();
+                    } else {
+                        hasSampledAlpha = false;
+                        sampledAlphaValue = 0.0;
+                        effectiveAlpha = mesh.opacity();
+                    }
+                    if (!mesh.maskIds().isEmpty()) {
+                        effectiveAlpha *=
+                                referenceCoverage(out[0], out[1], mesh.maskIds(), maskMeshesById, mesh.invertedMask());
+                    }
+                    if (!hasBest || effectiveAlpha > bestEffectiveAlpha) {
+                        hasBest = true;
+                        bestSampleX = out[0];
+                        bestSampleY = out[1];
+                        bestHasSampledAlpha = hasSampledAlpha;
+                        bestSampledAlpha = sampledAlphaValue;
+                        bestEffectiveAlpha = effectiveAlpha;
+                    }
+                }
+                if (intersectingTriangles > 0 && hasBest && (includeTransparent || bestEffectiveAlpha > 1.0e-5)) {
+                    hits.add(new McpRasterPickTypes.PickRectHit(
+                            mesh.id(),
+                            mesh.name(),
+                            mesh.drawOrder(),
+                            mesh.stableOrder(),
+                            mesh.opacity(),
+                            mesh.visibleInHierarchy(),
+                            new McpRasterPickTypes.PickQueryRect(aabb[0], aabb[1], aabb[2], aabb[3]),
+                            new McpRasterPickTypes.PickQueryRect(
+                                    Math.max(aabb[0], rMinX),
+                                    Math.max(aabb[1], rMinY),
+                                    Math.min(aabb[2], rMaxX),
+                                    Math.min(aabb[3], rMaxY)),
+                            intersectingTriangles,
+                            new McpRasterPickTypes.PickQueryPoint(bestSampleX, bestSampleY),
+                            bestHasSampledAlpha ? bestSampledAlpha : null,
+                            bestEffectiveAlpha,
+                            mesh.parentDeformerId(),
+                            List.of(),
+                            mesh.parentPartId(),
+                            List.of()));
+                    if (hits.size() >= maxHitsPerRect) {
+                        break;
+                    }
+                }
+            }
+            results.add(new McpRasterPickTypes.PickRectResult(query, modelRect, List.copyOf(hits)));
+        }
+        return List.copyOf(results);
+    }
+
+    private static boolean referenceIntersectTriangleWithRect(
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double area,
+            final double rMinX,
+            final double rMinY,
+            final double rMaxX,
+            final double rMaxY,
+            final double[] out) {
+        final double invArea = 1.0 / area;
+        final double cx = 0.5 * (rMinX + rMaxX);
+        final double cy = 0.5 * (rMinY + rMaxY);
+        if (referencePointInTriangle(cx, cy, x0, y0, x1, y1, x2, y2, invArea, out)
+                || referencePointInTriangle(rMinX, rMinY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || referencePointInTriangle(rMaxX, rMinY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || referencePointInTriangle(rMaxX, rMaxY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || referencePointInTriangle(rMinX, rMaxY, x0, y0, x1, y1, x2, y2, invArea, out)) {
+            return true;
+        }
+        if (x0 >= rMinX && x0 <= rMaxX && y0 >= rMinY && y0 <= rMaxY) {
+            out[0] = x0;
+            out[1] = y0;
+            out[2] = 1.0;
+            out[3] = 0.0;
+            out[4] = 0.0;
+            return true;
+        }
+        if (x1 >= rMinX && x1 <= rMaxX && y1 >= rMinY && y1 <= rMaxY) {
+            out[0] = x1;
+            out[1] = y1;
+            out[2] = 0.0;
+            out[3] = 1.0;
+            out[4] = 0.0;
+            return true;
+        }
+        if (x2 >= rMinX && x2 <= rMaxX && y2 >= rMinY && y2 <= rMaxY) {
+            out[0] = x2;
+            out[1] = y2;
+            out[2] = 0.0;
+            out[3] = 0.0;
+            out[4] = 1.0;
+            return true;
+        }
+        if (referenceClipSegment(x0, y0, x1, y1, rMinX, rMinY, rMaxX, rMaxY, out)
+                || referenceClipSegment(x1, y1, x2, y2, rMinX, rMinY, rMaxX, rMaxY, out)
+                || referenceClipSegment(x2, y2, x0, y0, rMinX, rMinY, rMaxX, rMaxY, out)) {
+            final double w0 = clamp01(referenceEdge(x1, y1, x2, y2, out[0], out[1]) * invArea);
+            final double w1 = clamp01(referenceEdge(x2, y2, x0, y0, out[0], out[1]) * invArea);
+            final double w2 = clamp01(1.0 - w0 - w1);
+            final double sum = w0 + w1 + w2;
+            if (sum > MIN_AREA_EPSILON) {
+                out[2] = w0 / sum;
+                out[3] = w1 / sum;
+                out[4] = w2 / sum;
+            } else {
+                out[2] = 1.0;
+                out[3] = 0.0;
+                out[4] = 0.0;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean referencePointInTriangle(
+            final double px,
+            final double py,
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double invArea,
+            final double[] out) {
+        final double w0 = referenceEdge(x1, y1, x2, y2, px, py) * invArea;
+        final double w1 = referenceEdge(x2, y2, x0, y0, px, py) * invArea;
+        final double w2 = 1.0 - w0 - w1;
+        if (w0 >= -MIN_AREA_EPSILON && w1 >= -MIN_AREA_EPSILON && w2 >= -MIN_AREA_EPSILON) {
+            out[0] = px;
+            out[1] = py;
+            out[2] = clamp01(w0);
+            out[3] = clamp01(w1);
+            out[4] = clamp01(1.0 - out[2] - out[3]);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean referenceClipSegment(
+            final double ax,
+            final double ay,
+            final double bx,
+            final double by,
+            final double rMinX,
+            final double rMinY,
+            final double rMaxX,
+            final double rMaxY,
+            final double[] out) {
+        final double dx = bx - ax;
+        final double dy = by - ay;
+        double t0 = 0.0;
+        double t1 = 1.0;
+        final double[] p = {-dx, dx, -dy, dy};
+        final double[] q = {ax - rMinX, rMaxX - ax, ay - rMinY, rMaxY - ay};
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(p[i]) < 1.0e-12) {
+                if (q[i] < 0.0) {
+                    return false;
+                }
+            } else {
+                final double t = q[i] / p[i];
+                if (p[i] < 0.0) {
+                    if (t > t1) {
+                        return false;
+                    }
+                    if (t > t0) {
+                        t0 = t;
+                    }
+                } else {
+                    if (t < t0) {
+                        return false;
+                    }
+                    if (t < t1) {
+                        t1 = t;
+                    }
+                }
+            }
+        }
+        if (t0 > t1) {
+            return false;
+        }
+        final double mid = 0.5 * (t0 + t1);
+        out[0] = ax + mid * dx;
+        out[1] = ay + mid * dy;
+        return true;
+    }
+
+    private static double clamp01(final double v) {
+        return Math.max(0.0, Math.min(1.0, v));
+    }
+
     private static double referenceEdge(
             final double ax, final double ay, final double bx, final double by, final double px, final double py) {
         return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
