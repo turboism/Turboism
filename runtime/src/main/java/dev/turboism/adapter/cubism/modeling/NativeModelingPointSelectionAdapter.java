@@ -56,7 +56,7 @@ final class NativeModelingPointSelectionAdapter {
         final Map<Key, Selected> before = read(snapshot);
         final Set<Key> expected = expected(before.keySet(), requested.keySet(), mode);
         if (expected.equals(before.keySet())) return;
-        if (Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()))) {
+        if (modeEditing()) {
             throw new IllegalStateException("another native edit is already in progress");
         }
         // A selection-only GroupUndo follows native ordinary selection history. No model edit,
@@ -65,7 +65,7 @@ final class NativeModelingPointSelectionAdapter {
         boolean editing = true;
         try {
             resolver.invoke(SELECTION_UNDO, undo);
-            if (!sessionActive() || !Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()))) {
+            if (!sessionActive() || !modeEditing()) {
                 throw new IllegalStateException("ordinary brush target changed while beginning selection");
             }
             for (Map.Entry<Key, Selected> entry : before.entrySet()) {
@@ -148,6 +148,10 @@ final class NativeModelingPointSelectionAdapter {
         final Object manager = resolver.invoke(UPDATE_MANAGER, identity.pack());
         resolver.invoke(SELECTION_REFRESH, manager, identity.component(), true, false, false);
         identity.component().repaint();
+    }
+
+    private boolean modeEditing() {
+        return Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()));
     }
 
     private void requireLease() {
