@@ -71350,55 +71350,55 @@
             "MAX_DISPLAY_INFO_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 12,
+              "order": 13,
               "value": 16777216
             },
             "MAX_MOC_BYTES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 9,
+              "order": 10,
               "value": 268435456
             },
             "MAX_MODEL_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 13,
+              "order": 14,
               "value": 16777216
             },
             "MAX_MOTION_SYNC_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15,
+              "order": 16,
               "value": 16777216
             },
             "MAX_PHYSICS_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 14,
+              "order": 15,
               "value": 16777216
             },
             "MAX_TEXTURES": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 10,
+              "order": 11,
               "value": 32
             },
             "MAX_TOTAL_TEXTURE_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 11,
+              "order": 12,
               "value": 33554432
             },
             "MAX_TRACK_CURSOR_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 17,
+              "order": 18,
               "value": 16777216
             },
             "MAX_USER_DATA_JSON_CHARS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 16,
+              "order": 17,
               "value": 16777216
             },
             "display_info_json": {
@@ -71423,6 +71423,12 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 6,
+              "value": null
+            },
+            "nizima_bundle": {
+              "annotation": "CubismMocExport.NizimaBundle | None",
+              "has_default": true,
+              "order": 9,
               "value": null
             },
             "physics_json": {
@@ -71459,6 +71465,59 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "CubismMocExport.NizimaBundle": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_SOURCE_CMO3_BYTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 268435456
+            },
+            "model_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "preview_model_json": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "preview_textures": {
+              "annotation": "list[CubismExportTexture]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "source_cmo3_bytes": {
+              "annotation": "bytes | bytearray | memoryview",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "source_file_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "CubismMocExportSettings": {
           "bases": [
             "SdkRecord"
@@ -71472,16 +71531,28 @@
             "slots": false
           },
           "fields": {
+            "DEFAULT_NIZIMA_MODEL_NAME": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 24,
+              "value": "model"
+            },
+            "DEFAULT_NIZIMA_PREVIEW_TEXTURE_SCALE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 25,
+              "value": 1
+            },
             "DEFAULT_TEXTURE_SCALE": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 20,
+              "order": 22,
               "value": 1
             },
             "MAX_TEXTURE_SCALE": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 21,
+              "order": 23,
               "value": 64
             },
             "export_type": {
@@ -71572,6 +71643,18 @@
               "annotation": "bool",
               "has_default": true,
               "order": 13,
+              "value": null
+            },
+            "nizima_model_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 20,
+              "value": null
+            },
+            "nizima_preview_texture_scale": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 21,
               "value": null
             },
             "origin_x": {
@@ -71710,6 +71793,36 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "include_track_cursor_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_nizima_model_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "nizima_model_name"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings"
+              }
+            ],
+            "with_nizima_preview_texture_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "nizima_preview_texture_scale"
                   }
                 ],
                 "return_annotation": "CubismMocExportSettings"
@@ -71980,6 +72093,36 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "include_user_data_json"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "nizima_model_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "nizima_model_name"
+                  }
+                ],
+                "return_annotation": "CubismMocExportSettings.Builder"
+              }
+            ],
+            "nizima_preview_texture_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "nizima_preview_texture_scale"
                   }
                 ],
                 "return_annotation": "CubismMocExportSettings.Builder"
@@ -91033,6 +91176,9 @@
         "MorphKey": {
           "annotation": null
         },
+        "NizimaBundle": {
+          "annotation": null
+        },
         "Operation": {
           "annotation": null
         },
@@ -91447,6 +91593,7 @@
         "MorphTargets",
         "MotionSyncSettings",
         "NativeAutoMeshOptions",
+        "NizimaBundle",
         "Operation",
         "OrdinaryKeyformWriteSupport",
         "OriginalShape",

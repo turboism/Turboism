@@ -692,6 +692,16 @@ class EditorMocExportAccessTest {
                 ParameterSource.class,
                 "id",
                 "()" + type(HitAreaId.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_SOURCE_DOCUMENT_ALIAS,
+                Source.class,
+                "document",
+                "()" + type(ModelingDocument.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.MODELING_DOCUMENT_FILE_ALIAS,
+                ModelingDocument.class,
+                "file",
+                "()Ljava/io/File;"));
         return out;
     }
 
@@ -717,16 +727,72 @@ class EditorMocExportAccessTest {
     }
 
     @Test
-    void supportsNizimaExportTypeAndFailsClosedWhenExportTypeAliasAbsent() {
+    void supportsNizimaExportTypeAndFailsClosedWhenExportTypeAliasAbsent(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.nio.file.Path cmo3Path = tempDir.resolve("hero.cmo3");
+        byte[] cmo3Bytes = "CMO3-NATIVE-TEST".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.file.Files.write(cmo3Path, cmo3Bytes);
+
         var source = new Source();
+        source.document.file = cmo3Path.toFile();
+        source.result.images.clear();
+        var tex0 = new Image(4, 4, 0xff112233);
+        var tex1 = new Image(4, 2, 0xff445566);
+        source.result.images.add(tex0);
+        source.result.images.add(tex1);
+
         var nizimaSettings = SETTINGS.toBuilder()
                 .includeModelJson(true)
                 .exportType(Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA))
+                .nizimaModelName("hero_nizima")
+                .nizimaPreviewTextureScale(2)
                 .build();
-        access("5.3.05", true, false).exportMoc("hero", source, source.current, nizimaSettings);
+        var export = access("5.3.05", true, false).exportMoc("hero", source, source.current, nizimaSettings);
+        assertEquals(1, source.calls, "Native MOC3 export must run exactly once for dual-resolution NIZIMA export");
         assertEquals(
                 List.of("textures/texture_00.png", "textures/texture_01.png"), ModelJsonBuilder.lastCreated.textures);
+        assertEquals("hero_nizima.moc3", ModelJsonBuilder.lastCreated.moc);
+        assertEquals(2, export.textures().size());
+        assertEquals(4, export.textures().get(0).width());
+        assertEquals(4, export.textures().get(0).height());
 
+        assertTrue(export.nizimaBundle().isPresent());
+        var bundle = export.nizimaBundle().get();
+        assertEquals("hero_nizima", bundle.modelName());
+        assertEquals("hero.cmo3", bundle.sourceFileName());
+        assertArrayEquals(cmo3Bytes, bundle.sourceCmo3Bytes());
+        assertTrue(bundle.previewModelJson().isPresent());
+        assertEquals(2, bundle.previewTextures().size());
+        assertEquals(2, bundle.previewTextures().get(0).width());
+        assertEquals(2, bundle.previewTextures().get(0).height());
+        assertEquals(2, bundle.previewTextures().get(1).width());
+        assertEquals(1, bundle.previewTextures().get(1).height());
+        assertEquals(0, tex0.flushes, "Borrowed native texture must never be flushed");
+        assertEquals(0, tex1.flushes, "Borrowed native texture must never be flushed");
+        assertNotNull(tex0.lastReduced);
+        assertEquals(1, tex0.lastReduced.flushes, "Preview reduced copy must be flushed");
+        assertNotNull(tex1.lastReduced);
+        assertEquals(1, tex1.lastReduced.flushes, "Preview reduced copy must be flushed");
+
+        // Fail closed on unsaved document before native export.
+        var unsavedSource = new Source();
+        unsavedSource.document.file = null;
+        assertThrows(
+                IllegalStateException.class,
+                () -> access("5.3.05", true, false)
+                        .exportMoc("hero", unsavedSource, unsavedSource.current, nizimaSettings));
+        assertEquals(0, unsavedSource.calls);
+
+        // Fail closed on missing .cmo3 file on disk before native export.
+        var missingFileSource = new Source();
+        missingFileSource.document.file = tempDir.resolve("missing.cmo3").toFile();
+        assertThrows(
+                IllegalStateException.class,
+                () -> access("5.3.05", true, false)
+                        .exportMoc("hero", missingFileSource, missingFileSource.current, nizimaSettings));
+        assertEquals(0, missingFileSource.calls);
+
+        // Fail closed when EXPORT_TYPE_NIZIMA_ALIAS is absent.
         var withoutNizima = selectors("5.3.05").stream()
                 .filter(s -> !s.alias().equals(EditorMocExportSelectorContract.EXPORT_TYPE_NIZIMA_ALIAS))
                 .toList();
@@ -741,6 +807,23 @@ class EditorMocExportAccessTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> new EditorMocExportAccess(restrictedResolver)
+                        .exportMoc("hero", source, source.current, nizimaSettings));
+
+        // Fail closed when any NIZIMA_EXPORT_ALIASES selector is absent.
+        var withoutDocAlias = selectors("5.3.05").stream()
+                .filter(s -> !s.alias().equals(EditorMocExportSelectorContract.MODEL_SOURCE_DOCUMENT_ALIAS))
+                .toList();
+        var docRestrictedResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                withoutDocAlias,
+                Source.class.getClassLoader());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> new EditorMocExportAccess(docRestrictedResolver)
                         .exportMoc("hero", source, source.current, nizimaSettings));
     }
 
@@ -1082,6 +1165,7 @@ class EditorMocExportAccessTest {
         final MotionSyncSet motionSyncSet = new MotionSyncSet();
         final ModelViewerSetting modelViewerSetting = new ModelViewerSetting();
         final ParameterSourceSet parameterSourceSet = new ParameterSourceSet();
+        final ModelingDocument document = new ModelingDocument();
         final Result result = new Result();
         ModelJsonBuilder lastModelJsonBuilder;
         Settings settings;
@@ -1125,6 +1209,18 @@ class EditorMocExportAccessTest {
 
         public ParameterSourceSet parameterSourceSet() {
             return parameterSourceSet;
+        }
+
+        public ModelingDocument document() {
+            return document;
+        }
+    }
+
+    public static final class ModelingDocument {
+        java.io.File file;
+
+        public java.io.File file() {
+            return file;
         }
     }
 

@@ -11,6 +11,11 @@ import dev.turboism.sdk.CubismEditor;
 public enum CubismMocExportType {
     /** Standard Live2D Cubism SDK export layout ({@code <name>.<size>/texture_NN.png}). */
     SDK,
-    /** nizima marketplace export layout ({@code textures/texture_NN.png}). */
+    /**
+     * nizima marketplace dual-resolution three-bundle export ({@code export.zip}, {@code preview.zip},
+     * and {@code original.zip} containing the saved {@code .cmo3} source file), using
+     * {@code textures/texture_NN.png} layout with configurable {@code nizimaModelName} and
+     * {@code nizimaPreviewTextureScale}.
+     */
     NIZIMA
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.55
+version: 0.68.56
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.55` |
+| Version | `0.68.56` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -714,9 +714,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.55
+### 0.68.56
 
 - Extend `generate_mesh_in_modeling_mode` and `generate_mesh_in_mesh_editor_mode` parameterized editor commands with optional `preset` (`light`, `standard`, `heavy`, `deformation`) and all five remaining native `MeshGenerateSetting` fields (`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`), relaxing `innerDensity` minimum to `0`.
+
+### 0.68.55
+
+- Complete native `NIZIMA` dual-resolution three-bundle MOC export (`export.zip`, `preview.zip`, `original.zip`) in `turboism.export.moc.plan` / `execute` with `settings.nizimaModelName` and `settings.nizimaPreviewTextureScale`, saved `.cmo3` availability checks, unified dual-resolution pixel budgets, and `MOC_NIZIMA_PACKAGE` manifest output while preserving `SDK` mode unchanged.
 
 ### 0.68.54
 
