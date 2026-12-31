@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegist
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -23,6 +24,7 @@ import javax.swing.undo.UndoableEdit;
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
     private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
+    private static final int MAX_GROUP_DEPTH = 4;
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private EditorHistorySnapshotSupport() {}
@@ -203,14 +205,70 @@ final class EditorHistorySnapshotSupport {
     }
 
     private static boolean isPendingBeforeOnly(final SwingUndoDecoderRegistry.SwingDecodeResult cached) {
-        final List<HistoryChange> changes = cached.detail().changes();
-        if (changes.size() != 1) {
+        return isPendingBeforeOnly(cached.detail(), 0);
+    }
+
+    private static boolean isPendingBeforeOnly(final HistoryEntryDetail detail, final int depth) {
+        if (detail == null || depth > MAX_GROUP_DEPTH) {
             return false;
         }
-        final HistoryChange change = changes.get(0);
-        return change.operation() == HistoryChange.Operation.SET
-                && change.before().isEmpty()
-                && change.after().isPresent();
+        final List<HistoryChange> changes = detail.changes();
+        if (changes.size() == 1) {
+            final HistoryChange change = changes.get(0);
+            if (change.operation() == HistoryChange.Operation.SET) {
+                if (change.before().isEmpty() && change.after().isPresent()) {
+                    return true;
+                }
+                if (change.before().isPresent() && change.after().isEmpty()) {
+                    return false;
+                }
+            }
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        boolean anyPendingBefore = false;
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (child.detailLevel() == HistoryAction.DetailLevel.FULL) {
+                continue;
+            }
+            if (containsPendingAfterOnly(child, depth + 1)) {
+                return false;
+            }
+            if (isPendingBeforeOnly(child, depth + 1)) {
+                anyPendingBefore = true;
+            }
+        }
+        return anyPendingBefore;
+    }
+
+    private static boolean containsPendingAfterOnly(final HistoryEntryDetail detail, final int depth) {
+        if (detail == null || depth > MAX_GROUP_DEPTH) {
+            return false;
+        }
+        final List<HistoryChange> changes = detail.changes();
+        if (changes.size() == 1) {
+            final HistoryChange change = changes.get(0);
+            if (change.operation() == HistoryChange.Operation.SET
+                    && change.before().isPresent()
+                    && change.after().isEmpty()) {
+                return true;
+            }
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (child.detailLevel() == HistoryAction.DetailLevel.FULL) {
+                continue;
+            }
+            if (containsPendingAfterOnly(child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean readSwingGroupActive(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {

@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.CompoundEdit;
 import javax.swing.undo.UndoableEdit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -951,6 +953,364 @@ final class SwingUndoLazyPostStateCacheTest {
         ctor.visitEnd();
         cw.visitEnd();
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    @Test
+    void singleChildHoistedCompoundEditMergesInBothOrdersAndStaysFullAcrossUndoRedo() {
+        final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryEntryDetail beforeChild = partialSetDetail(
+                target,
+                "layerState",
+                Optional.of("beforeState"),
+                Optional.empty(),
+                "history.swing.design-layer.state-partial");
+        final HistoryEntryDetail afterChild = partialSetDetail(
+                target,
+                "layerState",
+                Optional.empty(),
+                Optional.of("afterState"),
+                "history.swing.design-layer.state-partial");
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult hoistedBefore = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.DESIGN_LAYER",
+                true,
+                "SWING.DESIGN_LAYER",
+                hoistedSingleChildDetail(beforeChild),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult hoistedAfter = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.DESIGN_LAYER",
+                true,
+                "SWING.DESIGN_LAYER",
+                hoistedSingleChildDetail(afterChild),
+                true,
+                true);
+
+        // 1) Forward order: before-only cached -> undo() invalidates -> after-only merges to FULL
+        final CompoundEdit forwardEdit = new CompoundEdit();
+        forwardEdit.addEdit(new AbstractUndoableEdit());
+        forwardEdit.end();
+
+        EditorHistoryMetadataRegistry.registerObservedSwing(forwardEdit, hoistedBefore);
+        final EditorHistoryMetadataRegistry.EntryMetadata preUndoMeta =
+                EditorHistoryMetadataRegistry.metadata(forwardEdit);
+        assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(
+                null, forwardEdit, preUndoMeta.observedSwing().orElseThrow(), false, false));
+
+        forwardEdit.undo();
+        assertFalse(EditorHistorySnapshotSupport.swingObservedUsable(
+                null, forwardEdit, preUndoMeta.observedSwing().orElseThrow(), false, false));
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(forwardEdit, hoistedAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedForward =
+                EditorHistoryMetadataRegistry.observedSwing(forwardEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedForward.detail().detailLevel());
+        assertFalse(mergedForward.lazyPostStatePending());
+        assertTrue(mergedForward.detail().degradationCode().isEmpty());
+        assertEquals(
+                Optional.of("beforeState"), mergedForward.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("afterState"), mergedForward.detail().changes().get(0).after());
+        final HistoryEntryDetail mergedForwardChild =
+                mergedForward.detail().group().orElseThrow().children().get(0);
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedForwardChild.detailLevel());
+        assertTrue(mergedForwardChild.degradationCode().isEmpty());
+        assertEquals(
+                Optional.of("beforeState"), mergedForwardChild.changes().get(0).before());
+        assertEquals(
+                Optional.of("afterState"), mergedForwardChild.changes().get(0).after());
+
+        // Repeated redo()/undo() must never downgrade
+        forwardEdit.redo();
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(forwardEdit, hoistedBefore);
+        forwardEdit.undo();
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        EditorHistoryMetadataRegistry.registerObservedSwing(forwardEdit, hoistedAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult retainedForward =
+                EditorHistoryMetadataRegistry.observedSwing(forwardEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, retainedForward.detail().detailLevel());
+        assertFalse(retainedForward.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                retainedForward.detail().group().orElseThrow().children().get(0).detailLevel());
+
+        // 2) Reverse order: first observed while already undone (after-only) -> redo() invalidates -> before-only merges
+        final CompoundEdit reverseEdit = new CompoundEdit();
+        reverseEdit.addEdit(new AbstractUndoableEdit());
+        reverseEdit.end();
+        reverseEdit.undo();
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(reverseEdit, hoistedAfter);
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, reverseEdit, hoistedAfter, false, false),
+                "undone single-child hoisted after-only cache must stay usable while undone");
+
+        reverseEdit.redo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, reverseEdit, hoistedAfter, false, false),
+                "undone single-child hoisted after-only cache must invalidate once canUndo() becomes true after redo()");
+        EditorHistoryMetadataRegistry.cacheSwingDecode(reverseEdit, hoistedBefore);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedReverse =
+                EditorHistoryMetadataRegistry.observedSwing(reverseEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedReverse.detail().detailLevel());
+        assertFalse(mergedReverse.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                mergedReverse.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                Optional.of("beforeState"), mergedReverse.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("afterState"), mergedReverse.detail().changes().get(0).after());
+    }
+
+    @Test
+    void multiChildAndNestedCompoundEditMergesComplementaryChildrenAndInvalidatesOnRedo() {
+        final HistoryTarget targetA = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryTarget targetB = new HistoryTarget("DESIGN_LAYER", Optional.of("L2"), Optional.empty());
+        final HistoryTarget targetC = new HistoryTarget("SWING_STATE", Optional.of("S1"), Optional.empty());
+
+        final HistoryEntryDetail staticFull = fullDetail("orig0", "next0");
+        final HistoryEntryDetail childABefore =
+                partialSetDetail(targetA, "layerState", Optional.of("A_before"), Optional.empty(), "history.swing.a");
+        final HistoryEntryDetail childAAfter =
+                partialSetDetail(targetA, "layerState", Optional.empty(), Optional.of("A_after"), "history.swing.a");
+        final HistoryEntryDetail childBBefore =
+                partialSetDetail(targetB, "layerState", Optional.of("B_before"), Optional.empty(), "history.swing.b");
+        final HistoryEntryDetail childBAfter =
+                partialSetDetail(targetB, "layerState", Optional.empty(), Optional.of("B_after"), "history.swing.b");
+        final HistoryEntryDetail nestedChildBefore =
+                partialSetDetail(targetC, "state", Optional.of("C_before"), Optional.empty(), "history.swing.c");
+        final HistoryEntryDetail nestedChildAfter =
+                partialSetDetail(targetC, "state", Optional.empty(), Optional.of("C_after"), "history.swing.c");
+
+        final HistoryEntryDetail nestedGroupBefore =
+                compoundDetail(List.of(staticFull, nestedChildBefore), false, "history.swing.compound-partial");
+        final HistoryEntryDetail nestedGroupAfter =
+                compoundDetail(List.of(staticFull, nestedChildAfter), false, "history.swing.compound-partial");
+
+        // Multi-child + 2-level nested compound observed first while undone (after-only)
+        final CompoundEdit nestedCompoundEdit = new CompoundEdit();
+        nestedCompoundEdit.addEdit(new AbstractUndoableEdit());
+        nestedCompoundEdit.addEdit(new AbstractUndoableEdit());
+        nestedCompoundEdit.end();
+        nestedCompoundEdit.undo();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult undoneMultiAfter =
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "Compound",
+                        true,
+                        "SWING.DESIGN_LAYER",
+                        compoundDetail(
+                                List.of(staticFull, childAAfter, nestedGroupAfter),
+                                false,
+                                "history.swing.compound-partial"),
+                        true,
+                        true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(nestedCompoundEdit, undoneMultiAfter);
+
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, nestedCompoundEdit, undoneMultiAfter, false, false),
+                "multi-child after-only compound cache must stay usable while undone");
+
+        // Redo transitions canUndo() -> true; recursive isPendingBeforeOnly must invalidate cache
+        nestedCompoundEdit.redo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        null, nestedCompoundEdit, undoneMultiAfter, false, false),
+                "multi-child after-only compound cache must invalidate on redo() via recursive isPendingBeforeOnly");
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult redoneMultiBefore =
+                new SwingUndoDecoderRegistry.SwingDecodeResult(
+                        "Compound",
+                        true,
+                        "SWING.DESIGN_LAYER",
+                        compoundDetail(
+                                List.of(staticFull, childABefore, nestedGroupBefore),
+                                false,
+                                "history.swing.compound-partial"),
+                        true,
+                        true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(nestedCompoundEdit, redoneMultiBefore);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult mergedAll =
+                EditorHistoryMetadataRegistry.observedSwing(nestedCompoundEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedAll.detail().detailLevel());
+        assertFalse(mergedAll.lazyPostStatePending());
+        assertTrue(mergedAll.detail().degradationCode().isEmpty());
+        final List<HistoryEntryDetail> mergedChildren =
+                mergedAll.detail().group().orElseThrow().children();
+        assertEquals(3, mergedChildren.size());
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedChildren.get(0).detailLevel());
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedChildren.get(1).detailLevel());
+        assertEquals(
+                Optional.of("A_before"), mergedChildren.get(1).changes().get(0).before());
+        assertEquals(
+                Optional.of("A_after"), mergedChildren.get(1).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedChildren.get(2).detailLevel());
+        final HistoryEntryDetail mergedNestedLeaf =
+                mergedChildren.get(2).group().orElseThrow().children().get(1);
+        assertEquals(HistoryAction.DetailLevel.FULL, mergedNestedLeaf.detailLevel());
+        assertEquals(
+                Optional.of("C_before"), mergedNestedLeaf.changes().get(0).before());
+        assertEquals(
+                Optional.of("C_after"), mergedNestedLeaf.changes().get(0).after());
+
+        // Partial progress: child 0 merges to FULL while child 1 remains PARTIAL -> merged child 0 is preserved
+        final CompoundEdit partialProgressEdit = new CompoundEdit();
+        partialProgressEdit.addEdit(new AbstractUndoableEdit());
+        partialProgressEdit.end();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult step1 = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                compoundDetail(List.of(childABefore, childBBefore), false, "history.swing.compound-partial"),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult step2 = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                compoundDetail(List.of(childAAfter, childBBefore), false, "history.swing.compound-partial"),
+                true,
+                true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(partialProgressEdit, step1);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(partialProgressEdit, step2);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult afterStep2 =
+                EditorHistoryMetadataRegistry.observedSwing(partialProgressEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, afterStep2.detail().detailLevel());
+        assertTrue(afterStep2.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                afterStep2.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                afterStep2.detail().group().orElseThrow().children().get(1).detailLevel());
+
+        // Next update completes child 1 while child 0 degrades to before-only -> child 0 stays FULL, parent becomes FULL
+        final SwingUndoDecoderRegistry.SwingDecodeResult step3 = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                compoundDetail(List.of(childABefore, childBAfter), false, "history.swing.compound-partial"),
+                true,
+                true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(partialProgressEdit, step3);
+        final SwingUndoDecoderRegistry.SwingDecodeResult afterStep3 =
+                EditorHistoryMetadataRegistry.observedSwing(partialProgressEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, afterStep3.detail().detailLevel());
+        assertFalse(afterStep3.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                afterStep3.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                afterStep3.detail().group().orElseThrow().children().get(1).detailLevel());
+    }
+
+    @Test
+    void truncatedOrChildCountChangedCompoundEditFailsClosedWithoutMisalignedMerge() {
+        final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryEntryDetail childBefore =
+                partialSetDetail(target, "layerState", Optional.of("beforeVal"), Optional.empty(), "history.swing.p");
+        final HistoryEntryDetail childAfter =
+                partialSetDetail(target, "layerState", Optional.empty(), Optional.of("afterVal"), "history.swing.p");
+
+        // 1) Truncated group must not merge
+        final AbstractUndoableEdit truncatedEdit = new AbstractUndoableEdit();
+        final SwingUndoDecoderRegistry.SwingDecodeResult truncBefore = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Compound",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childBefore), true)),
+                        Optional.of("history.swing.compound-partial")),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult truncAfter = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Compound",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childAfter), true)),
+                        Optional.of("history.swing.compound-partial")),
+                true,
+                true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(truncatedEdit, truncBefore);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(truncatedEdit, truncAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult truncStored =
+                EditorHistoryMetadataRegistry.observedSwing(truncatedEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, truncStored.detail().detailLevel());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                truncStored.detail().group().orElseThrow().children().get(0).detailLevel());
+
+        // 2) Child count mismatch (dynamic append) must fail closed without cross-index merge
+        final AbstractUndoableEdit grownEdit = new AbstractUndoableEdit();
+        final SwingUndoDecoderRegistry.SwingDecodeResult oneChild = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                compoundDetail(List.of(childBefore), false, "history.swing.compound-partial"),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult twoChildren = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                compoundDetail(List.of(childAfter, childAfter), false, "history.swing.compound-partial"),
+                true,
+                true);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(grownEdit, oneChild);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(grownEdit, twoChildren);
+        final SwingUndoDecoderRegistry.SwingDecodeResult grownStored =
+                EditorHistoryMetadataRegistry.observedSwing(grownEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, grownStored.detail().detailLevel());
+        assertEquals(2, grownStored.detail().group().orElseThrow().observedChildCount());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                grownStored.detail().group().orElseThrow().children().get(0).detailLevel());
+    }
+
+    private static HistoryEntryDetail hoistedSingleChildDetail(final HistoryEntryDetail child) {
+        final HistoryGroup group = new HistoryGroup(Optional.empty(), 1, List.of(child), false);
+        return new HistoryEntryDetail(
+                child.summary(),
+                child.detailLevel(),
+                child.origin(),
+                child.targets(),
+                child.changes(),
+                Optional.of(group),
+                child.degradationCode());
+    }
+
+    private static HistoryEntryDetail compoundDetail(
+            final List<HistoryEntryDetail> children, final boolean truncated, final String degradationCode) {
+        final HistoryGroup group = new HistoryGroup(Optional.empty(), children.size(), children, truncated);
+        return new HistoryEntryDetail(
+                "Compound",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(group),
+                Optional.of(degradationCode));
     }
 
     private static HistoryEntryDetail partialDetail(final String degradationCode) {
