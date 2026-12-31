@@ -576,7 +576,7 @@ final class SessionAnimationScene implements AnimationScene, DeferredSemanticLif
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    @Deprecated
     public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         return host.guarded(generation, delegate::previewBakeParameterControllers);
     }

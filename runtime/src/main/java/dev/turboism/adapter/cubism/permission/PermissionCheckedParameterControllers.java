@@ -154,7 +154,7 @@ final class PermissionCheckedParameterControllers implements ParameterController
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    @Deprecated
     public PreviewBakeResult previewBake() {
         facade.requireModelWrite("model.parameterControllers.previewBake");
         return facade.runSemanticWithOutcome(

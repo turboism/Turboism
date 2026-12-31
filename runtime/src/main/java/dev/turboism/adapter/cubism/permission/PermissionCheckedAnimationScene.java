@@ -620,7 +620,7 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    @Deprecated
     public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         facade.requireModelWrite("model.animationScene.previewBakeParameterControllers");
         return facade.runSemanticWithOutcome(

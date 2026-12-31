@@ -548,7 +548,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            @SuppressWarnings("deprecation")
+            @Deprecated
             public PreviewBakeResult previewBake() {
                 return bake();
             }

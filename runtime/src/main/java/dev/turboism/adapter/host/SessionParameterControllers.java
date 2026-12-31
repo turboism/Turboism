@@ -114,7 +114,7 @@ final class SessionParameterControllers implements ParameterControllers {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    @Deprecated
     public PreviewBakeResult previewBake() {
         return host.guarded(generation, delegate::previewBake);
     }
