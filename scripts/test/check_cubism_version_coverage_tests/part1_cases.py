@@ -1,0 +1,753 @@
+from __future__ import annotations
+
+from check_cubism_version_coverage_tests.common import (
+    CubismVersionCoverageBase,
+    Path,
+    REPO_ROOT,
+    SCRIPTS_DIR,
+    _add_boundary,
+    _build_synthetic_jar,
+    _create_synthetic_repo,
+    _declare_capability_ids,
+    _write_json,
+    check_cubism_version_coverage,
+    hashlib,
+    json,
+    subprocess,
+    sys,
+    tempfile,
+    zipfile,
+)
+
+
+class CubismVersionCoverageTestsPart1(CubismVersionCoverageBase):
+    def test_real_repository_passes_unconditional_coverage(self) -> None:
+        failures, summary = check_cubism_version_coverage(REPO_ROOT)
+        self.assertEqual(failures, [], f"unexpected failures: {failures}")
+        self.assertGreaterEqual(int(summary["reviewedReleases"]), 21)
+        self.assertGreaterEqual(int(summary["verificationSrcFamilies"]), 20)
+        self.assertFalse(summary["jarsVerified"])
+
+    def test_synthetic_fixture_passes_without_jars(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            failures, summary = check_cubism_version_coverage(root)
+            self.assertEqual(failures, [])
+            self.assertEqual(summary["reviewedReleases"], 2)
+            self.assertEqual(summary["verificationSrcFamilies"], 2)
+            self.assertEqual(summary["materializedRecords"], 3)
+            self.assertFalse(summary["jarsVerified"])
+
+    def test_missing_reviewed_version_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            del doc["releases"]["5.0.00"]
+            _write_json(src_path, doc)
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("incomplete version coverage" in f and "5.0.00" in f for f in failures),
+                f"expected incomplete coverage failure, got: {failures}",
+            )
+
+    def test_unreviewed_version_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["releases"]["5.9.99"] = {"verifiedAt": "2026-01-03T00:00:00Z"}
+            _write_json(src_path, doc)
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("unreviewed version(s)" in f and "5.9.99" in f for f in failures),
+                f"expected unreviewed version failure, got: {failures}",
+            )
+
+    def test_non_verified_static_record_and_selector_status_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["base"]["status"] = "DRAFT"
+            doc["selectors"][0]["base"]["status"] = "UNVERIFIED"
+            _write_json(src_path, doc)
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("record status must be 'VERIFIED_STATIC'" in f for f in failures),
+                f"expected record status failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "selector 'host.target.class' status must be 'VERIFIED_STATIC'" in f
+                    for f in failures
+                ),
+                f"expected selector status failure, got: {failures}",
+            )
+
+    def test_missing_verified_at_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["releases"]["5.1.00"] = {}
+            _write_json(src_path, doc)
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("missing a verifiedAt timestamp" in f for f in failures),
+                f"expected verifiedAt failure, got: {failures}",
+            )
+
+    def test_stale_and_unproven_boundaries_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            # 1) Stale boundary: family already covers 5.0.00
+            gated_path = root / "compatibility/cubism/verification-src/gated-feature.json"
+            doc = json.loads(gated_path.read_text(encoding="utf-8"))
+            doc["releases"]["5.0.00"] = {"verifiedAt": "2026-01-01T00:00:00Z"}
+            _write_json(gated_path, doc)
+            # 2) Unused boundary entry for nonexistent family
+            cb_path = root / "scripts/cubism-version-coverage-boundaries.json"
+            cb = json.loads(cb_path.read_text(encoding="utf-8"))
+            cb["families"]["nonexistent"] = {
+                "introducedIn": "5.1.00",
+                "boundaryIds": ["feature-since-5.1"],
+                "rationale": "Stale entry.",
+            }
+            _write_json(cb_path, cb)
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("stale boundary for 'gated-feature'" in f for f in failures),
+                f"expected stale boundary failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "stale boundary entry for missing verification-src family 'nonexistent'" in f
+                    for f in failures
+                ),
+                f"expected missing-family boundary failure, got: {failures}",
+            )
+
+    def test_unproven_boundary_id_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            vb_path = root / "compatibility/cubism/version-boundaries.json"
+            _write_json(
+                vb_path,
+                {
+                    "format": "turboism.version-boundaries/v1",
+                    "boundaries": [
+                        {
+                            "id": "feature-since-5.1",
+                            "absentOn": [],
+                            "presentFrom": "5.1.00",
+                        }
+                    ],
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("does not prove absence of 'gated-feature' on 5.0.00" in f for f in failures),
+                f"expected unproven boundary failure, got: {failures}",
+            )
+
+    def test_verified_capability_still_declared_absent_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/core-slice.json",
+                ["fixture.capability.core"],
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.core", "absentOn": ["5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
+            self.assertIn("capabilityId 'fixture.capability.core'", failures[0])
+            self.assertIn("verification family 'core-slice'", failures[0])
+            self.assertIn("VERIFIED_STATIC on 5.1.00", failures[0])
+
+    def test_capability_versions_aggregate_across_families(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            shared = ["fixture.capability.shared"]
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/core-slice.json", shared
+            )
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/gated-feature.json",
+                shared,
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.shared", "absentOn": ["5.0.00", "5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(len(failures), 1, f"expected one reverse-check failure: {failures}")
+            self.assertIn("verification family 'core-slice', 'gated-feature'", failures[0])
+            self.assertIn("VERIFIED_STATIC on 5.0.00, 5.1.00", failures[0])
+
+    def test_absent_on_outside_verified_versions_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            # Mirrors the introducedIn boundaries for integration-external-app and
+            # host-conflict-polygons: the omitted versions carry no verified record.
+            _declare_capability_ids(
+                root / "compatibility/cubism/verification-src/gated-feature.json",
+                ["fixture.capability.late"],
+            )
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {
+                    "id": "fixture.capability.late",
+                    "absentOn": ["5.0.00"],
+                    "presentFrom": "5.1.00",
+                },
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(failures, [], f"unexpected reverse-check failure: {failures}")
+
+    def test_non_verified_static_record_skips_reverse_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            src_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            _declare_capability_ids(src_path, ["fixture.capability.draft"])
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["base"]["status"] = "DRAFT"
+            _write_json(src_path, doc)
+            _add_boundary(
+                root / "compatibility/cubism/version-boundaries.json",
+                {"id": "fixture.capability.draft", "absentOn": ["5.1.00"]},
+            )
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("record status must be 'VERIFIED_STATIC'" in f for f in failures),
+                f"expected record status failure, got: {failures}",
+            )
+            self.assertFalse(
+                any("capabilityId 'fixture.capability.draft'" in f for f in failures),
+                f"draft records must not reach the reverse check: {failures}",
+            )
+
+    def test_family_binding_drift_and_unbound_slice_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            _write_json(
+                root / "scripts/verification-sources/families/core-slice.json",
+                {"records": ["cubism-5.1.00-core-slice.json"]},
+            )
+            (root / "scripts/verification-sources/families/gated-feature.json").unlink()
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any("missing bound reviewed version(s): 5.0.00" in f for f in failures),
+                f"expected family drift failure, got: {failures}",
+            )
+            self.assertTrue(
+                any("not bound by any family" in f and "gated-feature" in f for f in failures),
+                f"expected unbound slice failure, got: {failures}",
+            )
+
+    def test_require_jars_without_directory_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=None, require_jars=True
+            )
+            self.assertFalse(summary["jarsVerified"])
+            self.assertTrue(
+                any("static JAR verification required" in f for f in failures),
+                f"expected require-jars failure, got: {failures}",
+            )
+
+    def test_static_jar_verification_passes_on_matching_bytecode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar_dir = _create_synthetic_repo(root, with_jars=True)
+            failures, summary = check_cubism_version_coverage(
+                root,
+                cubism_ref=jar_dir,
+                require_jars=True,
+            )
+            self.assertEqual(failures, [], f"unexpected JAR verification failures: {failures}")
+            self.assertTrue(summary["jarsVerified"])
+            self.assertEqual(summary["recordsChecked"], 3)
+            self.assertEqual(summary["selectorsChecked"], 8)
+
+    def test_static_jar_verification_rejects_corrupt_jar_and_bad_selector(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar_dir = _create_synthetic_repo(root, with_jars=True)
+            assert jar_dir is not None
+
+            # Corrupt 5.0.00 JAR bytes (triggers size/sha256 mismatch)
+            jar_50 = jar_dir / "5.0.00" / "Live2D_Cubism.jar"
+            jar_50.write_bytes(jar_50.read_bytes() + b"\x00")
+
+            # Break a selector descriptor on 5.1.00 (triggers bytecode selector failure)
+            src_path = root / "compatibility/cubism/verification-src/gated-feature.json"
+            doc = json.loads(src_path.read_text(encoding="utf-8"))
+            doc["selectors"][1]["base"]["descriptor"] = "(Ljava/lang/String;)V"
+            _write_json(src_path, doc)
+
+            failures, summary = check_cubism_version_coverage(
+                root,
+                cubism_ref=jar_dir,
+                require_jars=True,
+            )
+            self.assertTrue(summary["jarsVerified"])
+            self.assertTrue(
+                any(
+                    "host artifact identity mismatch for 5.0.00/Live2D_Cubism.jar" in f
+                    for f in failures
+                ),
+                f"expected JAR hash mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "failed static JAR verification on 5.1.00/Live2D_Cubism.jar" in f
+                    for f in failures
+                ),
+                f"expected static selector failure, got: {failures}",
+            )
+
+    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar_dir = _create_synthetic_repo(root, with_jars=True)
+            assert jar_dir is not None
+
+            comp_source = (
+                "package com.live2d.sdk.cubism.core;\n"
+                "public class CompanionSample {\n"
+                '    public String getId() { return "id"; }\n'
+                "}\n"
+            )
+            comp_50_sha, comp_50_size = _build_synthetic_jar(
+                jar_dir / "5.0.00" / "Live2DCubismCore.jar",
+                comp_source,
+                "com/live2d/sdk/cubism/core/CompanionSample.class",
+            )
+            comp_51_sha, comp_51_size = _build_synthetic_jar(
+                jar_dir / "5.1.00" / "Live2DCubismCore.jar",
+                comp_source,
+                "com/live2d/sdk/cubism/core/CompanionSample.class",
+            )
+
+            releases_path = root / "compatibility/cubism/reviewed-releases.json"
+            releases_doc = json.loads(releases_path.read_text(encoding="utf-8"))
+            releases_doc["releases"][0]["companionArtifacts"] = [
+                {
+                    "name": "Live2DCubismCore.jar",
+                    "size": comp_50_size,
+                    "sha256": comp_50_sha,
+                }
+            ]
+            releases_doc["releases"][1]["companionArtifacts"] = [
+                {
+                    "name": "Live2DCubismCore.jar",
+                    "size": comp_51_size,
+                    "sha256": comp_51_sha,
+                }
+            ]
+            _write_json(releases_path, releases_doc)
+
+            # Matching companion JARs pass
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
+            self.assertEqual(failures, [], f"unexpected failures with valid companions: {failures}")
+            self.assertTrue(summary["jarsVerified"])
+
+            # Corrupt 5.0.00 companion JAR and delete 5.1.00 companion JAR -> both fail closed
+            comp_50_path = jar_dir / "5.0.00" / "Live2DCubismCore.jar"
+            comp_50_path.write_bytes(comp_50_path.read_bytes() + b"\x01")
+            (jar_dir / "5.1.00" / "Live2DCubismCore.jar").unlink()
+
+            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            self.assertTrue(
+                any(
+                    "companion host artifact identity mismatch for 5.0.00/Live2DCubismCore.jar" in f
+                    for f in failures
+                ),
+                f"expected companion identity mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "missing companion host artifact JAR for reviewed release 5.1.00" in f
+                    and "Live2DCubismCore.jar" in f
+                    for f in failures
+                ),
+                f"expected missing companion JAR failure, got: {failures}",
+            )
+
+    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(
+        self,
+    ) -> None:
+        """Bytecode contract gate catches generic erasure mismatch, undeclared Kotlin non-null, and modal UI."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            jar_dir = Path(tmp) / "cubism-ref"
+            _create_synthetic_repo(root, with_jars=True, jar_dir=jar_dir)
+
+            # Build synthetic JARs with:
+            # 1) A generic List<LinkedSound> method (via 1-hop static bridge)
+            # 2) A Kotlin Intrinsics.checkNotNullParameter call on param 1
+            # 3) A modal method referencing SceneImportSettingUI and UUOption
+            sources = {
+                "kotlin/jvm/internal/Intrinsics.java": (
+                    "package kotlin.jvm.internal;\n"
+                    "public final class Intrinsics {\n"
+                    "    public static void checkNotNullParameter(Object v, String name) {\n"
+                    "        if (v == null) throw new NullPointerException(name);\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "com/live2d/cubism/doc/animation/ui/inportScene/SceneImportSettingUI.java": (
+                    "package com.live2d.cubism.doc.animation.ui.inportScene;\n"
+                    "public final class SceneImportSettingUI {}\n"
+                ),
+                "com/live2d/util/UUOption.java": (
+                    "package com.live2d.util;\n"
+                    "public final class UUOption { public static final UUOption a = new UUOption(); }\n"
+                ),
+                "com/live2d/cubism/demo/LinkedSound.java": (
+                    "package com.live2d.cubism.demo;\npublic final class LinkedSound {}\n"
+                ),
+                "com/live2d/cubism/demo/HostTarget.java": (
+                    "package com.live2d.cubism.demo;\n"
+                    "import java.util.List;\n"
+                    "import kotlin.jvm.internal.Intrinsics;\n"
+                    "import com.live2d.cubism.doc.animation.ui.inportScene.SceneImportSettingUI;\n"
+                    "import com.live2d.util.UUOption;\n"
+                    "public class HostTarget {\n"
+                    "    public int counter;\n"
+                    "    public void ping(int value) { this.counter = value; }\n"
+                    "    private void createSoundsImpl(List<? extends LinkedSound> sounds) {}\n"
+                    "    public static void createSoundsBridge(HostTarget self, List sounds) {\n"
+                    "        self.createSoundsImpl(sounds);\n"
+                    "    }\n"
+                    "    public void requireSecondParam(Object a, Object b) {\n"
+                    '        Intrinsics.checkNotNullParameter(b, "b");\n'
+                    "    }\n"
+                    "    public void modalImport() {\n"
+                    "        new SceneImportSettingUI();\n"
+                    "        Object opt = UUOption.a;\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+
+            def build_multi_jar(target: Path, marker: str) -> tuple[str, int]:
+                with tempfile.TemporaryDirectory() as bd:
+                    broot = Path(bd)
+                    src_files = []
+                    for rel, content in sources.items():
+                        p = broot / "src" / rel
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        p.write_text(content, encoding="utf-8")
+                        src_files.append(str(p))
+                    out_dir = broot / "classes"
+                    out_dir.mkdir()
+                    subprocess.run(
+                        ["javac", "-d", str(out_dir)] + src_files,
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        for cf in sorted(out_dir.rglob("*.class")):
+                            zf.write(cf, cf.relative_to(out_dir).as_posix())
+                        zf.writestr("META-INF/version.txt", marker)
+                raw = target.read_bytes()
+                return hashlib.sha256(raw).hexdigest(), len(raw)
+
+            sha_50, size_50 = build_multi_jar(jar_dir / "5.0.00" / "Live2D_Cubism.jar", "5.0.00")
+            sha_51, size_51 = build_multi_jar(jar_dir / "5.1.00" / "Live2D_Cubism.jar", "5.1.00")
+            releases_path = root / "compatibility/cubism/reviewed-releases.json"
+            releases_doc = json.loads(releases_path.read_text(encoding="utf-8"))
+            releases_doc["releases"][0]["artifact"]["sha256"] = sha_50
+            releases_doc["releases"][0]["artifact"]["size"] = size_50
+            releases_doc["releases"][1]["artifact"]["sha256"] = sha_51
+            releases_doc["releases"][1]["artifact"]["size"] = size_51
+            _write_json(releases_path, releases_doc)
+
+            ver_path = root / "compatibility/cubism/verification-src/core-slice.json"
+            ver_doc = json.loads(ver_path.read_text(encoding="utf-8"))
+            ko = ver_doc["selectors"][0]["keyOrder"]
+            ver_doc["selectors"].extend(
+                [
+                    {
+                        "base": {
+                            "alias": "demo.create-sounds",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "createSoundsBridge",
+                            "descriptor": "(Lcom/live2d/cubism/demo/HostTarget;Ljava/util/List;)V",
+                            "requiredAccessFlags": 9,
+                            "forbiddenAccessFlags": 0,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.02"}],
+                    },
+                    {
+                        "base": {
+                            "alias": "demo.require-second",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "requireSecondParam",
+                            "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                            "requiredAccessFlags": 1,
+                            "forbiddenAccessFlags": 8,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.03"}],
+                    },
+                    {
+                        "base": {
+                            "alias": "demo.modal-import",
+                            "kind": "method",
+                            "ownerInternalName": "com/live2d/cubism/demo/HostTarget",
+                            "memberName": "modalImport",
+                            "descriptor": "()V",
+                            "requiredAccessFlags": 1,
+                            "forbiddenAccessFlags": 8,
+                            "status": "VERIFIED_STATIC",
+                        },
+                        "keyOrder": ko,
+                        "versions": "5.0.00-",
+                        "mappingId": [{"versions": "5.0.00-", "id": "demo.04"}],
+                    },
+                ]
+            )
+            ver_doc["selectorOrder"] = [
+                {"versions": "5.0.00-", "value": list(range(len(ver_doc["selectors"])))}
+            ]
+            _write_json(ver_path, ver_doc)
+
+            # 1) Wrong generic element type, missing nonNullParamIndices, and nonModal=True on modal method -> all 3 caught!
+            contracts_path = root / "compatibility/cubism/selector-contracts.json"
+            _write_json(
+                contracts_path,
+                {
+                    "format": "turboism.cubism-selector-contracts/v1",
+                    "contracts": {
+                        "demo.create-sounds": {
+                            "genericParamElementTypes": {"1": "java/io/File"},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.require-second": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.modal-import": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            self.assertTrue(
+                any("generic param[1] element mismatch" in f for f in failures),
+                f"expected generic param mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any("Kotlin non-null parameter mismatch" in f for f in failures),
+                f"expected Kotlin non-null mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any("SceneImportSettingUI" in f and "UUOption" in f for f in failures),
+                f"expected modal UI failure, got: {failures}",
+            )
+
+            # 2) Accurate contracts pass cleanly
+            _write_json(
+                contracts_path,
+                {
+                    "format": "turboism.cubism-selector-contracts/v1",
+                    "contracts": {
+                        "demo.create-sounds": {
+                            "genericParamElementTypes": {"1": "com/live2d/cubism/demo/LinkedSound"},
+                            "nonNullParamIndices": [],
+                            "nonModal": True,
+                        },
+                        "demo.require-second": {
+                            "genericParamElementTypes": {},
+                            "nonNullParamIndices": [1],
+                            "nonModal": True,
+                        },
+                    },
+                },
+            )
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
+            self.assertEqual(failures, [], f"expected accurate contracts to pass, got: {failures}")
+            self.assertTrue(summary["jarsVerified"])
+
+    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root, with_jars=False)
+
+            # Valid sidecar bindings with allowlisted prefix + class_suffix + descriptor_fragment pass
+            _write_json(
+                root / "scripts/verification-sources/host-table-member-bindings.json",
+                {
+                    "format": "turboism.host-table-member-bindings/v1",
+                    "schemaVersion": 1,
+                    "tables": {
+                        "off-canvas-background.json": {
+                            "appearanceSettingsPackage": {"kind": "prefix"},
+                        },
+                        "parameter-point-context-menu.json": {
+                            "contextSuffix": {
+                                "kind": "class_suffix",
+                                "base": "@value:owner",
+                            },
+                            "methodDescriptorSuffix": {
+                                "kind": "descriptor_fragment",
+                                "owner": "@value:owner",
+                                "memberKind": "method",
+                            },
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(failures, [], f"unexpected failures for valid sidecar: {failures}")
+
+            # Illegal kind="prefix" on obfuscated fragment, missing base on class_suffix,
+            # and missing owner on descriptor_fragment fail closed
+            _write_json(
+                root / "scripts/verification-sources/host-table-member-bindings.json",
+                {
+                    "format": "turboism.host-table-member-bindings/v1",
+                    "schemaVersion": 1,
+                    "tables": {
+                        "parameter-point-context-menu.json": {
+                            "contextSuffix": {"kind": "prefix"},
+                            "badSuffix": {"kind": "class_suffix"},
+                            "badFrag": {
+                                "kind": "descriptor_fragment",
+                                "memberKind": "method",
+                            },
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#contextSuffix" in f
+                    and "forbidden kind='prefix'" in f
+                    for f in failures
+                ),
+                f"expected forbidden prefix failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#badSuffix" in f
+                    and "requires a non-blank 'base'" in f
+                    for f in failures
+                ),
+                f"expected missing base failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#badFrag" in f
+                    and "requires non-blank 'owner' or 'owners'" in f
+                    for f in failures
+                ),
+                f"expected missing owner failure, got: {failures}",
+            )
+
+            # CLI returns non-zero exit code when illegal kind="prefix" is present
+            cli = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "check_cubism_version_coverage.py"),
+                    str(root),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(cli.returncode, 0, f"expected non-zero CLI exit: {cli.stdout}")
+            self.assertIn("forbidden kind='prefix'", cli.stdout)
+
+    def test_orphan_host_mapping_resources_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root)
+            java_file = root / "runtime/src/main/java/dev/turboism/Sample.java"
+            java_file.parent.mkdir(parents=True, exist_ok=True)
+            java_file.write_text(
+                'class Sample { String a = "referenced-table"; String b = "referenced-binding"; }\n',
+                encoding="utf-8",
+            )
+            tc_dir = root / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            hb_dir = root / "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
+            tc_dir.mkdir(parents=True, exist_ok=True)
+            hb_dir.mkdir(parents=True, exist_ok=True)
+            _write_json(tc_dir / "referenced-table.json", {"default": []})
+            _write_json(tc_dir / "orphan-table.json", {"default": []})
+            _write_json(hb_dir / "referenced-binding.json", {"classes": {}})
+            _write_json(hb_dir / "orphan-binding.json", {"classes": {}})
+
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "orphan-table.json" in f and "orphaned target-classes table" in f
+                    for f in failures
+                ),
+                f"expected orphan target-classes failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "orphan-binding.json" in f and "orphaned host-bindings table" in f
+                    for f in failures
+                ),
+                f"expected orphan host-bindings failure, got: {failures}",
+            )
+            self.assertFalse(
+                any(
+                    "referenced-table.json" in f or "referenced-binding.json" in f for f in failures
+                ),
+                f"referenced tables should not fail orphan gate: {failures}",
+            )

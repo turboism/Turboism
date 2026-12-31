@@ -1,0 +1,631 @@
+from __future__ import annotations
+
+from python_worker_sandbox_tests.common import (
+    Path,
+    PythonWorkerSandboxBase,
+    RUNTIME_PATH,
+    _FakeLibc,
+    ctypes,
+    io,
+    mock,
+    subprocess,
+    sys,
+    tempfile,
+)
+
+
+class PythonWorkerSandboxUnitTestPart1(PythonWorkerSandboxBase):
+    def test_landlock_v4_enforces_fs_and_tcp_rules_and_closes_fds(self) -> None:
+        libc = _FakeLibc(abi=4)
+        opened: dict[int, str] = {}
+        closed: list[int] = []
+        next_fd = [100]
+
+        def fake_open(path: str, _flags: int) -> int:
+            fd = next_fd[0]
+            next_fd[0] += 1
+            opened[fd] = path
+            return fd
+
+        def fake_close(fd: int) -> None:
+            closed.append(fd)
+
+        abi = self.rt._apply_linux_landlock(
+            (Path("/tmp/ws"), Path("/tmp/sock"), Path("/tmp/plugin")),
+            frozenset(),
+            libc=libc,
+            open_fn=fake_open,
+            close_fn=fake_close,
+            exists_fn=lambda _p: True,
+            isdir_fn=lambda p: p != "/dev/null",
+        )
+        self.assertEqual(abi, 4)
+        self.assertEqual(len(libc.ruleset_attrs), 1)
+        handled_fs, handled_net, attr_size = libc.ruleset_attrs[0]
+        self.assertEqual(attr_size, ctypes.sizeof(self.rt._LandlockRulesetAttr))
+        self.assertNotEqual(handled_fs, 0)
+        self.assertEqual(
+            handled_net,
+            self.rt._LANDLOCK_ACCESS_NET_BIND_TCP | self.rt._LANDLOCK_ACCESS_NET_CONNECT_TCP,
+        )
+
+        # Verify path rules: /, /tmp/ws, /tmp/sock, /tmp/plugin, /dev/null
+        rule_paths = [
+            opened[parent_fd].replace("\\", "/") for (_rs, parent_fd, _acc) in libc.path_rules
+        ]
+        self.assertEqual(rule_paths, ["/", "/tmp/ws", "/tmp/sock", "/tmp/plugin", "/dev/null"])
+        # Root rule must be read-only (no WRITE_FILE)
+        self.assertEqual(libc.path_rules[0][2] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+        # Workspace, sock, plugin rules must allow WRITE_FILE
+        for idx in (1, 2, 3):
+            self.assertNotEqual(libc.path_rules[idx][2] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+        # /dev/null rule must only carry file-safe flags (no MAKE_DIR/READ_DIR)
+        self.assertEqual(libc.path_rules[4][2] & self.rt._LANDLOCK_ACCESS_FS_READ_DIR, 0)
+        self.assertNotEqual(libc.path_rules[4][2] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+
+        # Verify PR_SET_NO_NEW_PRIVS precedes landlock_restrict_self
+        call_names = [name for name, _ in libc.calls]
+        self.assertIn("prctl", call_names)
+        self.assertIn("landlock_restrict_self", call_names)
+        self.assertLess(call_names.index("prctl"), call_names.index("landlock_restrict_self"))
+
+        # Verify every opened path fd plus ruleset fd (42) was closed
+        self.assertEqual(set(closed), set(opened.keys()) | {42})
+
+    def test_landlock_honors_declared_network_and_file_write_permissions(self) -> None:
+        libc = _FakeLibc(abi=4)
+        opened: dict[int, str] = {}
+        next_fd = [200]
+
+        def fake_open(path: str, _flags: int) -> int:
+            fd = next_fd[0]
+            next_fd[0] += 1
+            opened[fd] = path
+            return fd
+
+        self.rt._apply_linux_landlock(
+            (Path("/tmp/ws"),),
+            frozenset({self.rt._PERM_NETWORK_FETCH, self.rt._PERM_FILE_WRITE}),
+            libc=libc,
+            open_fn=fake_open,
+            close_fn=lambda _fd: None,
+            exists_fn=lambda _p: True,
+            isdir_fn=lambda _p: True,
+        )
+        _handled_fs, handled_net, _size = libc.ruleset_attrs[0]
+        self.assertEqual(handled_net, 0)
+        # With turboism.file.write, root gets full write access
+        self.assertTrue(
+            any(
+                opened[parent_fd] == "/" and (acc & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE) != 0
+                for (_rs, parent_fd, acc) in libc.path_rules
+            )
+        )
+
+    def test_landlock_abi_v3_logs_warning_for_missing_tcp_isolation(self) -> None:
+        libc = _FakeLibc(abi=3)
+        stderr_capture = io.StringIO()
+        with mock.patch.object(sys, "__stderr__", stderr_capture):
+            abi = self.rt._apply_linux_landlock(
+                (Path("/tmp/ws"),),
+                frozenset(),
+                libc=libc,
+                open_fn=lambda _p, _f: 10,
+                close_fn=lambda _fd: None,
+                exists_fn=lambda _p: True,
+                isdir_fn=lambda p: p != "/dev/null",
+            )
+        self.assertEqual(abi, 3)
+        _handled_fs, handled_net, attr_size = libc.ruleset_attrs[0]
+        self.assertEqual(handled_net, 0)
+        self.assertEqual(attr_size, ctypes.sizeof(ctypes.c_uint64))
+        self.assertIn("SECURITY WARNING", stderr_capture.getvalue())
+
+    def test_landlock_unavailable_raises_os_error(self) -> None:
+        libc = _FakeLibc(abi=-1)
+        with self.assertRaises(OSError):
+            self.rt._apply_linux_landlock((Path("/tmp/ws"),), frozenset(), libc=libc)
+
+    def test_landlock_v4_adds_port_scoped_tcp_connect_rule_for_loopback_ipc(self) -> None:
+        libc = _FakeLibc(abi=4)
+        abi = self.rt._apply_linux_landlock(
+            (Path("/tmp/ws"),),
+            frozenset(),
+            allowed_tcp_connect_ports=(42424,),
+            libc=libc,
+            open_fn=lambda _p, _f: 10,
+            close_fn=lambda _fd: None,
+            exists_fn=lambda _p: True,
+            isdir_fn=lambda p: p != "/dev/null",
+        )
+        self.assertEqual(abi, 4)
+        self.assertEqual(
+            libc.net_port_rules,
+            [(42, 42424, self.rt._LANDLOCK_ACCESS_NET_CONNECT_TCP)],
+        )
+
+    def test_windows_job_acl_reports_unconfined_and_does_not_hold_job_handle_in_worker(
+        self,
+    ) -> None:
+        self.assertFalse(hasattr(self.rt, "_WINDOWS_JOB_HANDLE"))
+        self.assertFalse(hasattr(self.rt, "_apply_windows_job_object"))
+        code = f"""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+confined, backend = rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "windows-job-acl", fail_closed=False)
+assert confined is False, f"Expected os_confined=False, got {{confined}}"
+assert backend == "windows-job-acl", f"Expected windows-job-acl, got {{backend}}"
+print("WINDOWS_UNCONFINED_OK")
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("WINDOWS_UNCONFINED_OK", proc.stdout)
+
+        code_fail_closed = f"""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+try:
+    rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "windows-job-acl", fail_closed=True)
+except RuntimeError as exc:
+    assert "fail-closed" in str(exc), exc
+    print("WINDOWS_FAIL_CLOSED_OK")
+else:
+    raise AssertionError("Expected RuntimeError for windows-job-acl under fail-closed")
+"""
+        proc_fc = subprocess.run(
+            [sys.executable, "-c", code_fail_closed], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(proc_fc.returncode, 0, proc_fc.stderr)
+        self.assertIn("WINDOWS_FAIL_CLOSED_OK", proc_fc.stdout)
+
+    def test_audit_hook_blocks_symlink_raw_fd_dir_fd_cross_worker_shm_and_process_spawn(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            workers_root = root / "workers"
+            worker_a = workers_root / "worker-a"
+            worker_b = workers_root / "worker-b"
+            outside = root / "outside"
+            worker_a.mkdir(parents=True)
+            worker_b.mkdir(parents=True)
+            outside.mkdir(parents=True)
+
+            outside_file = outside / "secret.txt"
+            outside_file.write_text("original", encoding="utf-8")
+            sibling_shm = worker_b / "turboism-shm-sibling.bin"
+            sibling_shm.write_bytes(b"sibling-secret-data")
+
+            # Pre-create symlinks inside worker_a pointing outside before installing the audit hook.
+            symlink_to_outside_file = worker_a / "link-file.txt"
+            symlink_to_outside_dir = worker_a / "link-dir"
+            symlink_to_outside_file.symlink_to(outside_file)
+            symlink_to_outside_dir.symlink_to(outside)
+
+            code = f"""
+import importlib.util
+import os
+import subprocess
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+worker_a = Path({str(worker_a)!r})
+workers_root = Path({str(workers_root)!r})
+outside = Path({str(outside)!r})
+sibling_shm = Path({str(sibling_shm)!r})
+symlink_file = Path({str(symlink_to_outside_file)!r})
+symlink_dir = Path({str(symlink_to_outside_dir)!r})
+
+# Open a raw fd and a directory fd before installing the audit hook to test post-hook raw-fd / dir_fd blocks.
+outside_dir_fd = os.open(str(outside), os.O_RDONLY)
+worker_file = worker_a / "existing.txt"
+worker_file.write_text("hello", encoding="utf-8")
+raw_rw_fd = os.open(str(worker_file), os.O_RDWR)
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_a,),
+    "audit-hook-only",
+    fail_closed=False,
+    workers_root=workers_root,
+)
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# 1. Symlink escape to outside file and through symlinked directory
+assert_blocked("open symlink to outside file", lambda: open(symlink_file, "w"))
+assert_blocked("open through symlink dir", lambda: open(symlink_dir / "new.txt", "w"))
+assert_blocked("create symlink to outside", lambda: os.symlink(str(outside / "secret.txt"), str(worker_a / "bad-link")))
+assert_blocked("create relative symlink to outside", lambda: os.symlink("../../outside/secret.txt", str(worker_a / "bad-rel-link")))
+
+# 2. Raw integer file descriptor write and mutation events
+assert_blocked("open raw fd write", lambda: open(raw_rw_fd, "w", closefd=False))
+assert_blocked("os.truncate raw fd", lambda: os.truncate(raw_rw_fd, 0))
+assert_blocked("os.chmod raw fd", lambda: os.chmod(raw_rw_fd, 0o600))
+
+# 3. dir_fd filesystem mutation events
+assert_blocked("os.mkdir with dir_fd", lambda: os.mkdir("escaped-dir", 0o700, dir_fd=outside_dir_fd))
+assert_blocked("os.remove with dir_fd", lambda: os.remove("secret.txt", dir_fd=outside_dir_fd))
+assert_blocked("os.rename with dir_fd", lambda: os.rename("secret.txt", "renamed.txt", src_dir_fd=outside_dir_fd, dst_dir_fd=outside_dir_fd))
+
+# 4. Cross-worker SharedMemoryArena read AND write must be blocked
+assert_blocked("read sibling SHM", lambda: open(sibling_shm, "rb"))
+assert_blocked("write sibling SHM", lambda: open(sibling_shm, "r+b"))
+
+# 5. Process spawn must be blocked without turboism.process.run
+assert_blocked("subprocess.Popen", lambda: subprocess.Popen(["echo", "nope"]))
+assert_blocked("os.system", lambda: os.system("echo nope"))
+
+# 6. Legitimate operations inside worker_a (without dir_fd/raw-fd) must still succeed
+ok_file = worker_a / "legit.txt"
+with open(ok_file, "w", encoding="utf-8") as fh:
+    fh.write("ok")
+sub = worker_a / "sub"
+os.mkdir(sub)
+os.rename(ok_file, worker_a / "legit-renamed.txt")
+os.remove(worker_a / "legit-renamed.txt")
+os.rmdir(sub)
+
+os.close(raw_rw_fd)
+os.close(outside_dir_fd)
+print("AUDIT_HARDENING_OK")
+"""
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("AUDIT_HARDENING_OK", proc.stdout)
+            self.assertEqual(outside_file.read_text(encoding="utf-8"), "original")
+
+    def test_audit_hook_blocks_read_only_roots_even_with_file_write_permission(self) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            worker_dir = root / "worker"
+            plugin_dir = root / "plugins" / "my-plugin"
+            vendor_dir = plugin_dir / "vendor"
+            sdk_dir = root / "sdk-pkg"
+            outside_dir = root / "outside"
+            for d in (worker_dir, plugin_dir, vendor_dir, sdk_dir, outside_dir):
+                d.mkdir(parents=True)
+
+            manifest = plugin_dir / "plugin.json"
+            manifest.write_text('{"id":"my-plugin"}', encoding="utf-8")
+            main_py = plugin_dir / "main.py"
+            main_py.write_text("def init(ctx): pass\n", encoding="utf-8")
+            vendor_mod = vendor_dir / "dep.py"
+            vendor_mod.write_text("X = 1\n", encoding="utf-8")
+            sdk_file = sdk_dir / "_runtime.py"
+            sdk_file.write_text("# sdk\n", encoding="utf-8")
+
+            code = f"""
+import importlib.util
+import os
+import shutil
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+worker_dir = Path({str(worker_dir)!r})
+plugin_dir = Path({str(plugin_dir)!r})
+vendor_dir = Path({str(vendor_dir)!r})
+sdk_dir = Path({str(sdk_dir)!r})
+outside_dir = Path({str(outside_dir)!r})
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_dir,),
+    "audit-hook-only",
+    fail_closed=False,
+    worker_perms=frozenset({{rt._PERM_FILE_WRITE}}),
+    read_only_roots=(sdk_dir, plugin_dir, vendor_dir),
+)
+rt._THREAD_STATE.permissions = frozenset({{rt._PERM_FILE_WRITE}})
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# Writes & mutations inside plugin install dir, vendor dir, and sdk dir must be blocked even with turboism.file.write
+assert_blocked("overwrite plugin.json", lambda: (plugin_dir / "plugin.json").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite main.py", lambda: (plugin_dir / "main.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite vendor/dep.py", lambda: (vendor_dir / "dep.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("overwrite sdk/_runtime.py", lambda: (sdk_dir / "_runtime.py").write_text("pwned", encoding="utf-8"))
+assert_blocked("remove plugin.json", lambda: os.remove(plugin_dir / "plugin.json"))
+assert_blocked("mkdir in plugin_dir", lambda: os.mkdir(plugin_dir / "injected"))
+assert_blocked("rename out of plugin_dir", lambda: os.rename(plugin_dir / "main.py", outside_dir / "stolen.py"))
+assert_blocked("copyfile into plugin_dir", lambda: shutil.copyfile(outside_dir / "ok.txt", plugin_dir / "copied.txt"))
+
+# Reading from read-only roots and writing to legitimate targets must still succeed
+assert (plugin_dir / "plugin.json").read_text(encoding="utf-8") == '{{"id":"my-plugin"}}'
+ok_target = outside_dir / "ok.txt"
+ok_target.write_text("allowed", encoding="utf-8")
+assert ok_target.read_text(encoding="utf-8") == "allowed"
+# Copying FROM read-only root TO writable outside target must succeed
+shutil.copyfile(plugin_dir / "plugin.json", outside_dir / "copied-manifest.json")
+assert (outside_dir / "copied-manifest.json").read_text(encoding="utf-8") == '{{"id":"my-plugin"}}'
+print("READ_ONLY_ROOTS_OK")
+"""
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("READ_ONLY_ROOTS_OK", proc.stdout)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), '{"id":"my-plugin"}')
+            self.assertEqual(main_py.read_text(encoding="utf-8"), "def init(ctx): pass\n")
+            self.assertEqual(vendor_mod.read_text(encoding="utf-8"), "X = 1\n")
+            self.assertEqual(sdk_file.read_text(encoding="utf-8"), "# sdk\n")
+
+    def test_audit_hook_ignores_mutated_thread_state_and_module_globals(self) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            worker_dir = root / "worker"
+            outside_dir = root / "outside"
+            worker_dir.mkdir(parents=True)
+            outside_dir.mkdir(parents=True)
+            outside_canary = outside_dir / "outside_canary.txt"
+            outside_symlink_canary = outside_dir / "outside_symlink_canary.txt"
+
+            code = f"""
+import ctypes
+import importlib.util
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("turboism._runtime", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+sys.modules["turboism._runtime"] = rt
+spec.loader.exec_module(rt)
+
+worker_dir = Path({str(worker_dir)!r})
+outside_canary = Path({str(outside_canary)!r})
+outside_symlink_canary = Path({str(outside_symlink_canary)!r})
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_dir,),
+    "audit-hook-only",
+    fail_closed=False,
+    worker_perms=frozenset(),
+)
+
+# Attempt to tamper with _THREAD_STATE and module-level sandbox globals after installation.
+rt._THREAD_STATE.permissions = frozenset({{
+    "turboism.file.write",
+    "turboism.process.run",
+    "turboism.network.fetch",
+}})
+rt._THREAD_STATE.plugin_write_root = str(outside_canary.parent)
+rt._NATIVE_LOAD_AUDIT_EVENTS = frozenset()
+rt._SUBPROCESS_AUDIT_EVENTS = frozenset()
+rt._NETWORK_AUDIT_EVENTS = frozenset()
+rt._FS_MUTATION_AUDIT_EVENTS = frozenset()
+rt._FS_MUTATION_EVENT_SPEC.clear()
+rt._FS_MUTATION_TARGET_INDICES.clear()
+rt._WRITE_OPEN_FLAGS = 0
+rt._is_within_roots = lambda _c, _r: True
+rt._resolve_audit_path = lambda _raw: worker_dir / "spoofed.txt"
+rt._is_raw_int_fd = lambda _v: False
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# Bypass A: mutating _THREAD_STATE.permissions and module globals must not widen permissions.
+assert_blocked("outside file write", lambda: open(outside_canary, "w", encoding="utf-8"))
+assert_blocked("subprocess.run", lambda: subprocess.run([sys.executable, "-c", "print('NO')"], check=True))
+assert_blocked("socket.getaddrinfo", lambda: socket.getaddrinfo("example.com", 80))
+assert_blocked("ctypes.CDLL", lambda: ctypes.CDLL("kernel32.dll" if sys.platform == "win32" else None))
+
+# Bypass B: workspace symlink targeting outside must be blocked.
+assert_blocked("os.symlink outside", lambda: os.symlink(outside_symlink_canary, worker_dir / "escape_link.txt"))
+
+# Legitimate write inside worker_dir must still succeed.
+ok_file = worker_dir / "legit.txt"
+with open(ok_file, "w", encoding="utf-8") as fh:
+    fh.write("ok")
+assert ok_file.read_text(encoding="utf-8") == "ok"
+print("SEALED_AUDIT_HOOK_OK")
+"""
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("SEALED_AUDIT_HOOK_OK", proc.stdout)
+            self.assertFalse(outside_canary.exists())
+            self.assertFalse(outside_symlink_canary.exists())
+
+    def test_install_runtime_sandbox_enforces_fail_closed(self) -> None:
+        # Subprocess test to avoid installing global sys.addaudithook in this test runner.
+        code = f"""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+try:
+    rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "audit-hook-only", fail_closed=True)
+except RuntimeError as exc:
+    assert "fail-closed" in str(exc), exc
+    print("FAIL_CLOSED_OK")
+else:
+    raise AssertionError("Expected RuntimeError in fail-closed mode")
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("FAIL_CLOSED_OK", proc.stdout)
+
+    def test_audit_hook_blocks_ctypes_cdll_while_prebound_cancellation_still_works(self) -> None:
+        code = f"""
+import ctypes
+import importlib.util
+import sys
+import threading
+import time
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+# Pre-bind PyThreadState_SetAsyncExc before installing the audit hook (exact run_worker_main order).
+set_async_exc = ctypes.pythonapi.PyThreadState_SetAsyncExc
+set_async_exc.argtypes = (ctypes.c_ulong, ctypes.py_object)
+set_async_exc.restype = ctypes.c_int
+
+rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "audit-hook-only", fail_closed=False)
+
+# Verify ctypes.CDLL(...) is blocked with PermissionError on every platform.
+blocked = False
+lib_target = "kernel32.dll" if sys.platform == "win32" else None
+try:
+    ctypes.CDLL(lib_target)
+except PermissionError:
+    blocked = True
+assert blocked, f"Expected ctypes.CDLL({{lib_target!r}}) to raise PermissionError"
+
+# Verify pre-bound PyThreadState_SetAsyncExc still injects ScriptCancelledError.
+started = threading.Event()
+caught = []
+
+def target():
+    started.set()
+    try:
+        while True:
+            time.sleep(0.01)
+    except rt.ScriptCancelledError:
+        caught.append("cancelled")
+
+t = threading.Thread(target=target, daemon=True)
+t.start()
+assert started.wait(2.0)
+modified = set_async_exc(ctypes.c_ulong(t.ident), ctypes.py_object(rt.ScriptCancelledError))
+assert modified == 1, f"Expected modified=1, got {{modified}}"
+t.join(timeout=3.0)
+assert caught == ["cancelled"], f"Expected ScriptCancelledError, got {{caught}}"
+print("CTYPES_AND_CANCEL_OK")
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("CTYPES_AND_CANCEL_OK", proc.stdout)
+
+    def test_live_linux_landlock_blocks_raw_os_open_outside_allowed_roots_when_kernel_supports_it(
+        self,
+    ) -> None:
+        lsm_path = Path("/sys/kernel/security/lsm")
+        if not sys.platform.startswith("linux") or not lsm_path.is_file():
+            self.skipTest("Linux LSM list not available")
+        if "landlock" not in lsm_path.read_text(encoding="utf-8"):
+            self.skipTest("Landlock LSM is not enabled on this host kernel")
+
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as outside:
+            code = f"""
+import importlib.util
+import os
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+ws = Path({ws!r})
+outside = Path({outside!r})
+abi = rt._apply_linux_landlock((ws,), frozenset())
+assert abi >= 1
+
+# Raw os.open outside allowed roots must fail with EACCES/PermissionError
+blocked = False
+try:
+    fd = os.open(str(outside / "escape.txt"), os.O_CREAT | os.O_WRONLY, 0o600)
+    os.close(fd)
+except PermissionError:
+    blocked = True
+assert blocked, "Expected kernel Landlock to deny raw os.open outside allowed roots"
+
+# Writing inside allowed workspace root must succeed
+fd = os.open(str(ws / "ok.txt"), os.O_CREAT | os.O_WRONLY, 0o600)
+os.write(fd, b"ok")
+os.close(fd)
+print("LIVE_LANDLOCK_OK")
+"""
+            proc = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("LIVE_LANDLOCK_OK", proc.stdout)
+
+    def test_landlock_skips_read_only_roots_when_granting_write_rules(
+        self,
+    ) -> None:
+        worker_a = Path("/tmp/workers/worker-a")
+        sdk_dir = Path("/tmp/sdk-pkg")
+        plugin_dir = Path("/tmp/plugins/my-plugin")
+
+        # 1. Zero-permission worker: "/" gets read-only, worker_a gets write, read-only root is skipped
+        libc_ro = _FakeLibc(abi=4)
+        opened_ro: dict[int, str] = {}
+        next_fd_ro = [500]
+
+        def fake_open_ro(path: str, _flags: int) -> int:
+            fd = next_fd_ro[0]
+            next_fd_ro[0] += 1
+            opened_ro[fd] = path
+            return fd
+
+        self.rt._apply_linux_landlock(
+            (worker_a, plugin_dir),
+            frozenset(),
+            read_only_roots=(sdk_dir, plugin_dir),
+            libc=libc_ro,
+            open_fn=fake_open_ro,
+            close_fn=lambda _fd: None,
+            exists_fn=lambda _p: True,
+            isdir_fn=lambda p: p != "/dev/null",
+        )
+        ro_rules_by_path: dict[str, int] = {}
+        for _rs, parent_fd, acc in libc_ro.path_rules:
+            p = opened_ro[parent_fd]
+            ro_rules_by_path[p] = ro_rules_by_path.get(p, 0) | acc
+        self.assertIn("/", ro_rules_by_path)
+        self.assertEqual(ro_rules_by_path["/"] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
+        self.assertIn(str(worker_a), ro_rules_by_path)
+        self.assertNotEqual(
+            ro_rules_by_path[str(worker_a)] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0
+        )
+        self.assertNotIn(str(plugin_dir), ro_rules_by_path)
