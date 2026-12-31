@@ -21,6 +21,56 @@
       "kind": "method",
       "optional": true
     },
+    "bezierCtrlPointCorner": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.corner",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointPos": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetCorner": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.set-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetPos": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.set-pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointSetValue": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierCtrlPointValue": {
+      "alias": "cubism.editor-command.animation.bezier-ctrl-point.value",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointNext": {
+      "alias": "cubism.editor-command.animation.bezier-point.next",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointPos": {
+      "alias": "cubism.editor-command.animation.bezier-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointPrev": {
+      "alias": "cubism.editor-command.animation.bezier-point.prev",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointValue": {
+      "alias": "cubism.editor-command.animation.bezier-point.value",
+      "kind": "method",
+      "optional": true
+    },
     "effectGetAttr": {
       "alias": "cubism.editor-command.animation.effect.get-attr",
       "kind": "method",
@@ -61,6 +111,26 @@
       "kind": "class",
       "optional": true
     },
+    "mutableSequenceClear": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceCompanion": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mutableSequenceCreate": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "mutableSequenceCurveType": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.curve-type",
+      "kind": "method",
+      "optional": true
+    },
     "mutableSequenceForceUpdate": {
       "alias": "cubism.editor-command.animation.mutable-sequence.force-update",
       "kind": "method",
@@ -71,8 +141,28 @@
       "kind": "method",
       "optional": true
     },
+    "mutableSequenceOptimizeCurve": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.optimize-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoint": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.point",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoints": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.points",
+      "kind": "method",
+      "optional": true
+    },
     "mutableSequenceRemoveDoubleValueAuto": {
       "alias": "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetCurveType": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.set-curve-type",
       "kind": "method",
       "optional": true
     },
@@ -94,6 +184,11 @@
     "sceneTrackGetSoundLevel": {
       "alias": "cubism.editor-command.animation.scene-track.get-sound-level",
       "kind": "method",
+      "optional": true
+    },
+    "simpleUndoCreate": {
+      "alias": "cubism.editor-command.animation.simple-undo.create",
+      "kind": "constructor",
       "optional": true
     },
     "soundEffectAttrVolumeField": {
