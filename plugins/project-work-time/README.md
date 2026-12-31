@@ -33,7 +33,7 @@ Shows Editor session time and the active project's cumulative work time in Cubis
 - Adds two compact resident metrics to Cubism's bottom status bar: total Editor foreground time since this process started and the active project's cumulative foreground time.
 - Consumes the runtime-owned work-time tracker shared by every plugin instead of running a second timer.
 - Accounts for the active project tab only while the Cubism process owns the desktop foreground, and pauses when another application is focused.
-- Updates once per second and removes its status labels when disabled.
+- Subscribes to `ProjectWorkTimeChangedEvent` to refresh status-bar metrics without background polling and removes its status labels when disabled.
 
 ## Requirements and compatibility
 
@@ -93,7 +93,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 - **Status:** Preview.
 - Foreground detection is process-level: a Cubism-owned dialog counts as foreground, and a plugin-owned Swing window can count while it is active.
-- Time is sampled once per second, so a switch can shift at most about one second between project totals.
+- Timing granularity reflects the events reported by the runtime work-time tracker, so switching projects can introduce a small boundary offset depending on tracker updates.
 - A project is identified by its display name and reported project directory. Two open projects with the same name and no distinguishing directory share one total.
 - The runtime tracker caps a single sample at three intervals, so sleep or a frozen runtime cannot inflate a project by hours.
 - If the status-bar or work-time service is unavailable, the plugin logs a warning and shows no labels rather than failing host startup.
