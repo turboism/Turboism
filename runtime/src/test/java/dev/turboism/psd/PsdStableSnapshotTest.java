@@ -127,4 +127,86 @@ class PsdStableSnapshotTest {
                 .isEmpty());
         assertEquals(1, reads.get(), "re-checking with updated metadata must again skip hashing");
     }
+
+    @Test
+    void captureIfMetadataChangedSkipsReadsAndTempFilesWhenMetadataIsUnchanged() throws Exception {
+        final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
+        final Path live = allocation.validatedPath();
+        Files.writeString(live, "baseline fixture");
+        final var baseline = PsdStableSnapshot.capture(allocation);
+        final long initialFileCount = countFiles(live.getParent());
+
+        final var reads = new java.util.concurrent.atomic.AtomicInteger();
+        assertTrue(PsdStableSnapshot.captureIfMetadataChanged(
+                        allocation, baseline.sourceMetadata(), reads::incrementAndGet)
+                .isEmpty());
+        assertEquals(0, reads.get(), "unchanged metadata must skip FileChannel reads and SHA-256");
+        assertEquals(initialFileCount, countFiles(live.getParent()), "unchanged metadata must not create a temp stage");
+
+        Files.writeString(live, "updated fixture with different size");
+        final var staged = PsdStableSnapshot.captureIfMetadataChanged(
+                        allocation, baseline.sourceMetadata(), reads::incrementAndGet)
+                .orElseThrow();
+        assertEquals(1, reads.get(), "changed metadata must read and hash source exactly once");
+        assertEquals(initialFileCount + 1, countFiles(live.getParent()), "changed metadata must create one stage file");
+        assertNotEquals(baseline.path(), staged.path());
+        assertNotEquals(baseline.sha256(), staged.sha256());
+        assertEquals("updated fixture with different size", Files.readString(staged.path()));
+        assertEquals(PsdStableSnapshot.digestOf(allocation), staged.sha256());
+        assertEquals(PsdStableSnapshot.metadataOf(allocation), staged.sourceMetadata());
+
+        assertTrue(
+                PsdStableSnapshot.captureIfMetadataChanged(allocation, staged.sourceMetadata(), reads::incrementAndGet)
+                        .isEmpty());
+        assertEquals(1, reads.get(), "re-checking with updated metadata must again skip staging and hashing");
+        assertEquals(initialFileCount + 1, countFiles(live.getParent()), "re-checking must not create extra stages");
+    }
+
+    @Test
+    void captureIfMetadataChangedRejectsConcurrentModification() throws Exception {
+        final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
+        final Path live = allocation.validatedPath();
+        Files.writeString(live, "initial-content");
+        final var baseline = PsdStableSnapshot.capture(allocation);
+
+        Files.writeString(live, "updated-before-race");
+        assertThrows(
+                IOException.class,
+                () -> PsdStableSnapshot.captureIfMetadataChanged(allocation, baseline.sourceMetadata(), () -> {
+                    try {
+                        Files.writeString(live, "mutated-during-single-pass-capture-longer");
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }));
+    }
+
+    @Test
+    void captureIfMetadataChangedEnforcesBoundWithoutIncreasingApprovedLimit() throws Exception {
+        final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
+        final Path live = allocation.validatedPath();
+        final byte[] bytes = new byte[1025];
+        Arrays.fill(bytes, (byte) 7);
+        Files.write(live, bytes);
+        final long initialFileCount = countFiles(live.getParent());
+
+        assertThrows(IOException.class, () -> PsdStableSnapshot.captureIfMetadataChanged(allocation, null, 1024));
+        assertEquals(initialFileCount, countFiles(live.getParent()), "rejected over-limit file must not create stage");
+        assertEquals(
+                1025,
+                PsdStableSnapshot.captureIfMetadataChanged(allocation, null, 1025)
+                        .orElseThrow()
+                        .size());
+        assertThrows(
+                IllegalArgumentException.class, () -> PsdStableSnapshot.captureIfMetadataChanged(allocation, null, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PsdStableSnapshot.captureIfMetadataChanged(allocation, null, PsdStableSnapshot.MAX_BYTES + 1));
+    }
+
+    private static long countFiles(final Path directory) throws IOException {
+        try (var files = Files.list(directory)) {
+            return files.count();
+        }
+    }
 }
