@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.54
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.53` |
+| 버전 | `0.68.54` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -630,9 +630,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.53
+### 0.68.54
 
 - `turboism.documents.export_physics_settings`에 선택적 `ignorePhysicsFps` 매개변수를 추가하고, 선택적 `backgroundColor`(`#RRGGBB`/`#RRGGBBAA` 16진 문자열 또는 정규화 RGBA 객체)를 지원하는 `turboism.documents.export_model_as_png` 및 `turboism.documents.export_model_as_psd` 도구를 추가했습니다.
+
+### 0.68.53
+
+- 타입화된 `texture_atlas` Editor 명령 계약(`turboism.editor_commands.execute`)에 선택적 `autoInsertType`(`VISIBLE`, `ALL`, `NONE`) 및 `autoLayout`(`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) 파라미터를 추가하여 최초 텍스처 아틀라스 생성 시 네이티브 자동 배치를 동기 실행할 수 있도록 했습니다.
 
 ### 0.68.52
 

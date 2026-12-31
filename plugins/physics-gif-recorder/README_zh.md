@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.3` |
+| 版本 | `0.1.4` |
 | 插件 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 分类 | `modeling` |
 | 标签 | physics, simulation, recording |
@@ -111,6 +111,10 @@ interface: swing
 | 因磁盘或权限错误导致导出失败 | 选择可写的输出目录；在丢弃或关闭预览前，已捕获帧会一直保留以便重试。 |
 
 ## 更新日志
+
+### 0.1.4
+
+- 录制期间改为带磁盘空间上限保护的无损 RGBA PNG 帧直存暂存，新增编号 PNG 序列导出、无 256 色量化的真彩色 RGBA APNG 编码，以及导出对话框中的透明/纯色背景选项。
 
 ### 0.1.3
 

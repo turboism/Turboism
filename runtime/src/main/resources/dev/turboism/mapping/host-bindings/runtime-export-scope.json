@@ -1,0 +1,263 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage",
+    "cImage": "@graphics.CImage",
+    "jdomElement": {
+      "default": "org/jdom/Element",
+      "external": true
+    },
+    "textureAtlas": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas",
+    "guid": "@type.Guid",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "textureManager": "@cubism.doc.model.texture.CTextureManager",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource",
+    "xmlWriter": "@serialize.XmlWriter",
+    "archiveWriter": "@serialize.archiver.ArchiveWriter"
+  },
+  "bindings": {
+    "imageResource.width.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "width",
+      "descriptor": "I"
+    },
+    "imageResource.width.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "width",
+      "descriptor": "I"
+    },
+    "imageResource.height.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "height",
+      "descriptor": "I"
+    },
+    "imageResource.height.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "height",
+      "descriptor": "I"
+    },
+    "imageResource.type.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "type",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "imageResource.type.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "type",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "imageResource.image.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "image",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.image.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "image",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.imageFileBuf.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "imageFileBuf",
+      "descriptor": "[B"
+    },
+    "imageResource.imageFileBuf.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "imageFileBuf",
+      "descriptor": "[B"
+    },
+    "imageResource.previewImage.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "previewImage",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.previewImage.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "previewImage",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.previewImageFileBuf.get": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "previewImageFileBuf",
+      "descriptor": "[B"
+    },
+    "imageResource.previewImageFileBuf.set": {
+      "owner": "@class:imageResource",
+      "kind": "setter",
+      "member": "previewImageFileBuf",
+      "descriptor": "[B"
+    },
+    "writableImage.getJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "writableImage.preloadedBytes.get": {
+      "owner": "@class:writableImage",
+      "kind": "getter",
+      "member": "preloadedBytes",
+      "descriptor": "[B"
+    },
+    "writableImage.preloadedBytes.set": {
+      "owner": "@class:writableImage",
+      "kind": "setter",
+      "member": "preloadedBytes",
+      "descriptor": "[B"
+    },
+    "writableImage.preloadedType.get": {
+      "owner": "@class:writableImage",
+      "kind": "getter",
+      "member": "preloadedType",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "writableImage.preloadedType.set": {
+      "owner": "@class:writableImage",
+      "kind": "setter",
+      "member": "preloadedType",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "writableImage.preloadedWidth.get": {
+      "owner": "@class:writableImage",
+      "kind": "getter",
+      "member": "preloadedWidth",
+      "descriptor": "Ljava/lang/Integer;"
+    },
+    "writableImage.preloadedWidth.set": {
+      "owner": "@class:writableImage",
+      "kind": "setter",
+      "member": "preloadedWidth",
+      "descriptor": "Ljava/lang/Integer;"
+    },
+    "writableImage.preloadedHeight.get": {
+      "owner": "@class:writableImage",
+      "kind": "getter",
+      "member": "preloadedHeight",
+      "descriptor": "Ljava/lang/Integer;"
+    },
+    "writableImage.preloadedHeight.set": {
+      "owner": "@class:writableImage",
+      "kind": "setter",
+      "member": "preloadedHeight",
+      "descriptor": "Ljava/lang/Integer;"
+    },
+    "cImage.jImage.set": {
+      "owner": "@class:cImage",
+      "kind": "setter",
+      "member": "jImage",
+      "descriptor": "Ljava/awt/Image;"
+    },
+    "jdomElement.setAttribute": {
+      "owner": "@class:jdomElement",
+      "kind": "virtual",
+      "member": "setAttribute",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)Lorg/jdom/Element;"
+    },
+    "jdomElement.getAttributeValue": {
+      "owner": "@class:jdomElement",
+      "kind": "virtual",
+      "member": "getAttributeValue",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/String;"
+    },
+    "textureAtlas.width": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "width",
+      "descriptor": "I"
+    },
+    "textureAtlas.height": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "height",
+      "descriptor": "I"
+    },
+    "textureAtlas.cachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "cachedAtlasImage",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;"
+    },
+    "textureAtlas.lockCachedAtlasImage": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "lockCachedAtlasImage",
+      "descriptor": "Z"
+    },
+    "textureAtlas.isDirty.get": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "isDirty_cachedAtlasImage",
+      "descriptor": "Z"
+    },
+    "textureAtlas.isDirty.set": {
+      "owner": "@class:textureAtlas",
+      "kind": "setter",
+      "member": "isDirty_cachedAtlasImage",
+      "descriptor": "Z"
+    },
+    "textureAtlas.guid": {
+      "owner": "@class:textureAtlas",
+      "kind": "getter",
+      "member": "guid",
+      "descriptor": "Lcom/live2d/type/CTextureAtlasGuid;"
+    },
+    "guid.getUuidString": {
+      "owner": "@class:guid",
+      "kind": "virtual",
+      "member": "getUuidString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "modelSource.getTextureManager": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+    },
+    "modelSource.getAllObjects": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getAllObjects",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "textureManager.getTextureAtlases": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "controllableSource.getExtensions": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getExtensions",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "xmlWriter.getFileWriter": {
+      "owner": "@class:xmlWriter",
+      "kind": "virtual",
+      "member": "getFileWriter",
+      "descriptor": "()Lcom/live2d/serialize/archiver/ArchiveWriter;"
+    },
+    "archiveWriter.fileNameSet": {
+      "owner": "@class:archiveWriter",
+      "kind": "getter",
+      "member": "fileNameSet",
+      "descriptor": "Ljava/util/HashSet;"
+    }
+  }
+}

@@ -72,7 +72,9 @@ final class EditorHistorySnapshotSupport {
             return false;
         }
         try {
-            return swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS, manager);
+            return EditorHistoryCallSiteHelper.withHandles(
+                    swingResolver,
+                    h -> h.editorSwingHistoryManagerInterfaceClass().isInstance(manager));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -90,7 +92,8 @@ final class EditorHistorySnapshotSupport {
             return false;
         }
         try {
-            return swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, manager);
+            return EditorHistoryCallSiteHelper.withHandles(
+                    swingResolver, h -> h.editorSwingHistoryManagerClass().isInstance(manager));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -137,10 +140,13 @@ final class EditorHistorySnapshotSupport {
             }
             try {
                 if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
-                        && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)
+                        && EditorHistoryCallSiteHelper.withHandles(
+                                swingResolver,
+                                h -> h.editorSwingHistoryManagerClass().isExactInstance(edit))
                         && swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
-                    final Object rawList =
-                            swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                    final Object rawList = EditorHistoryCallSiteHelper.withHandles(
+                            swingResolver,
+                            h -> h.editorSwingHistoryManagerEdits().invoke(edit));
                     if (rawList instanceof List<?> childEdits) {
                         return childEdits.size() <= group.orElseThrow().observedChildCount();
                     }
@@ -149,8 +155,9 @@ final class EditorHistorySnapshotSupport {
                 if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
                     return true;
                 }
-                final Object rawList =
-                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                final Object rawList = EditorHistoryCallSiteHelper.withHandles(
+                        swingResolver,
+                        h -> h.editorSwingHistoryCompoundEditChildren().read(edit));
                 if (!(rawList instanceof List<?> childEdits)) {
                     return true;
                 }
@@ -161,23 +168,29 @@ final class EditorHistorySnapshotSupport {
         }
         try {
             if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
-                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+                    && EditorHistoryCallSiteHelper.withHandles(
+                            swingResolver,
+                            h -> h.editorSwingHistoryManagerClass().isExactInstance(edit))) {
                 if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS)) {
                     return true;
                 }
-                final Object rawList = swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                final Object rawList = EditorHistoryCallSiteHelper.withHandles(
+                        swingResolver, h -> h.editorSwingHistoryManagerEdits().invoke(edit));
                 if (rawList instanceof List<?> childEdits) {
                     return childEdits.isEmpty();
                 }
                 return true;
             }
             if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS)
-                    && swingResolver.isExactInstance(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+                    && EditorHistoryCallSiteHelper.withHandles(
+                            swingResolver,
+                            h -> h.editorSwingHistoryCompoundEditClass().isExactInstance(edit))) {
                 if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS)) {
                     return true;
                 }
-                final Object rawList =
-                        swingResolver.readField(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+                final Object rawList = EditorHistoryCallSiteHelper.withHandles(
+                        swingResolver,
+                        h -> h.editorSwingHistoryCompoundEditChildren().read(edit));
                 if (rawList instanceof List<?> childEdits) {
                     return childEdits.isEmpty();
                 }
@@ -206,11 +219,13 @@ final class EditorHistorySnapshotSupport {
         }
         try {
             if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
-                    && !swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, swingUndoManager)) {
+                    && !EditorHistoryCallSiteHelper.withHandles(
+                            swingResolver,
+                            h -> h.editorSwingHistoryManagerClass().isInstance(swingUndoManager))) {
                 return false;
             }
-            return flag(swingResolver.readField(
-                    EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS, swingUndoManager));
+            return flag(EditorHistoryCallSiteHelper.withHandles(
+                    swingResolver, h -> h.editorSwingHistoryManagerGroupActive().read(swingUndoManager)));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -255,8 +270,10 @@ final class EditorHistorySnapshotSupport {
                 entries.remove(index);
             }
             setManagerPosition(activeResolver, manager, start);
-            final Object accepted = activeResolver.invoke("cubism.editor-history.manager.add-edit", manager, group);
-            final int afterPosition = number(activeResolver.invoke("cubism.editor-history.manager.position", manager));
+            final Object accepted = EditorHistoryCallSiteHelper.withHandles(
+                    activeResolver, h -> h.editorHistoryManagerAddEdit().invoke(manager, group));
+            final int afterPosition = number(EditorHistoryCallSiteHelper.withHandles(
+                    activeResolver, h -> h.editorHistoryManagerPosition().invoke(manager)));
             if (!Boolean.TRUE.equals(accepted) || afterPosition != start + 1) {
                 restoreMergedEntries(activeResolver, manager, entries, mergedEntries, start, position);
                 return false;
@@ -307,7 +324,9 @@ final class EditorHistorySnapshotSupport {
             final int startInclusive,
             final int endExclusive) {
         for (int index = startInclusive; index < endExclusive; index++) {
-            if (flag(activeResolver.invoke("cubism.editor-history.entry.significant", entries.get(index)))) {
+            final Object entry = entries.get(index);
+            if (flag(EditorHistoryCallSiteHelper.withHandles(
+                    activeResolver, h -> h.editorHistoryEntrySignificant().invoke(entry)))) {
                 return true;
             }
         }
@@ -316,7 +335,8 @@ final class EditorHistorySnapshotSupport {
 
     private static void setManagerPosition(
             final VerifiedMemberResolver activeResolver, final Object manager, final int position) {
-        activeResolver.invoke("cubism.editor-history.manager.set-position", manager, Integer.valueOf(position));
+        EditorHistoryCallSiteHelper.withHandles(
+                activeResolver, h -> h.editorHistoryManagerSetPosition().invoke(manager, Integer.valueOf(position)));
     }
 
     private static <T> void restoreMergedEntries(
@@ -349,7 +369,8 @@ final class EditorHistorySnapshotSupport {
 
     static OptionalInt readGroupCount(final VerifiedMemberResolver resolver, final Object entry) {
         try {
-            final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
+            final Object rawCount = EditorHistoryCallSiteHelper.withHandles(
+                    resolver, h -> h.editorHistorySemanticGroupCount().invoke(entry));
             if (rawCount instanceof Number count) {
                 return OptionalInt.of(count.intValue());
             }
@@ -381,7 +402,8 @@ final class EditorHistorySnapshotSupport {
         if (group.orElseThrow().truncated()) return false;
         if (settled) return true;
         try {
-            final Object rawCount = resolver.invoke("cubism.editor-history.semantic.group.count", entry);
+            final Object rawCount = EditorHistoryCallSiteHelper.withHandles(
+                    resolver, h -> h.editorHistorySemanticGroupCount().invoke(entry));
             if (!(rawCount instanceof Number count)) return true;
             final int expectedCount =
                     observedNativeGroupCount.orElse(group.orElseThrow().observedChildCount());

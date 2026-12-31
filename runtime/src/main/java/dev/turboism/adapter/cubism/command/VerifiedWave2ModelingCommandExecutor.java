@@ -102,9 +102,46 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
     static final String EDITOR_TEX_COMPANION = "cubism.editor-command.extended.editor-texture.companion";
     static final String EDITOR_TEX_CREATE_ATLAS = "cubism.editor-command.extended.editor-texture.create-atlas";
     static final String EDITOR_TEX_INSERT_VISIBLE = "cubism.editor-command.extended.editor-texture.auto-insert-visible";
+    static final String EDITOR_TEX_INSERT_ALL = "cubism.editor-command.extended.editor-texture.auto-insert-all";
+    static final String EDITOR_TEX_INSERT_NONE = "cubism.editor-command.extended.editor-texture.auto-insert-none";
     static final String EDITOR_TEX_LAYOUT_CTOR = "cubism.editor-command.extended.editor-texture.layout-setting.ctor";
     static final String EDITOR_TEX_AUTO_LAYOUT =
             "cubism.editor-command.extended.editor-texture.layout-setting.get-auto-layout";
+    static final String AUTO_LAYOUT_SET_MARGIN = "cubism.editor-command.extended.atlas-auto-layout.set-margin";
+    static final String AUTO_LAYOUT_SET_ALLOW_ROTATION =
+            "cubism.editor-command.extended.atlas-auto-layout.set-allow-rotation";
+    static final String AUTO_LAYOUT_SET_USE_MODEL_IMAGE_BOUNDS =
+            "cubism.editor-command.extended.atlas-auto-layout.set-use-model-image-bounds";
+    static final String AUTO_LAYOUT_SET_SCALE = "cubism.editor-command.extended.atlas-auto-layout.set-scale";
+    static final String AUTO_LAYOUT_UNDO_MANAGER_CTOR =
+            "cubism.editor-command.extended.atlas-auto-layout.undo-manager.ctor";
+    static final String AUTO_LAYOUT_PAGE_STATE_CTOR =
+            "cubism.editor-command.extended.atlas-auto-layout.page-state.ctor";
+    static final String AUTO_LAYOUT_PAGE_STATE_GET_CONTAINER =
+            "cubism.editor-command.extended.atlas-auto-layout.page-state.get-container";
+    static final String AUTO_LAYOUT_TARGET_CTOR = "cubism.editor-command.extended.atlas-auto-layout.target.ctor";
+    static final String AUTO_LAYOUT_TARGET_GET_ITEMS =
+            "cubism.editor-command.extended.atlas-auto-layout.target.get-items";
+    static final String AUTO_LAYOUT_ITEM_CTOR = "cubism.editor-command.extended.atlas-auto-layout.item.ctor";
+    static final String AUTO_LAYOUT_ENGINE_CTOR = "cubism.editor-command.extended.atlas-auto-layout.engine.ctor";
+    static final String AUTO_LAYOUT_ENGINE_EXECUTE = "cubism.editor-command.extended.atlas-auto-layout.engine.execute";
+    static final String AUTO_LAYOUT_CANCEL_FLAG_CTOR =
+            "cubism.editor-command.extended.atlas-auto-layout.cancel-flag.ctor";
+    static final String ATLAS_GET_MODEL_IMAGES = "cubism.editor-command.extended.texture-atlas.get-model-images";
+    static final String MODEL_IMAGE_ENTRY_GET_MODEL_IMAGE =
+            "cubism.editor-command.extended.model-image-entry.get-model-image";
+    static final String MODEL_IMAGE_ENTRY_SETUP_TRANSFORM =
+            "cubism.editor-command.extended.model-image-entry.setup-transform";
+    static final String EDIT_LAYER_MODEL_IMAGE_CTOR = "cubism.editor-command.extended.edit-layer-model-image.ctor";
+    static final String EDIT_LAYER_MODEL_IMAGE_SET_ATLAS =
+            "cubism.editor-command.extended.edit-layer-model-image.set-atlas";
+    static final String EDIT_LAYER_MODEL_IMAGE_SET_ENTRY =
+            "cubism.editor-command.extended.edit-layer-model-image.set-entry";
+    static final String EDIT_LAYER_MODEL_IMAGE_SET_MODEL_IMAGE =
+            "cubism.editor-command.extended.edit-layer-model-image.set-model-image";
+    static final String CONTAINER_LAYER_ADD_CHILD = "cubism.editor-command.extended.container-layer.add-child";
+    static final String LAYER_REF_GET_TRANSFORM = "cubism.editor-command.extended.layer-ref.get-transform-to-parent";
+    static final String CAFFINE_CTOR_AWT = "cubism.editor-command.extended.caffine.ctor-awt";
     static final String ATLAS_UNDO_CREATE = "cubism.editor-command.extended.texture-atlas.undo-create";
     static final String SIMPLE_UNDO_FORCE_REDO = "cubism.editor-command.extended.simple-undoable.force-redo";
     static final String UNDOABLE_ADD_LISTENER = "cubism.editor-command.extended.undoable.add-listener";
@@ -142,14 +179,40 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                     EDITOR_TEX_COMPANION,
                     EDITOR_TEX_CREATE_ATLAS,
                     EDITOR_TEX_INSERT_VISIBLE,
-                    EDITOR_TEX_LAYOUT_CTOR,
-                    EDITOR_TEX_AUTO_LAYOUT,
+                    EDITOR_TEX_INSERT_ALL,
+                    EDITOR_TEX_INSERT_NONE,
                     ATLAS_UNDO_CREATE,
                     SIMPLE_UNDO_FORCE_REDO,
                     TEX_MGR_TO_ATLAS,
                     TEX_MGR_TO_MODEL_IMAGE,
                     TEX_MGR_REINIT_INPUT,
                     TEX_MGR_REMOVE_ALL));
+    private static final Set<String> TEXTURE_ATLAS_AUTO_LAYOUT_ALIASES = Set.of(
+            EDITOR_TEX_LAYOUT_CTOR,
+            EDITOR_TEX_AUTO_LAYOUT,
+            AUTO_LAYOUT_SET_MARGIN,
+            AUTO_LAYOUT_SET_ALLOW_ROTATION,
+            AUTO_LAYOUT_SET_USE_MODEL_IMAGE_BOUNDS,
+            AUTO_LAYOUT_SET_SCALE,
+            AUTO_LAYOUT_UNDO_MANAGER_CTOR,
+            AUTO_LAYOUT_PAGE_STATE_CTOR,
+            AUTO_LAYOUT_PAGE_STATE_GET_CONTAINER,
+            AUTO_LAYOUT_TARGET_CTOR,
+            AUTO_LAYOUT_TARGET_GET_ITEMS,
+            AUTO_LAYOUT_ITEM_CTOR,
+            AUTO_LAYOUT_ENGINE_CTOR,
+            AUTO_LAYOUT_ENGINE_EXECUTE,
+            AUTO_LAYOUT_CANCEL_FLAG_CTOR,
+            ATLAS_GET_MODEL_IMAGES,
+            MODEL_IMAGE_ENTRY_GET_MODEL_IMAGE,
+            MODEL_IMAGE_ENTRY_SETUP_TRANSFORM,
+            EDIT_LAYER_MODEL_IMAGE_CTOR,
+            EDIT_LAYER_MODEL_IMAGE_SET_ATLAS,
+            EDIT_LAYER_MODEL_IMAGE_SET_ENTRY,
+            EDIT_LAYER_MODEL_IMAGE_SET_MODEL_IMAGE,
+            CONTAINER_LAYER_ADD_CHILD,
+            LAYER_REF_GET_TRANSFORM,
+            CAFFINE_CTOR_AWT);
 
     private static final YureDeformConfig.Spec DEFAULT_YURE_DEFORM_CONFIG =
             new YureDeformConfig.Spec(100.0f, 100.0f, 1.0f, 0.0);
@@ -744,13 +807,18 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                 || (request.targetAtlasIndex() != null && request.targetAtlasIndex() != 0)) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        final boolean runAutoLayout = request.autoInsertType() != EditorTextureAtlasRequest.AutoInsertType.NONE
+                && request.autoLayout().enabled();
+        final Set<String> requiredAliases = runAutoLayout
+                ? union(TEXTURE_ATLAS_CREATE_ALIASES, TEXTURE_ATLAS_AUTO_LAYOUT_ALIASES)
+                : TEXTURE_ATLAS_CREATE_ALIASES;
         if (!extended.authorizesFeature(
                 EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
                 EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                TEXTURE_ATLAS_CREATE_ALIASES)) {
+                requiredAliases)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        VerifiedCommandSupport.requireResolvable(extended, TEXTURE_ATLAS_CREATE_ALIASES.toArray(String[]::new));
+        VerifiedCommandSupport.requireResolvable(extended, requiredAliases.toArray(String[]::new));
         return TextureAtlasSupport.runWithLifecycle(
                 textureAtlasLifecycleEvents,
                 TextureAtlasLifecycleEvent.Operation.ADD_TEXTURE_ATLAS,
@@ -764,12 +832,9 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                         final Object editorTextureCompanion =
                                 ext.extendedEditorTextureCompanion().readStatic();
                         final Object insertType =
-                                ext.extendedEditorTextureAutoInsertVisible().readStatic();
-                        final Object layoutSetting =
-                                ext.extendedEditorTextureLayoutSettingCtor().construct();
-                        final Object autoLayout = ext.extendedEditorTextureLayoutSettingGetAutoLayout()
-                                .invoke(layoutSetting);
-                        if (editorTextureCompanion == null || insertType == null || autoLayout == null) {
+                                VerifiedModelingCommandExecutor.TextureAtlasAutoLayoutSupport.resolveAutoInsertType(
+                                        ext, request.autoInsertType());
+                        if (editorTextureCompanion == null || insertType == null) {
                             throw new IllegalStateException("Native texture atlas creation entrypoints returned null");
                         }
                         final Object createdAtlas = ext.extendedEditorTextureCreateAtlas()
@@ -784,6 +849,10 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                                 || !ext.extendedTextureAtlasClass().isInstance(createdAtlas)) {
                             throw new IllegalStateException(
                                     "Native texture atlas creation did not return a CTextureAtlas");
+                        }
+                        if (runAutoLayout) {
+                            VerifiedModelingCommandExecutor.TextureAtlasAutoLayoutSupport.runNativeAtlasAutoLayout(
+                                    ext, createdAtlas, request);
                         }
                         TextureAtlasSupport.rebuildAtlasCache(ext, createdAtlas);
                         final Object rawAfter =

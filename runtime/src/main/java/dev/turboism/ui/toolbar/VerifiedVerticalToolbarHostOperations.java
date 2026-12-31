@@ -66,15 +66,6 @@ import javax.swing.plaf.basic.ComboPopup;
  */
 public final class VerifiedVerticalToolbarHostOperations implements VerticalToolbarHostOperations {
 
-    private static final String APP_INSTANCE = "cubism.ui-main-toolbar.app-controller.instance";
-    private static final String APP_MAIN_FRAME = "cubism.ui-main-toolbar.app-controller.main-frame";
-    private static final String MAIN_FRAME_VIEW = "cubism.ui-main-toolbar.main-frame.view";
-    private static final String MAIN_CONTAINER = "cubism.ui-main-toolbar.main-frame-view.main-container";
-    private static final String WIDGET_JCOMPONENT = "cubism.ui-main-toolbar.widget.jcomponent";
-    private static final String WIDGET_SET_NAME = "cubism.ui-main-toolbar.widget.set-name";
-    private static final String WIDGET_SET_TOOLTIP = "cubism.ui-main-toolbar.widget.set-tooltip";
-    private static final String WIDGET_SET_PREF_WIDTH = "cubism.ui-main-toolbar.widget.set-pref-width";
-    private static final String WIDGET_SET_PREF_HEIGHT = "cubism.ui-main-toolbar.widget.set-pref-height";
     private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
 
     private static final String GL_CANVAS_TYPE = "com.jogamp.opengl.awt.GLJPanel";
@@ -247,7 +238,10 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
 
     private boolean hasOpenDocuments() {
         try {
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
+            final Object app;
+            try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+                app = handles.appControllerInstance().invokeStatic();
+            }
             if (app == null) {
                 return false;
             }
@@ -606,7 +600,10 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     }
 
     private JComponent jComponent(final Object widget) {
-        final Object value = resolver.invoke(WIDGET_JCOMPONENT, widget);
+        final Object value;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            value = handles.widgetJComponent().invoke(widget);
+        }
         if (!(value instanceof JComponent component)) {
             throw new IllegalStateException("Cubism widget JComponent is unavailable");
         }
@@ -614,16 +611,19 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     }
 
     private Object mainContainer() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object mainFrame = resolver.invoke(APP_MAIN_FRAME, app);
-        if (mainFrame == null) {
-            throw new IllegalStateException("Cubism main frame is not ready");
+        final Object container;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object app = handles.appControllerInstance().invokeStatic();
+            final Object mainFrame = handles.appControllerMainFrame().invoke(app);
+            if (mainFrame == null) {
+                throw new IllegalStateException("Cubism main frame is not ready");
+            }
+            final Object view = handles.mainFrameView().invoke(mainFrame);
+            if (view == null) {
+                throw new IllegalStateException("Cubism main frame view is not ready");
+            }
+            container = handles.mainFrameViewMainContainer().read(view);
         }
-        final Object view = resolver.invoke(MAIN_FRAME_VIEW, mainFrame);
-        if (view == null) {
-            throw new IllegalStateException("Cubism main frame view is not ready");
-        }
-        final Object container = resolver.readField(MAIN_CONTAINER, view);
         if (container == null) {
             throw new IllegalStateException("Cubism main container is not ready");
         }
@@ -640,13 +640,15 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             click.accept(button.actionId());
             return kotlinUnit();
         });
-        final Object nativeButton =
-                resolver.construct(ICON_BUTTON_CREATE, icon(pluginId, button.iconResourcePath()), callback);
-        resolver.invoke(WIDGET_SET_NAME, nativeButton, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, nativeButton, button.tooltipKey());
-        resolver.invoke(WIDGET_SET_PREF_WIDTH, nativeButton, BUTTON_SIZE);
-        resolver.invoke(WIDGET_SET_PREF_HEIGHT, nativeButton, BUTTON_SIZE);
-        return nativeButton;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object nativeButton =
+                    handles.iconButtonCreate().construct(icon(pluginId, button.iconResourcePath()), callback);
+            handles.widgetSetName().invoke(nativeButton, nativeId);
+            handles.widgetSetTooltip().invoke(nativeButton, button.tooltipKey());
+            handles.widgetSetPrefWidth().invoke(nativeButton, BUTTON_SIZE);
+            handles.widgetSetPrefHeight().invoke(nativeButton, BUTTON_SIZE);
+            return nativeButton;
+        }
     }
 
     private Object kotlinUnit() {

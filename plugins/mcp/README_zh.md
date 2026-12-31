@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.54
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.53` |
+| 版本 | `0.68.54` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 248 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -667,9 +667,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.53
+### 0.68.54
 
 - 为 `turboism.documents.export_physics_settings` 新增可选 `ignorePhysicsFps` 参数，并新增支持可选 `backgroundColor`（`#RRGGBB`/`#RRGGBBAA` 十六进制或归一化 RGBA 对象）的 `turboism.documents.export_model_as_png` 与 `turboism.documents.export_model_as_psd` 导出工具。
+
+### 0.68.53
+
+- 扩展类型化 `texture_atlas` Editor 命令契约（`turboism.editor_commands.execute`），新增可选的 `autoInsertType`（`VISIBLE`、`ALL`、`NONE`）与 `autoLayout`（`enabled`、`margin`、`allowRotation`、`useModelImageBounds`、`scale`）参数，支持首次创建纹理图集时同步执行原生自动排布。
 
 ### 0.68.52
 

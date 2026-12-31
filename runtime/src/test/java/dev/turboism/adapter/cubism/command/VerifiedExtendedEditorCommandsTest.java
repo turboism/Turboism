@@ -2776,7 +2776,15 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("FirstAtlas", atlas.getName());
         assertEquals(2048, atlas.getWidth());
         assertEquals(1024, atlas.getHeight());
+        assertEquals(FakeAutoInsertType.VISIBLE, host.lastAutoInsertType);
         assertEquals(1, host.layoutSettingGetAutoLayoutCalls, "must query native LayoutSetting.getAutoLayout()");
+        assertEquals(1, host.autoLayoutExecuteCalls, "must invoke native atlasEditor.a.c.a(c$c)");
+        assertEquals(2, atlas.getModelImages().size(), "VISIBLE mode inserts visible model images");
+        assertEquals(2, host.committedEntryTransforms, "must commit packed transforms back to ModelImageEntry");
+        assertTrue(
+                atlas.getModelImages().stream()
+                        .allMatch(e -> e.committedTransform != null && e.committedTransform.getTranslateX() > 0.0),
+                "entries must be updated from naive grid to packed coordinates");
         assertEquals("ATLAS", host.textureInputMode, "must switch texture manager input to atlas");
         assertEquals(1, host.reinitTextureInputCalls, "must reinitialize model texture input");
         assertEquals(1, atlas.dirtyCacheCalls);
@@ -2816,6 +2824,112 @@ final class VerifiedExtendedEditorCommandsTest {
         assertTrue(host.textureAtlases.isEmpty(), "Rollback must clear partially created atlas");
         assertEquals("MODEL_IMAGE", host.textureInputMode, "Rollback must keep MODEL_IMAGE input");
         assertEquals(undoBeforeFail, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void textureAtlasFirstCreationSupportsAllNoneAutoLayoutOverridesAndRollbackOnLayoutFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // 1. ALL insert mode with explicit auto-layout overrides invokes setters and native engine.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        final EditorTextureAtlasRequest allRequest = EditorTextureAtlasRequest.forCreation(
+                4096,
+                2048,
+                "AllAtlas",
+                EditorTextureAtlasRequest.AutoInsertType.ALL,
+                EditorTextureAtlasRequest.AutoLayoutConfig.of(6, Boolean.FALSE, Boolean.TRUE, 0.5));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, allRequest).status());
+        assertEquals(FakeAutoInsertType.ALL, host.lastAutoInsertType);
+        assertEquals(1, host.autoLayoutExecuteCalls);
+        assertEquals(6, host.lastAutoLayoutSetting.margin);
+        assertEquals(false, host.lastAutoLayoutSetting.allowRotation);
+        assertEquals(true, host.lastAutoLayoutSetting.useModelImageBounds);
+        assertEquals(0.5, host.lastAutoLayoutSetting.scale);
+        assertEquals(
+                3,
+                ((FakeTextureAtlas) host.textureAtlases.get(0)).getModelImages().size());
+        assertEquals(3, host.committedEntryTransforms);
+        assertEquals(1, host.undoPosition);
+
+        // Single-step Undo/Redo symmetry.
+        host.undo();
+        assertTrue(host.textureAtlases.isEmpty());
+        assertEquals("MODEL_IMAGE", host.textureInputMode);
+        host.redo();
+        assertEquals(1, host.textureAtlases.size());
+        assertEquals("ATLAS", host.textureInputMode);
+
+        // 2. NONE insert mode skips auto-layout completely and creates an empty atlas.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        final int layoutCallsBeforeNone = host.autoLayoutExecuteCalls;
+        final int getAutoLayoutBeforeNone = host.layoutSettingGetAutoLayoutCalls;
+        final EditorTextureAtlasRequest noneRequest = EditorTextureAtlasRequest.forCreation(
+                1024, 1024, "EmptyAtlas", EditorTextureAtlasRequest.AutoInsertType.NONE, null);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, noneRequest).status());
+        assertEquals(FakeAutoInsertType.NONE, host.lastAutoInsertType);
+        assertEquals(layoutCallsBeforeNone, host.autoLayoutExecuteCalls, "NONE must skip native auto-layout");
+        assertEquals(
+                getAutoLayoutBeforeNone, host.layoutSettingGetAutoLayoutCalls, "NONE must not query LayoutSetting");
+        assertTrue(
+                ((FakeTextureAtlas) host.textureAtlases.get(0)).getModelImages().isEmpty());
+
+        // 3. Disabled auto-layout skips native engine while still inserting items.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        final EditorTextureAtlasRequest disabledLayoutRequest = EditorTextureAtlasRequest.forCreation(
+                1024,
+                1024,
+                "NoLayoutAtlas",
+                EditorTextureAtlasRequest.AutoInsertType.VISIBLE,
+                EditorTextureAtlasRequest.AutoLayoutConfig.disabled());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, disabledLayoutRequest).status());
+        assertEquals(layoutCallsBeforeNone, host.autoLayoutExecuteCalls, "disabled autoLayout must skip engine");
+        assertEquals(
+                2,
+                ((FakeTextureAtlas) host.textureAtlases.get(0)).getModelImages().size());
+
+        // 4. Missing auto-layout alias fails closed with UNAVAILABLE before opening Undo.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        final int undoBeforeUnavail = host.undoPosition;
+        final VerifiedWave2ModelingCommandExecutor noAutoLayoutExecutor = host.wave2ModelingExecutorWithoutAliases(
+                Set.of(VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_ENGINE_EXECUTE));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(noAutoLayoutExecutor, new EditorTextureAtlasRequest(1024, 1024, "Blocked"))
+                        .status());
+        assertTrue(host.textureAtlases.isEmpty());
+        assertEquals(undoBeforeUnavail, host.undoPosition);
+
+        // 5. Auto-layout returning false rolls back atlas creation and restores MODEL_IMAGE.
+        host.autoLayoutReturnFalse = true;
+        final int undoBeforeFalse = host.undoPosition;
+        assertThrows(
+                IllegalStateException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(1024, 1024, "FailedPack"), null));
+        assertTrue(host.textureAtlases.isEmpty(), "Rollback must clear atlas when auto-layout returns false");
+        assertEquals("MODEL_IMAGE", host.textureInputMode);
+        assertEquals(undoBeforeFalse, host.undoPosition);
+        assertFalse(host.editing);
+
+        // 6. Auto-layout throwing an exception rolls back atlas creation and restores MODEL_IMAGE.
+        host.autoLayoutThrowException = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(1024, 1024, "CrashPack"), null));
+        assertTrue(host.textureAtlases.isEmpty(), "Rollback must clear atlas when auto-layout throws");
+        assertEquals("MODEL_IMAGE", host.textureInputMode);
+        assertEquals(undoBeforeFalse, host.undoPosition);
         assertFalse(host.editing);
     }
 
@@ -3192,6 +3306,12 @@ final class VerifiedExtendedEditorCommandsTest {
         int reinitTextureInputCalls;
         int removeAllAtlasesCalls;
         int layoutSettingGetAutoLayoutCalls;
+        int autoLayoutExecuteCalls;
+        int committedEntryTransforms;
+        FakeAutoInsertType lastAutoInsertType;
+        FakeAutoLayoutSetting lastAutoLayoutSetting;
+        boolean autoLayoutReturnFalse;
+        boolean autoLayoutThrowException;
         final List<String> atlasEvents = new ArrayList<>();
         boolean failOnAtlasCacheSetup;
         int updatePartCalls;
@@ -3962,6 +4082,18 @@ final class VerifiedExtendedEditorCommandsTest {
             final String editorTextureCompanion = internal(FakeEditorTextureCompanion.class);
             final String autoInsertType = internal(FakeAutoInsertType.class);
             final String layoutSetting = internal(FakeLayoutSetting.class);
+            final String autoLayoutSetting = internal(FakeAutoLayoutSetting.class);
+            final String atlasUndoManager = internal(FakeAtlasUndoManager.class);
+            final String atlasPageState = internal(FakeAtlasPageState.class);
+            final String atlasContainerLayer = internal(FakeAtlasContainerLayer.class);
+            final String atlasLayerRef = internal(FakeAtlasLayerRef.class);
+            final String atlasLayoutTarget = internal(FakeAtlasLayoutTarget.class);
+            final String atlasLayoutItem = internal(FakeAtlasLayoutItem.class);
+            final String atlasLayoutEngine = internal(FakeAtlasLayoutEngine.class);
+            final String atlasLayoutCancelFlag = internal(FakeAtlasLayoutCancelFlag.class);
+            final String modelImageEntry = internal(FakeModelImageEntry.class);
+            final String editLayerModelImage = internal(FakeEditLayerModelImage.class);
+            final String fakeCAffine = internal(FakeCAffine.class);
             final String undoable = internal(FakeUndoable.class);
             final String undoListener = internal(FakeUndoListener.class);
             final String atlasUpdateUndo = internal(FakeAtlasUpdateUndo.class);
@@ -4232,7 +4364,19 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.field(
                             VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_INSERT_VISIBLE,
                             autoInsertType,
-                            "INSERT_VISIBLE_OBJECTS",
+                            "VISIBLE",
+                            "L" + autoInsertType + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.field(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_INSERT_ALL,
+                            autoInsertType,
+                            "ALL",
+                            "L" + autoInsertType + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.field(
+                            VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_INSERT_NONE,
+                            autoInsertType,
+                            "NONE",
                             "L" + autoInsertType + ";",
                             PUBLIC | STATIC),
                     StaticSelector.constructor(
@@ -4241,7 +4385,137 @@ final class VerifiedExtendedEditorCommandsTest {
                             VerifiedWave2ModelingCommandExecutor.EDITOR_TEX_AUTO_LAYOUT,
                             layoutSetting,
                             "getAutoLayout",
+                            "()L" + autoLayoutSetting + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_SET_MARGIN,
+                            autoLayoutSetting,
+                            "setMargin",
+                            "(I)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_SET_ALLOW_ROTATION,
+                            autoLayoutSetting,
+                            "setAllowRotation",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_SET_USE_MODEL_IMAGE_BOUNDS,
+                            autoLayoutSetting,
+                            "setUseModelImageBounds",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_SET_SCALE,
+                            autoLayoutSetting,
+                            "setScale",
+                            "(D)V",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_UNDO_MANAGER_CTOR,
+                            atlasUndoManager,
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_PAGE_STATE_CTOR,
+                            atlasPageState,
+                            "(L" + textureAtlas + ";ILjava/lang/String;IIL" + atlasUndoManager + ";)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_PAGE_STATE_GET_CONTAINER,
+                            atlasPageState,
+                            "getContainer",
+                            "()L" + atlasContainerLayer + ";",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_TARGET_CTOR,
+                            atlasLayoutTarget,
+                            "(L" + atlasPageState + ";)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_TARGET_GET_ITEMS,
+                            atlasLayoutTarget,
+                            "getItems",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_ITEM_CTOR,
+                            atlasLayoutItem,
+                            "(L" + editLayerModelImage + ";)V",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_ENGINE_CTOR,
+                            atlasLayoutEngine,
+                            "(L" + autoLayoutSetting + ";L" + atlasLayoutTarget + ";Z)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_ENGINE_EXECUTE,
+                            atlasLayoutEngine,
+                            "execute",
+                            "(L" + atlasLayoutCancelFlag + ";)Z",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.AUTO_LAYOUT_CANCEL_FLAG_CTOR,
+                            atlasLayoutCancelFlag,
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.ATLAS_GET_MODEL_IMAGES,
+                            textureAtlas,
+                            "getModelImages",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.MODEL_IMAGE_ENTRY_GET_MODEL_IMAGE,
+                            modelImageEntry,
+                            "getModelImage",
                             "()Ljava/lang/Object;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.MODEL_IMAGE_ENTRY_SETUP_TRANSFORM,
+                            modelImageEntry,
+                            "setupWithModelImageLocalToAtlasTransform",
+                            "(L" + fakeCAffine + ";)V",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.EDIT_LAYER_MODEL_IMAGE_CTOR,
+                            editLayerModelImage,
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.EDIT_LAYER_MODEL_IMAGE_SET_ATLAS,
+                            editLayerModelImage,
+                            "setAtlas",
+                            "(L" + textureAtlas + ";)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.EDIT_LAYER_MODEL_IMAGE_SET_ENTRY,
+                            editLayerModelImage,
+                            "setModelImageEntry",
+                            "(L" + modelImageEntry + ";)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.EDIT_LAYER_MODEL_IMAGE_SET_MODEL_IMAGE,
+                            editLayerModelImage,
+                            "setModelImage",
+                            "(Ljava/lang/Object;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.CONTAINER_LAYER_ADD_CHILD,
+                            atlasContainerLayer,
+                            "addChild",
+                            "(L" + editLayerModelImage + ";)L" + atlasLayerRef + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            VerifiedWave2ModelingCommandExecutor.LAYER_REF_GET_TRANSFORM,
+                            atlasLayerRef,
+                            "getTransformToParent",
+                            "()Ljava/awt/geom/AffineTransform;",
+                            PUBLIC),
+                    StaticSelector.constructor(
+                            VerifiedWave2ModelingCommandExecutor.CAFFINE_CTOR_AWT,
+                            fakeCAffine,
+                            "(Ljava/awt/geom/AffineTransform;)V",
                             PUBLIC),
                     StaticSelector.constructor(
                             VerifiedWave2ModelingCommandExecutor.ATLAS_UNDO_CREATE,
@@ -6508,25 +6782,223 @@ final class VerifiedExtendedEditorCommandsTest {
                 final int width,
                 final int height,
                 final FakeAutoInsertType insertType) {
+            FakeHost.current.lastAutoInsertType = insertType;
             final FakeTextureAtlas atlas = new FakeTextureAtlas(name, width, height);
+            if (insertType == FakeAutoInsertType.VISIBLE) {
+                atlas.modelImages.add(new FakeModelImageEntry("img_visible_1"));
+                atlas.modelImages.add(new FakeModelImageEntry("img_visible_2"));
+            } else if (insertType == FakeAutoInsertType.ALL) {
+                atlas.modelImages.add(new FakeModelImageEntry("img_visible_1"));
+                atlas.modelImages.add(new FakeModelImageEntry("img_visible_2"));
+                atlas.modelImages.add(new FakeModelImageEntry("img_hidden_3"));
+            }
             FakeHost.current.textureAtlases.add(atlas);
-            FakeHost.current.atlasEvents.add("createAtlas:" + name + ":" + width + "x" + height);
+            FakeHost.current.atlasEvents.add("createAtlas:" + name + ":" + width + "x" + height + ":" + insertType);
             return atlas;
         }
     }
 
     /** Fake {@code Editor_Texture$TextureAtlasAutoInsertType} enum. */
     enum FakeAutoInsertType {
-        INSERT_VISIBLE_OBJECTS
+        VISIBLE,
+        ALL,
+        NONE
+    }
+
+    /** Fake {@code atlasEditor.a.e} auto-layout parameter bag. */
+    public static final class FakeAutoLayoutSetting {
+        int margin = 3;
+        boolean allowRotation = true;
+        boolean useModelImageBounds;
+        double scale;
+
+        public void setMargin(final int value) {
+            this.margin = value;
+        }
+
+        public void setAllowRotation(final boolean value) {
+            this.allowRotation = value;
+        }
+
+        public void setUseModelImageBounds(final boolean value) {
+            this.useModelImageBounds = value;
+        }
+
+        public void setScale(final double value) {
+            this.scale = value;
+        }
     }
 
     /** Fake {@code Editor_Texture$LayoutSetting} exposing {@code getAutoLayout()}. */
     public static final class FakeLayoutSetting {
         public FakeLayoutSetting() {}
 
-        public Object getAutoLayout() {
+        public FakeAutoLayoutSetting getAutoLayout() {
             FakeHost.current.layoutSettingGetAutoLayoutCalls++;
-            return "AUTO_LAYOUT";
+            final FakeAutoLayoutSetting setting = new FakeAutoLayoutSetting();
+            FakeHost.current.lastAutoLayoutSetting = setting;
+            return setting;
+        }
+    }
+
+    /** Fake {@code jp.noids.ui.l.n} undo manager for headless atlas page state. */
+    public static final class FakeAtlasUndoManager {
+        public FakeAtlasUndoManager() {}
+    }
+
+    /** Fake {@code jp.noids.design.layer.core.LayerRef}. */
+    public static final class FakeAtlasLayerRef {
+        final FakeEditLayerModelImage layer;
+        java.awt.geom.AffineTransform transform = new java.awt.geom.AffineTransform();
+
+        FakeAtlasLayerRef(final FakeEditLayerModelImage layer) {
+            this.layer = layer;
+        }
+
+        public java.awt.geom.AffineTransform getTransformToParent() {
+            return transform;
+        }
+    }
+
+    /** Fake {@code jp.noids.design.layer.core.ContainerLayer}. */
+    public static final class FakeAtlasContainerLayer {
+        final List<FakeAtlasLayerRef> children = new ArrayList<>();
+
+        public FakeAtlasLayerRef addChild(final FakeEditLayerModelImage layer) {
+            final FakeAtlasLayerRef ref = new FakeAtlasLayerRef(layer);
+            children.add(ref);
+            return ref;
+        }
+    }
+
+    /** Fake version-gated {@code atlasEditor.impl.O/Q/S} page state. */
+    public static final class FakeAtlasPageState {
+        final FakeTextureAtlas atlas;
+        final FakeAtlasContainerLayer container = new FakeAtlasContainerLayer();
+
+        public FakeAtlasPageState(
+                final FakeTextureAtlas atlas,
+                final int index,
+                final String name,
+                final int width,
+                final int height,
+                final FakeAtlasUndoManager undoManager) {
+            this.atlas = atlas;
+        }
+
+        public FakeAtlasContainerLayer getContainer() {
+            return container;
+        }
+    }
+
+    /** Fake {@code atlasEditor.a.a} layout target. */
+    public static final class FakeAtlasLayoutTarget {
+        final FakeAtlasPageState pageState;
+        final List<Object> items = new ArrayList<>();
+
+        public FakeAtlasLayoutTarget(final FakeAtlasPageState pageState) {
+            this.pageState = pageState;
+        }
+
+        public List<Object> getItems() {
+            return items;
+        }
+    }
+
+    /** Fake {@code atlasEditor.a.b} layout item. */
+    public static final class FakeAtlasLayoutItem {
+        final FakeEditLayerModelImage layer;
+
+        public FakeAtlasLayoutItem(final FakeEditLayerModelImage layer) {
+            this.layer = layer;
+        }
+    }
+
+    /** Fake {@code atlasEditor.a.c$c} cancellation token. */
+    public static final class FakeAtlasLayoutCancelFlag {
+        public FakeAtlasLayoutCancelFlag() {}
+    }
+
+    /** Fake {@code atlasEditor.a.c} native auto-layout engine. */
+    public static final class FakeAtlasLayoutEngine {
+        final FakeAutoLayoutSetting setting;
+        final FakeAtlasLayoutTarget target;
+
+        public FakeAtlasLayoutEngine(
+                final FakeAutoLayoutSetting setting, final FakeAtlasLayoutTarget target, final boolean selectedOnly) {
+            this.setting = setting;
+            this.target = target;
+        }
+
+        public boolean execute(final FakeAtlasLayoutCancelFlag cancelFlag) {
+            FakeHost.current.autoLayoutExecuteCalls++;
+            if (FakeHost.current.autoLayoutThrowException) {
+                FakeHost.current.autoLayoutThrowException = false;
+                throw new IllegalStateException("fake host auto-layout crashed");
+            }
+            if (FakeHost.current.autoLayoutReturnFalse) {
+                FakeHost.current.autoLayoutReturnFalse = false;
+                return false;
+            }
+            double x = 16.0 + setting.margin;
+            for (FakeAtlasLayerRef ref : target.pageState.container.children) {
+                ref.transform = java.awt.geom.AffineTransform.getTranslateInstance(x, 24.0);
+                x += 128.0 + setting.margin;
+            }
+            return true;
+        }
+    }
+
+    /** Fake {@code com.live2d.type.CAffine}. */
+    public static final class FakeCAffine {
+        final java.awt.geom.AffineTransform delegate;
+
+        public FakeCAffine(final java.awt.geom.AffineTransform source) {
+            this.delegate = new java.awt.geom.AffineTransform(source);
+        }
+
+        double getTranslateX() {
+            return delegate.getTranslateX();
+        }
+    }
+
+    /** Fake {@code CTextureAtlas$ModelImageEntry}. */
+    public static final class FakeModelImageEntry {
+        final Object modelImage;
+        FakeCAffine committedTransform;
+
+        FakeModelImageEntry(final Object modelImage) {
+            this.modelImage = modelImage;
+        }
+
+        public Object getModelImage() {
+            return modelImage;
+        }
+
+        public void setupWithModelImageLocalToAtlasTransform(final FakeCAffine transform) {
+            this.committedTransform = transform;
+            FakeHost.current.committedEntryTransforms++;
+        }
+    }
+
+    /** Fake {@code TAE__EditLayer_ModelImage}. */
+    public static final class FakeEditLayerModelImage {
+        FakeTextureAtlas atlas;
+        FakeModelImageEntry entry;
+        Object modelImage;
+
+        public FakeEditLayerModelImage() {}
+
+        public void setAtlas(final FakeTextureAtlas atlas) {
+            this.atlas = atlas;
+        }
+
+        public void setModelImageEntry(final FakeModelImageEntry entry) {
+            this.entry = entry;
+        }
+
+        public void setModelImage(final Object modelImage) {
+            this.modelImage = modelImage;
         }
     }
 
@@ -6536,6 +7008,7 @@ final class VerifiedExtendedEditorCommandsTest {
         private int width;
         private int height;
         private boolean lockCachedAtlasImage;
+        final List<FakeModelImageEntry> modelImages = new ArrayList<>();
         int dirtyCacheCalls;
         int setupCacheCalls;
         int updateTextureCalls;
@@ -6544,6 +7017,10 @@ final class VerifiedExtendedEditorCommandsTest {
             this.name = name;
             this.width = width;
             this.height = height;
+        }
+
+        public List<FakeModelImageEntry> getModelImages() {
+            return modelImages;
         }
 
         public String getName() {

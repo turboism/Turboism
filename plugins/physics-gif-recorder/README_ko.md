@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.3` |
+| 버전 | `0.1.4` |
 | 플러그인 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 카테고리 | `modeling` |
 | 태그 | physics, simulation, recording |
@@ -111,6 +111,10 @@ interface: swing
 | 디스크 또는 권한 오류로 내보내기 실패 | 쓰기 가능한 출력 디렉터리를 선택하세요. 폐기하거나 미리보기를 닫기 전까지 캡처된 프레임이 유지됩니다. |
 
 ## 변경 이력
+
+### 0.1.4
+
+- 녹화 중 디스크 용량 보호와 함께 무손실 RGBA PNG 프레임을 직접 스테이징하고, 순번 PNG 시퀀스 내보내기, 256색 양자화 없는 트루컬러 RGBA APNG 인코딩, 내보내기 대화상자의 투명/단색 배경색 옵션을 추가했습니다.
 
 ### 0.1.3
 

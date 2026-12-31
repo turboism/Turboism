@@ -2,17 +2,23 @@ package dev.turboism.plugin.physicsgifrecorder;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Frame;
+import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import javax.swing.Icon;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JColorChooser;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -45,10 +51,14 @@ final class GifExportSettingsDialog {
     private final JSpinner width;
     private final JSpinner height;
     private final JCheckBox lock;
+    private final JCheckBox transparentBackground;
+    private final JButton backgroundColorButton;
     private final JCheckBox optimize;
     private final JSpinner limit = new JSpinner(new SpinnerNumberModel(20.0, 0.01, 1024.0, 1.0));
     private final JTextField executable = new JTextField(System.getProperty("turboism.gifsicle.path", "gifsicle"), 24);
     private final javax.swing.JComboBox<Format> format = new javax.swing.JComboBox<>(Format.values());
+    private Color backgroundColor = Color.WHITE;
+    private boolean preferredTransparentBackground = true;
     private boolean updating;
     private javax.swing.JDialog activeDialog;
     private volatile javax.swing.JDialog activePrompt;
@@ -69,6 +79,9 @@ final class GifExportSettingsDialog {
         width = new JSpinner(new SpinnerNumberModel(originalWidth, 1, 32768, 1));
         height = new JSpinner(new SpinnerNumberModel(originalHeight, 1, 32768, 1));
         lock = new JCheckBox(tr("gif.lock"), true);
+        transparentBackground = new JCheckBox(tr("gif.transparent-background"), true);
+        backgroundColorButton = new JButton();
+        updateBackgroundColorButton();
         optimize = new JCheckBox(tr("gif.optimize"), true);
         percent.addChangeListener(event -> updateFromPercent());
         width.addChangeListener(event -> updateFromPixels(true));
@@ -77,17 +90,77 @@ final class GifExportSettingsDialog {
             percent.setEnabled(lock.isSelected());
             updateFromPixels(true);
         });
-        optimize.addActionListener(
-                event -> limit.setEnabled(format.getSelectedItem() == Format.GIF && optimize.isSelected()));
+        transparentBackground.addActionListener(event -> {
+            if (transparentBackground.isEnabled()) {
+                preferredTransparentBackground = transparentBackground.isSelected();
+            }
+            refreshFormatControls();
+        });
+        backgroundColorButton.addActionListener(event -> pickBackgroundColor());
+        optimize.addActionListener(event -> refreshFormatControls());
         format.addActionListener(event -> refreshFormatControls());
     }
 
-    /** APNG needs no optimizer, so the GIF-only controls are disabled while it is selected. */
+    /** Updates format-specific controls: GIF enforces solid background flattening and allows Gifsicle. */
     private void refreshFormatControls() {
-        final boolean gif = format.getSelectedItem() == Format.GIF;
+        final Format chosen = selectedFormat();
+        final boolean gif = chosen == Format.GIF;
+        if (gif) {
+            transparentBackground.setEnabled(false);
+            transparentBackground.setSelected(false);
+        } else {
+            transparentBackground.setEnabled(true);
+            transparentBackground.setSelected(preferredTransparentBackground);
+        }
+        backgroundColorButton.setEnabled(!effectiveTransparentBackground());
         optimize.setEnabled(gif);
         executable.setEnabled(gif && optimize.isSelected());
         limit.setEnabled(gif && optimize.isSelected());
+    }
+
+    private boolean effectiveTransparentBackground() {
+        return selectedFormat() != Format.GIF && transparentBackground.isSelected();
+    }
+
+    void setBackgroundColor(final Color color) {
+        if (color == null) return;
+        backgroundColor = new Color(color.getRed(), color.getGreen(), color.getBlue());
+        updateBackgroundColorButton();
+    }
+
+    Color backgroundColor() {
+        return backgroundColor;
+    }
+
+    private void updateBackgroundColorButton() {
+        final String hex = String.format(
+                Locale.ROOT,
+                "#%02X%02X%02X",
+                backgroundColor.getRed(),
+                backgroundColor.getGreen(),
+                backgroundColor.getBlue());
+        backgroundColorButton.setText(hex);
+        backgroundColorButton.setIcon(new ColorSwatchIcon(backgroundColor));
+    }
+
+    private void pickBackgroundColor() {
+        if (closed) return;
+        final JColorChooser chooser = new JColorChooser(backgroundColor);
+        final Component parent = activeDialog != null ? activeDialog : owner();
+        final javax.swing.JDialog colorDialog = JColorChooser.createDialog(
+                parent,
+                tr("gif.background-color"),
+                true,
+                chooser,
+                event -> setBackgroundColor(chooser.getColor()),
+                null);
+        activePrompt = colorDialog;
+        try {
+            colorDialog.setVisible(true);
+        } finally {
+            activePrompt = null;
+            colorDialog.dispose();
+        }
     }
 
     Format selectedFormat() {
@@ -162,12 +235,23 @@ final class GifExportSettingsDialog {
         final Path previous = lastDirectory();
         if (previous != null && Files.isDirectory(previous)) chooser.setCurrentDirectory(previous.toFile());
         final Format chosen = selectedFormat();
-        chooser.setFileFilter(new FileNameExtensionFilter(chosen.name(), chosen.extension()));
-        chooser.setSelectedFile(new java.io.File(chooser.getCurrentDirectory(), "physics." + chosen.extension()));
+        configureChooser(chooser, chosen);
         try {
             while (true) {
                 if (closed || showChooser(chooser, parent) != JFileChooser.APPROVE_OPTION || closed) return null;
                 Path destination = chooser.getSelectedFile().toPath().toAbsolutePath();
+                if (chosen.isDirectory()) {
+                    if (isNonEmptyDirectory(destination)
+                            && showPrompt(
+                                            parent,
+                                            tr("gif.overwrite-directory"),
+                                            JOptionPane.PLAIN_MESSAGE,
+                                            JOptionPane.YES_NO_OPTION)
+                                    != JOptionPane.YES_OPTION) {
+                        continue;
+                    }
+                    return exportSettings(destination);
+                }
                 final String suffix = "." + chosen.extension();
                 if (!destination
                         .getFileName()
@@ -185,6 +269,29 @@ final class GifExportSettingsDialog {
             }
         } finally {
             // showChooser owns and disposes its shell; nothing to release here.
+        }
+    }
+
+    void configureChooser(final JFileChooser chooser, final Format chosen) {
+        if (chosen.isDirectory()) {
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            chooser.setDialogTitle(tr("gif.select-directory"));
+            chooser.setAcceptAllFileFilterUsed(false);
+        } else {
+            chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+            chooser.setFileFilter(new FileNameExtensionFilter(chosen.name(), chosen.extension()));
+            chooser.setSelectedFile(new java.io.File(chooser.getCurrentDirectory(), "physics." + chosen.extension()));
+        }
+    }
+
+    static boolean isNonEmptyDirectory(final Path directory) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return false;
+        }
+        try (var entries = Files.list(directory)) {
+            return entries.findAny().isPresent();
+        } catch (IOException unreadable) {
+            return false;
         }
     }
 
@@ -294,13 +401,16 @@ final class GifExportSettingsDialog {
     Settings exportSettings(final Path destination) {
         final Format chosen = selectedFormat();
         final boolean optimized = chosen == Format.GIF && optimize.isSelected();
+        final boolean transparent = effectiveTransparentBackground();
         return new Settings(
                 destination,
                 ((Number) width.getValue()).intValue(),
                 ((Number) height.getValue()).intValue(),
                 optimized ? (long) (((Number) limit.getValue()).doubleValue() * 1_000_000) : Long.MAX_VALUE,
                 optimized ? executable.getText().trim() : "",
-                chosen);
+                chosen,
+                transparent,
+                backgroundColor);
     }
 
     void commitSettingsEdits() throws java.text.ParseException {
@@ -319,6 +429,9 @@ final class GifExportSettingsDialog {
         addSetting(settings, "gif.height", height);
         settings.add(lock);
         settings.add(new JLabel());
+        settings.add(transparentBackground);
+        settings.add(new JLabel());
+        addSetting(settings, "gif.background-color", backgroundColorButton);
         settings.add(optimize);
         settings.add(new JLabel());
         addSetting(settings, "gif.limit", limit);
@@ -371,8 +484,10 @@ final class GifExportSettingsDialog {
 
     void rememberDirectory(final Path destination) {
         try {
-            preferences()
-                    .put(DIRECTORY_KEY, destination.toAbsolutePath().getParent().toString());
+            final Path absolute = destination.toAbsolutePath();
+            final Path directory = Files.isDirectory(absolute) ? absolute : absolute.getParent();
+            if (directory == null) return;
+            preferences().put(DIRECTORY_KEY, directory.toString());
             preferences().flush();
         } catch (BackingStoreException | RuntimeException failure) {
             logger.error("GIF export directory could not be remembered", failure);
@@ -415,24 +530,68 @@ final class GifExportSettingsDialog {
      * it verbatim: a localized key here leaked the raw resource name into the dropdown.</p>
      */
     enum Format {
-        GIF("gif"),
-        APNG("png");
+        GIF("gif", "GIF", false),
+        APNG("png", "APNG", false),
+        PNG_SEQUENCE("png", "PNG Sequence", true);
 
         private final String extension;
+        private final String displayLabel;
+        private final boolean directory;
 
-        Format(final String extension) {
+        Format(final String extension, final String displayLabel, final boolean directory) {
             this.extension = extension;
+            this.displayLabel = displayLabel;
+            this.directory = directory;
         }
 
         String extension() {
             return extension;
         }
 
+        boolean isDirectory() {
+            return directory;
+        }
+
         @Override
         public String toString() {
-            return name();
+            return displayLabel;
         }
     }
 
-    record Settings(Path destination, int width, int height, long maxBytes, String executable, Format format) {}
+    record Settings(
+            Path destination,
+            int width,
+            int height,
+            long maxBytes,
+            String executable,
+            Format format,
+            boolean transparentBackground,
+            Color backgroundColor) {}
+
+    private static final class ColorSwatchIcon implements Icon {
+        private static final int SIZE = 12;
+        private final Color color;
+
+        private ColorSwatchIcon(final Color color) {
+            this.color = color;
+        }
+
+        @Override
+        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
+            g.setColor(color);
+            g.fillRect(x, y, SIZE, SIZE);
+            g.setColor(Color.DARK_GRAY);
+            g.drawRect(x, y, SIZE - 1, SIZE - 1);
+        }
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
+        }
+    }
 }

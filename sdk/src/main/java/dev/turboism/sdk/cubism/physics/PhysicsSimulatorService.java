@@ -18,49 +18,38 @@ public interface PhysicsSimulatorService {
 
     /**
      * Lists all built-in and user-defined physics input and pendulum presets.
-     *
      * @return the list presets
      */
     PresetCatalog listPresets();
-
     /**
      * Creates a user-defined physics preset and persists it to Cubism's preset store.
-     *
      * @param request the request
      * @return the resulting {@code PresetEntry}
      */
     PresetEntry createPreset(CreatePresetRequest request);
-
     /**
      * Overwrites an existing user-defined physics preset in Cubism's preset store.
-     *
      * @param request the request
      * @return the update preset
      */
     PresetEntry updatePreset(CreatePresetRequest request);
-
     /**
      * Renames an existing user-defined physics preset.
-     *
      * @param kind the kind
      * @param currentName the current name
      * @param newName the new name
      * @return the rename preset
      */
     PresetEntry renamePreset(PresetKind kind, String currentName, String newName);
-
     /**
      * Deletes a user-defined physics preset; rejects built-in presets.
-     *
      * @param kind the kind
      * @param name the name
      * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     boolean deletePreset(PresetKind kind, String name);
-
     /**
      * Imports physics presets from a Cubism preset XML payload and persists the merged store.
-     *
      * @param xmlBytes the XML bytes
      * @return the import presets XML
      */
@@ -68,14 +57,12 @@ public interface PhysicsSimulatorService {
 
     /**
      * Exports the current merged physics presets as a Cubism preset XML payload.
-     *
      * @return the export presets XML
      */
     byte[] exportPresetsXml();
 
     /**
      * Resets either input presets or pendulum presets back to Cubism factory defaults.
-     *
      * @param kind the kind
      * @return the reset presets
      */
@@ -83,7 +70,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Applies named input and/or pendulum presets to an existing or newly created physics group.
-     *
      * @param request the request
      * @return the apply preset
      */
@@ -91,7 +77,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Evaluates physics groups across deterministic input excitation sweeps and reports output peaks.
-     *
      * @param request the request
      * @return the simulate
      */
@@ -100,7 +85,6 @@ public interface PhysicsSimulatorService {
     /**
      * Evaluates physics groups across deterministic 60Hz transient waveforms or hold-and-release
      * ramps and reports per-channel saturation, decay residual, settling, and symmetry metrics.
-     *
      * @param request the transient simulation request
      * @return the transient simulation result
      */
@@ -113,7 +97,6 @@ public interface PhysicsSimulatorService {
      * Asynchronously evaluates physics groups across deterministic 60Hz transient waveforms or
      * hold-and-release ramps without monopolizing the UI thread, reporting per-channel saturation,
      * decay residual, settling, and symmetry metrics.
-     *
      * @param request the transient simulation request
      * @return completion stage yielding the transient simulation result
      */
@@ -126,7 +109,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Adjusts or resets physics output scales and recorded peak output metrics.
-     *
      * @param request the request
      * @return the adjust output scale
      */
@@ -134,7 +116,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Replaces active model physics settings from a Cubism {@code .physics3.json} payload.
-     *
      * @param jsonBytes the JSON bytes
      * @return the import physics JSON
      */
@@ -142,7 +123,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Exports active model physics settings in Cubism {@code .physics3.json} format.
-     *
      * @param includeFps whether to retain physics FPS settings ({@code true}) or omit them ({@code false})
      * @return the export physics JSON
      */
@@ -150,21 +130,18 @@ public interface PhysicsSimulatorService {
 
     /**
      * Resets the active model's physics calculation FPS to Cubism's default value.
-     *
      * @return the reset calculation FPS
      */
     int resetCalculationFps();
 
     /**
      * Reads cursor-tracking parameter bindings stored on the active model.
-     *
      * @return the cursor tracking settings
      */
     List<CursorTrackingBinding> cursorTrackingSettings();
 
     /**
      * Replaces cursor-tracking parameter bindings stored on the active model.
-     *
      * @param bindings the bindings
      * @return the replace cursor tracking settings
      */
@@ -175,35 +152,30 @@ public interface PhysicsSimulatorService {
 
     /**
      * Removes physics input and output bindings referencing parameters missing from the active model.
-     *
      * @return the clean invalid parameters
      */
     int cleanInvalidParameters();
 
     /**
      * Reads the current state of the live Cubism Physics Simulator window.
-     *
      * @return the window state
      */
     SimulatorWindowState windowState();
 
     /**
      * Opens or focuses Cubism's native Physics Simulator window for the active model.
-     *
      * @return the open window
      */
     SimulatorWindowState openWindow();
 
     /**
      * Closes Cubism's native Physics Simulator window when open.
-     *
      * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     boolean closeWindow();
 
     /**
      * Applies menu, preview, playback, and editing controls to the live Physics Simulator window.
-     *
      * @param request the request
      * @return the configure window
      */
@@ -211,14 +183,12 @@ public interface PhysicsSimulatorService {
 
     /**
      * Lists playlists and scene groups associated with the active model or simulator session.
-     *
      * @return the playlists
      */
     PlaylistCatalog playlists();
 
     /**
      * Mutates playlists or scene groups associated with the active simulator session.
-     *
      * @param request the request
      * @return the manage playlists
      */
@@ -226,7 +196,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Reads random pose presets and parameter/group settings stored on the active model.
-     *
      * @return the random pose configuration catalog
      */
     default RandomPoseCatalog randomPoseConfig() {
@@ -234,9 +203,7 @@ public interface PhysicsSimulatorService {
     }
 
     /**
-     * Updates random pose preset selection, parameter enable flags, and group expansion flags on
-     * the active model.
-     *
+     * Updates random pose preset selection, parameter enable flags, and group expansion flags on the active model.
      * @param request the random pose update request
      * @return the updated random pose configuration catalog
      */
@@ -247,7 +214,6 @@ public interface PhysicsSimulatorService {
     /**
      * Executes random pose randomization on enabled parameters using the requested preset index
      * (or the active preset when {@code presetIndex} is {@code null}).
-     *
      * @param presetIndex optional zero-based preset index, or {@code null} for the current preset
      * @return the parameter IDs that received randomized values
      */
@@ -257,7 +223,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Returns a fail-closed sentinel when no native simulator provider is installed.
-     *
      * @return the unavailable
      */
     static PhysicsSimulatorService unavailable() {
@@ -390,7 +355,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Normalization range used by physics input presets.
-     *
      * @param min the min
      * @param defaultValue the default value
      * @param max the max
@@ -399,7 +363,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates finite normalization bounds.
-         *
          * @param min the min
          * @param defaultValue the default value
          * @param max the max
@@ -411,7 +374,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Input driver entry stored inside an input preset.
-     *
      * @param parameterId the parameter ID
      * @param type the type
      * @param weight the weight
@@ -421,7 +383,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates required identifier, type, and finite weight.
-         *
          * @param parameterId the parameter ID
          * @param type the type
          * @param weight the weight
@@ -434,7 +395,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Pendulum segment entry stored inside a physical-model preset.
-     *
      * @param index the index
      * @param x the x
      * @param y the y
@@ -448,7 +408,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates non-negative segment index, finite parameters, and non-negative length.
-         *
          * @param index the index
          * @param x the x
          * @param y the y
@@ -465,7 +424,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Immutable snapshot of one Cubism physics preset.
-     *
      * @param key the key
      * @param name the name
      * @param displayName the display name
@@ -491,7 +449,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes optional metadata and creates immutable lists.
-         *
          * @param key the key
          * @param name the name
          * @param displayName the display name
@@ -516,7 +473,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of all physics presets visible to the Cubism host.
-     *
      * @param available the available
      * @param inputPresets the input presets
      * @param pendulumPresets the pendulum presets
@@ -525,7 +481,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies preset lists defensively.
-         *
          * @param available the available
          * @param inputPresets the input presets
          * @param pendulumPresets the pendulum presets
@@ -538,7 +493,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to create or overwrite a user-defined physics preset.
-     *
      * @param kind the kind
      * @param name the name
      * @param overwrite the overwrite
@@ -558,7 +512,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates kind, non-blank preset name, and immutable item lists.
-         *
          * @param kind the kind
          * @param name the name
          * @param overwrite the overwrite
@@ -577,7 +530,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to apply named input and/or pendulum presets to a physics group.
-     *
      * @param groupId the group ID
      * @param groupName the group name
      * @param inputPresetName the input preset name
@@ -593,7 +545,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates target group identifier and ensures at least one preset is specified.
-         *
          * @param groupId the group ID
          * @param groupName the group name
          * @param inputPresetName the input preset name
@@ -608,7 +559,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to run a deterministic physics simulation sweep on the active model.
-     *
      * @param groupIds the group IDs
      * @param stepsPerSweep the steps per sweep
      * @param excitationAmplitude the excitation amplitude
@@ -619,7 +569,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates step budget and excitation amplitude.
-         *
          * @param groupIds the group IDs
          * @param stepsPerSweep the steps per sweep
          * @param excitationAmplitude the excitation amplitude
@@ -633,7 +582,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Peak output measurement observed for one physics output binding during simulation.
-     *
      * @param groupId the group ID
      * @param parameterId the parameter ID
      * @param vertexIndex the vertex index
@@ -657,7 +605,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates identifiers and finite metric values.
-         *
          * @param groupId the group ID
          * @param parameterId the parameter ID
          * @param vertexIndex the vertex index
@@ -677,7 +624,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Outcome of a deterministic physics simulation sweep.
-     *
      * @param available the available
      * @param effectiveFps the effective FPS
      * @param totalSteps the total steps
@@ -687,7 +633,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies output metric list defensively.
-         *
          * @param available the available
          * @param effectiveFps the effective FPS
          * @param totalSteps the total steps
@@ -700,7 +645,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to run a deterministic 60Hz transient or hold-and-release physics audit.
-     *
      * @param groupIds physics group IDs to audit (empty means all enabled groups)
      * @param mode audit mode: {@code "transient"} or {@code "release_response"}
      * @param scenarios optional explicit scenario names; defaults to the mode's canonical set when empty
@@ -731,39 +675,47 @@ public interface PhysicsSimulatorService {
             int traceSampleInterval,
             int maxTotalFrames) {
 
+        /** Scenario constant for 60Hz deterministic 1.0s hold and release-to-3.5s step response. */
+        public static final String SCENARIO_STEP_HOLD = "step_hold";
+        /** Default warmup frame count for {@link #SCENARIO_STEP_HOLD} at 60Hz (1.0 second). */
+        public static final int STEP_HOLD_WARMUP_FRAMES = 60;
+        /** Default hold excitation frame count for {@link #SCENARIO_STEP_HOLD} at 60Hz (1.0 second). */
+        public static final int STEP_HOLD_EXCITATION_FRAMES = 60;
+        /** Default post-release decay frame count for {@link #SCENARIO_STEP_HOLD} at 60Hz (2.5 seconds). */
+        public static final int STEP_HOLD_DECAY_FRAMES = 150;
         /** Mode constant for multi-frequency and expressive transient waveform audits. */
         public static final String MODE_TRANSIENT = "transient";
-
         /** Mode constant for 1f/15f/30f cosine-ramp hold-and-release response audits. */
         public static final String MODE_RELEASE_RESPONSE = "release_response";
-
         /** Default warmup frame count at 60Hz (2.0 seconds). */
         public static final int DEFAULT_WARMUP_FRAMES = 120;
-
         /** Default excitation frame count at 60Hz (4.0 seconds). */
         public static final int DEFAULT_EXCITATION_FRAMES = 240;
-
         /** Default decay frame count at 60Hz (3.0 seconds). */
         public static final int DEFAULT_DECAY_FRAMES = 180;
-
         /** Default saturation time ratio gate threshold (5%). */
         public static final float DEFAULT_MAX_SATURATION_TIME_RATIO = 0.05F;
-
         /** Default residual-after-2s-stop gate threshold (5%). */
         public static final float DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT = 5.0F;
-
         /** Default frame stride for downsampled trace output. */
         public static final int DEFAULT_TRACE_SAMPLE_INTERVAL = 6;
-
         /** Default frame budget for one transient audit call. */
         public static final int DEFAULT_MAX_TOTAL_FRAMES = 24000;
-
         /** Maximum permitted frame budget for one transient audit call. */
         public static final int HARD_MAX_TOTAL_FRAMES = 60000;
 
         /**
+         * Creates a read-only 60Hz deterministic step-hold request (1.0s hold + 2.5s decay = 3.5s).
+         * @param groupIds target physics group IDs
+         * @param traceSampleInterval trace sampling stride (for example {@code 1} for full 60Hz)
+         * @return a configured read-only step-hold transient simulation request
+         */
+        public static TransientSimulationRequest stepHold(final List<String> groupIds, final int traceSampleInterval) {
+            return PhysicsSimulatorRequestValidation.stepHoldRequest(groupIds, traceSampleInterval);
+        }
+
+        /**
          * Validates and normalizes transient simulation parameters.
-         *
          * @param groupIds physics group IDs
          * @param mode audit mode
          * @param scenarios scenario list
@@ -796,7 +748,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * 60Hz transient audit metrics recorded for one physics output channel in one scenario.
-     *
      * @param scenario the scenario identifier
      * @param groupId the physics group ID
      * @param parameterId the bound output parameter ID
@@ -814,6 +765,8 @@ public interface PhysicsSimulatorService {
      * @param saturationPassed whether {@code saturationTimeRatio} passed the gate threshold
      * @param residualPassed whether {@code residualAfter2sStop} passed the gate threshold
      * @param sampledTrace optional downsampled per-frame trace values
+     * @param reach unclamped peak swing ratio relative to parameter half-range
+     * @param normalizedSampledTrace optional downsampled trace normalized to parameter half-range
      */
     @CubismEditor(from = "5.0.00")
     record TransientChannelMetric(
@@ -833,11 +786,12 @@ public interface PhysicsSimulatorService {
             float lastSecondSpan,
             boolean saturationPassed,
             boolean residualPassed,
-            List<Float> sampledTrace) {
+            List<Float> sampledTrace,
+            float reach,
+            List<Float> normalizedSampledTrace) {
 
         /**
-         * Validates identifiers and defensively copies the sampled trace list.
-         *
+         * Backward-compatible constructor defaulting {@code reach} to {@code peakRatio} and {@code normalizedSampledTrace} to empty.
          * @param scenario scenario identifier
          * @param groupId group ID
          * @param parameterId parameter ID
@@ -856,18 +810,80 @@ public interface PhysicsSimulatorService {
          * @param residualPassed residual gate result
          * @param sampledTrace downsampled trace
          */
+        public TransientChannelMetric(
+                final String scenario,
+                final String groupId,
+                final String parameterId,
+                final int vertexIndex,
+                final String type,
+                final float weight,
+                final float scale,
+                final float peakNegative,
+                final float peakPositive,
+                final float peakRatio,
+                final float saturationTimeRatio,
+                final float residualAfter2sStop,
+                final float settleSeconds,
+                final float lastSecondSpan,
+                final boolean saturationPassed,
+                final boolean residualPassed,
+                final List<Float> sampledTrace) {
+            this(
+                    scenario,
+                    groupId,
+                    parameterId,
+                    vertexIndex,
+                    type,
+                    weight,
+                    scale,
+                    peakNegative,
+                    peakPositive,
+                    peakRatio,
+                    saturationTimeRatio,
+                    residualAfter2sStop,
+                    settleSeconds,
+                    lastSecondSpan,
+                    saturationPassed,
+                    residualPassed,
+                    sampledTrace,
+                    peakRatio,
+                    List.of());
+        }
+
+        /**
+         * Validates identifiers and defensively copies the sampled trace lists.
+         * @param scenario scenario identifier
+         * @param groupId group ID
+         * @param parameterId parameter ID
+         * @param vertexIndex vertex index
+         * @param type output type
+         * @param weight output weight
+         * @param scale output scale
+         * @param peakNegative peak negative
+         * @param peakPositive peak positive
+         * @param peakRatio peak ratio
+         * @param saturationTimeRatio saturation time ratio
+         * @param residualAfter2sStop residual after 2s stop percentage
+         * @param settleSeconds settle time in seconds
+         * @param lastSecondSpan last-second peak-to-peak span
+         * @param saturationPassed saturation gate result
+         * @param residualPassed residual gate result
+         * @param sampledTrace downsampled trace
+         * @param reach unclamped peak swing ratio relative to parameter half-range
+         * @param normalizedSampledTrace downsampled trace normalized to parameter half-range
+         */
         public TransientChannelMetric {
             Objects.requireNonNull(scenario, "scenario");
             Objects.requireNonNull(groupId, "groupId");
             Objects.requireNonNull(parameterId, "parameterId");
             Objects.requireNonNull(type, "type");
             sampledTrace = sampledTrace == null ? List.of() : List.copyOf(sampledTrace);
+            normalizedSampledTrace = normalizedSampledTrace == null ? List.of() : List.copyOf(normalizedSampledTrace);
         }
     }
 
     /**
      * 60Hz hold-and-release pendulum response metrics for one cosine-ramp scenario and group.
-     *
      * @param scenario the scenario identifier (e.g. {@code "release_1f"}, {@code "release_15f"}, {@code "release_30f"})
      * @param rampFrames the cosine ramp duration in frames (1, 15, or 30)
      * @param groupId the physics group ID
@@ -898,7 +914,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates identifiers and defensively copies sampled traces.
-         *
          * @param scenario scenario identifier
          * @param rampFrames ramp frames
          * @param groupId group ID
@@ -926,7 +941,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Aggregated outcome of a deterministic 60Hz transient or hold-and-release physics audit.
-     *
      * @param available whether native physics simulation was available
      * @param effectiveFps simulation frequency in Hz (60)
      * @param totalSteps total 60Hz ticks executed across all scenarios and groups
@@ -934,6 +948,7 @@ public interface PhysicsSimulatorService {
      * @param violations list of gate violation descriptions
      * @param channels per-channel transient audit metrics
      * @param releaseResponses per-group hold-and-release response metrics
+     * @param sampledInputTrace optional downsampled normalized input excitation trace
      */
     @CubismEditor(from = "5.0.00")
     record TransientSimulationResult(
@@ -943,11 +958,11 @@ public interface PhysicsSimulatorService {
             boolean passed,
             List<String> violations,
             List<TransientChannelMetric> channels,
-            List<ReleaseResponseMetric> releaseResponses) {
+            List<ReleaseResponseMetric> releaseResponses,
+            List<Float> sampledInputTrace) {
 
         /**
-         * Defensively copies result collections.
-         *
+         * Backward-compatible constructor defaulting {@code sampledInputTrace} to empty.
          * @param available availability flag
          * @param effectiveFps effective FPS
          * @param totalSteps total steps
@@ -956,16 +971,38 @@ public interface PhysicsSimulatorService {
          * @param channels transient channel metrics
          * @param releaseResponses release response metrics
          */
+        public TransientSimulationResult(
+                final boolean available,
+                final int effectiveFps,
+                final int totalSteps,
+                final boolean passed,
+                final List<String> violations,
+                final List<TransientChannelMetric> channels,
+                final List<ReleaseResponseMetric> releaseResponses) {
+            this(available, effectiveFps, totalSteps, passed, violations, channels, releaseResponses, List.of());
+        }
+
+        /**
+         * Defensively copies result collections.
+         * @param available availability flag
+         * @param effectiveFps effective FPS
+         * @param totalSteps total steps
+         * @param passed overall gate pass flag
+         * @param violations violations list
+         * @param channels transient channel metrics
+         * @param releaseResponses release response metrics
+         * @param sampledInputTrace optional downsampled normalized input excitation trace
+         */
         public TransientSimulationResult {
             violations = violations == null ? List.of() : List.copyOf(violations);
             channels = channels == null ? List.of() : List.copyOf(channels);
             releaseResponses = releaseResponses == null ? List.of() : List.copyOf(releaseResponses);
+            sampledInputTrace = sampledInputTrace == null ? List.of() : List.copyOf(sampledInputTrace);
         }
     }
 
     /**
      * Request to boost, reduce, fit, or reset physics output scale factors.
-     *
      * @param action the action
      * @param groupIds the group IDs
      * @param simulateBeforeAdjust the simulate before adjust
@@ -983,7 +1020,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates action and positive target/cap values.
-         *
          * @param action the action
          * @param groupIds the group IDs
          * @param simulateBeforeAdjust the simulate before adjust
@@ -999,7 +1035,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Before-and-after scale record for one physics output binding.
-     *
      * @param groupId the group ID
      * @param parameterId the parameter ID
      * @param vertexIndex the vertex index
@@ -1021,7 +1056,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates required identifiers.
-         *
          * @param groupId the group ID
          * @param parameterId the parameter ID
          * @param vertexIndex the vertex index
@@ -1040,7 +1074,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Outcome of an output scale adjustment or reset operation.
-     *
      * @param available the available
      * @param action the action
      * @param outputs the outputs
@@ -1049,7 +1082,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies adjusted output records defensively.
-         *
          * @param available the available
          * @param action the action
          * @param outputs the outputs
@@ -1062,7 +1094,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Outcome of importing a {@code .physics3.json} payload into the active model.
-     *
      * @param available the available
      * @param imported the imported
      * @param errors the errors
@@ -1078,7 +1109,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies error and warning collections defensively.
-         *
          * @param available the available
          * @param imported the imported
          * @param errors the errors
@@ -1093,7 +1123,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Outcome of exporting the active model's {@code .physics3.json} document.
-     *
      * @param available the available
      * @param jsonContent the JSON content
      * @param warnings the warnings
@@ -1102,7 +1131,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes content and copies warnings defensively.
-         *
          * @param available the available
          * @param jsonContent the JSON content
          * @param warnings the warnings
@@ -1115,7 +1143,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Persisted cursor-tracking binding for one model parameter.
-     *
      * @param parameterId the parameter ID
      * @param axis the axis
      * @param weight the weight
@@ -1124,7 +1151,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates parameter identifier, axis, and finite weight.
-         *
          * @param parameterId the parameter ID
          * @param axis the axis
          * @param weight the weight
@@ -1136,7 +1162,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Entry inside a simulator playlist or scene group.
-     *
      * @param id the ID
      * @param name the name
      * @param kind the kind
@@ -1146,7 +1171,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes optional labels.
-         *
          * @param id the ID
          * @param name the name
          * @param kind the kind
@@ -1161,7 +1185,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of one simulator playlist.
-     *
      * @param id the ID
      * @param name the name
      * @param items the items
@@ -1170,7 +1193,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies items defensively.
-         *
          * @param id the ID
          * @param name the name
          * @param items the items
@@ -1184,7 +1206,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Blended scene entry inside a simulator scene group.
-     *
      * @param sceneId the referenced scene GUID
      * @param sceneName the resolved scene name
      * @param blendMode the scene blend mode
@@ -1196,7 +1217,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes optional labels and validates finite weight.
-         *
          * @param sceneId the referenced scene GUID
          * @param sceneName the resolved scene name
          * @param blendMode the scene blend mode
@@ -1213,7 +1233,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of one simulator scene group.
-     *
      * @param id the ID
      * @param name the name
      * @param items the legacy playlist-shaped item projections
@@ -1224,7 +1243,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies item lists defensively.
-         *
          * @param id the ID
          * @param name the name
          * @param items the legacy playlist-shaped item projections
@@ -1239,7 +1257,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Backward-compatible constructor omitting blend item details.
-         *
          * @param id the ID
          * @param name the name
          * @param items the items
@@ -1251,7 +1268,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of playlists and scene groups visible to the Physics Simulator.
-     *
      * @param available the available
      * @param animationLinked the animation linked
      * @param selectedPlaylistId the selected playlist ID
@@ -1269,7 +1285,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies playlist and scene-group lists defensively.
-         *
          * @param available the available
          * @param animationLinked the animation linked
          * @param selectedPlaylistId the selected playlist ID
@@ -1287,7 +1302,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to mutate playlists or scene groups.
-     *
      * @param action the action
      * @param targetId the target ID
      * @param name the name
@@ -1311,7 +1325,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates required mutation action and normalizes optional strings.
-         *
          * @param action the action
          * @param targetId the target ID
          * @param name the name
@@ -1333,7 +1346,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Backward-compatible constructor omitting scene group blend and reorder fields.
-         *
          * @param action the action
          * @param targetId the target ID
          * @param name the name
@@ -1354,7 +1366,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Enable state of one parameter inside a random pose preset.
-     *
      * @param parameterId the Cubism parameter ID string
      * @param enabled whether the parameter is included in random pose execution
      */
@@ -1362,7 +1373,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates non-blank parameter ID.
-         *
          * @param parameterId the Cubism parameter ID string
          * @param enabled whether the parameter is included in random pose execution
          */
@@ -1374,7 +1384,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Expansion state of one parameter group inside a random pose preset.
-     *
      * @param groupId the Cubism parameter group ID string
      * @param expanded whether the parameter group is expanded in the random pose UI
      */
@@ -1382,7 +1391,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Validates non-blank group ID.
-         *
          * @param groupId the Cubism parameter group ID string
          * @param expanded whether the parameter group is expanded in the random pose UI
          */
@@ -1394,7 +1402,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of one random pose preset inside {@code CRandomPoseSettingManager}.
-     *
      * @param index the zero-based preset index
      * @param parameters the parameter enable entries
      * @param groups the parameter group expansion entries
@@ -1408,7 +1415,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies parameter and group lists defensively.
-         *
          * @param index the zero-based preset index
          * @param parameters the parameter enable entries
          * @param groups the parameter group expansion entries
@@ -1422,7 +1428,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of the model's {@code CRandomPoseSettingManager}.
-     *
      * @param available whether random pose settings are available on the active model
      * @param currentIndex the active preset index (or {@code -1} when none is selected)
      * @param presets the configured presets
@@ -1431,7 +1436,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies preset list defensively.
-         *
          * @param available whether random pose settings are available on the active model
          * @param currentIndex the active preset index (or {@code -1} when none is selected)
          * @param presets the configured presets
@@ -1443,7 +1447,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to update {@code CRandomPoseSettingManager} state.
-     *
      * @param currentIndex optional new active preset index
      * @param presetIndex optional target preset index for parameter/group updates (defaults to active preset)
      * @param parameters optional parameter enable updates to merge into the target preset
@@ -1457,7 +1460,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Copies optional update lists defensively.
-         *
          * @param currentIndex optional new active preset index
          * @param presetIndex optional target preset index for parameter/group updates
          * @param parameters optional parameter enable updates to merge into the target preset
@@ -1471,7 +1473,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Snapshot of the live Physics Simulator window and its toolbar/menu flags.
-     *
      * @param available the available
      * @param open the open
      * @param activeTab the active tab
@@ -1523,7 +1524,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes nullable enums and strings.
-         *
          * @param available the available
          * @param open the open
          * @param activeTab the active tab
@@ -1559,7 +1559,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Returns an unavailable closed window state snapshot.
-         *
          * @param available the available
          * @return the closed
          */
@@ -1570,7 +1569,6 @@ public interface PhysicsSimulatorService {
 
     /**
      * Request to update live Physics Simulator window flags, playback, or menu actions.
-     *
      * @param physicsEnabled the physics enabled
      * @param cursorTrackingEnabled the cursor tracking enabled
      * @param autoBlinkEnabled the auto blink enabled
@@ -1628,7 +1626,6 @@ public interface PhysicsSimulatorService {
 
         /**
          * Normalizes optional playback action.
-         *
          * @param physicsEnabled the physics enabled
          * @param cursorTrackingEnabled the cursor tracking enabled
          * @param autoBlinkEnabled the auto blink enabled

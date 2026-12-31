@@ -1,15 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.reflect.Constructor;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
 
@@ -36,29 +34,7 @@ import java.util.List;
  */
 public final class ExportDeepCopySupport {
 
-    private static final String COPY_PARAM_CLASS = OptimizationPersistenceHostNames.COPY_PARAM_CLASS;
-    private static final String COPY_PARAM_KIND_CLASS = OptimizationPersistenceHostNames.COPY_PARAM_KIND_CLASS;
-    private static final String FUNCTION0_CLASS = "kotlin.jvm.functions.Function0";
-    private static final String VERIFY_CONTEXT_CLASS = OptimizationPersistenceHostNames.VERIFY_CONTEXT_CLASS;
-    private static final String EXTENDED_INTERPOLATION_CLASS =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_CLASS;
-
-    /** Copy-context kind whose copy result must carry freshly generated guids. */
-    private static final String COPY_KIND_NEW_IDENTITIES = OptimizationPersistenceHostNames.COPY_KIND_NEW_IDENTITIES;
-
-    /** Copy-context entry point that drives one copy and finishes its post-processing. */
-    private static final String COPY_DRIVER = OptimizationPersistenceHostNames.COPY_DRIVER;
-
-    private static final String DEEP_COPY = hostSymbol("randomPose.deepCopyMethod");
-    private static final String VERIFY = "verify";
-    private static final String SETUP = "setup";
-    private static final String GET_TEXTURE_MANAGER = "getTextureManager";
-    private static final String GET_TEXTURE_ATLASES = hostSymbol("textureManager.getTextureAtlases");
-    private static final String PROGRESS_SETTER = OptimizationPersistenceHostNames.PROGRESS_SETTER;
-    private static final String EXTENDED_INTERPOLATION_ENABLED =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_ENABLED;
-    private static final String EXTENDED_INTERPOLATION_SINGLETON =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_SINGLETON;
+    private static final String TABLE = "export-deep-copy";
     private static final String FUNCTION0_INVOKE = "invoke";
     private static final String FUNCTION0_ARITY = "getArity";
     private static final String OBJECT_HASH_CODE = "hashCode";
@@ -71,6 +47,19 @@ public final class ExportDeepCopySupport {
     private static final boolean KEEP_COPY_IDENTITIES = false;
 
     private static final int FUNCTION0_ARITY_VALUE = 0;
+
+    private static final ReflectCaches.PerClassCache<MethodHandle> PROGRESS_SETTERS =
+            ReflectCaches.perClass(progressClass -> {
+                try {
+                    return HostTableHandleBinder.forLoader(TABLE, progressClass.getClassLoader())
+                            .virtual(
+                                    progressClass,
+                                    "progress.setEnabled",
+                                    MethodType.methodType(void.class, Object.class, boolean.class));
+                } catch (final HostHandles.HostMemberRefused refusal) {
+                    throw new IllegalStateException("Turboism cannot reach host export progress setter", refusal);
+                }
+            });
 
     private static volatile Handles handles;
 
@@ -101,10 +90,10 @@ public final class ExportDeepCopySupport {
         }
     }
 
-    private static Object cloneThroughHostCopyEngine(final Object source) throws Exception {
+    private static Object cloneThroughHostCopyEngine(final Object source) throws Throwable {
         final Handles h = resolveHandles(source.getClass());
-        final Object copyParam = HostHandleBinder.newInstance(h.newCopyParam, h.copyKind, KEEP_COPY_IDENTITIES);
-        final Object clone = HostHandleBinder.invokeMethod(h.driveCopy, copyParam, copyFunction(h, source, copyParam));
+        final Object copyParam = h.newCopyParam.invokeExact(h.copyKind, KEEP_COPY_IDENTITIES);
+        final Object clone = h.driveCopy.invokeExact(copyParam, copyFunction(h, source, copyParam));
         if (!h.modelClass.isInstance(clone)) {
             return null;
         }
@@ -114,9 +103,9 @@ public final class ExportDeepCopySupport {
         return clone;
     }
 
-    private static void verifyThoroughly(final Handles h, final Object clone) throws Exception {
+    private static void verifyThoroughly(final Handles h, final Object clone) throws Throwable {
         if (h.verify != null) {
-            HostHandleBinder.invokeMethod(h.verify, clone, VERIFY_THOROUGHLY, null);
+            h.verify.invokeExact(clone, VERIFY_THOROUGHLY, (Object) null);
         }
     }
 
@@ -126,19 +115,19 @@ public final class ExportDeepCopySupport {
      * interpolation carries nothing to rebuild, so the pass is skipped there.
      */
     private static void rebuildExtendedInterpolation(final Handles h, final Object source, final Object clone)
-            throws Exception {
+            throws Throwable {
         if (!RuntimeExportScope.needsExtendedInterpolationPass(source)) {
             return;
         }
         if (!h.hasExtendedInterpolation()) {
             throw new IllegalStateException("Turboism cannot rebuild extended interpolation for the export clone");
         }
-        if (!(Boolean) HostHandleBinder.invokeMethod(h.extendedInterpolationEnabled, h.extendedInterpolation)) {
+        if (!(boolean) h.extendedInterpolationEnabled.invokeExact(h.extendedInterpolation)) {
             return;
         }
-        HostHandleBinder.invokeMethod(h.extendedInterpolationRebuild, h.extendedInterpolation, clone);
+        h.extendedInterpolationRebuild.invokeExact(h.extendedInterpolation, clone);
         if (h.setup != null) {
-            HostHandleBinder.invokeMethod(h.setup, clone);
+            h.setup.invokeExact(clone);
         }
         verifyThoroughly(h, clone);
     }
@@ -152,11 +141,11 @@ public final class ExportDeepCopySupport {
             return;
         }
         try {
-            final Object manager = HostHandleBinder.invokeMethod(h.getTextureManager, clone);
+            final Object manager = h.getTextureManager.invokeExact(clone);
             if (manager == null) {
                 return;
             }
-            final Object atlases = HostHandleBinder.invokeMethod(h.textureAtlases, manager);
+            final Object atlases = h.textureAtlases.invokeExact(manager);
             if (atlases instanceof List<?> list) {
                 for (final Object atlas : list) {
                     RuntimeExportScope.restoreCleanAtlasState(atlas);
@@ -167,13 +156,11 @@ public final class ExportDeepCopySupport {
         }
     }
 
-    private static void restoreProgress(final Object progress, final boolean state) throws Exception {
+    private static void restoreProgress(final Object progress, final boolean state) throws Throwable {
         if (progress == null) {
             return;
         }
-        final Method setter = HostHandleBinder.open(
-                HostHandleBinder.publicMethod(progress.getClass(), PROGRESS_SETTER, boolean.class));
-        HostHandleBinder.invokeMethod(setter, progress, state);
+        PROGRESS_SETTERS.get(progress.getClass()).invokeExact(progress, state);
     }
 
     /**
@@ -189,7 +176,7 @@ public final class ExportDeepCopySupport {
 
     private static InvocationHandler copyCallback(final Handles h, final Object source, final Object copyParam) {
         return (proxy, method, args) -> switch (method.getName()) {
-            case FUNCTION0_INVOKE -> HostHandleBinder.invokeMethod(h.deepCopy, source, copyParam);
+            case FUNCTION0_INVOKE -> h.deepCopy.invokeExact(source, copyParam);
             case FUNCTION0_ARITY -> FUNCTION0_ARITY_VALUE;
             case OBJECT_HASH_CODE -> System.identityHashCode(proxy);
             case OBJECT_EQUALS -> args != null && args.length == 1 && referenceEquals(proxy, args[0]);
@@ -245,53 +232,62 @@ public final class ExportDeepCopySupport {
     /** Host members the fast clone needs, resolved through the model's own class loader. */
     private static final class Handles {
         private final Class<?> modelClass;
-        private final Constructor<?> newCopyParam;
+        private final MethodHandle newCopyParam;
         private final Object copyKind;
         private final Class<?> function0Class;
-        private final Method driveCopy;
-        private final Method deepCopy;
-        private final Method verify;
-        private final Method setup;
-        private final Method getTextureManager;
-        private final Method textureAtlases;
+        private final MethodHandle driveCopy;
+        private final MethodHandle deepCopy;
+        private final MethodHandle verify;
+        private final MethodHandle setup;
+        private final MethodHandle getTextureManager;
+        private final MethodHandle textureAtlases;
         private final Object extendedInterpolation;
-        private final Method extendedInterpolationEnabled;
-        private final Method extendedInterpolationRebuild;
+        private final MethodHandle extendedInterpolationEnabled;
+        private final MethodHandle extendedInterpolationRebuild;
 
         Handles(final Class<?> modelClass) {
             this.modelClass = modelClass;
             try {
-                final ClassLoader loader = modelClass.getClassLoader();
-                final Class<?> copyParamClass = load(COPY_PARAM_CLASS, loader);
-                final Class<?> copyKindClass = load(COPY_PARAM_KIND_CLASS, loader);
-                this.function0Class = load(FUNCTION0_CLASS, loader);
-                this.newCopyParam = HostHandleBinder.publicConstructor(copyParamClass, copyKindClass, boolean.class);
-                this.copyKind = HostHandleBinder.open(
-                                HostHandleBinder.publicField(copyKindClass, COPY_KIND_NEW_IDENTITIES))
-                        .get(null);
-                this.driveCopy = HostHandleBinder.open(
-                        HostHandleBinder.publicMethod(copyParamClass, COPY_DRIVER, function0Class));
-                this.deepCopy =
-                        HostHandleBinder.open(HostHandleBinder.publicMethod(modelClass, DEEP_COPY, copyParamClass));
-                this.verify = verify(optionalClass(VERIFY_CONTEXT_CLASS, loader), modelClass);
-                this.setup = optionalMethod(modelClass, SETUP);
-                this.getTextureManager = optionalMethod(modelClass, GET_TEXTURE_MANAGER);
-                this.textureAtlases = textureAtlases(this.getTextureManager);
-                final Class<?> extendedInterpolationClass = optionalClass(EXTENDED_INTERPOLATION_CLASS, loader);
-                this.extendedInterpolation = extendedInterpolationClass == null
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(TABLE, modelClass.getClassLoader());
+                this.function0Class = binder.loadClass("function0");
+                this.newCopyParam = binder.construct(
+                        "copyParam.ctor", MethodType.methodType(Object.class, Object.class, boolean.class));
+                this.copyKind = binder.getter("copyKind.newIdentities", MethodType.methodType(Object.class))
+                        .invokeExact();
+                this.driveCopy = binder.virtual(
+                        "copyParam.driveCopy", MethodType.methodType(Object.class, Object.class, Object.class));
+                this.deepCopy = binder.virtual(
+                        modelClass,
+                        "modelSource.deepCopy",
+                        MethodType.methodType(Object.class, Object.class, Object.class));
+                this.verify = binder.optionalVirtual(
+                        modelClass,
+                        "modelSource.verify",
+                        MethodType.methodType(void.class, Object.class, boolean.class, Object.class));
+                this.setup = binder.optionalVirtual(
+                        modelClass, "modelSource.setup", MethodType.methodType(void.class, Object.class));
+                this.getTextureManager = binder.optionalVirtual(
+                        modelClass, "modelSource.getTextureManager", MethodType.methodType(Object.class, Object.class));
+                this.textureAtlases = this.getTextureManager == null
                         ? null
-                        : HostHandleBinder.open(HostHandleBinder.publicField(
-                                        extendedInterpolationClass, EXTENDED_INTERPOLATION_SINGLETON))
-                                .get(null);
-                this.extendedInterpolationEnabled = extendedInterpolationClass == null
+                        : binder.optionalVirtual(
+                                "textureManager.getTextureAtlases", MethodType.methodType(Object.class, Object.class));
+
+                final MethodHandle extSingletonGetter =
+                        binder.optionalGetter("extendedInterpolation.singleton", MethodType.methodType(Object.class));
+                this.extendedInterpolation = extSingletonGetter == null ? null : extSingletonGetter.invokeExact();
+                this.extendedInterpolationEnabled = this.extendedInterpolation == null
                         ? null
-                        : HostHandleBinder.open(HostHandleBinder.publicMethod(
-                                extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED));
-                this.extendedInterpolationRebuild = extendedInterpolationClass == null
+                        : binder.optionalVirtual(
+                                "extendedInterpolation.enabled", MethodType.methodType(boolean.class, Object.class));
+                this.extendedInterpolationRebuild = this.extendedInterpolation == null
                         ? null
-                        : HostHandleBinder.open(HostHandleBinder.publicMethod(
-                                extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED, modelClass));
-            } catch (ReflectiveOperationException refusal) {
+                        : binder.optionalVirtual(
+                                "extendedInterpolation.rebuild",
+                                MethodType.methodType(void.class, Object.class, Object.class));
+            } catch (Throwable refusal) {
+                FatalErrors.rethrowIfFatal(refusal);
                 throw new IllegalStateException("Turboism cannot reach the host export copy engine", refusal);
             }
         }
@@ -300,45 +296,6 @@ public final class ExportDeepCopySupport {
             return extendedInterpolation != null
                     && extendedInterpolationEnabled != null
                     && extendedInterpolationRebuild != null;
-        }
-
-        private static Method textureAtlases(final Method getTextureManager) {
-            if (getTextureManager == null) {
-                return null;
-            }
-            try {
-                return HostHandleBinder.open(
-                        HostHandleBinder.publicMethod(getTextureManager.getReturnType(), GET_TEXTURE_ATLASES));
-            } catch (NoSuchMethodException | SecurityException absent) {
-                return null;
-            }
-        }
-
-        private static Method verify(final Class<?> verifyContext, final Class<?> modelClass) {
-            if (verifyContext == null) {
-                return null;
-            }
-            return optionalMethod(modelClass, VERIFY, boolean.class, verifyContext);
-        }
-
-        private static Method optionalMethod(final Class<?> owner, final String name, final Class<?>... parameters) {
-            try {
-                return HostHandleBinder.open(HostHandleBinder.publicMethod(owner, name, parameters));
-            } catch (NoSuchMethodException | SecurityException absent) {
-                return null;
-            }
-        }
-
-        private static Class<?> optionalClass(final String internalName, final ClassLoader loader) {
-            try {
-                return HostClassCache.load(loader, internalName, true);
-            } catch (ClassNotFoundException absent) {
-                return null;
-            }
-        }
-
-        private static Class<?> load(final String name, final ClassLoader loader) throws ClassNotFoundException {
-            return HostClassCache.load(loader, name, true);
         }
     }
 }

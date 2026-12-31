@@ -137,9 +137,64 @@ class GifExportSettingsDialogTest {
             for (int index = 0; index < format.getItemCount(); index++) {
                 labels.add(String.valueOf(format.getItemAt(index)));
             }
-            assertEquals(java.util.List.of("GIF", "APNG"), labels);
+            assertEquals(java.util.List.of("GIF", "APNG", "PNG Sequence"), labels);
             assertSame(GifExportSettingsDialog.Format.GIF, dialog.selectedFormat());
         });
+    }
+
+    @Test
+    void backgroundControlsAndChooserModeAdaptToSelectedFormat() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final var dialog = new GifExportSettingsDialog(TestLocalization.ENGLISH, null, 800, 600);
+            final JPanel controls = dialog.createSettingsPanel();
+            @SuppressWarnings("unchecked")
+            final javax.swing.JComboBox<GifExportSettingsDialog.Format> format =
+                    (javax.swing.JComboBox<GifExportSettingsDialog.Format>) combo(controls);
+            final JCheckBox transparent =
+                    checkBox(controls, TestLocalization.ENGLISH.raw("gif.transparent-background"));
+            final javax.swing.JButton bgButton = button(controls, TestLocalization.ENGLISH.raw("gif.background-color"));
+
+            // Default GIF forces opaque background flattening.
+            assertFalse(transparent.isEnabled(), "GIF must disable transparent background option");
+            assertFalse(transparent.isSelected(), "GIF must uncheck transparent background");
+            assertTrue(bgButton.isEnabled(), "GIF must enable background color selection");
+            final var gifSettings = dialog.exportSettings(Path.of("out.gif"));
+            assertFalse(gifSettings.transparentBackground());
+            assertEquals(java.awt.Color.WHITE, gifSettings.backgroundColor());
+
+            // Switching to PNG_SEQUENCE enables transparent background by default and disables color button.
+            format.setSelectedItem(GifExportSettingsDialog.Format.PNG_SEQUENCE);
+            assertTrue(transparent.isEnabled());
+            assertTrue(transparent.isSelected());
+            assertFalse(bgButton.isEnabled());
+            assertTrue(dialog.exportSettings(Path.of("out-dir")).transparentBackground());
+
+            // Unchecking transparent background enables solid matte color selection for PNG_SEQUENCE/APNG.
+            transparent.doClick();
+            assertFalse(transparent.isSelected());
+            assertTrue(bgButton.isEnabled());
+            dialog.setBackgroundColor(new java.awt.Color(0x12, 0x34, 0x56));
+            final var seqSolidSettings = dialog.exportSettings(Path.of("out-dir"));
+            assertFalse(seqSolidSettings.transparentBackground());
+            assertEquals(new java.awt.Color(0x12, 0x34, 0x56), seqSolidSettings.backgroundColor());
+
+            // Chooser switches to DIRECTORIES_ONLY for PNG_SEQUENCE and FILES_ONLY for APNG/GIF.
+            final JFileChooser dirChooser = GifExportSettingsDialog.createChooser();
+            dialog.configureChooser(dirChooser, GifExportSettingsDialog.Format.PNG_SEQUENCE);
+            assertEquals(JFileChooser.DIRECTORIES_ONLY, dirChooser.getFileSelectionMode());
+
+            final JFileChooser fileChooser = GifExportSettingsDialog.createChooser();
+            dialog.configureChooser(fileChooser, GifExportSettingsDialog.Format.APNG);
+            assertEquals(JFileChooser.FILES_ONLY, fileChooser.getFileSelectionMode());
+        });
+    }
+
+    private static javax.swing.JButton button(final JPanel panel, final String label) {
+        for (var component : panel.getComponents()) {
+            if (component instanceof JLabel caption && caption.getText().equals(label))
+                return (javax.swing.JButton) caption.getLabelFor();
+        }
+        throw new AssertionError("Missing button " + label);
     }
 
     private static javax.swing.JComboBox<?> combo(final JPanel panel) {

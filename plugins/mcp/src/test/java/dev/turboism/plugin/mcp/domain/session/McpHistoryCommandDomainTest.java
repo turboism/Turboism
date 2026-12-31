@@ -838,6 +838,99 @@ final class McpHistoryCommandDomainTest {
     }
 
     @Test
+    void textureAtlasSchemaAndParsingExposeOptionalAutoInsertTypeAndAutoLayout() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);
+
+        // Verify contract schema keeps kind/width/height/atlasName required and exposes optional fields.
+        final McpParameterizedCommandRegistry.Contract contract =
+                McpParameterizedCommandRegistry.defaultRegistry().contracts().stream()
+                        .filter(c -> "texture_atlas".equals(c.kind()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(
+                List.of("kind", "width", "height", "atlasName"),
+                contract.inputSchema().get("required"));
+        final Map<String, Object> properties = object(contract.inputSchema().get("properties"));
+        assertTrue(properties.containsKey("autoInsertType"));
+        assertTrue(properties.containsKey("autoLayout"));
+
+        // Minimal legacy call preserves defaults (VISIBLE + autoLayout enabled with no overrides).
+        final McpHistoryCommandDomain.ToolCallResult legacyResult = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "texture_atlas", "width", 2048, "height", 2048, "atlasName", "AtlasDefault"));
+        assertFalse(legacyResult.isError());
+        final var legacyReq = org.junit.jupiter.api.Assertions.assertInstanceOf(
+                dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest.class, commands.lastParameterized);
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest.AutoInsertType.VISIBLE,
+                legacyReq.autoInsertType());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest.AutoLayoutConfig.defaults(),
+                legacyReq.autoLayout());
+
+        // Full ALL + autoLayout overrides call deserializes cleanly.
+        final McpHistoryCommandDomain.ToolCallResult customResult = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "texture_atlas",
+                        "width",
+                        4096,
+                        "height",
+                        2048,
+                        "atlasName",
+                        "AtlasAll",
+                        "autoInsertType",
+                        "ALL",
+                        "autoLayout",
+                        Map.of(
+                                "enabled", true,
+                                "margin", 4,
+                                "allowRotation", false,
+                                "useModelImageBounds", true,
+                                "scale", 0.75)));
+        assertFalse(customResult.isError());
+        final var customReq = org.junit.jupiter.api.Assertions.assertInstanceOf(
+                dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest.class, commands.lastParameterized);
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest.AutoInsertType.ALL,
+                customReq.autoInsertType());
+        assertEquals(4, customReq.autoLayout().margin());
+        assertEquals(Boolean.FALSE, customReq.autoLayout().allowRotation());
+        assertEquals(Boolean.TRUE, customReq.autoLayout().useModelImageBounds());
+        assertEquals(0.75, customReq.autoLayout().scale());
+
+        // Invalid autoInsertType or invalid autoLayout values fail with INVALID_ARGUMENT.
+        final McpHistoryCommandDomain.ToolCallResult badInsert = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind", "texture_atlas",
+                        "width", 1024,
+                        "height", 1024,
+                        "atlasName", "Bad",
+                        "autoInsertType", "UNKNOWN"));
+        assertTrue(badInsert.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(badInsert));
+
+        final McpHistoryCommandDomain.ToolCallResult badScale = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "texture_atlas",
+                        "width",
+                        1024,
+                        "height",
+                        1024,
+                        "atlasName",
+                        "BadScale",
+                        "autoLayout",
+                        Map.of("scale", 0.0)));
+        assertTrue(badScale.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(badScale));
+    }
+
+    @Test
     void dispatchesAllFourteenWave2Wave3AndResolvedCommandsAndKeepsNonHeadlessUiFailClosed() {
         final FakeCommands commands = new FakeCommands(Set.of());
         final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);

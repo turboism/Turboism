@@ -1,5 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBufferByte;
@@ -14,6 +15,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
@@ -75,6 +78,51 @@ final class ApngEncoder implements AutoCloseable {
     private int sequence;
     private int frameCount;
     private boolean closed;
+
+    /**
+     * Encodes a sequence of lossless PNG frame files directly into a true-color RGBA animated PNG.
+     *
+     * <p>Unlike {@link #write(Path, Path, int)}, this entry point never passes through 256-color GIF
+     * quantization. When {@code transparentBackground} is {@code true} and the target size matches
+     * the captured dimensions, every RGBA pixel is preserved bit-for-bit.</p>
+     *
+     * @param pngFrames ordered staged PNG frame files, never {@code null} or empty
+     * @param destination file to write, never {@code null}
+     * @param delayMillis per-frame delay in milliseconds
+     * @param targetWidth requested output width in pixels, at least 1
+     * @param targetHeight requested output height in pixels, at least 1
+     * @param transparentBackground {@code true} to keep alpha, {@code false} to flatten onto
+     *     {@code backgroundColor}
+     * @param backgroundColor matte color when {@code transparentBackground} is {@code false}
+     * @throws IOException when a frame cannot be read or the destination cannot be written
+     * @throws InterruptedException when the calling thread is interrupted between frames
+     */
+    static void writeFrames(
+            final List<Path> pngFrames,
+            final Path destination,
+            final int delayMillis,
+            final int targetWidth,
+            final int targetHeight,
+            final boolean transparentBackground,
+            final Color backgroundColor)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(pngFrames, "pngFrames");
+        Objects.requireNonNull(destination, "destination");
+        if (pngFrames.isEmpty()) {
+            throw new IOException("recorded animation has no frames");
+        }
+        try (var encoder = new ApngEncoder(destination, targetWidth, targetHeight)) {
+            for (Path framePath : pngFrames) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                final BufferedImage decoded = FrameImageProcessor.readPng(framePath);
+                final BufferedImage prepared = FrameImageProcessor.prepare(
+                        decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
+                encoder.append(prepared, delayMillis);
+            }
+        }
+    }
 
     /**
      * Rewrites a recorded GIF as an animated PNG.
