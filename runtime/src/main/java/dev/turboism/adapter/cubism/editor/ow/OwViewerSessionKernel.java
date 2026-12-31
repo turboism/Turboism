@@ -303,6 +303,19 @@ public final class OwViewerSessionKernel {
         }
     }
 
+    static Object readStaticField(final Class<?> owner, final String fieldName) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(fieldName, "fieldName");
+        final OwViewerMemberCache.HostMember reader = OwViewerMemberCache.fieldReader(owner, fieldName)
+                .orElseThrow(() ->
+                        new IllegalStateException(owner.getName() + "#" + fieldName + " static field is unavailable."));
+        try {
+            return reader.invoke(null);
+        } catch (InvocationTargetException failure) {
+            throw unwrapInvocationTarget(owner.getSimpleName() + "#" + fieldName, failure);
+        }
+    }
+
     static Class<?> loadHostClass(final ClassLoader hostLoader, final String className) {
         Objects.requireNonNull(className, "className");
         final ClassLoader loader = hostLoader != null ? hostLoader : OwViewerSessionKernel.class.getClassLoader();

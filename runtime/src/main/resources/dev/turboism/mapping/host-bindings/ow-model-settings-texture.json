@@ -1,0 +1,15 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "imageResource": "@graphics.CImageResource"
+  },
+  "bindings": {
+    "imageResourceInit": {
+      "owner": "@class:imageResource",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+      "kind": "construct"
+    }
+  }
+}

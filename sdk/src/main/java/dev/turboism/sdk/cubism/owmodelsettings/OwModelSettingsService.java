@@ -81,6 +81,28 @@ public interface OwModelSettingsService {
     TextureSettingsSnapshot updateTextureSettings(TextureSettingsUpdateRequest request);
 
     /**
+     * Executes native edge-color extension on the target texture PNG (default 8 pixels) and
+     * immediately reloads the cached GPU texture in {@code OWViewer}.
+     *
+     * <p>On Cubism {@code 5.0.00} through {@code 5.0.02}, where native edge-color extension is
+     * unavailable, returns an explicit unsupported result ({@code supported == false}) instead of
+     * throwing a reflection error.</p>
+     *
+     * @param request edge-color extension request
+     * @return immutable edge-color extension result
+     */
+    default TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+        Objects.requireNonNull(request, "request");
+        return new TextureEdgeColorExtendResult(
+                false,
+                "Texture edge-color extension is not supported by this OwModelSettingsService implementation.",
+                request.textureIndex(),
+                "",
+                request.effectiveExtendPixels(),
+                false);
+    }
+
+    /**
      * Returns a fail-closed unavailable sentinel implementation.
      *
      * @return unavailable service instance
@@ -97,13 +119,15 @@ public interface OwModelSettingsService {
      * @param physicsSettingsSupported whether physics settings are supported
      * @param textureSettingsSupported whether {@code OWTextureSettingWidget} is present
      * @param unavailableReason human-readable reason when a capability is degraded, or empty string
+     * @param edgeColorExtensionSupported whether native texture edge-color extension is supported
      */
     record ModelSettingsCapabilities(
             boolean modelSettingsSupported,
             boolean partSettingsSupported,
             boolean physicsSettingsSupported,
             boolean textureSettingsSupported,
-            String unavailableReason) {
+            String unavailableReason,
+            boolean edgeColorExtensionSupported) {
 
         /**
          * Normalizes optional reason string.
@@ -113,9 +137,35 @@ public interface OwModelSettingsService {
          * @param physicsSettingsSupported physics settings support
          * @param textureSettingsSupported texture settings support
          * @param unavailableReason degradation reason
+         * @param edgeColorExtensionSupported edge-color extension support
          */
         public ModelSettingsCapabilities {
             unavailableReason = unavailableReason == null ? "" : unavailableReason;
+        }
+
+        /**
+         * Backward-compatible 5-argument constructor deriving {@code edgeColorExtensionSupported}
+         * from {@code textureSettingsSupported}.
+         *
+         * @param modelSettingsSupported model settings support
+         * @param partSettingsSupported part settings support
+         * @param physicsSettingsSupported physics settings support
+         * @param textureSettingsSupported texture settings support
+         * @param unavailableReason degradation reason
+         */
+        public ModelSettingsCapabilities(
+                final boolean modelSettingsSupported,
+                final boolean partSettingsSupported,
+                final boolean physicsSettingsSupported,
+                final boolean textureSettingsSupported,
+                final String unavailableReason) {
+            this(
+                    modelSettingsSupported,
+                    partSettingsSupported,
+                    physicsSettingsSupported,
+                    textureSettingsSupported,
+                    unavailableReason,
+                    textureSettingsSupported);
         }
     }
 
@@ -324,6 +374,88 @@ public interface OwModelSettingsService {
             }
         }
     }
+
+    /**
+     * Request to run native edge-color extension on an OW model texture PNG.
+     *
+     * @param textureIndex zero-based texture slot index
+     * @param extendPixels optional pixel expansion radius in {@code [1, 64]} (defaults to {@value #DEFAULT_EXTEND_PIXELS})
+     */
+    record TextureEdgeColorExtendRequest(int textureIndex, Integer extendPixels) {
+
+        /** Default edge-color extension width in pixels, matching native Cubism {@code OWTextureSettingWidget}. */
+        public static final int DEFAULT_EXTEND_PIXELS = 8;
+
+        /** Maximum allowed edge-color extension width in pixels. */
+        public static final int MAX_EXTEND_PIXELS = 64;
+
+        /**
+         * Validates texture index and optional extend width.
+         *
+         * @param textureIndex zero-based texture slot index
+         * @param extendPixels optional pixel radius
+         */
+        public TextureEdgeColorExtendRequest {
+            if (textureIndex < 0) {
+                throw new IllegalArgumentException("textureIndex must be non-negative.");
+            }
+            if (extendPixels != null && (extendPixels <= 0 || extendPixels > MAX_EXTEND_PIXELS)) {
+                throw new IllegalArgumentException("extendPixels must be within [1, " + MAX_EXTEND_PIXELS + "].");
+            }
+        }
+
+        /**
+         * Creates a request using the default {@value #DEFAULT_EXTEND_PIXELS}-pixel extension width.
+         *
+         * @param textureIndex zero-based texture slot index
+         */
+        public TextureEdgeColorExtendRequest(final int textureIndex) {
+            this(textureIndex, DEFAULT_EXTEND_PIXELS);
+        }
+
+        /**
+         * Returns the effective extension width in pixels (defaulting to {@value #DEFAULT_EXTEND_PIXELS}).
+         *
+         * @return positive pixel width
+         */
+        public int effectiveExtendPixels() {
+            return extendPixels == null ? DEFAULT_EXTEND_PIXELS : extendPixels;
+        }
+    }
+
+    /**
+     * Immutable result of executing native texture edge-color extension.
+     *
+     * @param supported whether edge-color extension is supported on the active Cubism host version
+     * @param unsupportedReason human-readable explanation when unsupported, or empty string
+     * @param textureIndex zero-based texture slot index
+     * @param filePath model-relative texture file path, or empty string when unsupported
+     * @param extendPixels effective pixel expansion width applied (or requested when unsupported)
+     * @param reloadedGpuTexture whether the cached {@code GTexture2D} was reloaded on the host thread
+     */
+    record TextureEdgeColorExtendResult(
+            boolean supported,
+            String unsupportedReason,
+            int textureIndex,
+            String filePath,
+            int extendPixels,
+            boolean reloadedGpuTexture) {
+
+        /**
+         * Normalizes optional string fields.
+         *
+         * @param supported support flag
+         * @param unsupportedReason reason when unsupported
+         * @param textureIndex texture slot index
+         * @param filePath texture file path
+         * @param extendPixels pixel width
+         * @param reloadedGpuTexture GPU reload flag
+         */
+        public TextureEdgeColorExtendResult {
+            unsupportedReason = unsupportedReason == null ? "" : unsupportedReason;
+            filePath = filePath == null ? "" : filePath;
+        }
+    }
 }
 
 enum UnavailableOwModelSettingsService implements OwModelSettingsService {
@@ -367,5 +499,10 @@ enum UnavailableOwModelSettingsService implements OwModelSettingsService {
     @Override
     public TextureSettingsSnapshot updateTextureSettings(final TextureSettingsUpdateRequest request) {
         throw unavailableError("updateTextureSettings");
+    }
+
+    @Override
+    public TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+        throw unavailableError("extendTextureEdgeColor");
     }
 }

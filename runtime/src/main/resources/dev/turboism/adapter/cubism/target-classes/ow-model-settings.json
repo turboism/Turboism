@@ -1,17 +1,19 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.f", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.OWPhysicsEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.b", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.h", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget" ],
+  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.f", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.OWPhysicsEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.b", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.h", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget", "@graphics.CImageResource", "@graphics.CWritableImage", "@graphics.CWritableImage.b", "@graphics3d.texture.GTexture", "@graphics3d.texture.GTexture2D", "@util.d.a" ],
   "overrides": {
-    "5.0.00..5.0.02": [ "@core.ICopyable.b", "@core.id.Id", "@cubism.doc.gameData.physics.CPhysicsSettingsSourceSet", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.model.CModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.physics.OWData_Physics", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel" ],
-    "5.0.03..5.1.03": [ "@core.ICopyable.b", "@core.id.Id", "@cubism.doc.gameData.physics.CPhysicsSettingsSourceSet", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.model.CModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.physics.OWData_Physics", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget" ],
-    "5.2.00..5.2.02": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.f", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.OWPhysicsEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.b", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.h", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget" ]
+    "5.0.00..5.0.02": [ "@core.ICopyable.b", "@core.id.Id", "@cubism.doc.gameData.physics.CPhysicsSettingsSourceSet", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.model.CModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.physics.OWData_Physics", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@graphics.CImageResource", "@graphics.CWritableImage", "@graphics.CWritableImage.b", "@graphics3d.texture.GTexture", "@graphics3d.texture.GTexture2D" ],
+    "5.0.03..5.1.03": [ "@core.ICopyable.b", "@core.id.Id", "@cubism.doc.gameData.physics.CPhysicsSettingsSourceSet", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.model.CModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.physics.OWData_Physics", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget", "@graphics.CImageResource", "@graphics.CWritableImage", "@graphics.CWritableImage.b", "@graphics3d.texture.GTexture", "@graphics3d.texture.GTexture2D", "@util.d.a" ],
+    "5.2.00..5.2.02": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.f", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.OWPhysicsEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.b", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.physics.h", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget", "@graphics.CImageResource", "@graphics.CWritableImage", "@graphics.CWritableImage.b", "@graphics3d.texture.GTexture", "@graphics3d.texture.GTexture2D", "@util.d.a" ]
   },
   "values": {
     "default": {
       "generation": "v2",
       "textureSettingsSupported": "true",
+      "edgeColorExtensionSupported": "true",
       "projectClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project",
+      "projectBaseDirGetter": "getBaseDir",
       "projectModelGetter": "getModel",
       "projectAppProjectGetter": "getOwProject",
       "projectDirtySetter": "setDirty",
@@ -48,6 +50,19 @@
       "textureClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.AOWData_Texture",
       "textureFilePathGetter": "getFilePath",
       "textureFilePathSetter": "setFilePath",
+      "textureGpuGetter": "getTexture",
+      "gpuTextureClass": "@binary:graphics3d.texture.GTexture2D",
+      "gpuTextureBaseClass": "@binary:graphics3d.texture.GTexture",
+      "gpuTextureLoadMethod": "loadTexture",
+      "gpuTextureReinitMethod": "reinitTexture",
+      "writableImageClass": "@binary:graphics.CWritableImage",
+      "writableImageCompanionField": "Companion",
+      "writableImageCompanionClass": "@binary:graphics.CWritableImage.b",
+      "writableImageLoadMethod": "a",
+      "imageResourceClass": "@binary:graphics.CImageResource",
+      "edgeColorHelperClass": "@binary:util.d.a",
+      "edgeColorHelperInstanceField": "a",
+      "edgeColorExtendMethod": "a",
       "modelSettingClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel",
       "partSettingWidgetClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWPartSettingWidget",
       "textureSettingWidgetClass": "@binary:cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.texture.OWTextureSettingWidget"
@@ -56,6 +71,10 @@
       "5.0.00..5.0.02": {
         "generation": "v1",
         "textureSettingsSupported": "false",
+        "edgeColorExtensionSupported": "false",
+        "edgeColorHelperClass": null,
+        "edgeColorHelperInstanceField": null,
+        "edgeColorExtendMethod": null,
         "projectAppProjectGetter": null,
         "appProjectClass": null,
         "appProjectPhysicsHolderGetter": null,

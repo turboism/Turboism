@@ -27,6 +27,8 @@ import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PartSettin
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PartSettingUpdate;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PhysicsApplyResult;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PhysicsSettingsSnapshot;
+import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEdgeColorExtendRequest;
+import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEdgeColorExtendResult;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEntrySnapshot;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureSettingsSnapshot;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureSettingsUpdateRequest;
@@ -60,6 +62,7 @@ public final class McpOwModelSettingsTools {
     private static final String ARG_OPACITY = "opacity";
     private static final String ARG_MIPMAP_ENABLED = "mipmapEnabled";
     private static final String ARG_TEXTURE_INDEX = "textureIndex";
+    private static final String ARG_EXTEND_PIXELS = "extendPixels";
     private static final String ARG_GRANT_ID = "grantId";
 
     private static final String ACTION_CAPABILITIES = "capabilities";
@@ -69,6 +72,7 @@ public final class McpOwModelSettingsTools {
     private static final String ACTION_UPDATE_MODEL = "update_model";
     private static final String ACTION_READ_TEXTURES = "read_textures";
     private static final String ACTION_UPDATE_TEXTURES = "update_textures";
+    private static final String ACTION_EXTEND_TEXTURE_EDGE_COLOR = "extend_texture_edge_color";
 
     private static final List<String> ACTIONS = List.of(
             ACTION_CAPABILITIES,
@@ -77,7 +81,8 @@ public final class McpOwModelSettingsTools {
             ACTION_READ_MODEL,
             ACTION_UPDATE_MODEL,
             ACTION_READ_TEXTURES,
-            ACTION_UPDATE_TEXTURES);
+            ACTION_UPDATE_TEXTURES,
+            ACTION_EXTEND_TEXTURE_EDGE_COLOR);
 
     private static final Set<String> TEXTURE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "bmp", "tga", "webp");
 
@@ -114,6 +119,7 @@ public final class McpOwModelSettingsTools {
         final List<String> modelVersions = McpVersionMatrix.operationStep("ow.model_settings.model");
         final List<String> physicsVersions = McpVersionMatrix.operationStep("ow.model_settings.physics");
         final List<String> textureVersions = McpVersionMatrix.operationStep("ow.model_settings.texture_settings");
+        final List<String> edgeColorVersions = McpVersionMatrix.operationStep("ow.model_settings.edge_color_extension");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -179,7 +185,14 @@ public final class McpOwModelSettingsTools {
                                         false,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         textureVersions,
-                                        "Texture setting updates are available on Cubism 5.0.03+."))),
+                                        "Texture setting updates are available on Cubism 5.0.03+."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_EXTEND_TEXTURE_EDGE_COLOR,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        edgeColorVersions,
+                                        "Native texture edge-color extension is available on Cubism 5.0.03+."))),
                 execution,
                 this::dispatch)));
     }
@@ -202,6 +215,7 @@ public final class McpOwModelSettingsTools {
                     out.put("partSettingsSupported", caps.partSettingsSupported());
                     out.put("physicsSettingsSupported", caps.physicsSettingsSupported());
                     out.put("textureSettingsSupported", caps.textureSettingsSupported());
+                    out.put("edgeColorExtensionSupported", caps.edgeColorExtensionSupported());
                     out.put("unavailableReason", caps.unavailableReason());
                     yield envelope(out);
                 }
@@ -269,6 +283,30 @@ public final class McpOwModelSettingsTools {
                         updated = execution.ui(() -> service().updateTextureSettings(request));
                     }
                     yield envelope(texturePayload(action, updated));
+                }
+                case ACTION_EXTEND_TEXTURE_EDGE_COLOR -> {
+                    final Integer rawIndex = optionalNonNegativeInt(args, ARG_TEXTURE_INDEX, MAX_TEXTURE_INDEX);
+                    final int textureIndex = rawIndex == null ? 0 : rawIndex;
+                    final Integer extendPixels = optionalNonNegativeInt(
+                            args, ARG_EXTEND_PIXELS, TextureEdgeColorExtendRequest.MAX_EXTEND_PIXELS);
+                    if (extendPixels != null && extendPixels < 1) {
+                        throw new IllegalArgumentException(ARG_EXTEND_PIXELS + " must be within [1, "
+                                + TextureEdgeColorExtendRequest.MAX_EXTEND_PIXELS + "]");
+                    }
+                    final TextureEdgeColorExtendRequest request =
+                            new TextureEdgeColorExtendRequest(textureIndex, extendPixels);
+                    final TextureEdgeColorExtendResult result =
+                            execution.ui(() -> service().extendTextureEdgeColor(request));
+                    final Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("ok", true);
+                    out.put("action", action);
+                    out.put("supported", result.supported());
+                    out.put("unsupportedReason", result.unsupportedReason());
+                    out.put("textureIndex", result.textureIndex());
+                    out.put("filePath", result.filePath());
+                    out.put("extendPixels", result.extendPixels());
+                    out.put("reloadedGpuTexture", result.reloadedGpuTexture());
+                    yield envelope(out);
                 }
                 default -> throw new IllegalArgumentException("action must be one of " + ACTIONS);
             };
@@ -365,6 +403,7 @@ public final class McpOwModelSettingsTools {
                         entry(ARG_PART_UPDATES, boundedArray(partUpdateSchema(), MAX_PART_UPDATES)),
                         entry(ARG_MIPMAP_ENABLED, booleanSchema()),
                         entry(ARG_TEXTURE_INDEX, integer(0, MAX_TEXTURE_INDEX)),
+                        entry(ARG_EXTEND_PIXELS, integer(1, TextureEdgeColorExtendRequest.MAX_EXTEND_PIXELS)),
                         entry(ARG_GRANT_ID, text(MAX_NAME_LENGTH))),
                 List.of(ARG_ACTION));
     }

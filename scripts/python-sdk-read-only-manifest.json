@@ -6181,6 +6181,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService",
+    "method": "extendTextureEdgeColor",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService",
     "method": "readModelSettings",
     "readOnly": true
   }, {

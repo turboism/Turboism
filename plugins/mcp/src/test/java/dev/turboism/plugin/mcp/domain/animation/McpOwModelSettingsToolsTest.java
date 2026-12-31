@@ -15,6 +15,8 @@ import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.ModelSetti
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PartSettingSnapshot;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PhysicsApplyResult;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.PhysicsSettingsSnapshot;
+import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEdgeColorExtendRequest;
+import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEdgeColorExtendResult;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureEntrySnapshot;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureSettingsSnapshot;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.TextureSettingsUpdateRequest;
@@ -48,6 +50,7 @@ final class McpOwModelSettingsToolsTest {
         final Map<?, ?> caps = f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "capabilities"));
         assertEquals(true, caps.get("ok"));
         assertEquals(true, caps.get("textureSettingsSupported"));
+        assertEquals(true, caps.get("edgeColorExtensionSupported"));
 
         final Map<?, ?> physics = f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "read_physics"));
         assertEquals(true, physics.get("ok"));
@@ -76,6 +79,28 @@ final class McpOwModelSettingsToolsTest {
                 Map.of("action", "update_textures", "textureIndex", 0, "grantId", texGrant));
         assertEquals(true, texUpdated.get("ok"));
         assertNotNull(f.service.lastReplacementHandle);
+
+        final Map<?, ?> edgeDefault =
+                f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "extend_texture_edge_color", "textureIndex", 0));
+        assertEquals(true, edgeDefault.get("ok"));
+        assertEquals(true, edgeDefault.get("supported"));
+        assertEquals(8, edgeDefault.get("extendPixels"));
+        assertEquals(true, edgeDefault.get("reloadedGpuTexture"));
+        assertEquals(8, f.service.lastExtendPixels);
+
+        final Map<?, ?> edgeCustom = f.call(
+                McpOwModelSettingsTools.TOOL,
+                Map.of("action", "extend_texture_edge_color", "textureIndex", 0, "extendPixels", 16));
+        assertEquals(true, edgeCustom.get("ok"));
+        assertEquals(16, edgeCustom.get("extendPixels"));
+        assertEquals(16, f.service.lastExtendPixels);
+
+        f.service.edgeColorSupported = false;
+        final Map<?, ?> edgeDegraded =
+                f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "extend_texture_edge_color", "textureIndex", 0));
+        assertEquals(true, edgeDegraded.get("ok"));
+        assertEquals(false, edgeDegraded.get("supported"));
+        assertEquals(false, edgeDegraded.get("reloadedGpuTexture"));
     }
 
     private static final class Fixture {
@@ -201,11 +226,14 @@ final class McpOwModelSettingsToolsTest {
 
     private static final class FakeService implements OwModelSettingsService {
         private boolean useOldBezier;
+        boolean edgeColorSupported = true;
+        int lastExtendPixels;
         UserFileHandle lastReplacementHandle;
 
         @Override
         public ModelSettingsCapabilities capabilities() {
-            return new ModelSettingsCapabilities(true, true, true, true, "");
+            return new ModelSettingsCapabilities(
+                    true, true, true, true, edgeColorSupported ? "" : "unsupported", edgeColorSupported);
         }
 
         @Override
@@ -251,6 +279,22 @@ final class McpOwModelSettingsToolsTest {
                     "",
                     List.of(new TextureEntrySnapshot(
                             0, lastReplacementHandle == null ? "tex_00.png" : lastReplacementHandle.displayName())));
+        }
+
+        @Override
+        public TextureEdgeColorExtendResult extendTextureEdgeColor(final TextureEdgeColorExtendRequest request) {
+            lastExtendPixels = request.effectiveExtendPixels();
+            if (!edgeColorSupported) {
+                return new TextureEdgeColorExtendResult(
+                        false,
+                        "Native texture edge-color extension is not available in Cubism 5.0.00..5.0.02.",
+                        request.textureIndex(),
+                        "",
+                        request.effectiveExtendPixels(),
+                        false);
+            }
+            return new TextureEdgeColorExtendResult(
+                    true, "", request.textureIndex(), "tex_00.png", request.effectiveExtendPixels(), true);
         }
     }
 }

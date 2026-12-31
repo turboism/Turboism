@@ -105,47 +105,8 @@ def _versions_where(
     return [v for v in ordered_versions if predicate(resolved[v])]
 
 
-def derive_matrix(root: Path) -> dict[str, Any]:
-    """Derive matrix."""
-    releases = load_releases(root / RELEASES_RELATIVE)
-    ordered_versions = sorted((r["version"] for r in releases), key=cubism_version_key)
-    reviewed_set = set(ordered_versions)
-
-    # 1. Load proven version boundaries for cross-check & boundary-backed capabilities.
-    boundaries_doc = json.loads((root / VERSION_BOUNDARIES_RELATIVE).read_text(encoding="utf-8"))
-    absent_by_id: dict[str, set[str]] = {}
-    for entry in boundaries_doc.get("boundaries") or ():
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
-            absent = entry.get("absentOn")
-            if isinstance(absent, list):
-                absent_by_id[entry["id"]] = {str(v) for v in absent} & reviewed_set
-
-    # 2. Derive capabilityId -> verified versions from all verification-src/*.json families.
-    cap_versions: dict[str, set[str]] = {}
-    ver_src_dir = root / VERIFICATION_SRC_RELATIVE
-    for path in sorted(ver_src_dir.glob("*.json")):
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        base = doc.get("base") or {}
-        if base.get("status") != "VERIFIED_STATIC":
-            continue
-        rel_versions = set(doc.get("releases") or ()) & reviewed_set
-        for cap_id in base.get("capabilityIds") or ():
-            if isinstance(cap_id, str) and cap_id.strip():
-                cap_versions.setdefault(cap_id, set()).update(rel_versions)
-
-    capabilities: dict[str, list[str]] = {}
-    for cap_id in sorted(cap_versions):
-        vers = sorted(cap_versions[cap_id], key=cubism_version_key)
-        # Ensure consistency with version-boundaries.json (verified and absent are disjoint).
-        absent = absent_by_id.get(cap_id, set())
-        overlap = set(vers) & absent
-        if overlap:
-            raise ValueError(
-                f"capability {cap_id!r} overlaps version-boundaries absentOn: {sorted(overlap)}"
-            )
-        capabilities[cap_id] = vers
-
-    # 3. Derive per-operation version steps from target-classes/*.json profiles.
+def _derive_operation_steps(root: Path, ordered_versions: list[str]) -> dict[str, list[str]]:
+    """Derive per-operation version steps from target-classes profiles."""
     tc_dir = root / TARGET_CLASSES_RELATIVE
     ow_preview = _resolve_host_table_values(
         tc_dir / "ow-preview-diagnostics.json", ordered_versions
@@ -170,7 +131,7 @@ def derive_matrix(root: Path) -> dict[str, Any]:
     tab_since = min(tab_since_values, key=cubism_version_key) if tab_since_values else "5.3.00"
     tab_since_key = cubism_version_key(tab_since)
 
-    operation_steps: dict[str, list[str]] = {
+    return {
         # host-symbols.json
         "documents.tab_control": [
             v for v in ordered_versions if cubism_version_key(v) >= tab_since_key
@@ -285,6 +246,15 @@ def derive_matrix(root: Path) -> dict[str, Any]:
                 and _present(r, "textureSettingWidgetClass")
             ),
         ),
+        "ow.model_settings.edge_color_extension": _versions_where(
+            ow_model_settings,
+            ordered_versions,
+            lambda r: (
+                _flag_true(r, "edgeColorExtensionSupported")
+                and _present(r, "edgeColorHelperClass")
+                and _present(r, "edgeColorExtendMethod")
+            ),
+        ),
         # physics-viewer.json
         "physics.window.fps_apply": _versions_where(
             physics_viewer,
@@ -345,6 +315,50 @@ def derive_matrix(root: Path) -> dict[str, Any]:
             ),
         ),
     }
+
+
+def derive_matrix(root: Path) -> dict[str, Any]:
+    """Derive matrix."""
+    releases = load_releases(root / RELEASES_RELATIVE)
+    ordered_versions = sorted((r["version"] for r in releases), key=cubism_version_key)
+    reviewed_set = set(ordered_versions)
+
+    # 1. Load proven version boundaries for cross-check & boundary-backed capabilities.
+    boundaries_doc = json.loads((root / VERSION_BOUNDARIES_RELATIVE).read_text(encoding="utf-8"))
+    absent_by_id: dict[str, set[str]] = {}
+    for entry in boundaries_doc.get("boundaries") or ():
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            absent = entry.get("absentOn")
+            if isinstance(absent, list):
+                absent_by_id[entry["id"]] = {str(v) for v in absent} & reviewed_set
+
+    # 2. Derive capabilityId -> verified versions from all verification-src/*.json families.
+    cap_versions: dict[str, set[str]] = {}
+    ver_src_dir = root / VERIFICATION_SRC_RELATIVE
+    for path in sorted(ver_src_dir.glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        base = doc.get("base") or {}
+        if base.get("status") != "VERIFIED_STATIC":
+            continue
+        rel_versions = set(doc.get("releases") or ()) & reviewed_set
+        for cap_id in base.get("capabilityIds") or ():
+            if isinstance(cap_id, str) and cap_id.strip():
+                cap_versions.setdefault(cap_id, set()).update(rel_versions)
+
+    capabilities: dict[str, list[str]] = {}
+    for cap_id in sorted(cap_versions):
+        vers = sorted(cap_versions[cap_id], key=cubism_version_key)
+        # Ensure consistency with version-boundaries.json (verified and absent are disjoint).
+        absent = absent_by_id.get(cap_id, set())
+        overlap = set(vers) & absent
+        if overlap:
+            raise ValueError(
+                f"capability {cap_id!r} overlaps version-boundaries absentOn: {sorted(overlap)}"
+            )
+        capabilities[cap_id] = vers
+
+    # 3. Derive per-operation version steps from target-classes/*.json profiles.
+    operation_steps = _derive_operation_steps(root, ordered_versions)
 
     return {
         "format": FORMAT,
