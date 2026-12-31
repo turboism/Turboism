@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Track-scoped temporary MotionSync read, write, and async bake helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackMotionSyncSupport {
 
+    private static final String LIVE2D_PARAM_ATTR_PREFIX = "live2dParam_";
+
     private ProjectedTrackMotionSyncSupport() {}
 
     static Optional<AnimationTrackMotionSyncState> motionSyncState(final ProjectedTrack track) {
@@ -864,20 +866,23 @@ final class ProjectedTrackMotionSyncSupport {
             }
             final Map<ParameterId, Object> targetAttrs = new LinkedHashMap<>();
             for (final ParameterId paramId : paramIds) {
-                final Object attr = keyParamByAttrId.get("live2dParam_" + paramId.value());
+                final Object attr = keyParamByAttrId.get(LIVE2D_PARAM_ATTR_PREFIX + paramId.value());
                 if (attr != null) {
                     targetAttrs.putIfAbsent(paramId, attr);
                 }
+            }
+            final Object baker = tc.timelineEffectBakeSingleton().readStatic();
+            if (baker == null) {
+                throw new IllegalStateException("Cubism timeline effect baker singleton is unavailable.");
+            }
+            if (targetAttrs.isEmpty()) {
+                return new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), false);
             }
             final List<Object> sourceEffectAttrs = clearSourceEffect
                     ? core.objectArray(
                             tc.effectAttrs().invoke(nativeEffect),
                             "Editor animation " + effectName + " effect attributes")
                     : List.of();
-            final Object baker = tc.timelineEffectBakeSingleton().readStatic();
-            if (baker == null) {
-                throw new IllegalStateException("Cubism timeline effect baker singleton is unavailable.");
-            }
             final List<Object> undoTargets = new ArrayList<>();
             final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
             for (final Object attr : targetAttrs.values()) {
@@ -887,9 +892,6 @@ final class ProjectedTrackMotionSyncSupport {
             }
             if (clearSourceEffect && seen.putIfAbsent(nativeEffect, Boolean.TRUE) == null) {
                 undoTargets.add(nativeEffect);
-            }
-            if (undoTargets.isEmpty()) {
-                return new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), false);
             }
             core.writeBatch(
                     core.sceneDocument(track.fileContent, track.sceneSource),
@@ -946,7 +948,8 @@ final class ProjectedTrackMotionSyncSupport {
             final String raw = core.text(
                     core.handles().sceneMovie().idValue().invoke(attrId),
                     "Editor animation effect parameter attribute id");
-            final String paramId = raw.startsWith("live2dParam_") ? raw.substring("live2dParam_".length()) : raw;
+            final String paramId =
+                    raw.startsWith(LIVE2D_PARAM_ATTR_PREFIX) ? raw.substring(LIVE2D_PARAM_ATTR_PREFIX.length()) : raw;
             if (!paramId.isBlank()) {
                 result.add(new ParameterId(paramId));
             }

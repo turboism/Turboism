@@ -1224,7 +1224,22 @@ public class EditorDocumentReadAccessTest {
         assertEquals(1, moc3EyeAttr.keyFrames().length);
         assertEquals(0, hostMoc3Track.eyeBlink().blinkAttr.keyFrames().length);
 
-        // 4) Error paths fail fast without opening an Undo step
+        // 4) Empty target parameters return early without clearing source effect or opening Undo
+        final int undoBeforeEmpty = editMode.began;
+        final List<Id> originalLipSyncParams = List.copyOf(hostModelTrack.lipSync().paramAttrIds);
+        hostModelTrack.lipSync().paramAttrIds.clear();
+        try {
+            final var emptyResult = live2dTrack.bakeLipSyncToParameters(true);
+            assertTrue(emptyResult.bakedParameterIds().isEmpty());
+            assertTrue(emptyResult.keyframeCountsByParameter().isEmpty());
+            assertFalse(emptyResult.clearedSourceEffect());
+            assertEquals(undoBeforeEmpty, editMode.began);
+            assertEquals(3, hostModelTrack.lipSync().soundLevelAttr.keyFrames().length);
+        } finally {
+            hostModelTrack.lipSync().paramAttrIds.addAll(originalLipSyncParams);
+        }
+
+        // 5) Error paths fail fast without opening an Undo step
         final int undoBeforeErrors = editMode.began;
         assertThrows(IllegalStateException.class, groupTrack::bakeLipSyncToParameters);
         assertThrows(IllegalStateException.class, groupTrack::bakeEyeBlinkToParameters);
@@ -1233,7 +1248,7 @@ public class EditorDocumentReadAccessTest {
         assertThrows(IllegalStateException.class, moc3Track::bakeEyeBlinkToParameters);
         assertEquals(undoBeforeErrors, editMode.began);
 
-        // 5) Missing bake selectors fail closed with UnsupportedOperationException
+        // 6) Missing bake selectors fail closed with UnsupportedOperationException
         final var missingSelectorsModel = new EditorBackedCubismModelAccess(resolver("5.3.05"), "session-ro").active();
         final var roTrack = missingSelectorsModel
                 .animationDocuments()
