@@ -674,6 +674,54 @@ class JavaSourceScanTest {
                 JavaSourceScan.hostUiTraversal(sharedFile));
     }
 
+    @Test
+    void rejectsDirectOsNameReadsOutsideRuntimeEnvAndAllowsRuntimeEnvAndComments() {
+        String updatePath = "runtime/src/main/java/dev/turboism/update/Fixture.java";
+        List<String> violations = JavaSourceScan.directOsNameReads(new JavaSourceScan.SourceFile(
+                updatePath,
+                List.of(
+                        "package dev.turboism.update;",
+                        "/** Mentions \"os.name\" in Javadoc. */",
+                        "class Fixture {",
+                        "    // System.getProperty(\"os.name\")",
+                        "    boolean a() { return System.getProperty(\"os.name\", \"\").contains(\"win\"); }",
+                        "    private static final String KEY = \"os.name\";",
+                        "}")));
+        assertEquals(2, violations.size(), violations.toString());
+        assertTrue(violations.get(0).contains(updatePath + ":5"), violations.get(0));
+        assertTrue(violations.get(1).contains(updatePath + ":6"), violations.get(1));
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.directOsNameReads(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/runtime/env/HostOperatingSystem.java",
+                        List.of("class HostOperatingSystem { String s = System.getProperty(\"os.name\", \"\"); }"))));
+    }
+
+    @Test
+    void rejectsRawAtomicMoveOutsideCoreIoInMainAndToolingAndAllowsCoreIoAndComments() {
+        String toolingPath = "runtime/src/tooling/java/dev/turboism/mapping/draft/Fixture.java";
+        List<String> violations = JavaSourceScan.rawAtomicMoveCalls(new JavaSourceScan.SourceFile(
+                toolingPath,
+                List.of(
+                        "package dev.turboism.mapping.draft;",
+                        "import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;",
+                        "/** Mentions StandardCopyOption.ATOMIC_MOVE in Javadoc. */",
+                        "class Fixture {",
+                        "    String doc = \"StandardCopyOption.ATOMIC_MOVE\";",
+                        "    void m() { Object x = StandardCopyOption.ATOMIC_MOVE; }",
+                        "}")));
+        assertEquals(2, violations.size(), violations.toString());
+        assertTrue(violations.get(0).contains(toolingPath + ":2"), violations.get(0));
+        assertTrue(violations.get(1).contains(toolingPath + ":6"), violations.get(1));
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawAtomicMoveCalls(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java",
+                        List.of("class DurableFiles { Object x = StandardCopyOption.ATOMIC_MOVE; }"))));
+    }
+
     private static JavaSourceScan.SourceFile source(String... lines) {
         return new JavaSourceScan.SourceFile(FIXTURE, List.of(lines));
     }

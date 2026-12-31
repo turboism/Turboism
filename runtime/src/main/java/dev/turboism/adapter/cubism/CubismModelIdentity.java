@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -32,8 +33,7 @@ public final class CubismModelIdentity {
     private static final int PATH_HASH_HEX_LENGTH = 16;
     private static final String GET_FILE_METHOD = "getFile";
     private static final String GET_DOCUMENT_METHOD = "getDocument";
-    private static final boolean WINDOWS =
-            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    private static final boolean WINDOWS = HostOperatingSystem.isWindows();
     private static final MethodType ZERO_ARG_OBJECT = MethodType.methodType(Object.class, Object.class);
     private static final MethodHandle MISSING_METHOD =
             MethodHandles.dropArguments(MethodHandles.constant(Object.class, null), 0, Object.class);

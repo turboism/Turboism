@@ -9,5 +9,40 @@
   "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "tiered-record",
+    "className": "OwExpressionPoseVerificationManifest",
+    "recordSlug": "ow-expression-pose",
+    "label": "ow-expression-pose",
+    "sliceIdConstants": [ {
+      "name": "ADAPTER_SLICE_ID_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_2",
+      "fromVersion": "5.2.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3",
+      "fromVersion": "5.3.00"
+    } ],
+    "aliasSets": [ {
+      "name": "REQUIRED_ALIASES_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_2",
+      "fromVersion": "5.2.00"
+    } ],
+    "tiers": [ {
+      "maxVersion": "5.1.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_V5_0"
+    }, {
+      "maxVersion": "5.2.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_2",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    }, {
+      "sliceId": "ADAPTER_SLICE_ID_V5_3",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    } ]
   }
 }

@@ -13,5 +13,15 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "FileChooserHistoryVerificationManifest",
+    "recordSlug": "file-chooser-history",
+    "label": "file-chooser-history",
+    "capabilityId": "cubism.file-chooser.history",
+    "reviewedVersionsSince": "5.0.00",
+    "authorizesMethod": true,
+    "versionForArtifactOptional": true
   }
 }

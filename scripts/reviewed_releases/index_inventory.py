@@ -102,9 +102,15 @@ def index_template_record_pins(root: Path) -> dict[str, str]:
         for family_path in sorted(family_base.glob("*.json")):
             document = read_json(family_path)
             manifest = document.get("manifest")
-            if not isinstance(manifest, dict):
+            manifests = document.get("manifests")
+            specs: list[dict] = []
+            if isinstance(manifest, dict):
+                specs.append(manifest)
+            if isinstance(manifests, list):
+                specs.extend(m for m in manifests if isinstance(m, dict))
+            if not specs:
                 continue
-            class_name = manifest.get("className")
+            class_name = specs[0].get("className")
             source_name = (
                 f"{class_name}.java"
                 if isinstance(class_name, str) and class_name

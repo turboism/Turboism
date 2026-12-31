@@ -2,6 +2,7 @@ package dev.turboism.plugin.recentprojectboard;
 
 import dev.turboism.plugin.recentprojectboard.service.PinnedProjectStore;
 import dev.turboism.plugin.recentprojectboard.ui.RecentProjectBoardActions;
+import dev.turboism.plugin.recentprojectboard.ui.RecentProjectCardViewFactory;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -26,8 +27,6 @@ import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
-import java.io.IOException;
-import java.io.InputStream;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -484,34 +483,11 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     }
 
     private PanelView emptyFilterContent() {
-        return PanelView.centered(
-                PanelView.column(
-                        PanelView.textCentered(localization.text("board.filter.empty.title", "No matching projects")),
-                        PanelView.textCentered(
-                                localization.text(
-                                        "board.filter.empty.hint", "Try a different keyword or project type."),
-                                true),
-                        PanelView.centered(PanelView.button(
-                                CLEAR_FILTER_ACTION_ID,
-                                localization.text("board.filter.clear", "Clear Filters"),
-                                CLEAR_FILTER_ACTION_ID))),
-                420,
-                220);
+        return RecentProjectCardViewFactory.emptyFilterContent(localization, CLEAR_FILTER_ACTION_ID);
     }
 
-    /**
-     * One project per row for the single-column layout: the thumbnail stays at its natural size and
-     * the card fills the row width, so a screen shows more projects than a grid of tall cards.
-     */
     private PanelView rowList(final List<PanelView> rows) {
-        final List<PanelView> children = new ArrayList<>();
-        for (PanelView row : rows) {
-            if (!children.isEmpty()) {
-                children.add(PanelView.separator());
-            }
-            children.add(row);
-        }
-        return PanelView.column(children.toArray(PanelView[]::new));
+        return RecentProjectCardViewFactory.rowList(rows);
     }
 
     /** Board header: title at left and filters plus create/layout controls in one row at right. */
@@ -524,239 +500,81 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
                 titleAndControls, HEADER_TOP_INSET, HEADER_LEFT_INSET, HEADER_BOTTOM_INSET, HEADER_LEFT_INSET);
     }
 
-    private List<PanelView.Option> typeFilterOptions() {
-        return List.of(
-                PanelView.option(
-                        ProjectTypeFilter.ALL.value(), localization.text("board.filter.type.all", "All Projects")),
-                PanelView.option(
-                        ProjectTypeFilter.MODEL.value(),
-                        localization.text("board.filter.type.model", "Models (.cmo3)")),
-                PanelView.option(
-                        ProjectTypeFilter.ANIMATION.value(),
-                        localization.text("board.filter.type.animation", "Animations (.can3)")));
-    }
-
     private PanelView cardFor(final RecentFileSummary file) {
         return layout == BoardLayout.ONE ? rowCardFor(file) : gridCardFor(file);
     }
 
     private PanelView gridCardFor(final RecentFileSummary file) {
-        final boolean animation = isAnimationProject(file);
-        final int imageSize = layout.imageSize();
-        final PanelView preview;
-        if (animation) {
-            final int iconSize = Math.max(1, (int) Math.round(imageSize * ANIMATION_ICON_GRID_RATIO));
-            preview = PanelView.centered(
-                    PanelView.hostImage(
-                            PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
-                            thumbnailHoverText(file),
-                            localization.text("board.noPreview", "No preview"),
-                            iconSize,
-                            iconSize),
-                    imageSize,
-                    imageSize);
-        } else {
-            final byte[] png = previews.get(file.id().value());
-            preview = png == null
-                    ? PanelView.centered(
-                            PanelView.column(PanelView.textCentered(
-                                    localization.text("board.noPreview", "No preview"), true, layout.textScale())),
-                            imageSize,
-                            imageSize)
-                    : PanelView.centered(
-                            PanelView.scaledImage(png, thumbnailHoverText(file), imageSize, imageSize),
-                            imageSize,
-                            imageSize);
-        }
-        final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
-        final PanelView cardActions =
-                animation ? PanelView.row(pinControl(file)) : PanelView.row(pinControl(file), deleteControl(file));
-        final PanelView topBar =
-                PanelView.centered(PanelView.spaceBetween(PanelView.text(""), cardActions), 0, CARD_ACTION_BAR_HEIGHT);
-        return PanelView.flatCard(
-                file.id().value(),
+        return RecentProjectCardViewFactory.gridCardFor(
+                file,
+                layout.imageSize(),
+                layout.textScale(),
                 OPEN_ACTION_ID,
-                PanelView.column(
-                        topBar,
-                        preview,
-                        PanelView.textCentered(file.displayName(), false, layout.textScale()),
-                        PanelView.textCentered(modified, true, layout.textScale())));
+                localization,
+                previews,
+                this::pinControl,
+                this::deleteControl);
     }
 
-    /**
-     * Single-column card: a small thumbnail, a left-aligned name and timestamp centered vertically
-     * against it, and the delete control closing the row. The card fills the row width, so one
-     * screen shows more projects than a grid of tall cards.
-     */
     private PanelView rowCardFor(final RecentFileSummary file) {
-        final boolean animation = isAnimationProject(file);
-        final PanelView preview;
-        if (animation) {
-            preview = PanelView.centered(
-                    PanelView.hostImage(
-                            PanelView.HostImageKind.ANIMATION_PROJECT_ICON,
-                            thumbnailHoverText(file),
-                            localization.text("board.noPreview", "No preview"),
-                            ROW_ANIMATION_ICON_SIZE,
-                            ROW_ANIMATION_ICON_SIZE),
-                    ROW_PREVIEW_WIDTH,
-                    ROW_PREVIEW_HEIGHT);
-        } else {
-            final byte[] png = previews.get(file.id().value());
-            preview = png == null
-                    ? PanelView.centered(
-                            PanelView.column(PanelView.textCentered(
-                                    localization.text("board.noPreview", "No preview"), true, layout.textScale())),
-                            ROW_PREVIEW_WIDTH,
-                            ROW_PREVIEW_HEIGHT)
-                    : PanelView.centered(
-                            PanelView.scaledImage(png, thumbnailHoverText(file), ROW_PREVIEW_WIDTH, ROW_PREVIEW_HEIGHT),
-                            ROW_PREVIEW_WIDTH,
-                            ROW_PREVIEW_HEIGHT);
-        }
-        final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
-        // A flat row plus a separator reads as one list; a bordered card plus a separator would
-        // draw two competing edges between neighbours.
-        final PanelView rowActions =
-                animation ? PanelView.row(pinControl(file)) : PanelView.row(pinControl(file), deleteControl(file));
-        return PanelView.flatCard(
-                file.id().value(),
+        return RecentProjectCardViewFactory.rowCardFor(
+                file,
+                layout.textScale(),
                 OPEN_ACTION_ID,
-                PanelView.spaceBetween(
-                        PanelView.leftRow(
-                                preview,
-                                // Natural height keeps the block at its text height, so the row centers
-                                // it against the taller thumbnail instead of pinning it to the top.
-                                PanelView.padded(
-                                        PanelView.column(
-                                                PanelView.text(file.displayName(), false, layout.textScale()),
-                                                PanelView.text(modified, true, layout.textScale())),
-                                        0,
-                                        ROW_TEXT_INSET,
-                                        0,
-                                        0)),
-                        rowActions));
+                localization,
+                previews,
+                this::pinControl,
+                this::deleteControl);
     }
 
-    /**
-     * Hover text of one thumbnail: the full project path, which tells apart two projects that share
-     * a display name.
-     *
-     * <p>The image node exposes this text as its hover tooltip. A recent entry whose file no longer
-     * exists on disk keeps its display name, because the host then reports no path.</p>
-     */
     static String thumbnailHoverText(final RecentFileSummary file) {
-        return file.path().filter(path -> !path.isBlank()).orElseGet(file::displayName);
+        return RecentProjectCardViewFactory.thumbnailHoverText(file);
     }
 
-    /** Identifies Cubism animation projects ({@code .can3}) by display name or path. */
     static boolean isAnimationProject(final RecentFileSummary file) {
-        if (file == null) {
-            return false;
-        }
-        if (file.displayName().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION)) {
-            return true;
-        }
-        return file.path()
-                .map(path -> path.toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION))
-                .orElse(false);
+        return RecentProjectCardViewFactory.isAnimationProject(file);
     }
 
-    /**
-     * Per-card pin/unpin control. The card id is the action source so the handler toggles the
-     * matching project's pin state without a separate lookup table.
-     */
     private PanelView pinControl(final RecentFileSummary file) {
         final boolean pinned = isPinned(file);
         final String iconName = pinned ? UNPIN_ICON_NAME : PIN_ICON_NAME;
-        final byte[] icon = icons.computeIfAbsent(iconName, this::loadIcon);
         final String tooltip = pinned
                 ? localization.text("board.unpin.action", "Unpin project")
                 : localization.text("board.pin.action", "Pin project");
-        return icon.length == 0
-                ? PanelView.button(file.id().value(), tooltip, PIN_ACTION_ID)
-                : PanelView.iconButton(file.id().value(), icon, tooltip, PIN_ACTION_ID);
+        return RecentProjectCardViewFactory.iconControl(
+                file.id().value(), iconName, PIN_ACTION_ID, tooltip, icons, logger);
     }
 
-    /**
-     * Per-card delete control. The card id is the action source, so the handler knows which
-     * preview to delete without a separate mapping.
-     */
     private PanelView deleteControl(final RecentFileSummary file) {
-        final byte[] icon = icons.computeIfAbsent(DELETE_ICON_NAME, this::loadIcon);
         final String tooltip = localization.text("board.delete.action", "Delete preview");
-        return icon.length == 0
-                ? PanelView.button(file.id().value(), tooltip, DELETE_ACTION_ID)
-                : PanelView.iconButton(file.id().value(), icon, tooltip, DELETE_ACTION_ID);
+        return RecentProjectCardViewFactory.iconControl(
+                file.id().value(), DELETE_ICON_NAME, DELETE_ACTION_ID, tooltip, icons, logger);
     }
 
-    /** Icon-only layout control; falls back to a text button if the bundled mask is missing. */
     private PanelView layoutControl() {
-        final byte[] icon = icons.computeIfAbsent(LAYOUT_ICON_NAME, this::loadIcon);
-        final String tooltip = layout.buttonLabel(localization);
-        return icon.length == 0
-                ? PanelView.button(LAYOUT_ACTION_ID, tooltip, LAYOUT_ACTION_ID)
-                : PanelView.iconButton(LAYOUT_ACTION_ID, icon, tooltip, LAYOUT_ACTION_ID);
+        return RecentProjectCardViewFactory.iconControl(
+                LAYOUT_ACTION_ID, LAYOUT_ICON_NAME, LAYOUT_ACTION_ID, layout.buttonLabel(localization), icons, logger);
     }
 
-    /**
-     * Header controls: search and type filters, then one icon-only button per create action the host
-     * currently admits, and the layout control. A control the host cannot dispatch is omitted, so
-     * the header never offers an action that would only log a warning.
-     */
     private PanelView headerControls() {
-        final List<PanelView> controls = new ArrayList<>();
-        controls.add(PanelView.centered(
-                PanelView.searchInput(
-                        SEARCH_ACTION_ID,
-                        localization.text("board.filter.search.label", "Search"),
-                        searchQuery,
-                        SEARCH_ACTION_ID),
+        return RecentProjectCardViewFactory.headerControls(
+                localization,
+                SEARCH_ACTION_ID,
+                searchQuery,
                 FILTER_SEARCH_WIDTH,
-                HEADER_CONTROL_HEIGHT));
-        controls.add(PanelView.centered(
-                PanelView.select(
-                        TYPE_FILTER_ACTION_ID,
-                        localization.text("board.filter.type.label", "Type"),
-                        typeFilterOptions(),
-                        typeFilter.value(),
-                        TYPE_FILTER_ACTION_ID),
+                TYPE_FILTER_ACTION_ID,
+                typeFilter.value(),
                 FILTER_TYPE_WIDTH,
-                HEADER_CONTROL_HEIGHT));
-        if (canCreateNewProject()) {
-            controls.add(iconControl(
-                    CREATE_ICON_NAME, CREATE_ACTION_ID, localization.text("board.create", "Create New Project")));
-        }
-        if (canCreateAnimationProject()) {
-            controls.add(iconControl(
-                    CREATE_ANIMATION_ICON_NAME,
-                    CREATE_ANIMATION_ACTION_ID,
-                    localization.text("board.createAnimation", "Create New Animation Project")));
-        }
-        controls.add(layoutControl());
-        return PanelView.row(controls.toArray(PanelView[]::new));
-    }
-
-    /** One icon-only header control; falls back to a text button if the bundled mask is missing. */
-    private PanelView iconControl(final String iconName, final String actionId, final String tooltip) {
-        final byte[] icon = icons.computeIfAbsent(iconName, this::loadIcon);
-        return icon.length == 0
-                ? PanelView.button(actionId, tooltip, actionId)
-                : PanelView.iconButton(actionId, icon, tooltip, actionId);
-    }
-
-    private byte[] loadIcon(final String name) {
-        final String path = "/icons/lucide/" + name + ".png";
-        try (InputStream stream = RecentProjectBoardPlugin.class.getResourceAsStream(path)) {
-            if (stream == null) {
-                logger.warn("Recent project board icon is missing: " + path);
-                return new byte[0];
-            }
-            return stream.readAllBytes();
-        } catch (IOException failure) {
-            logger.warn("Recent project board icon could not be read: " + name);
-            return new byte[0];
-        }
+                HEADER_CONTROL_HEIGHT,
+                canCreateNewProject(),
+                CREATE_ICON_NAME,
+                CREATE_ACTION_ID,
+                canCreateAnimationProject(),
+                CREATE_ANIMATION_ICON_NAME,
+                CREATE_ANIMATION_ACTION_ID,
+                layoutControl(),
+                icons,
+                logger);
     }
 
     /** Board layouts in order of increasing projects per row. */
