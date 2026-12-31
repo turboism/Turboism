@@ -1,5 +1,6 @@
 package dev.turboism.ui;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
@@ -41,7 +42,7 @@ public final class RuntimeErrorDialogs {
         if (GraphicsEnvironment.isHeadless()) {
             return;
         }
-        SwingUtilities.invokeLater(() -> show(title, message));
+        EdtDispatch.postDeferred("runtime-error-dialogs", () -> show(title, message));
     }
 
     private static void show(final String title, final String message) {

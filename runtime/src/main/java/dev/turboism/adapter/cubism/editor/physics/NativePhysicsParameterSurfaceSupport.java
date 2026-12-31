@@ -13,6 +13,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
@@ -476,7 +477,7 @@ final class NativePhysicsParameterSurfaceSupport {
                 return;
             }
             if (refreshPending.compareAndSet(false, true)) {
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("native-physics-parameter-surface-support", () -> {
                     refreshPending.set(false);
                     onRefresh.run();
                 });

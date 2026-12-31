@@ -23,7 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JComponent;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /** Exact-version mesh-toolbar operations restricted to verified aliases. */
@@ -143,7 +142,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         // same comparison only re-read the identical value four times a second.
         final PropertyChangeListener lafListener = event -> {
             if (!"lookAndFeel".equals(event.getPropertyName())) return;
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("verified-mesh-toolbar-host-operations", () -> {
                 if (closed.get()) return;
                 // The injected host keeps a resolved background, so it repaints on every theme
                 // change even while the light/dark verdict itself stays the same.

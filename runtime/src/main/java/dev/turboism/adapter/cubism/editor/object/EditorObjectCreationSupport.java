@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -938,7 +939,7 @@ abstract class EditorObjectCreationSupport extends EditorObjectHierarchyLowLevel
         if (java.awt.GraphicsEnvironment.isHeadless()) {
             return;
         }
-        javax.swing.SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("editor-object-creation-support", () -> {
             try {
                 final List<Object> guids = new java.util.ArrayList<>(2);
                 final Object childGuid =

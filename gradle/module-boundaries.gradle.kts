@@ -628,6 +628,7 @@ private fun checkSourceFile(
         JavaSourceScan.hostUiTraversal(source).forEach(state::reject)
     }
     if (runRuntimeBoundaries) {
+        JavaSourceScan.rawEdtDispatchCalls(source).forEach(state::reject)
         val relative = runtimeSourceRelativePath(root, file)
         if (relative.isNotEmpty()) {
             SubPackageRuleEvaluator.checkRuntimePackageBoundaries(

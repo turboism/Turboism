@@ -447,7 +447,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             return;
         }
         if (themeRefreshPending.compareAndSet(false, true)) {
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("native-physics-parameter-panel-surface", () -> {
                 themeRefreshPending.set(false);
                 if (closed) {
                     return;

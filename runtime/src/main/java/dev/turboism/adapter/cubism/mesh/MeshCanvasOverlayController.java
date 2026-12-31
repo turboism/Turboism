@@ -290,7 +290,7 @@ final class MeshCanvasOverlayController {
             // number of times on the event queue instead of leaving a zero-sized overlay behind.
             if (positionRetries < MAX_POSITION_RETRIES) {
                 positionRetries++;
-                SwingUtilities.invokeLater(this::positionOverlay);
+                EdtDispatch.postDeferred("mesh-canvas-overlay-controller", this::positionOverlay);
             }
             return;
         }

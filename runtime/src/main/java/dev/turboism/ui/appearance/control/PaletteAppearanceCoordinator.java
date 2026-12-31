@@ -10,6 +10,7 @@ import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.appearance.PaletteEntryState;
 import dev.turboism.sdk.ui.appearance.UiColor;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -244,7 +245,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     private void scheduleChangeNotification() {
         if (changeListenerCount.get() == 0) return;
         if (!changeNotificationPending.compareAndSet(false, true)) return;
-        javax.swing.SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("palette-appearance-coordinator", () -> {
             changeNotificationPending.set(false);
             if (!closed) notifyChange();
         });

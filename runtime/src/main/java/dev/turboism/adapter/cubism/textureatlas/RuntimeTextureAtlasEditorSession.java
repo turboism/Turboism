@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Window;
 import java.awt.event.HierarchyEvent;
@@ -54,9 +55,8 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 
 /**
- * Framework capability over the active native texture-atlas editor view.
- * Every operation uses one generation-bound resolver/view snapshot supplied by
- * {@link RuntimeTextureAtlasEditorUi}.
+ * Framework capability over the active native texture-atlas editor view; every operation uses one
+ * generation-bound resolver/view snapshot supplied by {@link RuntimeTextureAtlasEditorUi}.
  */
 public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEditorSession, AutoCloseable {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
@@ -181,7 +181,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             if (item != null && item.isEnabled()) {
                 triggered.set(true);
                 // Post doClick asynchronously so a modal Texture Atlas dialog does not block the caller.
-                SwingUtilities.invokeLater(() -> item.doClick(0));
+                EdtDispatch.postDeferred("runtime-texture-atlas-editor-session", () -> item.doClick(0));
             }
         };
         if (SwingUtilities.isEventDispatchThread()) {
@@ -646,13 +646,13 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             // Hiding the modal dialog directly exits with confirmed=false and avoids blocking
             // on a native discard-changes confirmation popup.
             triggered.set(true);
-            SwingUtilities.invokeLater(() -> window.setVisible(false));
+            EdtDispatch.postDeferred("runtime-texture-atlas-editor-session", () -> window.setVisible(false));
             return;
         }
         final AbstractButton button = findDialogButton(window, true);
         if (button != null && button.isEnabled()) {
             triggered.set(true);
-            SwingUtilities.invokeLater(button::doClick);
+            EdtDispatch.postDeferred("runtime-texture-atlas-editor-session", button::doClick);
         }
     }
 
