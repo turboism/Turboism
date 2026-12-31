@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 하단 상태 표시줄에 에디터 세션 시간과 현재 활성 프�
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.project-work-time` |
 | 카테고리 | `workflow` |
 | 태그 | time, project, status-bar |
@@ -106,6 +106,10 @@ Cubism 하단 상태 표시줄에 에디터 세션 시간과 현재 활성 프�
 | 누적 시간이 예상보다 약간 적음 | 첫 번째 샘플은 기준선 설정에 사용되므로 첫 1초는 소급 집계되지 않습니다. |
 
 ## 변경 이력
+
+### 0.68.6
+
+- 다국어 README를 동기화하여 `ProjectWorkTimeChangedEvent` 기반 이벤트 드리븐 상태 표시줄 갱신 및 런타임 추적기 측정 정밀도 설명을 반영했습니다.
 
 ### 0.68.5
 

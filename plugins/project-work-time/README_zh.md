@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.project-work-time` |
 | 分类 | `workflow` |
 | 标签 | time, project, status-bar |
@@ -106,6 +106,10 @@ interface: swing
 | 累计时间略低于预期 | 首次采样用于建立基线，第一秒的前台时间不会被回溯计入。 |
 
 ## 更新日志
+
+### 0.68.6
+
+- 同步多语言 README，明确基于 `ProjectWorkTimeChangedEvent` 的事件驱动状态栏更新与运行时追踪器事件精度说明。
 
 ### 0.68.5
 

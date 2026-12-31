@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism の下部ステータスバーに、エディタのセッション時間�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.project-work-time` |
 | カテゴリ | `workflow` |
 | タグ | time, project, status-bar |
@@ -106,6 +106,10 @@ Cubism の下部ステータスバーに、エディタのセッション時間�
 | 累計が期待よりわずかに少ない | 初回サンプルは基準点確立に使われるため、最初の 1 秒は遡って加算されません。 |
 
 ## 変更履歴
+
+### 0.68.6
+
+- 多言語 README を同期し、`ProjectWorkTimeChangedEvent` によるイベント駆動ステータスバー更新とランタイムトラッカー計測粒度の説明を反映しました。
 
 ### 0.68.5
 
