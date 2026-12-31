@@ -20,6 +20,7 @@ import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -64,7 +65,11 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
             Pattern.compile("(?i)\\b(?:token|secret|password)\\s*[:=]\\s*[A-Za-z0-9._~+/=-]+");
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.cubism-log";
+    static final String PLUGIN_LISTENER_OPERATION_ID = "cubism.log.observe";
     private final List<ListenerBinding> listenerBindings = new CopyOnWriteArrayList<>();
+    private final Object filterLock = new Object();
+    private final LinkedHashMap<PluginEventOwnerKey, LogFilter> pluginFilterOverrides = new LinkedHashMap<>();
+    private LogFilter baseFilter = LogFilter.all();
     private final AtomicReference<LogFilter> filter = new AtomicReference<>(LogFilter.all());
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ThreadLocal<Boolean> forwardingHostError = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -147,6 +152,9 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
 
     private record LogEntryEvent(LogEntry entry) implements EventBus.TurboismEvent {}
 
+    private record RedactedPluginLogEntryEvent(CubismLogServiceHost source, LogEntry entry)
+            implements EventBus.TurboismEvent {}
+
     private record ListenerBinding(Consumer<LogEntry> listener, Registration registration) {}
 
     /** Creates a new {@code CubismLogServiceHost} instance. */
@@ -212,6 +220,18 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
         for (Registration previous : previousRegistrations) {
             previous.close();
+        }
+    }
+
+    /**
+     * Returns the attached session event broker, or {@code null} when this host is still using its
+     * standalone synchronous fallback broker.
+     *
+     * @return the attached session event broker, or {@code null}
+     */
+    public RuntimeEventBroker attachedEventBroker() {
+        synchronized (eventLock) {
+            return eventBroker;
         }
     }
 
@@ -455,6 +475,65 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         };
     }
 
+    /**
+     * Registers a plugin-owned log listener directly on the active {@link RuntimeEventBroker}
+     * under {@code owner}. Delivered {@link LogEntry} messages are redacted and length-bounded
+     * consistently with {@link CubismLogBatchEvent} and dispatched asynchronously in {@code owner}'s
+     * broker mailbox under {@code cubism.log.observe}. No strong reference to {@code listener} is
+     * retained by this host.
+     *
+     * @param owner plugin event owner key
+     * @param listener plugin callback receiving redacted log entries
+     * @return registration handle detaching the broker subscription when closed
+     */
+    public Registration subscribe(final PluginEventOwnerKey owner, final Consumer<LogEntry> listener) {
+        final RuntimeEventBroker broker;
+        synchronized (eventLock) {
+            if (closed.get() || subscriptionBroker == null) {
+                Objects.requireNonNull(owner, "owner");
+                Objects.requireNonNull(listener, "listener");
+                return () -> {};
+            }
+            broker = subscriptionBroker;
+        }
+        return subscribe(broker, owner, listener);
+    }
+
+    /**
+     * Registers a plugin-owned log listener directly on {@code broker} under {@code owner}.
+     * Delivered {@link LogEntry} messages are redacted and length-bounded consistently with
+     * {@link CubismLogBatchEvent} and dispatched asynchronously in {@code owner}'s broker mailbox
+     * under {@code cubism.log.observe}. No strong reference to {@code listener} is retained by
+     * this host.
+     *
+     * @param broker target runtime event broker owning {@code owner}
+     * @param owner plugin event owner key
+     * @param listener plugin callback receiving redacted log entries
+     * @return registration handle detaching the broker subscription when closed
+     */
+    public Registration subscribe(
+            final RuntimeEventBroker broker, final PluginEventOwnerKey owner, final Consumer<LogEntry> listener) {
+        final RuntimeEventBroker targetBroker = Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey ownerKey = Objects.requireNonNull(owner, "owner");
+        final Consumer<LogEntry> target = Objects.requireNonNull(listener, "listener");
+        if (closed.get()) {
+            return () -> {};
+        }
+        // Plugin-owned subscriptions are held solely by the broker's subscription registry so
+        // closing either the returned Registration (via DisposableScope) or the broker Owner
+        // releases all strong references to the plugin listener immediately.
+        return targetBroker.subscribeInternal(
+                ownerKey,
+                RedactedPluginLogEntryEvent.class,
+                EventPriority.NORMAL,
+                PLUGIN_LISTENER_OPERATION_ID,
+                event -> {
+                    if (event.source() == this) {
+                        target.accept(event.entry());
+                    }
+                });
+    }
+
     private ListenerBinding bindListenerLocked(final Consumer<LogEntry> listener) {
         final Registration registration = subscriptionBroker.subscribeInternal(
                 internalOwner, LogEntryEvent.class, EventPriority.NORMAL, event -> {
@@ -469,7 +548,49 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
 
     @Override
     public void setFilter(final LogFilter filter) {
-        this.filter.set(Objects.requireNonNull(filter, "filter"));
+        final LogFilter target = Objects.requireNonNull(filter, "filter");
+        synchronized (filterLock) {
+            baseFilter = target;
+            pluginFilterOverrides.clear();
+            this.filter.set(target);
+        }
+    }
+
+    /**
+     * Applies a plugin-owned pre-render filter override that can be restored via
+     * {@link #clearPluginFilter(PluginEventOwnerKey)} when the plugin scope closes.
+     *
+     * @param owner plugin event owner key applying the filter
+     * @param filter pre-render filter to apply
+     */
+    public void setPluginFilter(final PluginEventOwnerKey owner, final LogFilter filter) {
+        final PluginEventOwnerKey ownerKey = Objects.requireNonNull(owner, "owner");
+        final LogFilter target = Objects.requireNonNull(filter, "filter");
+        synchronized (filterLock) {
+            pluginFilterOverrides.remove(ownerKey);
+            pluginFilterOverrides.put(ownerKey, target);
+            this.filter.set(target);
+        }
+    }
+
+    /**
+     * Removes any pre-render filter override previously applied by {@code owner} and restores
+     * either the most recent remaining plugin override or the host's base filter.
+     *
+     * @param owner plugin event owner key whose filter override should be cleared
+     */
+    public void clearPluginFilter(final PluginEventOwnerKey owner) {
+        final PluginEventOwnerKey ownerKey = Objects.requireNonNull(owner, "owner");
+        synchronized (filterLock) {
+            if (pluginFilterOverrides.remove(ownerKey) == null) {
+                return;
+            }
+            LogFilter effective = baseFilter;
+            for (final LogFilter override : pluginFilterOverrides.values()) {
+                effective = override;
+            }
+            this.filter.set(effective);
+        }
     }
 
     @Override
@@ -498,6 +619,11 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
         if (broker != null) {
             broker.publishRuntimeSync(new LogEntryEvent(entry));
+            if (broker.hasExactObserversFor(RedactedPluginLogEntryEvent.class)) {
+                final LogEntry redactedEntry =
+                        new LogEntry(entry.level(), redactAndBound(entry.message()), entry.timestampNanos());
+                broker.publishRuntime(new RedactedPluginLogEntryEvent(this, redactedEntry));
+            }
         }
     }
 
