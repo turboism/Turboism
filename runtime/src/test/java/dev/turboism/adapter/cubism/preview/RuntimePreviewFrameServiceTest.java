@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -21,13 +22,19 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -441,8 +448,146 @@ class RuntimePreviewFrameServiceTest {
         }
     }
 
+    @Test
+    void continuousCapturesReuseSingleReaderAndDisposeOnDrawableSwitchDisplayabilityLossAndClose() throws Exception {
+        final AtomicInteger opens = new AtomicInteger();
+        final AtomicInteger disposes = new AtomicInteger();
+        final AtomicInteger rawReads = new AtomicInteger();
+        final AtomicReference<CountDownLatch> disposeLatch = new AtomicReference<>(new CountDownLatch(1));
+
+        final RuntimePreviewSurfaceRegistry.CaptureSessionFactory factory =
+                (panel, wrapper, drawable) -> new RuntimePreviewSurfaceRegistry.CaptureSession() {
+                    private final AtomicBoolean closed = new AtomicBoolean();
+
+                    {
+                        opens.incrementAndGet();
+                    }
+
+                    @Override
+                    public Object drawable() {
+                        return drawable;
+                    }
+
+                    @Override
+                    public BufferedImage capture() {
+                        return new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+                    }
+
+                    @Override
+                    public PreviewRawFrame captureRaw() {
+                        rawReads.incrementAndGet();
+                        return new PreviewRawFrame(2, 2, PreviewRawFrame.PixelFormat.RGB, new byte[2 * 2 * 3]);
+                    }
+
+                    @Override
+                    public void close() {
+                        if (closed.compareAndSet(false, true)) {
+                            disposes.incrementAndGet();
+                            disposeLatch.get().countDown();
+                        }
+                    }
+                };
+
+        final AtomicBoolean displayable = new AtomicBoolean(true);
+        final JPanel surface = new JPanel(new BorderLayout()) {
+            @Override
+            public boolean isDisplayable() {
+                return displayable.get();
+            }
+        };
+        surface.setSize(320, 240);
+        final MutableDrawablePanel panel = new MutableDrawablePanel(surface, new Object());
+
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> true, factory)) {
+            final RuntimePreviewFrameService service =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), new DisposableScope());
+            registry.register(panel);
+            flushEdt();
+            final PreviewFrameSource source = service.focused().orElseThrow();
+
+            // 1. Multiple consecutive raw captures reuse the exact same reader (1 open, 0 disposes).
+            for (int i = 0; i < 4; i++) {
+                final PreviewRawFrame frame =
+                        source.captureRaw().toCompletableFuture().get(10, TimeUnit.SECONDS);
+                assertEquals(2, frame.width());
+                assertEquals(2, frame.height());
+            }
+            assertEquals(1, opens.get(), "consecutive frames on same surface must reuse one reader");
+            assertEquals(0, disposes.get(), "reader must stay open across consecutive frames");
+            assertEquals(4, rawReads.get());
+
+            // 2. Switching the underlying GLAutoDrawable immediately disposes the old reader and opens a new one.
+            panel.setDrawable(new Object());
+            final PreviewRawFrame afterSwitch =
+                    source.captureRaw().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(2, afterSwitch.width());
+            assertEquals(2, opens.get(), "new GLAutoDrawable must open a new reader");
+            assertEquals(1, disposes.get(), "switching GLAutoDrawable must immediately dispose the old reader");
+
+            // 3. Swing HierarchyEvent (DISPLAYABILITY_CHANGED -> false) triggers event-driven disposal.
+            final CountDownLatch hierarchyDispose = new CountDownLatch(1);
+            disposeLatch.set(hierarchyDispose);
+            displayable.set(false);
+            SwingUtilities.invokeAndWait(() -> {
+                final HierarchyEvent event = new HierarchyEvent(
+                        surface,
+                        HierarchyEvent.HIERARCHY_CHANGED,
+                        surface,
+                        null,
+                        HierarchyEvent.DISPLAYABILITY_CHANGED);
+                for (HierarchyListener listener : surface.getHierarchyListeners()) {
+                    listener.hierarchyChanged(event);
+                }
+            });
+            assertTrue(
+                    hierarchyDispose.await(5, TimeUnit.SECONDS),
+                    "non-displayable HierarchyEvent must dispose cached reader immediately");
+            assertEquals(2, disposes.get());
+
+            final ExecutionException closedFailure = assertThrows(
+                    ExecutionException.class,
+                    () -> source.captureRaw().toCompletableFuture().get(5, TimeUnit.SECONDS));
+            assertTrue(closedFailure.getCause() instanceof PreviewFrameSourceClosedException);
+
+            // 4. Re-enabling displayability and closing registry disposes active reader on registry.close().
+            displayable.set(true);
+            source.captureRaw().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(3, opens.get());
+            assertEquals(2, disposes.get());
+        }
+        assertEquals(3, disposes.get(), "registry.close() must dispose every active reader");
+    }
+
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {});
+    }
+
+    /** Host preview panel stub whose GLAutoDrawable reference can be swapped deterministically. */
+    static final class MutableDrawablePanel {
+        private final JPanel surface;
+        private volatile Object drawable;
+
+        private MutableDrawablePanel(final JPanel surface, final Object drawable) {
+            this.surface = surface;
+            this.drawable = drawable;
+        }
+
+        void setDrawable(final Object next) {
+            this.drawable = next;
+        }
+
+        public JPanel getJComponent() {
+            return surface;
+        }
+
+        public Object getViewPanel() {
+            final Object current = drawable;
+            return new Object() {
+                public Object getRaw_glJPanel() {
+                    return current;
+                }
+            };
+        }
     }
 
     /** A host preview panel: the registry only ever asks it for its component and its GL view. */

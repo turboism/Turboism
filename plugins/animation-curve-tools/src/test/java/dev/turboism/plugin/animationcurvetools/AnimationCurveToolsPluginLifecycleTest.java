@@ -395,6 +395,67 @@ final class AnimationCurveToolsPluginLifecycleTest {
         plugin.shutdown();
     }
 
+    @Test
+    void noActiveSceneDialogUsesThemedWindowFactoryAndBindsOwner() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires Xvfb display");
+
+        final Properties enBundle = loadBundle("en");
+        final PluginContext context = fakePluginContext(
+                (id, action) -> () -> {},
+                contribution -> () -> {},
+                new UiScheduler() {
+                    @Override
+                    public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable task) {
+                        return () -> {};
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                            final Runnable task, final Duration delay) {
+                        return () -> {};
+                    }
+
+                    @Override
+                    public boolean runUiTeardown(final Runnable task, final Duration timeout) {
+                        return true;
+                    }
+                },
+                fakeCubismFacade(new AtomicReference<>()),
+                enBundle);
+
+        final AnimationCurveToolsPlugin plugin = new AnimationCurveToolsPlugin();
+        plugin.init(context);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final javax.swing.JFrame fakeEditor = new javax.swing.JFrame("Live2D Cubism Editor 5.3");
+            fakeEditor.setSize(320, 200);
+            fakeEditor.setVisible(true);
+            try {
+                final javax.swing.JDialog defaultOwnerDialog = plugin.createNoActiveSceneDialog(null);
+                assertNotNull(defaultOwnerDialog);
+                try {
+                    assertTrue(defaultOwnerDialog.isModal());
+                    assertSame(fakeEditor, defaultOwnerDialog.getOwner());
+                    assertEquals(enBundle.getProperty("workbench.dialog.title"), defaultOwnerDialog.getTitle());
+                } finally {
+                    defaultOwnerDialog.dispose();
+                }
+
+                final javax.swing.JDialog explicitOwnerDialog = plugin.createNoActiveSceneDialog(fakeEditor);
+                assertNotNull(explicitOwnerDialog);
+                try {
+                    assertTrue(explicitOwnerDialog.isModal());
+                    assertSame(fakeEditor, explicitOwnerDialog.getOwner());
+                } finally {
+                    explicitOwnerDialog.dispose();
+                }
+            } finally {
+                fakeEditor.dispose();
+            }
+        });
+        plugin.shutdown();
+    }
+
     private static void captureIfRequested(
             final AnimationCurveWorkbenchDialog dialog, final String captureDir, final String filename) {
         if (captureDir == null || captureDir.isBlank()) {
