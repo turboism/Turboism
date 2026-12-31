@@ -44315,7 +44315,7 @@
     "op": "read",
     "familyTool": "turboism.family.parameter_controller",
     "title": "Read Parameter Controllers",
-    "description": "Reads Cubism 5.2+ Animation Parameter Controllers (Single-point and Direction) on Cubism 5.2.00–5.3.05, optionally exports .paramctrl3.json and calculation order headlessly, and returns a fresh state token for turboism.parameter_controller.apply.",
+    "description": "Reads Cubism 5.2+ Animation Parameter Controllers (Single-point and Direction) on Cubism 5.2.00–5.3.05, optionally exports .paramctrl3.json, reads calculation order, or queries non-destructive PreviewSceneCache frame/range status headlessly, and returns a fresh state token for turboism.parameter_controller.apply.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling" ],
@@ -44328,6 +44328,26 @@
       "name": "includeJson",
       "type": "boolean",
       "required": false,
+      "description": ""
+    }, {
+      "name": "previewCacheFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "previewCacheRange",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "previewCacheRange.endFrame",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "previewCacheRange.startFrame",
+      "type": "integer",
+      "required": true,
       "description": ""
     } ],
     "outputFields": [ {
@@ -44466,6 +44486,11 @@
       "required": false,
       "description": ""
     }, {
+      "name": "hasPreviewCacheForFrame",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "json",
       "type": "string",
       "required": false,
@@ -44561,6 +44586,11 @@
       "required": true,
       "description": ""
     }, {
+      "name": "previewCachedFrameCount",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "state",
       "type": "object",
       "required": false,
@@ -44604,6 +44634,25 @@
         },
         "includeJson": {
           "type": "boolean"
+        },
+        "previewCacheFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "previewCacheRange": {
+          "additionalProperties": false,
+          "properties": {
+            "endFrame": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "startFrame": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "endFrame", "startFrame" ],
+          "type": "object"
         }
       },
       "required": [ ],
@@ -44747,6 +44796,9 @@
         "error": {
           "type": "string"
         },
+        "hasPreviewCacheForFrame": {
+          "type": "boolean"
+        },
         "json": {
           "type": "string"
         },
@@ -44828,6 +44880,10 @@
           },
           "type": "array"
         },
+        "previewCachedFrameCount": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "state": {
           "additionalProperties": false,
           "properties": {
@@ -44884,8 +44940,8 @@
     "domain": "parameter_controller",
     "op": "apply",
     "familyTool": "turboism.family.parameter_controller",
-    "title": "Mutate, Reorder, Import, or Preview-Bake Parameter Controllers",
-    "description": "Creates, updates, removes, converts/splits/reverses line controllers, reorders calculation groups, or headlessly imports (.paramctrl3.json) Cubism 5.2+ Animation Parameter Controllers on Cubism 5.2.00–5.3.05 with native Undo admission (joining active turboism.transaction.execute envelopes), or runs standalone timeline preview_bake (not modeling-transaction eligible). Requires a fresh expectedState token from turboism.parameter_controller.read.",
+    "title": "Mutate, Reorder, Import, Bake, or Manage Preview Cache for Parameter Controllers",
+    "description": "Creates, updates, removes, converts/splits/reverses line controllers, reorders calculation groups, or headlessly imports (.paramctrl3.json) Cubism 5.2+ Animation Parameter Controllers on Cubism 5.2.00–5.3.05 with native Undo admission (joining active turboism.transaction.execute envelopes), runs standalone synchronous headless permanent bake (with optional headControllerGuids filtering; not modeling-transaction eligible), or refreshes/clears the non-destructive PreviewSceneCache. Requires a fresh expectedState token from turboism.parameter_controller.read.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling" ],
@@ -44953,6 +45009,11 @@
       "name": "expectedState.modelId",
       "type": "string",
       "required": true,
+      "description": ""
+    }, {
+      "name": "headControllerGuids",
+      "type": "array",
+      "required": false,
       "description": ""
     }, {
       "name": "json",
@@ -45266,6 +45327,26 @@
       "description": ""
     } ],
     "outputFields": [ {
+      "name": "bake",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "bake.bakedGroupCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "bake.bakedHeadControllerGuids",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "bake.succeeded",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
       "name": "calculationOrder",
       "type": "array",
       "required": false,
@@ -45536,6 +45617,16 @@
       "required": true,
       "description": ""
     }, {
+      "name": "previewCacheCleared",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "previewCacheRefreshed",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "readbackUnavailable",
       "type": "boolean",
       "required": false,
@@ -45655,6 +45746,14 @@
           "required": [ "documentId", "historyDocumentBinding", "historyGeneration", "historyManagerBinding", "historyRevision", "modelId" ],
           "type": "object"
         },
+        "headControllerGuids": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
         "json": {
           "maxLength": 2097152,
           "minLength": 1,
@@ -45675,7 +45774,7 @@
           "type": "string"
         },
         "operation": {
-          "enum": [ "upsert_controller", "remove_controller", "import_json", "convert_to_line", "split_line", "reverse_line_direction", "set_calculation_order", "preview_bake", "upsert_point", "move_point", "remove_point" ],
+          "enum": [ "upsert_controller", "remove_controller", "import_json", "convert_to_line", "split_line", "reverse_line_direction", "set_calculation_order", "bake", "preview_bake", "refresh_preview_cache", "clear_preview_cache", "upsert_point", "move_point", "remove_point" ],
           "type": "string"
         },
         "point": {
@@ -45940,6 +46039,28 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "bake": {
+          "additionalProperties": false,
+          "properties": {
+            "bakedGroupCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "bakedHeadControllerGuids": {
+              "items": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "succeeded": {
+              "type": "boolean"
+            }
+          },
+          "required": [ "bakedGroupCount", "bakedHeadControllerGuids", "succeeded" ],
+          "type": "object"
+        },
         "calculationOrder": {
           "items": {
             "additionalProperties": false,
@@ -46100,7 +46221,7 @@
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "upsert_controller", "remove_controller", "import_json", "convert_to_line", "split_line", "reverse_line_direction", "set_calculation_order", "preview_bake", "upsert_point", "move_point", "remove_point" ],
+          "enum": [ "upsert_controller", "remove_controller", "import_json", "convert_to_line", "split_line", "reverse_line_direction", "set_calculation_order", "bake", "preview_bake", "refresh_preview_cache", "clear_preview_cache", "upsert_point", "move_point", "remove_point" ],
           "type": "string"
         },
         "pointCount": {
@@ -46201,6 +46322,12 @@
           },
           "required": [ "bakedGroupCount", "bakedHeadControllerGuids", "succeeded" ],
           "type": "object"
+        },
+        "previewCacheCleared": {
+          "type": "boolean"
+        },
+        "previewCacheRefreshed": {
+          "type": "boolean"
         },
         "readbackUnavailable": {
           "type": "boolean"

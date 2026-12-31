@@ -218,9 +218,9 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     }
 
     @Override
-    public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers() {
         core.requireParameterControllerWriteAuthorization();
-        return NativeParameterControllerBridge.previewBakeForScene(
+        return NativeParameterControllerBridge.bakeForScene(
                 core.resolver,
                 core.sceneDocumentGuard(fileContent, sceneSource),
                 core.authoringCoordinator(),
@@ -228,7 +228,72 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
                 core.identity(),
                 sceneSource,
                 core.model(),
+                null,
                 () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
+    }
+
+    @Override
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers(
+            final java.util.Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        core.requireParameterControllerWriteAuthorization();
+        return NativeParameterControllerBridge.bakeForScene(
+                core.resolver,
+                core.sceneDocumentGuard(fileContent, sceneSource),
+                core.authoringCoordinator(),
+                core.sceneParameterControllerRuntime(fileContent, sceneSource),
+                core.identity(),
+                sceneSource,
+                core.model(),
+                headControllerGuids,
+                () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+        return bakeParameterControllers();
+    }
+
+    @Override
+    public boolean hasParameterControllerPreviewCacheForFrame(final int frame) {
+        return EditorHostThread.dispatch("Cubism animation scene preview cache read", () -> {
+            core.requireParameterControllerReadAuthorization();
+            core.requireCurrent();
+            return NativeParameterControllerBridge.hasPreviewCacheForFrameForScene(core.resolver, sceneSource, frame);
+        });
+    }
+
+    @Override
+    public int countParameterControllerPreviewCachedFrames(final int startFrame, final int endFrame) {
+        return EditorHostThread.dispatch("Cubism animation scene preview cache read", () -> {
+            core.requireParameterControllerReadAuthorization();
+            core.requireCurrent();
+            return NativeParameterControllerBridge.countPreviewCachedFramesForScene(
+                    core.resolver, sceneSource, startFrame, endFrame);
+        });
+    }
+
+    @Override
+    public boolean refreshParameterControllerPreviewCache() {
+        core.requireParameterControllerWriteAuthorization();
+        return NativeParameterControllerBridge.refreshPreviewCacheForScene(
+                core.resolver,
+                core.sceneDocumentGuard(fileContent, sceneSource),
+                core.identity(),
+                sceneSource,
+                core.model());
+    }
+
+    @Override
+    public void clearParameterControllerPreviewCache() {
+        core.requireParameterControllerWriteAuthorization();
+        NativeParameterControllerBridge.clearPreviewCacheForScene(
+                core.resolver,
+                core.sceneDocumentGuard(fileContent, sceneSource),
+                core.identity(),
+                sceneSource,
+                core.model());
     }
 
     private static void collectProjectedParamCtrlTracks(

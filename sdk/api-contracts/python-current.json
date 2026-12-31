@@ -62770,6 +62770,27 @@
                 "return_annotation": "Color"
               }
             ],
+            "bake_parameter_controllers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "head_controller_guids"
+                  }
+                ],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
+              }
+            ],
             "bezier_restricted": [
               {
                 "is_async": false,
@@ -62803,6 +62824,35 @@
                   }
                 ],
                 "return_annotation": "AnimationTemplate"
+              }
+            ],
+            "clear_parameter_controller_preview_cache": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "count_parameter_controller_preview_cached_frames": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "int"
               }
             ],
             "current": [
@@ -62915,6 +62965,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "has_parameter_controller_preview_cache_for_frame": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "bool"
               }
             ],
             "height": [
@@ -63051,10 +63116,24 @@
             ],
             "preview_bake_parameter_controllers": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "AnimationScene.preview_bake_parameter_controllers is deprecated since 0.70.20. Use `bakeParameterControllers()` or `bakeParameterControllers(Collection)` for permanent timeline baking, or `refreshParameterControllerPreviewCache()` for non-destructive preview caching.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "ParameterControllers.PreviewBakeResult"
+              }
+            ],
+            "refresh_parameter_controller_preview_cache": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "remove_marker": [
@@ -82790,12 +82869,41 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "bake": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "head_controller_guids"
+                  }
+                ],
+                "return_annotation": "ParameterControllers.PreviewBakeResult"
+              }
+            ],
             "calculation_order": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ParameterControllers.CalculationOrderEntry]"
+              }
+            ],
+            "clear_preview_cache": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
               }
             ],
             "controllers": [
@@ -82827,12 +82935,48 @@
                 "return_annotation": "str"
               }
             ],
+            "count_preview_cached_frames": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
             "export_json": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "has_preview_cache_for_frame": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "bool"
               }
             ],
             "import_json": [
@@ -82881,10 +83025,24 @@
             ],
             "preview_bake": [
               {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "ParameterControllers.preview_bake is deprecated since 0.70.20. Use `bake()` or `bake(Collection)` for explicit permanent timeline baking, or `refreshPreviewCache()` for non-destructive preview caching.",
+                  "since": "0.70.20"
+                },
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "ParameterControllers.PreviewBakeResult"
+              }
+            ],
+            "refresh_preview_cache": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "remove_controller": [

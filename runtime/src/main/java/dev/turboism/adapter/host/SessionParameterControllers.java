@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
@@ -102,7 +103,39 @@ final class SessionParameterControllers implements ParameterControllers {
     }
 
     @Override
+    public PreviewBakeResult bake() {
+        return host.guarded(generation, delegate::bake);
+    }
+
+    @Override
+    public PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return host.guarded(generation, () -> delegate.bake(headControllerGuids));
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
     public PreviewBakeResult previewBake() {
         return host.guarded(generation, delegate::previewBake);
+    }
+
+    @Override
+    public boolean hasPreviewCacheForFrame(final int frame) {
+        return host.guarded(generation, () -> delegate.hasPreviewCacheForFrame(frame));
+    }
+
+    @Override
+    public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+        return host.guarded(generation, () -> delegate.countPreviewCachedFrames(startFrame, endFrame));
+    }
+
+    @Override
+    public boolean refreshPreviewCache() {
+        return host.guarded(generation, delegate::refreshPreviewCache);
+    }
+
+    @Override
+    public void clearPreviewCache() {
+        host.guardedVoid(generation, delegate::clearPreviewCache);
     }
 }

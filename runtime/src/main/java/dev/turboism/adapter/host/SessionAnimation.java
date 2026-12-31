@@ -564,8 +564,42 @@ final class SessionAnimationScene implements AnimationScene, DeferredSemanticLif
     }
 
     @Override
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers() {
+        return host.guarded(generation, delegate::bakeParameterControllers);
+    }
+
+    @Override
+    public ParameterControllers.PreviewBakeResult bakeParameterControllers(
+            final java.util.Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return host.guarded(generation, () -> delegate.bakeParameterControllers(headControllerGuids));
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
     public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         return host.guarded(generation, delegate::previewBakeParameterControllers);
+    }
+
+    @Override
+    public boolean hasParameterControllerPreviewCacheForFrame(final int frame) {
+        return host.guarded(generation, () -> delegate.hasParameterControllerPreviewCacheForFrame(frame));
+    }
+
+    @Override
+    public int countParameterControllerPreviewCachedFrames(final int startFrame, final int endFrame) {
+        return host.guarded(
+                generation, () -> delegate.countParameterControllerPreviewCachedFrames(startFrame, endFrame));
+    }
+
+    @Override
+    public boolean refreshParameterControllerPreviewCache() {
+        return host.guarded(generation, delegate::refreshParameterControllerPreviewCache);
+    }
+
+    @Override
+    public void clearParameterControllerPreviewCache() {
+        host.guardedVoid(generation, delegate::clearParameterControllerPreviewCache);
     }
 
     private SessionAnimationLease lease() {

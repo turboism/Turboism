@@ -308,10 +308,42 @@ final class McpParameterControllerDomainTest {
             }
 
             @Override
+            public PreviewBakeResult bake() {
+                revision.incrementAndGet();
+                return new PreviewBakeResult(2, List.of("head-a", "head-b"), true);
+            }
+
+            @Override
+            public PreviewBakeResult bake(final java.util.Collection<String> headControllerGuids) {
+                revision.incrementAndGet();
+                final List<String> list = List.copyOf(headControllerGuids);
+                return new PreviewBakeResult(list.size(), list, true);
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
             public PreviewBakeResult previewBake() {
                 revision.incrementAndGet();
                 return new PreviewBakeResult(2, List.of("head-a", "head-b"), true);
             }
+
+            @Override
+            public boolean hasPreviewCacheForFrame(final int frame) {
+                return frame == 5;
+            }
+
+            @Override
+            public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+                return (endFrame - startFrame) + 1;
+            }
+
+            @Override
+            public boolean refreshPreviewCache() {
+                return true;
+            }
+
+            @Override
+            public void clearPreviewCache() {}
         };
 
         final McpParameterControllerDomain domain =
@@ -399,7 +431,7 @@ final class McpParameterControllerDomainTest {
         @SuppressWarnings("unchecked")
         final Map<String, Object> s5 = (Map<String, Object>) orderResp.get("state");
 
-        // preview_bake
+        // preview_bake (deprecated backward-compatible alias)
         final Map<String, Object> bakeResp = unwrap(catalog.call(
                 McpParameterControllerDomain.APPLY,
                 Map.of("expectedState", s5, "operation", McpParameterControllerDomain.OP_PREVIEW_BAKE)));
@@ -410,6 +442,51 @@ final class McpParameterControllerDomainTest {
         assertEquals(List.of("head-a", "head-b"), bakeObj.get("bakedHeadControllerGuids"));
         assertEquals(Boolean.TRUE, bakeObj.get("succeeded"));
         assertEquals("STANDALONE_NATIVE_UNDO", bakeResp.get("undoEnvelope"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s6 = (Map<String, Object>) bakeResp.get("state");
+
+        // explicit bake with headControllerGuids filter
+        final Map<String, Object> filteredBakeResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s6,
+                        "operation",
+                        McpParameterControllerDomain.OP_BAKE,
+                        "headControllerGuids",
+                        List.of("head-b"))));
+        assertEquals(Boolean.TRUE, filteredBakeResp.get("ok"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> filteredBakeObj = (Map<String, Object>) filteredBakeResp.get("bake");
+        assertEquals(1, ((Number) filteredBakeObj.get("bakedGroupCount")).intValue());
+        assertEquals(List.of("head-b"), filteredBakeObj.get("bakedHeadControllerGuids"));
+        assertEquals(Boolean.TRUE, filteredBakeObj.get("succeeded"));
+        assertEquals("STANDALONE_NATIVE_UNDO", filteredBakeResp.get("undoEnvelope"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s7 = (Map<String, Object>) filteredBakeResp.get("state");
+
+        // refresh_preview_cache & clear_preview_cache (non-destructive, undoEnvelope = NONE)
+        final Map<String, Object> refreshResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of("expectedState", s7, "operation", McpParameterControllerDomain.OP_REFRESH_PREVIEW_CACHE)));
+        assertEquals(Boolean.TRUE, refreshResp.get("ok"));
+        assertEquals(Boolean.TRUE, refreshResp.get("previewCacheRefreshed"));
+        assertEquals("NONE", refreshResp.get("undoEnvelope"));
+
+        final Map<String, Object> clearResp = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of("expectedState", s7, "operation", McpParameterControllerDomain.OP_CLEAR_PREVIEW_CACHE)));
+        assertEquals(Boolean.TRUE, clearResp.get("ok"));
+        assertEquals(Boolean.TRUE, clearResp.get("previewCacheCleared"));
+        assertEquals("NONE", clearResp.get("undoEnvelope"));
+
+        // read with previewCacheFrame and previewCacheRange
+        final Map<String, Object> cacheReadResp = unwrap(catalog.call(
+                McpParameterControllerDomain.READ,
+                Map.of("previewCacheFrame", 5, "previewCacheRange", Map.of("startFrame", 0, "endFrame", 9))));
+        assertEquals(Boolean.TRUE, cacheReadResp.get("ok"));
+        assertEquals(Boolean.TRUE, cacheReadResp.get("hasPreviewCacheForFrame"));
+        assertEquals(10, ((Number) cacheReadResp.get("previewCachedFrameCount")).intValue());
     }
 
     @Test

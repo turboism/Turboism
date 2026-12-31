@@ -19521,6 +19521,126 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Hides any currently visible modeling-view temporary snapshot overlay."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#bakeParameterControllers()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#bakeParameterControllers(Ljava/util/Collection;)Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#clearParameterControllerPreviewCache()V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#countParameterControllerPreviewCachedFrames(II)I",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#hasParameterControllerPreviewCacheForFrame(I)Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#refreshParameterControllerPreviewCache()Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#bake()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Permanently bakes all enabled Parameter Controller groups into timeline keyframes headlessly and synchronously via AnimationBakingBridge (SCENE_BAKE) on Cubism 5.2+ with standalone animation-document Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#bake(Ljava/util/Collection;)Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "bake",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Permanently bakes selected Parameter Controller groups (filtered by headControllerGuids) into timeline keyframes headlessly and synchronously via AnimationBakingBridge (SCENE_BAKE) on Cubism 5.2+ with standalone animation-document Undo."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#clearPreviewCache()V",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "clear_preview_cache",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Clears the non-destructive PreviewSceneCache for the active animation scene on Cubism 5.2+ without modifying permanent timeline keyframes."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#countPreviewCachedFrames(II)I",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.parameter_controller.read",
+    "operation": "preview_cache_range",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Counts valid non-destructive PreviewSceneCache entries within [startFrame, endFrame] on turboism.parameter_controller.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#hasPreviewCacheForFrame(I)Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.parameter_controller.read",
+    "operation": "preview_cache_frame",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Checks whether the non-destructive PreviewSceneCache holds a valid cached entry for a frame on turboism.parameter_controller.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#refreshPreviewCache()Z",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "refresh_preview_cache",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Refreshes the non-destructive PreviewSceneCache for the active animation scene on Cubism 5.2+ without modifying permanent timeline keyframes."
   } ],
   "temporaryPublicExceptions": [ ]
 }

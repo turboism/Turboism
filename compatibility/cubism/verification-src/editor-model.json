@@ -102215,6 +102215,234 @@
           "id": "cubism.mapping.v5_0_00.official_export.modeling_document_file"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_clear-preview-cache"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_clear-preview-cache"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_clear-preview-cache"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;I)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_preview-cache-frame"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_preview-cache-frame"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_preview-cache-frame"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneSource;Lkotlin/ranges/IntRange;)I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_preview-cache-range"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_preview-cache-range"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_preview-cache-range"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneInstance;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-bake-utils_refresh-preview-cache"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editor-window-holder.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/util/B",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/util/B;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.editor-window-holder_instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.editor-window-holder_instance"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.editor-window-holder_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editor-window-holder.active-frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/util/B",
+        "memberName": "H",
+        "descriptor": "()Lcom/live2d/ui/window/CFrame;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editor-window-holder_active-frame"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.editor-window-holder_active-frame"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.editor-window-holder_active-frame"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -120509,7 +120737,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -122972,7 +123206,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -125520,7 +125760,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -128076,7 +128322,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -130632,7 +130884,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -133188,7 +133446,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     },
     {
@@ -135744,7 +136008,13 @@
         2769,
         2770,
         2771,
-        2772
+        2772,
+        2773,
+        2774,
+        2775,
+        2776,
+        2777,
+        2778
       ]
     }
   ],

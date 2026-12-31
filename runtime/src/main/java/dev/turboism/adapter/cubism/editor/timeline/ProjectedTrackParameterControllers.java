@@ -11,9 +11,11 @@ import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Track-scoped Parameter Controller projection helpers for {@link ProjectedTrack}. */
@@ -413,9 +415,9 @@ final class ProjectedTrackParameterControllers {
         }
 
         @Override
-        public PreviewBakeResult previewBake() {
+        public PreviewBakeResult bake() {
             core.requireParameterControllerWriteAuthorization();
-            return NativeParameterControllerBridge.previewBakeForScene(
+            return NativeParameterControllerBridge.bakeForScene(
                     core.resolver,
                     sceneGuard(),
                     core.authoringCoordinator(),
@@ -423,7 +425,64 @@ final class ProjectedTrackParameterControllers {
                     core.identity(),
                     sceneSource,
                     core.model(),
+                    null,
                     () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
+        }
+
+        @Override
+        public PreviewBakeResult bake(final Collection<String> headControllerGuids) {
+            Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+            core.requireParameterControllerWriteAuthorization();
+            return NativeParameterControllerBridge.bakeForScene(
+                    core.resolver,
+                    sceneGuard(),
+                    core.authoringCoordinator(),
+                    sceneRuntime(),
+                    core.identity(),
+                    sceneSource,
+                    core.model(),
+                    headControllerGuids,
+                    () -> core.refreshAndMarkSceneDocumentForSource(fileContent, sceneSource));
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public PreviewBakeResult previewBake() {
+            return bake();
+        }
+
+        @Override
+        public boolean hasPreviewCacheForFrame(final int frame) {
+            return EditorHostThread.dispatch("Cubism animation track parameter controller preview cache read", () -> {
+                core.requireParameterControllerReadAuthorization();
+                core.requireCurrent();
+                return NativeParameterControllerBridge.hasPreviewCacheForFrameForScene(
+                        core.resolver, sceneSource, frame);
+            });
+        }
+
+        @Override
+        public int countPreviewCachedFrames(final int startFrame, final int endFrame) {
+            return EditorHostThread.dispatch("Cubism animation track parameter controller preview cache read", () -> {
+                core.requireParameterControllerReadAuthorization();
+                core.requireCurrent();
+                return NativeParameterControllerBridge.countPreviewCachedFramesForScene(
+                        core.resolver, sceneSource, startFrame, endFrame);
+            });
+        }
+
+        @Override
+        public boolean refreshPreviewCache() {
+            core.requireParameterControllerWriteAuthorization();
+            return NativeParameterControllerBridge.refreshPreviewCacheForScene(
+                    core.resolver, sceneGuard(), core.identity(), sceneSource, core.model());
+        }
+
+        @Override
+        public void clearPreviewCache() {
+            core.requireParameterControllerWriteAuthorization();
+            NativeParameterControllerBridge.clearPreviewCacheForScene(
+                    core.resolver, sceneGuard(), core.identity(), sceneSource, core.model());
         }
     }
 }

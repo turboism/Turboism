@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
@@ -16,10 +17,12 @@ import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -85,7 +88,62 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
     }
 
     /**
-     * Performs preview bake on the active editor adapter.
+     * Performs headless permanent bake on the active editor adapter for all calculation groups.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return permanent bake result
+     */
+    public ParameterControllers.PreviewBakeResult bake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        return readBake(
+                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model, null);
+    }
+
+    /**
+     * Performs headless permanent bake on the active editor adapter for the specified calculation
+     * groups identified by {@code headControllerGuids}.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param headControllerGuids non-null collection of head controller GUIDs to bake
+     * @return permanent bake result
+     */
+    public ParameterControllers.PreviewBakeResult bake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final Collection<String> headControllerGuids) {
+        Objects.requireNonNull(headControllerGuids, "headControllerGuids");
+        return readBake(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                authoringRuntime,
+                identity,
+                modelSource,
+                model,
+                headControllerGuids);
+    }
+
+    /**
+     * Performs preview bake on the active editor adapter (delegates to headless permanent bake).
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -102,12 +160,11 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object modelSource,
             final Object model) {
-        return readPreviewBake(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
+        return bake(modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
     }
 
     /**
-     * Runs Parameter Controllers preview bake for a specific animation scene.
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene.
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -115,7 +172,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @param identity document identity
      * @param scene native scene object
      * @param model native model object
-     * @return preview bake result
+     * @return bake result
      */
     public ParameterControllers.PreviewBakeResult previewBakeForScene(
             final EditorModelGuard modelGuard,
@@ -124,12 +181,13 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object scene,
             final Object model) {
-        return previewBakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
+        return bakeForScene(modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null, null);
     }
 
     /**
-     * Runs Parameter Controllers preview bake for a specific animation scene with an optional
-     * post-bake callback invoked on the EDT before semantic commit notification when baking succeeds.
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene with an
+     * optional post-bake callback invoked on the EDT before semantic commit notification when
+     * baking succeeds.
      *
      * @param modelGuard model guard
      * @param authoringCoordinator authoring coordinator
@@ -138,7 +196,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
      * @param scene native scene object
      * @param model native model object
      * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
-     * @return preview bake result
+     * @return bake result
      */
     public ParameterControllers.PreviewBakeResult previewBakeForScene(
             final EditorModelGuard modelGuard,
@@ -148,7 +206,34 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final Object scene,
             final Object model,
             final Runnable afterBakeSucceeded) {
-        return readPreviewBakeForScene(
+        return bakeForScene(
+                modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null, afterBakeSucceeded);
+    }
+
+    /**
+     * Runs Parameter Controllers headless permanent bake for a specific animation scene, optionally
+     * filtered to {@code headControllerGuids}.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param headControllerGuids optional collection of head controller GUIDs ({@code null} bakes all)
+     * @param afterBakeSucceeded optional callback invoked on the EDT after a successful bake
+     * @return bake result
+     */
+    public ParameterControllers.PreviewBakeResult bakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final Collection<String> headControllerGuids,
+            final Runnable afterBakeSucceeded) {
+        return readBakeForScene(
                 resolver,
                 modelGuard,
                 authoringCoordinator,
@@ -156,7 +241,112 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 identity,
                 scene,
                 model,
+                headControllerGuids,
                 afterBakeSucceeded);
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} has a valid preview cache for {@code frame}
+     * on the active model's scene.
+     *
+     * @param modelSource native model source
+     * @param frame zero-based frame index
+     * @return {@code true} if cached
+     */
+    public boolean hasPreviewCacheForFrame(final Object modelSource, final int frame) {
+        return readHasPreviewCacheForFrame(resolver, modelSource, frame);
+    }
+
+    /**
+     * Checks whether the host {@code PreviewSceneCache} has a valid preview cache for {@code frame}
+     * on a specific animation scene.
+     *
+     * @param scene native scene source
+     * @param frame zero-based frame index
+     * @return {@code true} if cached
+     */
+    public boolean hasPreviewCacheForFrameForScene(final Object scene, final int frame) {
+        return readHasPreviewCacheForFrameForScene(resolver, scene, frame);
+    }
+
+    /**
+     * Counts cached frames in {@code [startFrame, endFrame]} in the host {@code PreviewSceneCache}
+     * for the active model's scene.
+     *
+     * @param modelSource native model source
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @return count of cached frames
+     */
+    public int countPreviewCachedFrames(final Object modelSource, final int startFrame, final int endFrame) {
+        return readCountPreviewCachedFrames(resolver, modelSource, startFrame, endFrame);
+    }
+
+    /**
+     * Counts cached frames in {@code [startFrame, endFrame]} in the host {@code PreviewSceneCache}
+     * for a specific animation scene.
+     *
+     * @param scene native scene source
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @return count of cached frames
+     */
+    public int countPreviewCachedFramesForScene(final Object scene, final int startFrame, final int endFrame) {
+        return readCountPreviewCachedFramesForScene(resolver, scene, startFrame, endFrame);
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for the active model's scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param modelSource native model source
+     * @param model native model
+     * @return {@code true} if refresh succeeded
+     */
+    public boolean refreshPreviewCache(
+            final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
+        return readRefreshPreviewCache(resolver, modelGuard, identity, modelSource, model);
+    }
+
+    /**
+     * Refreshes the non-destructive host {@code PreviewSceneCache} for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param scene native scene source
+     * @param model native model
+     * @return {@code true} if refresh succeeded
+     */
+    public boolean refreshPreviewCacheForScene(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        return readRefreshPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for the active model's scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param modelSource native model source
+     * @param model native model
+     */
+    public void clearPreviewCache(
+            final EditorModelGuard modelGuard, final String identity, final Object modelSource, final Object model) {
+        readClearPreviewCache(resolver, modelGuard, identity, modelSource, model);
+    }
+
+    /**
+     * Clears the non-destructive host {@code PreviewSceneCache} for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param identity document identity
+     * @param scene native scene source
+     * @param model native model
+     */
+    public void clearPreviewCacheForScene(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        readClearPreviewCacheForScene(resolver, modelGuard, identity, scene, model);
     }
 
     /**
@@ -304,39 +494,29 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         return json;
     }
 
-    ParameterControllers.PreviewBakeResult readPreviewBake(
+    ParameterControllers.PreviewBakeResult readBake(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
-            final Object model) {
+            final Object model,
+            final Collection<String> headControllerGuids) {
+        final Set<String> requestedGuids = normalizeRequestedHeadControllerGuids(headControllerGuids);
         requireParameterControllerWriteAuthorization(
-                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
+                resolver, "Parameter Controllers bake requires Cubism Editor 5.2+ verified selectors.");
         return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             if (authoringCoordinator != null) {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model, null);
+            return bakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model, requestedGuids, null);
         });
     }
 
-    ParameterControllers.PreviewBakeResult readPreviewBakeForScene(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object scene,
-            final Object model) {
-        return readPreviewBakeForScene(
-                resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, null);
-    }
-
-    ParameterControllers.PreviewBakeResult readPreviewBakeForScene(
+    ParameterControllers.PreviewBakeResult readBakeForScene(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
@@ -344,27 +524,64 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             final String identity,
             final Object scene,
             final Object model,
+            final Collection<String> headControllerGuids,
             final Runnable afterBakeSucceeded) {
         Objects.requireNonNull(scene, "scene");
+        final Set<String> requestedGuids = normalizeRequestedHeadControllerGuids(headControllerGuids);
         requireParameterControllerWriteAuthorization(
-                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
+                resolver, "Parameter Controllers bake requires Cubism Editor 5.2+ verified selectors.");
         return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             if (authoringCoordinator != null) {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
-            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, scene, model, afterBakeSucceeded);
+            return bakeOnEdt(
+                    resolver, modelGuard, authoringRuntime, identity, scene, model, requestedGuids, afterBakeSucceeded);
         });
     }
 
-    private ParameterControllers.PreviewBakeResult previewBakeOnEdt(
+    private static Set<String> normalizeRequestedHeadControllerGuids(final Collection<String> headControllerGuids) {
+        if (headControllerGuids == null) {
+            return null;
+        }
+        final Set<String> normalized = new LinkedHashSet<>();
+        for (final String guid : headControllerGuids) {
+            if (guid == null || guid.isBlank()) {
+                throw new IllegalArgumentException("headControllerGuids must not contain null or blank entries.");
+            }
+            normalized.add(guid.trim());
+        }
+        return normalized;
+    }
+
+    private Object requireActiveMainFrame(final String operationLabel) {
+        final Object windowHolder = handles().editorWindowHolderInstance().readStatic();
+        final Object activeFrame = windowHolder == null
+                ? null
+                : handles().editorWindowHolderActiveFrame().invoke(windowHolder);
+        if (activeFrame == null) {
+            final String message = "Cannot execute "
+                    + operationLabel
+                    + " because no active Cubism Editor main window (CFrame) is available.";
+            dev.turboism.runtime.log.RuntimeDiagnostics.error("parameter-controller", message, null);
+            throw new IllegalStateException(message);
+        }
+        return activeFrame;
+    }
+
+    private ParameterControllers.PreviewBakeResult bakeOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object scene,
             final Object model,
+            final Set<String> requestedGuids,
             final Runnable afterBakeSucceeded) {
+        if (requestedGuids != null && requestedGuids.isEmpty()) {
+            modelGuard.requireCurrent(identity, model);
+            return new ParameterControllers.PreviewBakeResult(0, List.of(), true);
+        }
         final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
         if (bakeUtils == null) {
             throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
@@ -372,6 +589,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
         final Object rawCalcGroups = handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, scene);
         final List<Object> groups = new ArrayList<>();
         final List<String> headGuids = new ArrayList<>();
+        final Set<String> matchedGuids = requestedGuids == null ? null : new HashSet<>();
         if (rawCalcGroups instanceof List<?> calcGroups && !calcGroups.isEmpty()) {
             final Set<Object> seenGroups = Collections.newSetFromMap(new IdentityHashMap<>());
             for (final Object info : calcGroups) {
@@ -379,24 +597,43 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 final Object group =
                         handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
                 if (group == null || !seenGroups.add(group)) continue;
-                groups.add(group);
                 final String headGuid =
                         guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+                if (requestedGuids != null) {
+                    if (headGuid == null || !requestedGuids.contains(headGuid)) {
+                        continue;
+                    }
+                    matchedGuids.add(headGuid);
+                }
+                groups.add(group);
                 if (headGuid != null) {
                     headGuids.add(headGuid);
                 }
             }
         }
+        if (requestedGuids != null && matchedGuids.size() < requestedGuids.size()) {
+            final List<String> missing = new ArrayList<>();
+            for (final String guid : requestedGuids) {
+                if (!matchedGuids.contains(guid)) {
+                    missing.add(guid);
+                }
+            }
+            throw new IllegalArgumentException(
+                    "Unknown Parameter Controller calculation group headControllerGuid(s): " + missing);
+        }
         if (groups.isEmpty()) {
             modelGuard.requireCurrent(identity, model);
             return new ParameterControllers.PreviewBakeResult(0, List.of(), true);
         }
+        requireActiveMainFrame("Parameter Controller permanent bake");
         final AnimationBakingBridge.SessionToken sessionToken =
                 AnimationBakingBridge.enterBakeSession(scene, AnimationBakingBridge.BakeKind.SCENE_BAKE);
         final ParameterControllers.PreviewBakeResult result;
         try {
+            // Pass Boolean.FALSE so Cubism 5.2.00-5.3.05 executes synchronously via
+            // UUMainThreadProgress.invokeNow() without modal progress dialogs or javax.swing.Timer.
             final Object rawResult =
-                    handles().paramCtrlBakeUtilsPreviewBake().invoke(bakeUtils, scene, groups, Boolean.TRUE);
+                    handles().paramCtrlBakeUtilsPreviewBake().invoke(bakeUtils, scene, groups, Boolean.FALSE);
             final boolean succeeded = Boolean.TRUE.equals(rawResult);
             modelGuard.requireCurrent(identity, model);
             result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
@@ -410,7 +647,7 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 } catch (RuntimeException failure) {
                     dev.turboism.runtime.log.RuntimeDiagnostics.error(
                             "parameter-controller",
-                            "Post-bake scene refresh failed safely after preview bake",
+                            "Post-bake scene refresh failed safely after Parameter Controller bake",
                             failure);
                 }
             }
@@ -420,6 +657,211 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
             }
         }
         return result;
+    }
+
+    boolean readHasPreviewCacheForFrame(
+            final VerifiedMemberResolver resolver, final Object modelSource, final int frame) {
+        if (frame < 0) {
+            throw new IllegalArgumentException("frame (" + frame + ") must be >= 0");
+        }
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers preview cache inspection requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_CACHE_READ_LABEL, () -> {
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            return hasPreviewCacheForFrameOnEdt(st.scene(), frame);
+        });
+    }
+
+    boolean readHasPreviewCacheForFrameForScene(
+            final VerifiedMemberResolver resolver, final Object scene, final int frame) {
+        Objects.requireNonNull(scene, "scene");
+        if (frame < 0) {
+            throw new IllegalArgumentException("frame (" + frame + ") must be >= 0");
+        }
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers preview cache inspection requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_CACHE_READ_LABEL, () -> hasPreviewCacheForFrameOnEdt(scene, frame));
+    }
+
+    private boolean hasPreviewCacheForFrameOnEdt(final Object scene, final int frame) {
+        if (frame < 0) {
+            throw new IllegalArgumentException("frame (" + frame + ") must be >= 0");
+        }
+        final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
+        if (bakeUtils == null) {
+            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+        }
+        final Object raw = handles().paramCtrlBakeUtilsPreviewCacheFrame().invoke(bakeUtils, scene, frame);
+        return Boolean.TRUE.equals(raw);
+    }
+
+    int readCountPreviewCachedFrames(
+            final VerifiedMemberResolver resolver, final Object modelSource, final int startFrame, final int endFrame) {
+        if (startFrame < 0) {
+            throw new IllegalArgumentException("startFrame (" + startFrame + ") must be >= 0");
+        }
+        if (endFrame < startFrame) {
+            throw new IllegalArgumentException(
+                    "endFrame (" + endFrame + ") must be >= startFrame (" + startFrame + ")");
+        }
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers preview cache inspection requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_CACHE_READ_LABEL, () -> {
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            return countPreviewCachedFramesOnEdt(resolver, st.scene(), startFrame, endFrame);
+        });
+    }
+
+    int readCountPreviewCachedFramesForScene(
+            final VerifiedMemberResolver resolver, final Object scene, final int startFrame, final int endFrame) {
+        Objects.requireNonNull(scene, "scene");
+        if (startFrame < 0) {
+            throw new IllegalArgumentException("startFrame (" + startFrame + ") must be >= 0");
+        }
+        if (endFrame < startFrame) {
+            throw new IllegalArgumentException(
+                    "endFrame (" + endFrame + ") must be >= startFrame (" + startFrame + ")");
+        }
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers preview cache inspection requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(
+                PREVIEW_CACHE_READ_LABEL, () -> countPreviewCachedFramesOnEdt(resolver, scene, startFrame, endFrame));
+    }
+
+    private int countPreviewCachedFramesOnEdt(
+            final VerifiedMemberResolver resolver, final Object scene, final int startFrame, final int endFrame) {
+        final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
+        if (bakeUtils == null) {
+            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+        }
+        final Object intRange = createIntRange(resolver, bakeUtils, startFrame, endFrame);
+        final Object raw = handles().paramCtrlBakeUtilsPreviewCacheRange().invoke(bakeUtils, scene, intRange);
+        if (raw instanceof Number count) {
+            return count.intValue();
+        }
+        throw new IllegalStateException(
+                "Editor ParamCtrlBakeUtils preview cache range count returned a non-integer value.");
+    }
+
+    private static Object createIntRange(
+            final VerifiedMemberResolver resolver, final Object bakeUtils, final int startFrame, final int endFrame) {
+        final ClassLoader loader = bakeUtils.getClass().getClassLoader() != null
+                ? bakeUtils.getClass().getClassLoader()
+                : resolver.hostClassLoader();
+        try {
+            final Class<?> intRangeClass = HostClassCache.load(loader, "kotlin.ranges.IntRange", false);
+            return intRangeClass.getConstructor(int.class, int.class).newInstance(startFrame, endFrame);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(
+                    "Failed to construct kotlin.ranges.IntRange(" + startFrame + ", " + endFrame + ").", e);
+        }
+    }
+
+    boolean readRefreshPreviewCache(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        requireParameterControllerWriteAuthorization(
+                resolver,
+                "Parameter Controllers preview cache refresh requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            return refreshPreviewCacheOnEdt(modelGuard, identity, st.scene(), model);
+        });
+    }
+
+    boolean readRefreshPreviewCacheForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        Objects.requireNonNull(scene, "scene");
+        requireParameterControllerWriteAuthorization(
+                resolver,
+                "Parameter Controllers preview cache refresh requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            return refreshPreviewCacheOnEdt(modelGuard, identity, scene, model);
+        });
+    }
+
+    private boolean refreshPreviewCacheOnEdt(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
+        if (bakeUtils == null) {
+            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+        }
+        requireActiveMainFrame("Parameter Controller preview cache refresh");
+        final Object rawInstances = handles().sceneSourceSceneInstances().invoke(scene);
+        Object sceneInstance = null;
+        if (rawInstances instanceof List<?> instances) {
+            for (final Object candidate : instances) {
+                if (candidate != null) {
+                    sceneInstance = candidate;
+                    break;
+                }
+            }
+        }
+        if (sceneInstance == null) {
+            throw new IllegalStateException(
+                    "No active CSceneInstance is available for Parameter Controller preview cache refresh.");
+        }
+        final Object rawResult =
+                handles().paramCtrlBakeUtilsRefreshPreviewCache().invoke(bakeUtils, sceneInstance);
+        modelGuard.requireCurrent(identity, model);
+        return Boolean.TRUE.equals(rawResult);
+    }
+
+    void readClearPreviewCache(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        requireParameterControllerWriteAuthorization(
+                resolver,
+                "Parameter Controllers preview cache invalidation requires Cubism Editor 5.2+ verified selectors.");
+        EditorHostThread.dispatch(PREVIEW_CACHE_CLEAR_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            clearPreviewCacheOnEdt(modelGuard, identity, st.scene(), model);
+            return null;
+        });
+    }
+
+    void readClearPreviewCacheForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        Objects.requireNonNull(scene, "scene");
+        requireParameterControllerWriteAuthorization(
+                resolver,
+                "Parameter Controllers preview cache invalidation requires Cubism Editor 5.2+ verified selectors.");
+        EditorHostThread.dispatch(PREVIEW_CACHE_CLEAR_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            clearPreviewCacheOnEdt(modelGuard, identity, scene, model);
+            return null;
+        });
+    }
+
+    private void clearPreviewCacheOnEdt(
+            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+        final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
+        if (bakeUtils == null) {
+            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+        }
+        handles().paramCtrlBakeUtilsClearPreviewCache().invoke(bakeUtils, scene);
+        modelGuard.requireCurrent(identity, model);
     }
 
     private void requireParameterControllerReadAuthorization(

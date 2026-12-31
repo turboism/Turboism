@@ -633,7 +633,7 @@ when the operation confirms state change:
   `SET_PARAMETER_INTERPOLATION` (`PermissionCheckedModel.parameterBindings(...).setInterpolation` and `parameterBindingBatch().setInterpolations`).
 - **Parameter controllers**:
   `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order writes and `PermissionCheckedAnimationScene.setParameterControllerCalculationOrder`), and
-  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers.previewBake` and `PermissionCheckedAnimationScene.previewBakeParameterControllers`).
+  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` `bake`/`previewBake`/`refreshPreviewCache`/`clearPreviewCache` and `PermissionCheckedAnimationScene` `bakeParameterControllers`/`previewBakeParameterControllers`/`refreshParameterControllerPreviewCache`/`clearParameterControllerPreviewCache`).
 - **Parts, drawables, deformers, glues, and art paths**:
   `MANAGE_PARTS` (`PermissionCheckedModel.parts()` create/remove),
   `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),
