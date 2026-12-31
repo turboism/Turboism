@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.preview;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.preview.PreviewCaptureOptions;
@@ -50,6 +51,7 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
     private final RuntimePreviewSurfaceRegistry registry;
     private final PermissionChecker permissionChecker;
     private final DisposableScope scope;
+    private final PluginEventOwnerKey pluginEventOwner;
     private final Object lock = new Object();
     private Source current;
     private boolean closed;
@@ -63,9 +65,27 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
             final RuntimePreviewSurfaceRegistry registry,
             final PermissionChecker permissionChecker,
             final DisposableScope scope) {
+        this(registry, permissionChecker, scope, null);
+    }
+
+    /**
+     * Creates a plugin-scoped preview frame service whose focus-change subscriptions are owned by
+     * {@code pluginEventOwner} on the session {@code RuntimeEventBroker}.
+     *
+     * @param registry the host-session-owned preview surface registry, never {@code null}
+     * @param permissionChecker the plugin's checker, never {@code null}
+     * @param scope the plugin's disposable scope that owns the resolved sources, never {@code null}
+     * @param pluginEventOwner owning plugin event key, or {@code null} for legacy internal owner
+     */
+    public RuntimePreviewFrameService(
+            final RuntimePreviewSurfaceRegistry registry,
+            final PermissionChecker permissionChecker,
+            final DisposableScope scope,
+            final PluginEventOwnerKey pluginEventOwner) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.scope = Objects.requireNonNull(scope, "scope");
+        this.pluginEventOwner = pluginEventOwner;
     }
 
     /**
@@ -152,7 +172,9 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
                 listener.accept(PreviewFocusEvent.cleared());
             }
         };
-        final Registration registryRegistration = registry.subscribeFocusEvents(ignored -> deliver.run());
+        final Registration registryRegistration = pluginEventOwner != null
+                ? registry.subscribeFocusEvents(pluginEventOwner, ignored -> deliver.run())
+                : registry.subscribeFocusEvents(ignored -> deliver.run());
         final Registration combined = () -> {
             if (active.compareAndSet(true, false)) {
                 registryRegistration.close();

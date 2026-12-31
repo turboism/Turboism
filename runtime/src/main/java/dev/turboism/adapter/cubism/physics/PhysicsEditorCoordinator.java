@@ -24,6 +24,7 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.HostTableRow;
+import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -87,6 +88,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private boolean legacyRetainOnReopen;
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.physics-editor";
+    static final String TABLE_LIFECYCLE_OPERATION_ID = "cubism.physics.table.lifecycle.observe";
+    static final String PANEL_LIFECYCLE_OPERATION_ID = "cubism.physics.panel.lifecycle.observe";
+    static final String TABLE_ROWS_OPERATION_ID = "cubism.physics.table.rows.observe";
     private final List<Controller> controllers = new ArrayList<>();
     private final List<WeakReference<NativePhysicsParameterOverview>> parameterOverviews = new ArrayList<>();
     private final List<TrackedTableReference> tableSurfaces = new ArrayList<>();
@@ -198,13 +202,15 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 tableSubscriptions.clear();
                 for (TableSubscription existing : existingTableSubs) {
                     previousRegistrations.add(existing.registration());
-                    tableSubscriptions.add(bindTableSubscriptionLocked(existing.tableId(), existing.listener()));
+                    tableSubscriptions.add(bindTableSubscriptionLocked(
+                            existing.owner(), existing.operationId(), existing.tableId(), existing.listener()));
                 }
                 final List<PanelSubscription> existingPanelSubs = List.copyOf(panelSubscriptions);
                 panelSubscriptions.clear();
                 for (PanelSubscription existing : existingPanelSubs) {
                     previousRegistrations.add(existing.registration());
-                    panelSubscriptions.add(bindPanelSubscriptionLocked(existing.surfaceId(), existing.listener()));
+                    panelSubscriptions.add(bindPanelSubscriptionLocked(
+                            existing.owner(), existing.operationId(), existing.surfaceId(), existing.listener()));
                 }
                 for (PhysicsNativeTableSurface surface : liveTableSurfaces()) {
                     surface.migrateRowListenersLocked(previousRegistrations);
@@ -293,15 +299,57 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     @Override
     public Registration subscribeTables(final String tableId, final Consumer<HostTableEvent> listener) {
+        return subscribeTablesInternal(null, tableId, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned table lifecycle listener bound to {@code owner} with failure
+     * attribution under {@link #TABLE_LIFECYCLE_OPERATION_ID}.
+     *
+     * @param owner calling plugin event owner key, never {@code null}
+     * @param tableId logical table identifier to observe, never {@code null}
+     * @param listener table lifecycle listener, never {@code null}
+     * @return registration handle that detaches the listener when closed
+     */
+    public Registration subscribeTables(
+            final PluginEventOwnerKey owner, final String tableId, final Consumer<HostTableEvent> listener) {
+        return subscribeTablesInternal(Objects.requireNonNull(owner, "owner"), tableId, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned row-change listener on {@code surface} bound to {@code owner} with
+     * failure attribution under {@link #TABLE_ROWS_OPERATION_ID}.
+     *
+     * @param owner calling plugin event owner key, never {@code null}
+     * @param surface host table surface to observe, never {@code null}
+     * @param listener row-change listener, never {@code null}
+     * @return registration handle that detaches the listener when closed
+     */
+    public Registration subscribeRowChanges(
+            final PluginEventOwnerKey owner,
+            final HostTableSurface surface,
+            final Consumer<List<HostTableRow>> listener) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(listener, "listener");
+        if (surface instanceof PhysicsNativeTableSurface nativeSurface) {
+            return nativeSurface.subscribeRowChanges(owner, listener);
+        }
+        return surface.subscribeRowChanges(listener);
+    }
+
+    private Registration subscribeTablesInternal(
+            final PluginEventOwnerKey owner, final String tableId, final Consumer<HostTableEvent> listener) {
         Objects.requireNonNull(tableId, "tableId");
         Objects.requireNonNull(listener, "listener");
+        final String operationId = owner != null ? TABLE_LIFECYCLE_OPERATION_ID : null;
         final TableSubscription subscription;
         final List<PhysicsNativeTableSurface> existing;
         synchronized (lock) {
             if (closed) {
                 return () -> {};
             }
-            subscription = bindTableSubscriptionLocked(tableId, listener);
+            subscription = bindTableSubscriptionLocked(owner, operationId, tableId, listener);
             tableSubscriptions.add(subscription);
             existing = liveTableSurfaces();
         }
@@ -325,36 +373,70 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     }
 
     private TableSubscription bindTableSubscriptionLocked(
-            final String tableId, final Consumer<HostTableEvent> listener) {
-        final Registration registration =
-                eventBroker.subscribeInternal(internalOwner, TableSurfaceEvent.class, EventPriority.NORMAL, event -> {
-                    if (!tableId.equals(event.tableId())) return;
-                    if (event.event().kind() == HostTableEvent.Kind.CLOSED) {
-                        try {
+            final PluginEventOwnerKey owner,
+            final String operationId,
+            final String tableId,
+            final Consumer<HostTableEvent> listener) {
+        final Registration registration;
+        if (owner == null) {
+            registration = eventBroker.subscribeInternal(
+                    internalOwner, TableSurfaceEvent.class, EventPriority.NORMAL, event -> {
+                        if (!tableId.equals(event.tableId())) return;
+                        if (event.event().kind() == HostTableEvent.Kind.CLOSED) {
+                            try {
+                                listener.accept(event.event());
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                                        "physics-editor",
+                                        "Physics table surface close listener failed safely",
+                                        failure);
+                            }
+                        } else {
                             listener.accept(event.event());
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                                    "physics-editor", "Physics table surface close listener failed safely", failure);
                         }
-                    } else {
-                        listener.accept(event.event());
-                    }
-                });
-        return new TableSubscription(tableId, listener, registration);
+                    });
+        } else {
+            final Consumer<TableSurfaceEvent> callback = event -> {
+                if (!tableId.equals(event.tableId())) return;
+                listener.accept(event.event());
+            };
+            registration = subscribeWithOwnerLocked(owner, operationId, TableSurfaceEvent.class, callback);
+        }
+        return new TableSubscription(owner, operationId, tableId, listener, registration);
     }
 
     @Override
     public Registration subscribeSurfaces(final String surfaceId, final Consumer<HostPanelSurfaceEvent> listener) {
+        return subscribeSurfacesInternal(null, surfaceId, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned panel surface lifecycle listener bound to {@code owner} with
+     * failure attribution under {@link #PANEL_LIFECYCLE_OPERATION_ID}.
+     *
+     * @param owner calling plugin event owner key, never {@code null}
+     * @param surfaceId logical surface identifier to observe, never {@code null}
+     * @param listener panel surface lifecycle listener, never {@code null}
+     * @return registration handle that detaches the listener when closed
+     */
+    public Registration subscribeSurfaces(
+            final PluginEventOwnerKey owner, final String surfaceId, final Consumer<HostPanelSurfaceEvent> listener) {
+        return subscribeSurfacesInternal(Objects.requireNonNull(owner, "owner"), surfaceId, listener);
+    }
+
+    private Registration subscribeSurfacesInternal(
+            final PluginEventOwnerKey owner, final String surfaceId, final Consumer<HostPanelSurfaceEvent> listener) {
         Objects.requireNonNull(surfaceId, "surfaceId");
         Objects.requireNonNull(listener, "listener");
+        final String operationId = owner != null ? PANEL_LIFECYCLE_OPERATION_ID : null;
         final PanelSubscription subscription;
         final List<NativePhysicsParameterPanelSurface> existing;
         synchronized (lock) {
             if (closed) {
                 return () -> {};
             }
-            subscription = bindPanelSubscriptionLocked(surfaceId, listener);
+            subscription = bindPanelSubscriptionLocked(owner, operationId, surfaceId, listener);
             panelSubscriptions.add(subscription);
             existing = livePanelSurfaces();
         }
@@ -375,14 +457,39 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     }
 
     private PanelSubscription bindPanelSubscriptionLocked(
-            final String surfaceId, final Consumer<HostPanelSurfaceEvent> listener) {
-        final Registration registration =
-                eventBroker.subscribeInternal(internalOwner, PanelSurfaceEvent.class, EventPriority.NORMAL, event -> {
-                    if (surfaceId.equals(event.surfaceId())) {
-                        listener.accept(event.event());
-                    }
-                });
-        return new PanelSubscription(surfaceId, listener, registration);
+            final PluginEventOwnerKey owner,
+            final String operationId,
+            final String surfaceId,
+            final Consumer<HostPanelSurfaceEvent> listener) {
+        final Consumer<PanelSurfaceEvent> callback = event -> {
+            if (surfaceId.equals(event.surfaceId())) {
+                listener.accept(event.event());
+            }
+        };
+        final Registration registration = owner == null
+                ? eventBroker.subscribeInternal(internalOwner, PanelSurfaceEvent.class, EventPriority.NORMAL, callback)
+                : subscribeWithOwnerLocked(owner, operationId, PanelSurfaceEvent.class, callback);
+        return new PanelSubscription(owner, operationId, surfaceId, listener, registration);
+    }
+
+    private <T extends EventBus.TurboismEvent> Registration subscribeWithOwnerLocked(
+            final PluginEventOwnerKey owner,
+            final String operationId,
+            final Class<T> eventType,
+            final Consumer<T> callback) {
+        if (eventBroker.isSynchronousOnly()) {
+            try {
+                return eventBroker.subscribeInternal(owner, eventType, EventPriority.NORMAL, operationId, callback);
+            } catch (IllegalStateException unknownOnFallback) {
+                return eventBroker.subscribeInternal(
+                        eventBroker.pluginOwner(owner.pluginId()),
+                        eventType,
+                        EventPriority.NORMAL,
+                        operationId,
+                        callback);
+            }
+        }
+        return eventBroker.subscribeInternal(owner, eventType, EventPriority.NORMAL, operationId, callback);
     }
 
     /**
@@ -923,12 +1030,25 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private record LivePanelSurface(
             NativePhysicsParameterPanelSurface surface, Object retentionKey, AtomicBoolean closed) {}
 
-    private record TableSubscription(String tableId, Consumer<HostTableEvent> listener, Registration registration) {}
+    private record TableSubscription(
+            PluginEventOwnerKey owner,
+            String operationId,
+            String tableId,
+            Consumer<HostTableEvent> listener,
+            Registration registration) {}
 
     private record PanelSubscription(
-            String surfaceId, Consumer<HostPanelSurfaceEvent> listener, Registration registration) {}
+            PluginEventOwnerKey owner,
+            String operationId,
+            String surfaceId,
+            Consumer<HostPanelSurfaceEvent> listener,
+            Registration registration) {}
 
-    record RowSubscription(Consumer<List<HostTableRow>> listener, Registration registration) {}
+    record RowSubscription(
+            PluginEventOwnerKey owner,
+            String operationId,
+            Consumer<List<HostTableRow>> listener,
+            Registration registration) {}
 
     private boolean looksLikePhysicsTable(final JTable table) {
         final TableModel model = table.getModel();

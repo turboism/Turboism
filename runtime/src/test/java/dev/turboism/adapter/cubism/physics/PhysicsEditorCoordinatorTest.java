@@ -113,6 +113,205 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
+    void pluginScopedHostSurfacesIsolateOwnersDispatchRowAndParameterStateAsyncAndPreserveOwnersOnMigration()
+            throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final List<dev.turboism.core.event.RuntimeEventBroker.SubscriberFailure> failures =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler, 64, ignored -> {}, failures::add);
+        final dev.turboism.core.event.RuntimeEventBroker.Owner ownerA = broker.admit("physics-plugin-a");
+        final dev.turboism.core.event.RuntimeEventBroker.Owner ownerB = broker.admit("physics-plugin-b");
+        ownerA.activate();
+        ownerB.activate();
+
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        try {
+            final HostTableSurfaceService tableServiceA =
+                    dev.turboism.kernel.context.PluginScopedHostSurfaceServices.tableService(
+                            coordinator, ownerA.key(), scopeA);
+            final HostTableSurfaceService tableServiceB =
+                    dev.turboism.kernel.context.PluginScopedHostSurfaceServices.tableService(
+                            coordinator, ownerB.key(), scopeB);
+            final HostPanelSurfaceService panelServiceA =
+                    dev.turboism.kernel.context.PluginScopedHostSurfaceServices.panelService(
+                            coordinator, ownerA.key(), scopeA);
+            final HostPanelSurfaceService panelServiceB =
+                    dev.turboism.kernel.context.PluginScopedHostSurfaceServices.panelService(
+                            coordinator, ownerB.key(), scopeB);
+
+            final AtomicReference<HostTableSurface> tableA = new AtomicReference<>();
+            final AtomicReference<HostTableSurface> tableB = new AtomicReference<>();
+            final AtomicBoolean tableLifecycleRanOnEdt = new AtomicBoolean();
+            final AtomicInteger tableACalls = new AtomicInteger();
+            final AtomicReference<HostPanelSurface> panelSurfaceA = new AtomicReference<>();
+            final AtomicReference<HostPanelSurface> panelSurfaceB = new AtomicReference<>();
+            final AtomicBoolean panelLifecycleRanOnEdt = new AtomicBoolean();
+            final AtomicInteger panelACalls = new AtomicInteger();
+
+            // Subscribe BEFORE attaching the scheduled broker to verify attachEventBroker preserves exact owner keys.
+            tableServiceA.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+                tableACalls.incrementAndGet();
+                if (event.kind() == HostTableEvent.Kind.OPENED) {
+                    tableA.set(event.surface());
+                    throw new RuntimeException("plugin-a table lifecycle failure");
+                }
+            });
+            tableServiceB.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+                if (event.kind() == HostTableEvent.Kind.OPENED) {
+                    tableLifecycleRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    tableB.set(event.surface());
+                }
+            });
+            panelServiceA.subscribeSurfaces(HostPanelSurfaceService.PHYSICS_SIMULATOR_PARAMETERS_SURFACE_ID, event -> {
+                panelACalls.incrementAndGet();
+                if (event.kind() == HostPanelSurfaceEvent.Kind.OPENED) {
+                    panelSurfaceA.set(event.surface());
+                    throw new RuntimeException("plugin-a panel lifecycle failure");
+                }
+            });
+            panelServiceB.subscribeSurfaces(HostPanelSurfaceService.PHYSICS_SIMULATOR_PARAMETERS_SURFACE_ID, event -> {
+                if (event.kind() == HostPanelSurfaceEvent.Kind.OPENED) {
+                    panelLifecycleRanOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    panelSurfaceB.set(event.surface());
+                }
+            });
+
+            coordinator.attachEventBroker(broker);
+
+            // 1. Table lifecycle stays synchronous on EDT while isolating plugin A's failure.
+            final Outer outer = new Outer(false, true);
+            final Panel tablePanel = onEdt(() -> new Panel(outer));
+            onEdt(() -> coordinator.onPanelConstructed(tablePanel, PROFILE));
+            flushEdt();
+
+            assertNotNull(tableA.get());
+            assertNotNull(tableB.get());
+            assertTrue(tableLifecycleRanOnEdt.get(), "table OPENED lifecycle event must run synchronously on EDT");
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> ownerA.key().equals(f.owner())
+                                    && PhysicsEditorCoordinator.TABLE_LIFECYCLE_OPERATION_ID.equals(f.operationId())),
+                    "table lifecycle failure must be attributed to ownerA with exact operationId");
+
+            // 2. Table row changes dispatch asynchronously without blocking EDT, isolating ownerA failure.
+            final java.util.concurrent.CountDownLatch rowABlocked = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch releaseRowA = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch rowBDelivered = new java.util.concurrent.CountDownLatch(1);
+            tableA.get().subscribeRowChanges(rows -> {
+                rowABlocked.countDown();
+                try {
+                    releaseRowA.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new RuntimeException("plugin-a row listener failure");
+            });
+            tableB.get().subscribeRowChanges(rows -> {
+                if (rows.size() == 2 && rows.get(0).enabled()) {
+                    rowBDelivered.countDown();
+                }
+            });
+
+            onEdt(() -> {
+                outer.sources.get(0).setEnable(true);
+                tablePanel.table.getModel().setValueAt(true, 0, 0);
+            });
+            // EDT returned immediately while plugin A is blocked on releaseRowA.
+            assertTrue(rowABlocked.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(
+                    rowBDelivered.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "plugin B must receive table row changes while plugin A is blocked");
+            releaseRowA.countDown();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> ownerA.key().equals(f.owner())
+                                    && PhysicsEditorCoordinator.TABLE_ROWS_OPERATION_ID.equals(f.operationId())),
+                    "table row failure must be attributed to ownerA with exact operationId");
+
+            // 3. Panel lifecycle stays synchronous on EDT while isolating plugin A's failure.
+            final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
+            onEdt(() -> coordinator.onParameterPanelConstructed(fixture.parameterPanel));
+            flushEdt();
+
+            assertNotNull(panelSurfaceA.get());
+            assertNotNull(panelSurfaceB.get());
+            assertTrue(panelLifecycleRanOnEdt.get(), "panel OPENED lifecycle event must run synchronously on EDT");
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> ownerA.key().equals(f.owner())
+                                    && PhysicsEditorCoordinator.PANEL_LIFECYCLE_OPERATION_ID.equals(f.operationId())),
+                    "panel lifecycle failure must be attributed to ownerA with exact operationId");
+
+            // 4. Parameter state updates dispatch asynchronously without blocking EDT, isolating ownerA failure.
+            final java.util.concurrent.CountDownLatch paramABlocked = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch releaseParamA = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch paramBGroupB = new java.util.concurrent.CountDownLatch(1);
+            final AtomicInteger paramACalls = new AtomicInteger();
+            panelSurfaceA.get().subscribePhysicsParameterState(state -> {
+                if ("Group B".equals(state.selectedGroupName())) {
+                    paramACalls.incrementAndGet();
+                    paramABlocked.countDown();
+                    try {
+                        releaseParamA.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    throw new RuntimeException("plugin-a parameter state failure");
+                }
+            });
+            panelSurfaceB.get().subscribePhysicsParameterState(state -> {
+                if ("Group B".equals(state.selectedGroupName())) {
+                    paramBGroupB.countDown();
+                }
+            });
+            flushEdt();
+
+            fixture.settingsSet.select("group-b");
+            onEdt(() -> fixture.borderComponent.add(new JLabel("trigger-async-refresh")));
+            // EDT returned immediately while plugin A is blocked on releaseParamA.
+            assertTrue(paramABlocked.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(
+                    paramBGroupB.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "plugin B must receive parameter state while plugin A is blocked");
+            releaseParamA.countDown();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> ownerA.key().equals(f.owner())
+                                    && NativePhysicsParameterPanelSurface.PARAMETER_STATE_OPERATION_ID.equals(
+                                            f.operationId())),
+                    "parameter state failure must be attributed to ownerA with exact operationId");
+
+            // 5. Closing scopeA stops plugin A from receiving further updates while plugin B remains active.
+            final int tableCallsBeforeClose = tableACalls.get();
+            final int paramCallsBeforeClose = paramACalls.get();
+            scopeA.close();
+            ownerA.beginClosing();
+            final java.util.concurrent.CountDownLatch paramBGroupA = new java.util.concurrent.CountDownLatch(1);
+            panelSurfaceB.get().subscribePhysicsParameterState(state -> {
+                if ("Group A".equals(state.selectedGroupName())) {
+                    paramBGroupA.countDown();
+                }
+            });
+            fixture.settingsSet.select("group-a");
+            onEdt(() -> fixture.borderComponent.add(new JLabel("trigger-after-scopeA-close")));
+            assertTrue(paramBGroupA.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+            assertEquals(paramCallsBeforeClose, paramACalls.get(), "closed scopeA must not receive parameter updates");
+            assertEquals(tableCallsBeforeClose, tableACalls.get());
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void eventBusReplaysConcurrentTablesEvictsDisposedTableAndAllowsGcOfClosedPanel() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
