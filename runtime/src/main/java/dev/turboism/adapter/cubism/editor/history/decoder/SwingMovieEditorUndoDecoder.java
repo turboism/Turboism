@@ -12,13 +12,16 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.Tier2Decode;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
@@ -263,9 +266,8 @@ final class SwingMovieEditorUndoDecoder {
                     target,
                     List.of(HistoryChange.set(0, "sceneBounds", before.orElseThrow(), after.orElseThrow())))));
         }
-        return Optional.of(new Tier2Decode(
-                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.scene-partial"),
-                after.isEmpty()));
+        return Optional.of(partialPropertyDecode(
+                label, target, "sceneBounds", before, after, "history.swing.movie-editor.scene-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeGroupMembership(
@@ -320,9 +322,8 @@ final class SwingMovieEditorUndoDecoder {
                     target,
                     List.of(HistoryChange.set(0, "effectSettings", before.orElseThrow(), after.orElseThrow())))));
         }
-        return Optional.of(new Tier2Decode(
-                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.effect-settings-partial"),
-                after.isEmpty()));
+        return Optional.of(partialPropertyDecode(
+                label, target, "effectSettings", before, after, "history.swing.movie-editor.effect-settings-partial"));
     }
 
     private Optional<HistoryEntryDetail> decodeGroupReorder(
@@ -372,9 +373,34 @@ final class SwingMovieEditorUndoDecoder {
                     target,
                     List.of(HistoryChange.set(0, "textLayer", before.orElseThrow(), after.orElseThrow())))));
         }
-        return Optional.of(new Tier2Decode(
-                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.text-partial"),
-                after.isEmpty()));
+        return Optional.of(partialPropertyDecode(
+                label, target, "textLayer", before, after, "history.swing.movie-editor.text-partial"));
+    }
+
+    private static Tier2Decode partialPropertyDecode(
+            final String label,
+            final HistoryTarget target,
+            final String property,
+            final Optional<String> before,
+            final Optional<String> after,
+            final String degradationCode) {
+        final boolean lazyPending = before.isPresent() ^ after.isPresent();
+        return new Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of(property),
+                                before,
+                                after,
+                                OBJECT_CONTEXT)),
+                        Optional.empty(),
+                        Optional.of(degradationCode)),
+                lazyPending);
     }
 
     private static HistoryTarget trackTarget(
