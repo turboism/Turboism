@@ -68,9 +68,7 @@ final class PluginManagementWindows {
     private static final int BUTTON_GAP = 6;
     private static final int BORDER_SMALL = 4;
     private static final int BORDER_MEDIUM = 8;
-    private static final int DOUBLE_CLICK_COUNT = 2;
     private static final String DETAILS_THREAD_NAME = "turboism-plugin-details";
-    private static final String DETAILS_ACTION_KEY = "plugin-details";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
     private static final String WINDOW_PLUGINS_TITLE_KEY = "window.plugins.title";
     private static final String PLUGINS_COUNT_KEY = "plugins.count";
@@ -80,11 +78,7 @@ final class PluginManagementWindows {
     private static final String PLUGINS_MARKET_OPEN_KEY = "plugins.market.open";
     private static final String PLUGINS_INSTALL_KEY = "plugins.install";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_KEY = "plugins.restricted-mode.enable";
-    private static final String PLUGINS_RESTRICTED_MODE_ENABLE_TOOLTIP_KEY = "plugins.restricted-mode.enable.tooltip";
     private static final String PLUGINS_RESTRICTED_MODE_ENABLE_CONFIRM_KEY = "plugins.restricted-mode.enable.confirm";
-    private static final String PLUGINS_RESTRICTED_MODE_EXIT_SHORT_KEY = "plugins.restricted-mode.exit-short";
-    private static final String PLUGINS_RESTRICTED_MODE_EXIT_TOOLTIP_KEY = "plugins.restricted-mode.exit.tooltip";
-    private static final String PLUGINS_RESTRICTED_MODE_LOAD_ENABLED_KEY = "plugins.restricted-mode.load-enabled";
     private static final String PLUGINS_UNINSTALL_KEY = "plugins.uninstall";
     private static final String PLUGINS_UNINSTALL_BATCH_CONFIRM_KEY = "plugins.uninstall.batch.confirm";
     private static final String PLUGINS_DETAILS_LOADING_KEY = "plugins.details.loading";

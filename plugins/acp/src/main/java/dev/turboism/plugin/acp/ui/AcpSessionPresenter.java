@@ -128,6 +128,7 @@ final class AcpSessionPresenter {
         } finally {
             window.applyingOptions = false;
         }
+        window.composerOptionsPresenter.refreshDeepSeekModelsAsync();
         if (window.connected && !window.prompting && window.currentStatusTone == StatusTone.ERROR) {
             window.currentStatusTone = StatusTone.CONNECTED;
             setStatusText(
@@ -762,6 +763,7 @@ final class AcpSessionPresenter {
                 window.localization.text("button.manage-agents"),
                 window.layout::showAgentManager);
         AcpThemeControls.attachPopup(window.composerAgent, agentMenu.finish());
+        window.composerOptionsPresenter.refreshDeepSeekModelsAsync();
         final boolean custom = AgentCatalog.CUSTOM_AGENT_ID.equals(selected);
         window.customCommand.setEnabled(custom);
         final AgentProfile profile = AgentCatalog.profile(selected).orElse(null);

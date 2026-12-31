@@ -66,6 +66,7 @@ final class GatewayTransactionBatchExecutor {
                         + PythonSdkGatewaySession.MAX_TRANSACTION_BATCH_OPS + " operations");
             }
             session.components().invocationPermissions.requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            precheckForbidsUiThreadIdOperations(operations);
             return (PythonSdkGatewaySession.InvokeResponse) session.components()
                     .syncCoordinator
                     .runOnEdtOrActiveTurn(null, "authoringTransaction", false, () -> {
@@ -78,6 +79,24 @@ final class GatewayTransactionBatchExecutor {
             FatalErrors.rethrowIfFatal(failure);
             cleanupFailedTransactionBatch(batch, operations, true);
             throw failure;
+        }
+    }
+
+    private void precheckForbidsUiThreadIdOperations(final List<?> operations) {
+        final GatewaySyncCallbackCoordinator syncCoordinator = session.components().syncCoordinator;
+        for (Object rawOp : operations) {
+            if (!(rawOp instanceof Map<?, ?> op)) {
+                continue;
+            }
+            if (!"id".equals(op.get("kind"))) {
+                continue;
+            }
+            final Object rawMethodObj = op.get("m");
+            if (!(rawMethodObj instanceof Number rawMethodNum)) {
+                continue;
+            }
+            final int methodId = session.translateMethodId(rawMethodNum.intValue());
+            syncCoordinator.rejectOffEdtMethodInUiBoundContext(dispatcher, methodId);
         }
     }
 
@@ -279,6 +298,7 @@ final class GatewayTransactionBatchExecutor {
                 session.components()
                         .invocationPermissions
                         .enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
+                session.components().syncCoordinator.checkOffEdtMethodPolicy(dispatcher, methodId);
                 final Object effectiveReceiver = receiver instanceof EventBus bus
                         ? session.components().eventBusBridge.effectiveEventBus(bus)
                         : receiver;
@@ -380,6 +400,7 @@ final class GatewayTransactionBatchExecutor {
                     }
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
+                session.components().syncCoordinator.checkOffEdtMethodPolicy(dispatcher, methodId);
                 final String resolvedOwner = dispatcher.ownerBinaryName(methodId);
                 final String effectiveOwner = resolvedOwner != null && !resolvedOwner.isEmpty() ? resolvedOwner : owner;
                 final boolean opOneShot = opCallbackIds != null
