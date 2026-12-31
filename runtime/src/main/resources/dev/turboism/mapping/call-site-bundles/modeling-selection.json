@@ -1,0 +1,175 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.modeling",
+  "className": "GeneratedModelingSelectionCallSites",
+  "description": "Verified host call sites for ordinary modeling point projection and selection commit adapters.",
+  "strictAccessors": true,
+  "entries": {
+    "beginEdit": {
+      "alias": "cubism.editor-model.edit-mode.begin",
+      "kind": "method",
+      "optional": true
+    },
+    "boundingBoxDirty": {
+      "alias": "cubism.editor-model.bounding-box.mark-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "endEdit": {
+      "alias": "cubism.editor-model.edit-mode.end",
+      "kind": "method",
+      "optional": true
+    },
+    "meshPointClass": {
+      "alias": "cubism.editor-model.modeling-mesh-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "meshPointIndex": {
+      "alias": "cubism.editor-model.modeling-mesh-point.index",
+      "kind": "method",
+      "optional": true
+    },
+    "meshPointUid": {
+      "alias": "cubism.editor-model.modeling-mesh-point.uid",
+      "kind": "method",
+      "optional": true
+    },
+    "modeEditing": {
+      "alias": "cubism.editor-model.modeling-mode.is-editing",
+      "kind": "method",
+      "optional": true
+    },
+    "modelObject": {
+      "alias": "cubism.editor-model.model.get-object",
+      "kind": "method",
+      "optional": true
+    },
+    "objectPoints": {
+      "alias": "cubism.editor-model.parameter-controllable.all-points",
+      "kind": "method",
+      "optional": true
+    },
+    "objectSource": {
+      "alias": "cubism.editor-model.parameter-controllable.source",
+      "kind": "method",
+      "optional": true
+    },
+    "pointAddWeighted": {
+      "alias": "cubism.editor-model.point-selector.add-weighted",
+      "kind": "method",
+      "optional": true
+    },
+    "pointCanvas": {
+      "alias": "cubism.editor-model.modeling-point-ex.canvas-position",
+      "kind": "method",
+      "optional": true
+    },
+    "pointExClass": {
+      "alias": "cubism.editor-model.modeling-point-ex.class",
+      "kind": "class",
+      "optional": true
+    },
+    "pointRemove": {
+      "alias": "cubism.editor-model.point-selector.remove",
+      "kind": "method",
+      "optional": true
+    },
+    "pointSource": {
+      "alias": "cubism.editor-model.modeling-point.source",
+      "kind": "method",
+      "optional": true
+    },
+    "pointWeight": {
+      "alias": "cubism.editor-model.point-selector.weight",
+      "kind": "method",
+      "optional": true
+    },
+    "points": {
+      "alias": "cubism.editor-model.point-selector.selected-points",
+      "kind": "method",
+      "optional": true
+    },
+    "project": {
+      "alias": "cubism.editor-model.camera.document-to-component",
+      "kind": "method",
+      "optional": true
+    },
+    "selectedObjects": {
+      "alias": "cubism.editor-model.modeling-selector.selected-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "selectionPoints": {
+      "alias": "cubism.editor-model.parameter-selection.point-selector",
+      "kind": "method",
+      "optional": true
+    },
+    "selectionRefresh": {
+      "alias": "cubism.editor-model.update-manager.refresh-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "selectionUndo": {
+      "alias": "cubism.editor-model.undo.capture-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "selectorBoundingBox": {
+      "alias": "cubism.editor-model.modeling-selector.bounding-box",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceEditable": {
+      "alias": "cubism.editor-model.parameter-controllable-source.editable-in-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceSelection": {
+      "alias": "cubism.editor-model.parameter-controllable-source.selection",
+      "kind": "method",
+      "optional": true
+    },
+    "updateManager": {
+      "alias": "cubism.editor-model.complete-pack.update-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorCreate": {
+      "alias": "cubism.editor-model.vector.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "vectorX": {
+      "alias": "cubism.editor-model.vector.x",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorY": {
+      "alias": "cubism.editor-model.vector.y",
+      "kind": "method",
+      "optional": true
+    },
+    "viewEditable": {
+      "alias": "cubism.editor-model.modeling-view.editable-object",
+      "kind": "method",
+      "optional": true
+    },
+    "warpPointClass": {
+      "alias": "cubism.editor-model.modeling-warp-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpPointIndex": {
+      "alias": "cubism.editor-model.modeling-warp-point.index",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}
