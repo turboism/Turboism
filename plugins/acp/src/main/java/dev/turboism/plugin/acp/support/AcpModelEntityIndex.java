@@ -393,21 +393,8 @@ public final class AcpModelEntityIndex {
                     collectFromHierarchy(hierarchy.get(), entities, parentSummaryById);
                 }
             } catch (CubismServiceException | RuntimeException ignored) {
-                // Fall back to CubismReadCapabilityService and ModelObjectService when hierarchy is unavailable.
+                // Fall back to ModelObjectService and CubismReadCapabilityService when hierarchy is unavailable.
             }
-        }
-
-        CubismReadCapabilityService readService = null;
-        try {
-            readService = context.services()
-                    .find(CubismReadCapabilityService.class)
-                    .filter(CubismReadCapabilityService::isAvailable)
-                    .orElse(null);
-        } catch (RuntimeException ignored) {
-            // Fail closed if service lookup is unsupported in host/test context.
-        }
-        if (readService != null) {
-            activeModelObserved |= collectFromReadCapability(readService, entities, parentSummaryById);
         }
 
         ModelObjectService objectService = null;
@@ -421,6 +408,21 @@ public final class AcpModelEntityIndex {
         }
         if (objectService != null) {
             activeModelObserved |= collectFromModelObjects(objectService, entities, parentSummaryById);
+        }
+
+        if (!activeModelObserved) {
+            CubismReadCapabilityService readService = null;
+            try {
+                readService = context.services()
+                        .find(CubismReadCapabilityService.class)
+                        .filter(CubismReadCapabilityService::isAvailable)
+                        .orElse(null);
+            } catch (RuntimeException ignored) {
+                // Fail closed if service lookup is unsupported in host/test context.
+            }
+            if (readService != null) {
+                activeModelObserved |= collectFromReadCapability(readService, entities, parentSummaryById);
+            }
         }
 
         if (!activeModelObserved && entities.isEmpty()) {

@@ -105,6 +105,7 @@ files:
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/EditorWarpMirrorAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/EditorWarpMorphAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/EditorWarpMorphState.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/NativeDeformerDeleteAndReflectBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/NativeDeformerLifecycleBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/NativeDeformerOriginalShapeBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/warp/package-info.java

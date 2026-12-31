@@ -4821,7 +4821,7 @@
         "alias": "cubism.editor-history.semantic.list.redo",
         "kind": "method",
         "ownerInternalName": "com/live2d/undo/ListUndo",
-        "memberName": "getTargetListEntriesForRedo",
+        "memberName": "getDeepCopiedEntriesForRedo",
         "descriptor": "()Ljava/util/List;",
         "requiredAccessFlags": 17,
         "forbiddenAccessFlags": 8,
@@ -4897,7 +4897,7 @@
         "alias": "cubism.editor-history.semantic.list.undo",
         "kind": "method",
         "ownerInternalName": "com/live2d/undo/ListUndo",
-        "memberName": "getTargetListEntriesForUndo",
+        "memberName": "getDeepCopiedEntriesForUndo",
         "descriptor": "()Ljava/util/List;",
         "requiredAccessFlags": 17,
         "forbiddenAccessFlags": 8,
@@ -102218,6 +102218,66 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo",
+        "memberName": "getOldParameterGuid",
+        "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.morph_target_param_old_parameter_guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo",
+        "memberName": "getNewParameterGuid",
+        "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.morph_target_param_new_parameter_guid"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
         "kind": "constructor",
         "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/f$a",
@@ -106255,12 +106315,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -106279,10 +106340,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -108502,12 +108564,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -108526,10 +108589,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -110750,12 +110814,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -110774,10 +110839,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -112999,12 +113065,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -113023,10 +113090,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -115344,12 +115412,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -115368,10 +115437,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -117694,12 +117764,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -117718,10 +117789,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -120044,12 +120116,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -120068,10 +120141,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -122536,12 +122610,13 @@
         2771,
         2772,
         2773,
+        2774,
         2775,
         2777,
         2779,
         2781,
         2783,
-        2784,
+        2785,
         2786,
         2788,
         2790,
@@ -122560,10 +122635,11 @@
         2816,
         2818,
         2820,
-        2821,
         2822,
         2823,
-        2824
+        2824,
+        2825,
+        2826
       ]
     },
     {
@@ -125027,12 +125103,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -125051,11 +125128,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     },
     {
@@ -127604,12 +127682,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -127628,11 +127707,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     },
     {
@@ -130189,12 +130269,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -130213,11 +130294,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     },
     {
@@ -132774,12 +132856,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -132798,11 +132881,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     },
     {
@@ -135359,12 +135443,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -135383,11 +135468,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     },
     {
@@ -137944,12 +138030,13 @@
         2770,
         2771,
         2772,
+        2773,
         2774,
         2776,
         2778,
         2780,
         2782,
-        2783,
+        2784,
         2785,
         2787,
         2789,
@@ -137968,11 +138055,12 @@
         2815,
         2817,
         2819,
-        2820,
         2821,
         2822,
         2823,
-        2825
+        2824,
+        2825,
+        2827
       ]
     }
   ],
