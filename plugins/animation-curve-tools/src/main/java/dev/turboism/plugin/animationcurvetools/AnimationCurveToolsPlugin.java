@@ -3,6 +3,7 @@ package dev.turboism.plugin.animationcurvetools;
 import dev.turboism.plugin.animationcurvetools.domain.FavoriteEasingPresetStore;
 import dev.turboism.plugin.animationcurvetools.ui.AnimationCurveWorkbenchDialog;
 import dev.turboism.plugin.animationcurvetools.ui.EasingRefinementPanel;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
@@ -25,8 +26,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,14 +33,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 
 /**
@@ -394,15 +390,7 @@ public final class AnimationCurveToolsPlugin implements TurboismPlugin {
 
         dialog.setContentPane(root);
         dialog.getRootPane().setDefaultButton(okButton);
-        dialog.getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), NO_SCENE_ESCAPE_ACTION_KEY);
-        dialog.getRootPane().getActionMap().put(NO_SCENE_ESCAPE_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                dialog.dispose();
-            }
-        });
+        SwingDialogShortcuts.installEscapeToDispose(dialog, NO_SCENE_ESCAPE_ACTION_KEY, dialog::dispose);
         dialog.pack();
         dialog.setResizable(false);
         dialog.setLocationRelativeTo(resolvedOwner);

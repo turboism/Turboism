@@ -80,17 +80,12 @@ final class AcpSessionActions {
                 onFilterChanged.run();
             }
         });
-        sessionSearch
-                .getInputMap(JComponent.WHEN_FOCUSED)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "clear-session-search");
-        sessionSearch.getActionMap().put("clear-session-search", new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent event) {
-                if (!sessionSearch.getText().isEmpty()) {
-                    sessionSearch.setText("");
-                }
-            }
-        });
+        SwingDialogShortcuts.installEscapeKey(
+                sessionSearch, JComponent.WHEN_FOCUSED, "clear-session-search", () -> {
+                    if (!sessionSearch.getText().isEmpty()) {
+                        sessionSearch.setText("");
+                    }
+                });
         sessionList
                 .getInputMap(JComponent.WHEN_FOCUSED)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "rename-selected-session");
