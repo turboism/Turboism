@@ -651,7 +651,7 @@ final class McpParameterizedCommandRegistry {
                     "texture_atlas",
                     EditorParameterizedCommand.TEXTURE_ATLAS,
                     EditorTextureAtlasRequest.class,
-                    List.of("width", "height", "atlasName"),
+                    List.of("width", "height", "atlasName", "autoInsertType", "autoLayout"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("texture_atlas")),
@@ -669,12 +669,41 @@ final class McpParameterizedCommandRegistry {
                                                     EditorTextureAtlasRequest.MAX_DIMENSION)),
                                     entry(
                                             "atlasName",
-                                            stringSchema("Texture atlas name.", 1, MAX_ARGUMENT_STRING_LENGTH))),
+                                            stringSchema("Texture atlas name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "autoInsertType",
+                                            immutableMap(
+                                                    entry("type", "string"),
+                                                    entry(
+                                                            "description",
+                                                            "Initial model-image insertion mode when creating the first texture atlas."),
+                                                    entry("enum", List.of("VISIBLE", "ALL", "NONE")))),
+                                    entry(
+                                            "autoLayout",
+                                            objectSchema(
+                                                    immutableMap(
+                                                            entry("enabled", booleanSchema()),
+                                                            entry(
+                                                                    "margin",
+                                                                    immutableMap(
+                                                                            entry("type", "integer"),
+                                                                            entry(
+                                                                                    "description",
+                                                                                    "Non-negative pixel margin between packed items."),
+                                                                            entry("minimum", 0))),
+                                                            entry("allowRotation", booleanSchema()),
+                                                            entry("useModelImageBounds", booleanSchema()),
+                                                            entry(
+                                                                    "scale",
+                                                                    immutableMap(
+                                                                            entry("type", "number"),
+                                                                            entry(
+                                                                                    "description",
+                                                                                    "Finite positive auto-layout scale factor."),
+                                                                            entry("exclusiveMinimum", 0)))),
+                                                    List.of()))),
                             List.of("kind", "width", "height", "atlasName")),
-                    arguments -> new EditorTextureAtlasRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "width"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "height"),
-                            McpHistoryCommandDomain.requiredString(arguments, "atlasName"))),
+                    McpParameterizedCommandRegistry::parseTextureAtlas),
             new Contract(
                     "display_multi_paste_shape_dialog",
                     EditorParameterizedCommand.DISPLAY_MULTI_PASTE_SHAPE_DIALOG,
@@ -1035,6 +1064,57 @@ final class McpParameterizedCommandRegistry {
         final Optional<Boolean> reflectRotDeformerPosition = optionalBoolean(arguments, "reflectRotDeformerPosition");
         return new EditorInversionOfMovementRequest(
                 parameterIds, invertHorizontal, invertVertical, skipSetupCulling, reflectRotDeformerPosition);
+    }
+
+    private static EditorTextureAtlasRequest parseTextureAtlas(final Map<String, Object> arguments) {
+        final int width = McpHistoryCommandDomain.requiredInteger(arguments, "width");
+        final int height = McpHistoryCommandDomain.requiredInteger(arguments, "height");
+        final String atlasName = McpHistoryCommandDomain.requiredString(arguments, "atlasName");
+        final String rawInsertType = optionalString(arguments, "autoInsertType");
+        final EditorTextureAtlasRequest.AutoInsertType insertType =
+                rawInsertType == null ? null : textureAtlasAutoInsertType(rawInsertType);
+        final EditorTextureAtlasRequest.AutoLayoutConfig autoLayout = optionalTextureAtlasAutoLayout(arguments);
+        return new EditorTextureAtlasRequest(width, height, atlasName, null, null, insertType, autoLayout);
+    }
+
+    private static EditorTextureAtlasRequest.AutoInsertType textureAtlasAutoInsertType(final String raw) {
+        try {
+            return EditorTextureAtlasRequest.AutoInsertType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException("autoInsertType must be VISIBLE, ALL, or NONE");
+        }
+    }
+
+    private static EditorTextureAtlasRequest.AutoLayoutConfig optionalTextureAtlasAutoLayout(
+            final Map<String, Object> arguments) {
+        if (!arguments.containsKey("autoLayout") || arguments.get("autoLayout") == null) {
+            return null;
+        }
+        final Map<String, Object> raw = McpHistoryCommandDomain.requiredObject(arguments, "autoLayout");
+        McpHistoryCommandDomain.only(raw, "enabled", "margin", "allowRotation", "useModelImageBounds", "scale");
+        final boolean enabled = optionalBoolean(raw, "enabled", true);
+        final Integer margin = optionalInteger(raw, "margin").orElse(null);
+        final Boolean allowRotation = optionalBoolean(raw, "allowRotation").orElse(null);
+        final Boolean useModelImageBounds =
+                optionalBoolean(raw, "useModelImageBounds").orElse(null);
+        final Double scale = optionalDouble(raw, "scale").orElse(null);
+        return new EditorTextureAtlasRequest.AutoLayoutConfig(
+                enabled, margin, allowRotation, useModelImageBounds, scale);
+    }
+
+    private static Optional<Double> optionalDouble(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return Optional.empty();
+        }
+        if (value instanceof Number number) {
+            final double parsed = number.doubleValue();
+            if (!Double.isFinite(parsed)) {
+                throw new McpHistoryCommandDomain.InputException(key + " must be a finite number");
+            }
+            return Optional.of(parsed);
+        }
+        throw new McpHistoryCommandDomain.InputException(key + " must be a number");
     }
 
     private static Optional<Boolean> optionalBoolean(final Map<String, Object> arguments, final String key) {

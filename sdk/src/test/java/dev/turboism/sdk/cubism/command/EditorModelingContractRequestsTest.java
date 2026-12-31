@@ -266,6 +266,98 @@ final class EditorModelingContractRequestsTest {
                     () -> new EditorTextureAtlasRequest(1024, invalidDim, "BadHeight"),
                     "height=" + invalidDim + " must be rejected");
         }
+
+        // Backward-compatible defaults on legacy 3-arg and 5-arg constructors.
+        assertEquals(EditorTextureAtlasRequest.AutoInsertType.VISIBLE, legacy.autoInsertType());
+        assertEquals(EditorTextureAtlasRequest.AutoLayoutConfig.defaults(), legacy.autoLayout());
+        assertTrue(legacy.autoLayout().enabled());
+        assertNull(legacy.autoLayout().margin());
+        assertNull(legacy.autoLayout().allowRotation());
+        assertNull(legacy.autoLayout().useModelImageBounds());
+        assertNull(legacy.autoLayout().scale());
+
+        var legacyFiveArg = new EditorTextureAtlasRequest(2048, 1024, "MainAtlas", null, 0);
+        assertEquals(EditorTextureAtlasRequest.AutoInsertType.VISIBLE, legacyFiveArg.autoInsertType());
+        assertEquals(EditorTextureAtlasRequest.AutoLayoutConfig.defaults(), legacyFiveArg.autoLayout());
+
+        // Null autoInsertType / autoLayout normalize to VISIBLE / defaults.
+        var normalized = new EditorTextureAtlasRequest(2048, 2048, "NormAtlas", null, null, null, null);
+        assertEquals(EditorTextureAtlasRequest.AutoInsertType.VISIBLE, normalized.autoInsertType());
+        assertEquals(EditorTextureAtlasRequest.AutoLayoutConfig.defaults(), normalized.autoLayout());
+
+        // Explicit creation options with overrides.
+        var customLayout = EditorTextureAtlasRequest.AutoLayoutConfig.of(8, Boolean.FALSE, Boolean.TRUE, 0.75);
+        var createdAll = EditorTextureAtlasRequest.forCreation(
+                2048, 2048, "AllAtlas", EditorTextureAtlasRequest.AutoInsertType.ALL, customLayout);
+        assertEquals(EditorTextureAtlasRequest.AutoInsertType.ALL, createdAll.autoInsertType());
+        assertEquals(customLayout, createdAll.autoLayout());
+        assertEquals(8, createdAll.autoLayout().margin());
+        assertEquals(Boolean.FALSE, createdAll.autoLayout().allowRotation());
+        assertEquals(Boolean.TRUE, createdAll.autoLayout().useModelImageBounds());
+        assertEquals(0.75, createdAll.autoLayout().scale());
+
+        // Margin 0 is valid; NONE with defaults or disabled auto-layout is valid.
+        var zeroMargin = EditorTextureAtlasRequest.AutoLayoutConfig.of(0, null, null, null);
+        assertEquals(0, zeroMargin.margin());
+        var noneDefault = EditorTextureAtlasRequest.forCreation(
+                1024, 1024, "EmptyAtlas", EditorTextureAtlasRequest.AutoInsertType.NONE, null);
+        assertEquals(EditorTextureAtlasRequest.AutoInsertType.NONE, noneDefault.autoInsertType());
+        var noneDisabled = EditorTextureAtlasRequest.forCreation(
+                1024,
+                1024,
+                "EmptyAtlas2",
+                EditorTextureAtlasRequest.AutoInsertType.NONE,
+                EditorTextureAtlasRequest.AutoLayoutConfig.disabled());
+        assertFalse(noneDisabled.autoLayout().enabled());
+
+        // Invalid AutoLayoutConfig values are rejected upfront.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.AutoLayoutConfig.of(-1, null, null, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.AutoLayoutConfig.of(null, null, null, 0.0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.AutoLayoutConfig.of(null, null, null, -0.5));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.AutoLayoutConfig.of(null, null, null, Double.NaN));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.AutoLayoutConfig.of(null, null, null, Double.POSITIVE_INFINITY));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorTextureAtlasRequest.AutoLayoutConfig(false, 4, null, null, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorTextureAtlasRequest.AutoLayoutConfig(false, null, true, null, null));
+
+        // Conflicting combinations with NONE or existing-atlas targeting are rejected.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorTextureAtlasRequest.forCreation(
+                        1024, 1024, "BadNone", EditorTextureAtlasRequest.AutoInsertType.NONE, customLayout));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorTextureAtlasRequest(
+                        1024,
+                        1024,
+                        "BadTargetName",
+                        "Texture_00",
+                        null,
+                        EditorTextureAtlasRequest.AutoInsertType.ALL,
+                        null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorTextureAtlasRequest(
+                        1024,
+                        1024,
+                        "BadTargetIndex",
+                        null,
+                        1,
+                        EditorTextureAtlasRequest.AutoInsertType.VISIBLE,
+                        EditorTextureAtlasRequest.AutoLayoutConfig.disabled()));
     }
 
     @Test

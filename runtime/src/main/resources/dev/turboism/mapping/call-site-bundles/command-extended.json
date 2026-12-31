@@ -1046,6 +1046,131 @@
       "alias": "cubism.editor-command.extended.morph-constraint.get-blend-weight",
       "kind": "method",
       "optional": true
+    },
+    "extendedEditorTextureAutoInsertAll": {
+      "alias": "cubism.editor-command.extended.editor-texture.auto-insert-all",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedEditorTextureAutoInsertNone": {
+      "alias": "cubism.editor-command.extended.editor-texture.auto-insert-none",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutSetMargin": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.set-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutSetAllowRotation": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.set-allow-rotation",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutSetUseModelImageBounds": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.set-use-model-image-bounds",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutSetScale": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.set-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutUndoManagerCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.undo-manager.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutPageStateCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.page-state.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutPageStateGetContainer": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.page-state.get-container",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutTargetCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.target.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutTargetGetItems": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.target.get-items",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutItemCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.item.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutEngineCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.engine.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutEngineExecute": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.engine.execute",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAtlasAutoLayoutCancelFlagCtor": {
+      "alias": "cubism.editor-command.extended.atlas-auto-layout.cancel-flag.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedTextureAtlasGetModelImages": {
+      "alias": "cubism.editor-command.extended.texture-atlas.get-model-images",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelImageEntryGetModelImage": {
+      "alias": "cubism.editor-command.extended.model-image-entry.get-model-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelImageEntrySetupTransform": {
+      "alias": "cubism.editor-command.extended.model-image-entry.setup-transform",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditLayerModelImageCtor": {
+      "alias": "cubism.editor-command.extended.edit-layer-model-image.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedEditLayerModelImageSetAtlas": {
+      "alias": "cubism.editor-command.extended.edit-layer-model-image.set-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditLayerModelImageSetEntry": {
+      "alias": "cubism.editor-command.extended.edit-layer-model-image.set-entry",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedEditLayerModelImageSetModelImage": {
+      "alias": "cubism.editor-command.extended.edit-layer-model-image.set-model-image",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedContainerLayerAddChild": {
+      "alias": "cubism.editor-command.extended.container-layer.add-child",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedLayerRefGetTransformToParent": {
+      "alias": "cubism.editor-command.extended.layer-ref.get-transform-to-parent",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedCAffineCtorAwt": {
+      "alias": "cubism.editor-command.extended.caffine.ctor-awt",
+      "kind": "constructor",
+      "optional": true
     }
   }
 }

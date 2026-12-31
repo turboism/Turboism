@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.49
+version: 0.68.50
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.49` |
+| Version | `0.68.50` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 244 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -709,6 +709,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.50
+
+- Extend the typed `texture_atlas` Editor command contract (`turboism.editor.commands.execute`) with optional `autoInsertType` (`VISIBLE`, `ALL`, `NONE`) and optional `autoLayout` (`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) parameters for native synchronous first-atlas auto-layout.
 
 ### 0.68.49
 
