@@ -15148,7 +15148,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.before",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
         "memberName": "b",
@@ -15178,7 +15178,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.after",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
         "memberName": "c",
@@ -15208,7 +15208,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.opaque",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
         "memberName": "d",
@@ -15298,7 +15298,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.flag",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
         "memberName": "g",

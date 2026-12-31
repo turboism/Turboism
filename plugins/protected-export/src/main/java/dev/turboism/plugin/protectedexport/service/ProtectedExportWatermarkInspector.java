@@ -530,7 +530,7 @@ public final class ProtectedExportWatermarkInspector {
         final String cleanPayload = payload == null ? "" : payload.strip();
         final String cleanSecret = secret == null ? "" : secret.strip();
         final byte[] hash =
-                dev.turboism.plugin.ioutils.PluginSha256.bytes(TAG_DOMAIN + cleanSecret + ":" + cleanPayload);
+                dev.turboism.plugin.digest.PluginSha256.bytes(TAG_DOMAIN + cleanSecret + ":" + cleanPayload);
         return HexFormat.of().formatHex(hash, 0, TAG_BYTES);
     }
 

@@ -85,8 +85,6 @@ import org.objectweb.asm.Opcodes;
 /**
  * Unit, bytecode-admission, live runtime parity, and overlay dirty-gating tests for edit-mode warp acceleration.
  */
-@HostAppLibArtifactTest(
-        reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
 class WarpDeformEditAccelerationTest {
 
     private static final String CLASS_EXTENSION = ".class";
@@ -1121,6 +1119,8 @@ class WarpDeformEditAccelerationTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
     void transformsAndDefinesBytecodeAcrossAllAvailableReviewedCubismJars(@TempDir final Path tempDir)
             throws Exception {
         final List<Path> jars = availableReviewedJars();
@@ -1210,6 +1210,8 @@ class WarpDeformEditAccelerationTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
     void bridgeBindingDoesNotInitializeHostTranslationEnums() throws Throwable {
         final List<Path> jars = parityCandidateJars();
         assumeTrue(!jars.isEmpty(), "no Cubism Editor JAR supplied for host enum initialization test");
@@ -1255,6 +1257,8 @@ class WarpDeformEditAccelerationTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
     void verifiesLiveExecutionParityAndOverlayDirtyGatingOnCubismJar() throws Throwable {
         final List<Path> parityJars = parityCandidateJars();
         assumeTrue(!parityJars.isEmpty(), "no Cubism Editor JAR supplied for live runtime parity test");
@@ -1329,6 +1333,8 @@ class WarpDeformEditAccelerationTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.util.AnimatorBase and GLEventListener).")
     void verifiesEditSubtreeParallelParityOverlayElisionAndMultiTransformerComposition() throws Throwable {
         final List<Path> parityJars = parityCandidateJars();
         assumeTrue(!parityJars.isEmpty(), "no Cubism Editor JAR supplied for edit subtree parity test");
