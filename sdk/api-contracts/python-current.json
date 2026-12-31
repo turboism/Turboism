@@ -100111,6 +100111,54 @@
     },
     "turboism.cubism.preview": {
       "classes": {
+        "PreviewCaptureOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "include_alpha": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ],
+            "opaque": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ],
+            "with_alpha": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PreviewCaptureOptions"
+              }
+            ]
+          }
+        },
         "PreviewFocusEvent": {
           "bases": [
             "SdkRecord",
@@ -100360,6 +100408,19 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "SdkFuture[PreviewFrame]"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PreviewCaptureOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PreviewFrame]"
               }
             ],
             "capture_raw": [
@@ -100523,6 +100584,7 @@
         "ClosableSdkObject",
         "Kind",
         "PixelFormat",
+        "PreviewCaptureOptions",
         "PreviewFocusEvent",
         "PreviewFrame",
         "PreviewFrameService",
