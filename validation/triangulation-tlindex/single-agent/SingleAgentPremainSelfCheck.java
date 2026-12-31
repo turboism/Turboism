@@ -3,6 +3,7 @@ package dev.turboism.validation.tlindex.singleagent;
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.bootstrap.TriangulationSingleAgentValidationHook;
 import dev.turboism.bootstrap.TurboismAgent;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,7 +67,8 @@ public final class SingleAgentPremainSelfCheck {
         list.getDeclaredMethods();
         list.getDeclaredFields();
         list.getDeclaredConstructors();
-        Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h", false, app);
+        final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+        Class<?> host = Class.forName(hostMappings.resolveClassOrThrow("triangulation.hostEngine"), false, app);
         host.getDeclaredMethods();
         host.getDeclaredFields();
         host.getDeclaredConstructors();
@@ -83,10 +85,10 @@ public final class SingleAgentPremainSelfCheck {
                         == LazyTriangulationEdgeBridge.class,
                 "host resolves a different production bridge");
         for (String name : new String[] {
-            "com.live2d.graphics3d.editableMesh.triangulation.j",
+            hostMappings.resolveClassOrThrow("triangulation.edgeList"),
             "com.live2d.graphics3d.editableMesh.triangulation.TriPoint",
-            "com.live2d.graphics3d.editableMesh.triangulation.l",
-            "com.live2d.graphics3d.editableMesh.triangulation.r",
+            hostMappings.resolveClassOrThrow("meshHash.cornerTriple"),
+            hostMappings.resolveClassOrThrow("triangulation.angleGuard"),
             "com.live2d.graphics3d.type.GVector2",
             "kotlin._Assertions",
             "kotlin.jvm.internal.Intrinsics"

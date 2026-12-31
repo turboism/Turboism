@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -15,6 +17,7 @@ import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -24,11 +27,16 @@ import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.ModelImageEntry;
 import dev.turboism.sdk.cubism.model.ModelImageGroup;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.textureatlas.TexelDensityAnalyzer;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.event.EventBus;
@@ -350,8 +358,9 @@ class TextureAtlasStatisticsPluginTest {
         assertTrue(ui.attached.lastView instanceof PanelView.Padded, "footer strip must be a single padded bar");
         final String summaryText = summaryTextOf(ui.attached.lastView);
         assertTrue(
-                summaryText.startsWith("texture-atlas-stats.bar.summary.occupancy[849,37,"),
-                "footer summary includes model image counts and active page occupancy: " + summaryText);
+                summaryText.startsWith("texture-atlas-stats.bar.summary.occupancy.vram[849,37,"),
+                "footer summary includes model image counts, occupancy, and RGBA VRAM: " + summaryText);
+        assertTrue(summaryText.endsWith(",4.00]"), "footer summary includes 4.00 MB VRAM: " + summaryText);
         final PanelView.Button openButton = buttonOf(ui.attached.lastView);
         assertEquals(TextureAtlasStatisticsPlugin.OPEN_WINDOW_ACTION_ID, openButton.actionId());
 
@@ -412,22 +421,29 @@ class TextureAtlasStatisticsPluginTest {
         });
 
         assertEquals(
-                List.of(TextureAtlasLifecycleEvent.After.class),
-                registeredTypes,
-                "plugin must register exclusively for TextureAtlasLifecycleEvent.After");
-        assertEquals(1, handlers.size());
+                List.of(PluginConfigChangedEvent.After.class, TextureAtlasLifecycleEvent.After.class),
+                registeredTypes.stream()
+                        .sorted(java.util.Comparator.comparing(Class::getName))
+                        .toList(),
+                "plugin must register exclusively for async After events (lifecycle + config)");
+        assertEquals(2, handlers.size());
 
-        final Class<?> subscribedType = registeredTypes.get(0);
-        assertFalse(
-                subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.Before.class),
-                "Before (SYNCHRONOUS_OBSERVATION on EDT) must not match the subscription");
-        assertFalse(
-                subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.BeforeVeto.class),
-                "BeforeVeto (SYNCHRONOUS_INTERCEPT on EDT) must not match the subscription");
-        assertFalse(
-                subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.On.class),
-                "On must not match the After-only subscription");
-        assertTrue(subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.After.class));
+        for (final Class<?> subscribedType : registeredTypes) {
+            assertFalse(
+                    subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.Before.class),
+                    "Before (SYNCHRONOUS_OBSERVATION on EDT) must not match the subscription");
+            assertFalse(
+                    subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.BeforeVeto.class),
+                    "BeforeVeto (SYNCHRONOUS_INTERCEPT on EDT) must not match the subscription");
+            assertFalse(
+                    subscribedType.isAssignableFrom(TextureAtlasLifecycleEvent.On.class),
+                    "On must not match the After-only subscription");
+            assertFalse(
+                    subscribedType.isAssignableFrom(PluginConfigChangedEvent.Before.class),
+                    "PluginConfigChangedEvent.Before must not match the After-only subscription");
+        }
+        assertTrue(registeredTypes.contains(TextureAtlasLifecycleEvent.After.class));
+        assertTrue(registeredTypes.contains(PluginConfigChangedEvent.After.class));
 
         // Simulate a failed After event: must be ignored without reading the session.
         plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
@@ -525,11 +541,11 @@ class TextureAtlasStatisticsPluginTest {
         // reading summary + selectedTexture twice each = 4 reads total.
         assertEquals(4, session.reads.get(), "burst of 3 DATA_MODEL_CHANGED events must coalesce into 1 trailing pass");
         assertEquals(0, analyzeCalls.get(), "footer-only refreshes must not run full texel density analysis");
-        // Page 1 has one 200x200 item at scale 2.0 -> 160000 / 1048576 = 15.3%
+        // Page 1 has one 200x200 item at scale 2.0 -> 160000 / 1048576 = 15.3%, 2x 1024x1024 pages = 8.00 MB
         assertEquals(
-                "texture-atlas-stats.bar.summary.occupancy[900,37,15.3]",
+                "texture-atlas-stats.bar.summary.occupancy.vram[900,37,15.3,8.00]",
                 summaryTextOf(ui.attached.lastView),
-                "final view must reflect the latest session state and selected page occupancy");
+                "final view must reflect the latest session state, selected page occupancy, and total VRAM");
 
         plugin.disable();
     }
@@ -606,8 +622,8 @@ class TextureAtlasStatisticsPluginTest {
                 1,
                 drawableScans.get(),
                 "pure selectedPageIndex switches must reuse cached texel density without re-scanning drawables");
-        assertEquals("texture-atlas-stats.bar.summary.occupancy[849,37,1.0]", page0Summary);
-        assertEquals("texture-atlas-stats.bar.summary.occupancy[849,37,19.1]", page1Summary);
+        assertEquals("texture-atlas-stats.bar.summary.occupancy.vram[849,37,1.0,8.00]", page0Summary);
+        assertEquals("texture-atlas-stats.bar.summary.occupancy.vram[849,37,19.1,8.00]", page1Summary);
         assertEquals(page1Summary, page1SummaryAgain);
 
         plugin.disable();
@@ -693,14 +709,154 @@ class TextureAtlasStatisticsPluginTest {
 
     @Test
     void pluginSourceContainsNoTimerOrPollingPrimitives() throws Exception {
-        final Path source =
-                Path.of("src/main/java/dev/turboism/plugin/textureatlasstats/TextureAtlasStatisticsPlugin.java");
-        final String text = Files.readString(source);
-        assertFalse(text.contains("javax.swing.Timer"), "plugin must not use Swing Timer");
-        assertFalse(text.contains("java.util.Timer"), "plugin must not use java.util.Timer");
-        assertFalse(text.contains("ScheduledExecutorService"), "plugin must not use ScheduledExecutorService");
-        assertFalse(text.contains("scheduleWithFixedDelay"), "plugin must not use scheduleWithFixedDelay");
-        assertFalse(text.contains("Thread.sleep"), "plugin must not use Thread.sleep debounce");
+        final Path sourceDir = Path.of("src/main/java/dev/turboism/plugin/textureatlasstats");
+        try (var stream = Files.list(sourceDir)) {
+            for (final Path source :
+                    stream.filter(p -> p.toString().endsWith(".java")).toList()) {
+                final String text = Files.readString(source);
+                assertFalse(text.contains("javax.swing.Timer"), source + " must not use Swing Timer");
+                assertFalse(text.contains("java.util.Timer"), source + " must not use java.util.Timer");
+                assertFalse(
+                        text.contains("ScheduledExecutorService"), source + " must not use ScheduledExecutorService");
+                assertFalse(text.contains("scheduleWithFixedDelay"), source + " must not use scheduleWithFixedDelay");
+                assertFalse(text.contains("Thread.sleep"), source + " must not use Thread.sleep debounce");
+            }
+        }
+    }
+
+    @Test
+    void evaluatesVramBudgetStatusesAndPersistsThresholdsViaPluginConfigStore() {
+        final RecordingHostViewPanels ui = new RecordingHostViewPanels();
+        final CountingSession session = new CountingSession();
+        session.pages = List.of(
+                new TextureAtlasEditorPage(0, "Page 0", 2048, 2048, true, List.of()),
+                new TextureAtlasEditorPage(1, "Page 1", 2048, 2048, false, List.of())); // 32.0 MB total
+        final ManualScheduler scheduler = new ManualScheduler();
+        final InMemoryConfigRegistry configRegistry = new InMemoryConfigRegistry();
+        final ShellPluginContext ctx = new ShellPluginContext(session, ui, scheduler, () -> null, configRegistry, null);
+        final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
+        plugin.init(ctx);
+        plugin.enable();
+        ui.attached.visible = true;
+
+        final TextureAtlasStatisticsSnapshot initial =
+                plugin.readDetailedSnapshot().orElseThrow();
+        assertEquals(32.0, initial.totalVramMegabytes(), 1e-6);
+        assertEquals(List.of(16.0, 16.0), initial.pageVramMegabytes());
+        assertEquals(2, initial.pageCount());
+        assertEquals(
+                TextureAtlasBudgetConfig.BudgetStatus.OK,
+                initial.budgetEvaluation().status());
+        assertTrue(summaryTextOf(ui.attached.lastView).startsWith("texture-atlas-stats.bar.summary.occupancy.vram["));
+
+        // Lower max VRAM below 32 MB -> EXCEEDED, persisted, and footer bar switches to over-budget key.
+        final AtlasWindowActions actions = plugin.createWindowActions();
+        actions.updateBudget(new TextureAtlasBudgetConfig(16.0, 4, 85.0));
+        assertEquals("16.00", configRegistry.get(TextureAtlasBudgetConfig.CONFIG_PATH, "MAX_VRAM_MB"));
+        assertTrue(
+                summaryTextOf(ui.attached.lastView).startsWith("texture-atlas-stats.bar.summary.occupancy.vram.over["),
+                "exceeded budget must display over-budget footer marker: " + summaryTextOf(ui.attached.lastView));
+
+        // Reset to defaults -> back to OK and persisted.
+        actions.resetBudget();
+        assertEquals(TextureAtlasBudgetConfig.DEFAULTS, plugin.currentBudgetConfig());
+        assertEquals("64.00", configRegistry.get(TextureAtlasBudgetConfig.CONFIG_PATH, "MAX_VRAM_MB"));
+        assertTrue(summaryTextOf(ui.attached.lastView).startsWith("texture-atlas-stats.bar.summary.occupancy.vram["));
+
+        // External config write + PluginConfigChangedEvent.After reloads budget and re-evaluates.
+        configRegistry.writeString(TextureAtlasBudgetConfig.CONFIG_PATH, "MAX_PAGES", "1");
+        plugin.onPluginConfigChanged(new PluginConfigChangedEvent.After(
+                "dev.turboism.plugin.texture-atlas-stats",
+                TextureAtlasBudgetConfig.CONFIG_PATH,
+                Optional.of("MAX_PAGES"),
+                true));
+        assertEquals(1, plugin.currentBudgetConfig().maxPages());
+        assertTrue(
+                summaryTextOf(ui.attached.lastView).startsWith("texture-atlas-stats.bar.summary.occupancy.vram.over["),
+                "page count exceeding maxPages must mark over budget");
+
+        plugin.disable();
+    }
+
+    @Test
+    void windowActionsDelegateSelectPageFocusMeshAndScaleWithClamping() {
+        final RecordingHostViewPanels ui = new RecordingHostViewPanels();
+        final CountingSession session = new CountingSession();
+        session.pages = List.of(
+                new TextureAtlasEditorPage(0, "Page 0", 1024, 1024, true, List.of()),
+                new TextureAtlasEditorPage(1, "Page 1", 1024, 1024, false, List.of()));
+        final RecordingModelSelectionService selection = new RecordingModelSelectionService();
+        final ShellPluginContext ctx = new ShellPluginContext(
+                session, ui, new ManualScheduler(), () -> null, new InMemoryConfigRegistry(), selection);
+        final TextureAtlasStatisticsPlugin plugin = new TextureAtlasStatisticsPlugin();
+        plugin.init(ctx);
+        plugin.enable();
+
+        final AtlasWindowActions actions = plugin.createWindowActions();
+        assertTrue(actions.isSessionAvailable());
+        assertTrue(actions.isModelFocusAvailable());
+
+        assertTrue(actions.selectPage(1));
+        assertEquals(1, session.lastSelectedPage);
+
+        assertTrue(actions.focusArtMesh("m-over"));
+        assertEquals(new ModelObjectReference(ModelObjectKind.ART_MESH, "m-over"), selection.lastTarget);
+        assertTrue(selection.lastFocusViewport);
+
+        // Normal scale update preserves null x, y, rotationDegrees, targetPageIndex.
+        final AtlasWindowActions.ScaleActionResult halfResult = actions.scaleModelImage("img-over", 0.5);
+        assertTrue(halfResult.applied());
+        assertFalse(halfResult.clamped());
+        assertEquals(0.5, halfResult.appliedScale(), 1e-9);
+        assertEquals(1, session.lastTransforms.size());
+        final TextureAtlasItemTransform t = session.lastTransforms.get(0);
+        assertEquals("img-over", t.textureId());
+        assertNull(t.targetPageIndex());
+        assertNull(t.x());
+        assertNull(t.y());
+        assertNull(t.rotationDegrees());
+        assertEquals(0.5, t.scale(), 1e-9);
+
+        // Out-of-range scale is clamped to safe bounds [0.1, 4.0].
+        final AtlasWindowActions.ScaleActionResult highResult = actions.scaleModelImage("img-over", 12.0);
+        assertTrue(highResult.applied());
+        assertTrue(highResult.clamped());
+        assertEquals(AtlasWindowActions.MAX_SAFE_SCALE, highResult.appliedScale(), 1e-9);
+
+        final AtlasWindowActions.ScaleActionResult lowResult = actions.scaleModelImage("img-over", 0.01);
+        assertTrue(lowResult.applied());
+        assertTrue(lowResult.clamped());
+        assertEquals(AtlasWindowActions.MIN_SAFE_SCALE, lowResult.appliedScale(), 1e-9);
+
+        // Invalid scale fails closed without invoking session.
+        final AtlasWindowActions.ScaleActionResult invalidResult = actions.scaleModelImage("img-over", Double.NaN);
+        assertFalse(invalidResult.applied());
+        assertTrue(invalidResult.invalidInput());
+
+        plugin.disable();
+    }
+
+    @Test
+    void i18nBundlesAndBaselineKeysHaveIdenticalKeySets() throws Exception {
+        final Path i18nDir = Path.of("src/main/resources/META-INF/turboism/i18n");
+        final java.util.Set<String> baseline = Files.readAllLines(i18nDir.resolve("baseline-keys.txt")).stream()
+                .map(String::trim)
+                .filter(line -> !line.isEmpty())
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+        for (final String file : List.of(
+                "messages.properties",
+                "messages_en.properties",
+                "messages_ja.properties",
+                "messages_ko.properties",
+                "messages_zh_Hans.properties",
+                "messages_zh_Hant.properties")) {
+            final java.util.Properties props = new java.util.Properties();
+            try (var reader = Files.newBufferedReader(i18nDir.resolve(file), java.nio.charset.StandardCharsets.UTF_8)) {
+                props.load(reader);
+            }
+            final java.util.Set<String> keys = new java.util.TreeSet<>(props.stringPropertyNames());
+            assertEquals(baseline, keys, "Key set mismatch in " + file);
+        }
     }
 
     private static CubismModel stubDensityModel() {
@@ -855,6 +1011,8 @@ class TextureAtlasStatisticsPluginTest {
         volatile int whole = 849;
         volatile List<TextureAtlasEditorPage> pages = List.of();
         volatile int selectedPageIndex = 0;
+        volatile int lastSelectedPage = -1;
+        volatile List<TextureAtlasItemTransform> lastTransforms = List.of();
 
         @Override
         public Optional<TextureAtlasSummary> summary() {
@@ -876,6 +1034,70 @@ class TextureAtlasStatisticsPluginTest {
         @Override
         public int selectedPageIndex() {
             return pages.isEmpty() ? -1 : selectedPageIndex;
+        }
+
+        @Override
+        public boolean selectPage(final int pageIndex) {
+            if (pageIndex < 0 || pageIndex >= pages.size()) {
+                return false;
+            }
+            selectedPageIndex = pageIndex;
+            lastSelectedPage = pageIndex;
+            return true;
+        }
+
+        @Override
+        public int transformItems(final List<TextureAtlasItemTransform> transforms) {
+            lastTransforms = List.copyOf(transforms);
+            return transforms.size();
+        }
+    }
+
+    private static final class RecordingModelSelectionService implements ModelSelectionService {
+        volatile ModelObjectReference lastTarget;
+        volatile boolean lastFocusViewport;
+
+        @Override
+        public ModelSelectionResult selectObject(final ModelObjectReference target, final boolean focusViewport) {
+            lastTarget = target;
+            lastFocusViewport = focusViewport;
+            return focusViewport ? ModelSelectionResult.selectedAndFocused() : ModelSelectionResult.selected();
+        }
+
+        @Override
+        public ModelSelectionResult selectParameter(final ParameterId parameterId) {
+            return ModelSelectionResult.unavailable("unused");
+        }
+    }
+
+    private static final class InMemoryConfigRegistry implements PluginConfigRegistry {
+        private final java.util.Map<String, java.util.Map<String, String>> docs =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        String get(final String path, final String key) {
+            return docs.getOrDefault(path, java.util.Map.of()).get(key);
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.Registration readScope(final String documentPath) {
+            return () -> {};
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.Registration writeScope(final String documentPath) {
+            return () -> {};
+        }
+
+        @Override
+        public Optional<String> readString(final String documentPath, final String key) {
+            return Optional.ofNullable(
+                    docs.getOrDefault(documentPath, java.util.Map.of()).get(key));
+        }
+
+        @Override
+        public void writeString(final String documentPath, final String key, final String value) {
+            docs.computeIfAbsent(documentPath, ignored -> new java.util.concurrent.ConcurrentHashMap<>())
+                    .put(key, value);
         }
     }
 
@@ -1068,12 +1290,13 @@ class TextureAtlasStatisticsPluginTest {
     private static final class ShellPluginContext extends FakePluginContext {
         private final TextureAtlasEditorSession session;
         private final java.util.function.Supplier<CubismModel> activeCubismModel;
+        private final PluginConfigRegistry configRegistry;
 
         private ShellPluginContext(
                 final TextureAtlasEditorSession session,
                 final HostViewPanel hostViewPanels,
                 final PluginTaskScheduler tasks) {
-            this(session, hostViewPanels, tasks, () -> null);
+            this(session, hostViewPanels, tasks, () -> null, PluginConfigRegistry.unavailable(), null);
         }
 
         private ShellPluginContext(
@@ -1081,7 +1304,7 @@ class TextureAtlasStatisticsPluginTest {
                 final HostViewPanel hostViewPanels,
                 final PluginTaskScheduler tasks,
                 final CubismModel activeCubismModel) {
-            this(session, hostViewPanels, tasks, () -> activeCubismModel);
+            this(session, hostViewPanels, tasks, () -> activeCubismModel, PluginConfigRegistry.unavailable(), null);
         }
 
         private ShellPluginContext(
@@ -1089,11 +1312,38 @@ class TextureAtlasStatisticsPluginTest {
                 final HostViewPanel hostViewPanels,
                 final PluginTaskScheduler tasks,
                 final java.util.function.Supplier<CubismModel> activeCubismModel) {
-            super(FakePluginContext.builder()
-                    .service(HostViewPanel.class, hostViewPanels)
-                    .tasks(tasks));
+            this(session, hostViewPanels, tasks, activeCubismModel, PluginConfigRegistry.unavailable(), null);
+        }
+
+        private ShellPluginContext(
+                final TextureAtlasEditorSession session,
+                final HostViewPanel hostViewPanels,
+                final PluginTaskScheduler tasks,
+                final java.util.function.Supplier<CubismModel> activeCubismModel,
+                final PluginConfigRegistry configRegistry,
+                final ModelSelectionService modelSelectionService) {
+            super(buildFakeContext(hostViewPanels, tasks, modelSelectionService));
             this.session = session;
             this.activeCubismModel = activeCubismModel;
+            this.configRegistry = configRegistry;
+        }
+
+        private static FakePluginContext.Builder buildFakeContext(
+                final HostViewPanel hostViewPanels,
+                final PluginTaskScheduler tasks,
+                final ModelSelectionService modelSelectionService) {
+            final FakePluginContext.Builder builder = FakePluginContext.builder()
+                    .service(HostViewPanel.class, hostViewPanels)
+                    .tasks(tasks);
+            if (modelSelectionService != null) {
+                builder.service(ModelSelectionService.class, modelSelectionService);
+            }
+            return builder;
+        }
+
+        @Override
+        public PluginConfigRegistry config() {
+            return configRegistry;
         }
 
         @Override

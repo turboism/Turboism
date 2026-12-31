@@ -1,4 +1,5 @@
 """Verify class-file data preservation without defining any official class."""
+
 import argparse
 import hashlib
 import json
@@ -29,7 +30,7 @@ class Reader:
         self.at = 0
 
     def take(self, count):
-        result = self.data[self.at:self.at + count]
+        result = self.data[self.at : self.at + count]
         require(len(result) == count, "truncated class data")
         self.at += count
         return result
@@ -64,7 +65,7 @@ def parse(data):
         else:
             raise ValueError("unknown constant-pool tag")
         index += 1
-    pool = data[pool_start:reader.at]
+    pool = data[pool_start : reader.at]
     header = reader.take(6)
     interfaces = reader.take(2 * reader.number(2))
 
@@ -89,8 +90,15 @@ def parse(data):
     methods = members()
     class_attributes = attributes()
     require(reader.at == len(data), "class trailing bytes")
-    return {"version": version, "pool": pool, "header": header, "interfaces": interfaces,
-            "fields": fields, "methods": methods, "classAttributes": class_attributes}
+    return {
+        "version": version,
+        "pool": pool,
+        "header": header,
+        "interfaces": interfaces,
+        "fields": fields,
+        "methods": methods,
+        "classAttributes": class_attributes,
+    }
 
 
 def code_metadata(data):
@@ -98,8 +106,12 @@ def code_metadata(data):
     max_stack, max_locals = reader.number(2), reader.number(2)
     code = reader.take(reader.number(4))
     handlers = reader.take(8 * reader.number(2))
-    return {"maxStack": max_stack, "maxLocals": max_locals,
-            "codeLength": len(code), "handlersBytes": len(handlers)}
+    return {
+        "maxStack": max_stack,
+        "maxLocals": max_locals,
+        "codeLength": len(code),
+        "handlersBytes": len(handlers),
+    }
 
 
 def main():
@@ -107,8 +119,11 @@ def main():
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--baseline", type=Path,
-                        help="optional SHA-bound bytes after the reviewed existing transforms")
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        help="optional SHA-bound bytes after the reviewed existing transforms",
+    )
     args = parser.parse_args()
     pins_path = args.candidate / "pins.txt"
     pins = dict(line.split("=", 1) for line in pins_path.read_text().splitlines())
@@ -131,31 +146,47 @@ def main():
     for key, method in before["methods"].items():
         if key == ("c", "()V"):
             require(method[0] == after["methods"][key][0], "c access changed")
-            require([(n, b) for n, b in method[1] if n != "Code"] ==
-                    [(n, b) for n, b in after["methods"][key][1] if n != "Code"], "c metadata changed")
+            require(
+                [(n, b) for n, b in method[1] if n != "Code"]
+                == [(n, b) for n, b in after["methods"][key][1] if n != "Code"],
+                "c metadata changed",
+            )
             continue
         require(method == after["methods"][key], "non-c method bytes changed " + str(key))
         unchanged.append(list(key))
     before_code = code_metadata(dict(before["methods"][("c", "()V")][1])["Code"])
     after_code = code_metadata(dict(after["methods"][("c", "()V")][1])["Code"])
     require(after_code["maxLocals"] == before_code["maxLocals"] + 8, "temporary local count")
-    require(before_code["handlersBytes"] == after_code["handlersBytes"] == 0, "unexpected c handlers")
+    require(
+        before_code["handlersBytes"] == after_code["handlersBytes"] == 0, "unexpected c handlers"
+    )
     inputs = (args.jar, candidate_path, pins_path, Path(__file__))
     if args.baseline is not None:
         inputs += (args.baseline,)
-    report = {"status": "STATIC_CLASS_DATA_PRESERVATION_CHECKED", "version": pins["version"],
-              "officialClassesExecuted": False,
-              "baseline": "official" if args.baseline is None else "explicit-pre-lazy-transform",
-              "inputs": {str(p): file_sha(p) for p in inputs},
-              "unchangedMethods": unchanged, "unchangedBaselineConstantPool": True,
-              "unchangedOriginalConstantPool": baseline == original,
-              "originalCode": before_code, "candidateCode": after_code,
-              "limitations": ["Class-file data comparison, not official-class definition or native execution.",
-                              "The selected c body requires generated-fixture control-flow/exception tests and later actual dependency admission."]}
+    report = {
+        "status": "STATIC_CLASS_DATA_PRESERVATION_CHECKED",
+        "version": pins["version"],
+        "officialClassesExecuted": False,
+        "baseline": "official" if args.baseline is None else "explicit-pre-lazy-transform",
+        "inputs": {str(p): file_sha(p) for p in inputs},
+        "unchangedMethods": unchanged,
+        "unchangedBaselineConstantPool": True,
+        "unchangedOriginalConstantPool": baseline == original,
+        "originalCode": before_code,
+        "candidateCode": after_code,
+        "limitations": [
+            "Class-file data comparison, not official-class definition or native execution.",
+            "The selected c body requires generated-fixture control-flow/exception tests and later actual dependency admission.",
+        ],
+    }
     with args.out.open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")
-    print("LAZY_EDGE_STATIC_PRESERVATION PASS", pins["version"], "unchangedMethods=" + str(len(unchanged)))
+    print(
+        "LAZY_EDGE_STATIC_PRESERVATION PASS",
+        pins["version"],
+        "unchangedMethods=" + str(len(unchanged)),
+    )
 
 
 if __name__ == "__main__":
