@@ -62,6 +62,7 @@ from python_sdk_gen.javadoc import extract_javadoc_catalog, load_javadoc_catalog
 from python_sdk_gen.manifests import (
     DEFAULT_READ_ONLY_MANIFEST_PATH,
     DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+    DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
     load_static_permission_manifest,
     validate_static_permission_manifest,
 )
@@ -151,6 +152,12 @@ def main() -> int:
         help="Declarative JSON manifest classifying SDK method read-only status",
     )
     parser.add_argument(
+        "--thread-affinity-manifest",
+        type=Path,
+        default=DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
+        help="Declarative JSON manifest classifying SDK method UI-thread affinity exceptions",
+    )
+    parser.add_argument(
         "--static-permission-manifest",
         type=Path,
         default=DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
@@ -174,6 +181,7 @@ def main() -> int:
         args.sdk_input,
         javadoc_catalog=javadoc_catalog,
         read_only_manifest=args.read_only_manifest,
+        thread_affinity_manifest=args.thread_affinity_manifest,
         validate_manifest=True,
     )
     static_manifest = load_static_permission_manifest(args.static_permission_manifest)
