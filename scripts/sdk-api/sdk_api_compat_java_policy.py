@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from sdk_api_compat_java_models import (
     RetirementManifestError,
     _parse_semver,
 )
+from sdk_api_compat_java_parse import parse_deprecated_annotation
 from sdk_api_compat_java_policy_parse import (
     _is_strict_int,
     _is_well_formed_cubism_version,
@@ -38,19 +39,43 @@ from sdk_api_compat_java_policy_parse import (
 from turboism_dev.java_source import strip_java_comments_and_strings as strip_java_noise
 
 __all__ = [
+    "COMPAT_POLICY_EXCEPTION_CEILINGS",
     "_is_strict_int",
     "_is_well_formed_cubism_version",
     "_parse_sealed_policy_entries",
     "_validate_cubism_narrowing_symbol",
     "find_plugin_callers",
+    "find_unhit_compat_policy_exceptions",
     "load_compat_policy",
     "load_retirement_manifest",
     "load_reviewed_cubism_versions",
     "parse_compat_policy",
     "parse_retirement_manifest",
     "validate_compat_policy",
+    "validate_compat_policy_ratchet",
     "validate_retirement_manifest",
 ]
+
+# Per-category ratchet ceilings for sdk/api-contracts/compat-policy.json.
+# Exception counts must only move downward over time as historical baselines roll off.
+COMPAT_POLICY_EXCEPTION_CEILINGS: dict[str, int] = {
+    "python_property_promotion_exceptions": 176,
+    "java_narrowing_exceptions": 19,
+    "cubism_narrowing_exceptions": 18,
+    "python_narrowing_exceptions": 15,
+    "python_param_narrowing_exceptions": 2,
+    "python_constant_exceptions": 1,
+}
+
+_ALL_POLICY_EXCEPTION_CATEGORIES: tuple[str, ...] = (
+    "cubism_narrowing_exceptions",
+    "java_narrowing_exceptions",
+    "python_constant_exceptions",
+    "python_narrowing_exceptions",
+    "python_param_narrowing_exceptions",
+    "python_property_promotion_exceptions",
+    "python_stub_exceptions",
+)
 
 
 def _is_sealed_lifecycle_event_type(cls: JavaClassRecord) -> bool:
@@ -252,6 +277,57 @@ def validate_compat_policy(
     return violations
 
 
+def validate_compat_policy_ratchet(
+    policy: CompatPolicy,
+    *,
+    ceilings: Mapping[str, int] = COMPAT_POLICY_EXCEPTION_CEILINGS,
+    policy_path_label: str = "sdk/api-contracts/compat-policy.json",
+) -> list[CompatibilityViolation]:
+    """Enforce per-category exception count ceilings on ``compat-policy.json``."""
+    violations: list[CompatibilityViolation] = []
+    for category, max_count in ceilings.items():
+        entries = getattr(policy, category, ())
+        actual = len(entries)
+        if actual > max_count:
+            surface = "java" if category.startswith(("java_", "cubism_")) else "python"
+            violations.append(
+                CompatibilityViolation(
+                    surface=surface,
+                    code="COMPAT_POLICY_RATCHET_EXCEEDED",
+                    symbol=category,
+                    message=(
+                        f"{category} contains {actual} entries, exceeding the ratcheted ceiling "
+                        f"of {max_count}"
+                    ),
+                    remediation=(
+                        f"Preserve backward compatibility instead of adding new {category} entries "
+                        f"in {policy_path_label}, or explicitly review and update "
+                        "COMPAT_POLICY_EXCEPTION_CEILINGS if an audited exception is unavoidable."
+                    ),
+                )
+            )
+    return violations
+
+
+def find_unhit_compat_policy_exceptions(
+    policy: CompatPolicy,
+    hit_exceptions: set[tuple[str, str]],
+    *,
+    categories: Iterable[str] | None = None,
+) -> list[tuple[str, str]]:
+    """Return sorted ``(category, symbol)`` policy exceptions never exercised across resolved baselines."""
+    target_categories = (
+        tuple(categories) if categories is not None else _ALL_POLICY_EXCEPTION_CATEGORIES
+    )
+    unhit: list[tuple[str, str]] = []
+    for category in target_categories:
+        for entry in getattr(policy, category, ()):
+            if (category, entry.symbol) not in hit_exceptions:
+                unhit.append((category, entry.symbol))
+    unhit.sort()
+    return unhit
+
+
 def _validate_retirement_symbol(symbol: str, kind: str) -> None:
     if kind == "constructor":
         if "#<init>" not in symbol:
@@ -399,24 +475,54 @@ def _surface_contains_symbol(surface: JavaApiSurface, symbol: str, kind: str) ->
     return False
 
 
+def _iter_for_removal_symbols(surface: JavaApiSurface) -> list[tuple[str, str, str]]:
+    """Return sorted ``(symbol, kind, since)`` tuples for all ``forRemoval = true`` declarations."""
+    items: list[tuple[str, str, str]] = []
+    for name in sorted(surface.classes):
+        cls = surface.classes[name]
+        dep = parse_deprecated_annotation(cls.annotations)
+        if dep is not None and dep.for_removal:
+            items.append((cls.display_name, "type", dep.since))
+    for key in sorted(surface.fields):
+        fld = surface.fields[key]
+        dep = parse_deprecated_annotation(fld.annotations)
+        if dep is not None and dep.for_removal:
+            items.append((fld.display_name, "field", dep.since))
+    for key in sorted(surface.record_components):
+        comp = surface.record_components[key]
+        dep = parse_deprecated_annotation(comp.annotations)
+        if dep is not None and dep.for_removal:
+            items.append((comp.display_name, "record_component", dep.since))
+    for method_key in sorted(surface.methods):
+        meth = surface.methods[method_key]
+        dep = parse_deprecated_annotation(meth.annotations)
+        if dep is not None and dep.for_removal:
+            kind = "constructor" if meth.is_constructor else "method"
+            items.append((meth.display_name, kind, dep.since))
+    return items
+
+
 def validate_retirement_manifest(
     manifest: RetirementManifest,
     baselines: Iterable[tuple[JavaApiSurface, str | None]],
     *,
+    current: JavaApiSurface | None = None,
     current_version: str | None = None,
+    plugins_dir: Path | None = None,
 ) -> list[CompatibilityViolation]:
-    """Validate manifest entries against all resolved Java baselines and the current version.
+    """Validate manifest entries against resolved Java baselines, current ``forRemoval`` APIs, and plugin callers.
 
     Reports:
       - ``JAVA_RETIREMENT_INVALID_TARGET_MAJOR`` when an entry targets the current (or older)
         major version without any resolved baseline from a strictly lower major version.
       - ``JAVA_RETIREMENT_ENTRY_STALE`` when an entry's symbol no longer exists in any resolved
         baseline surface, prompting timely cleanup of ``sdk/api-contracts/retirements.json``.
+      - ``JAVA_FOR_REMOVAL_UNREGISTERED`` when a public Java SDK declaration in ``current`` is
+        marked ``@Deprecated(..., forRemoval = true)`` without a matching manifest entry.
+      - ``JAVA_RETIREMENT_PLUGIN_CALLERS_REMAIN`` when a manifest entry with
+        ``check_plugin_callers = true`` still has first-party callers under ``plugins_dir``.
     """
     baseline_list = list(baselines)
-    if not manifest.entries or not baseline_list:
-        return []
-
     cur_ver = _parse_semver(current_version) if current_version else None
     parsed_baseline_vers = [
         ver
@@ -425,43 +531,93 @@ def validate_retirement_manifest(
     ]
 
     violations: list[CompatibilityViolation] = []
-    for entry in manifest.entries:
-        if cur_ver is not None and entry.remove_in_major <= cur_ver[0]:
-            has_older_major_baseline = any(b_ver[0] < cur_ver[0] for b_ver in parsed_baseline_vers)
-            if not has_older_major_baseline:
+    if baseline_list:
+        for entry in manifest.entries:
+            if cur_ver is not None and entry.remove_in_major <= cur_ver[0]:
+                has_older_major_baseline = any(
+                    b_ver[0] < cur_ver[0] for b_ver in parsed_baseline_vers
+                )
+                if not has_older_major_baseline:
+                    violations.append(
+                        CompatibilityViolation(
+                            surface="java",
+                            code="JAVA_RETIREMENT_INVALID_TARGET_MAJOR",
+                            symbol=entry.symbol,
+                            message=(
+                                f"retirement entry targets major {entry.remove_in_major}, which points to "
+                                f"current or past major of version {current_version} without crossing a major boundary"
+                            ),
+                            remediation=(
+                                f"Set remove_in_major to a future major version (> {cur_ver[0]}) or remove "
+                                "this entry from sdk/api-contracts/retirements.json."
+                            ),
+                        )
+                    )
+
+            if not any(
+                _surface_contains_symbol(surface, entry.symbol, entry.kind)
+                for surface, _raw_ver in baseline_list
+            ):
                 violations.append(
                     CompatibilityViolation(
                         surface="java",
-                        code="JAVA_RETIREMENT_INVALID_TARGET_MAJOR",
+                        code="JAVA_RETIREMENT_ENTRY_STALE",
                         symbol=entry.symbol,
                         message=(
-                            f"retirement entry targets major {entry.remove_in_major}, which points to "
-                            f"current or past major of version {current_version} without crossing a major boundary"
+                            "retirement manifest entry no longer exists in any resolved baseline surface"
                         ),
                         remediation=(
-                            f"Set remove_in_major to a future major version (> {cur_ver[0]}) or remove "
-                            "this entry from sdk/api-contracts/retirements.json."
+                            f"Remove the obsolete '{entry.symbol}' entry from sdk/api-contracts/retirements.json."
                         ),
                     )
                 )
 
-        if not any(
-            _surface_contains_symbol(surface, entry.symbol, entry.kind)
-            for surface, _raw_ver in baseline_list
-        ):
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_RETIREMENT_ENTRY_STALE",
-                    symbol=entry.symbol,
-                    message=(
-                        "retirement manifest entry no longer exists in any resolved baseline surface"
-                    ),
-                    remediation=(
-                        f"Remove the obsolete '{entry.symbol}' entry from sdk/api-contracts/retirements.json."
-                    ),
+    if current is not None:
+        next_major = (cur_ver[0] + 1) if cur_ver is not None else 1
+        for symbol, kind, since in _iter_for_removal_symbols(current):
+            if manifest.find(symbol, kind) is None:
+                since_desc = f' (since = "{since}")' if since else ""
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_FOR_REMOVAL_UNREGISTERED",
+                        symbol=symbol,
+                        message=(
+                            f"public {kind} is marked @Deprecated(forRemoval = true){since_desc} "
+                            "but is not registered in sdk/api-contracts/retirements.json"
+                        ),
+                        remediation=(
+                            f"Register '{symbol}' (kind: '{kind}', remove_in_major: {next_major}, "
+                            "replacement, rationale, check_plugin_callers: true) in "
+                            "sdk/api-contracts/retirements.json."
+                        ),
+                    )
                 )
-            )
+
+    if plugins_dir is not None and plugins_dir.is_dir() and manifest.entries:
+        plugin_source_cache: dict[Path, str] = {}
+        for entry in manifest.entries:
+            if not entry.check_plugin_callers:
+                continue
+            callers = find_plugin_callers(plugins_dir, entry, _cache=plugin_source_cache)
+            if callers:
+                preview = ", ".join(callers[:5])
+                if len(callers) > 5:
+                    preview += f" (+{len(callers) - 5} more)"
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_RETIREMENT_PLUGIN_CALLERS_REMAIN",
+                        symbol=entry.symbol,
+                        message=(
+                            f"scheduled retirement entry still has first-party callers in plugins/: {preview}"
+                        ),
+                        remediation=(
+                            f"Migrate all in-repo plugin callers to {entry.replacement} before "
+                            f"retiring {entry.symbol}."
+                        ),
+                    )
+                )
 
     return violations
 

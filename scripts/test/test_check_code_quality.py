@@ -1038,6 +1038,65 @@ def case_missing_param_and_return_tags(root: Path) -> None:
     assert "toString" not in result.stdout
 
 
+def case_deprecated_override_javadoc_and_since_consistency(root: Path) -> None:
+    """@Deprecated methods (even with @Override) must carry a non-empty @deprecated tag and match same-unit parent since."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented interface. */\n"
+        "public interface Sample {\n"
+        "    /**\n"
+        "     * Legacy operation.\n"
+        "     * @deprecated use modern()\n"
+        "     * @return value\n"
+        "     */\n"
+        '    @Deprecated(since = "0.42.0")\n'
+        "    String legacy();\n"
+        "    /**\n"
+        "     * Another legacy operation.\n"
+        "     * @deprecated use modernTwo()\n"
+        "     * @return value\n"
+        "     */\n"
+        '    @Deprecated(since = "0.42.0")\n'
+        "    String legacyTwo();\n"
+        "    /**\n"
+        "     * Valid legacy operation.\n"
+        "     * @deprecated use modernThree()\n"
+        "     * @return value\n"
+        "     */\n"
+        '    @Deprecated(since = "0.42.0")\n'
+        "    String legacyThree();\n"
+        "    /** Sentinel implementation. */\n"
+        "    enum Unavailable implements Sample {\n"
+        "        /** Singleton. */\n"
+        "        INSTANCE;\n"
+        "        @Override\n"
+        '        @Deprecated(since = "0.67.0")\n'
+        '        public String legacy() { return ""; }\n'
+        "        /**\n"
+        "         * @deprecated\n"
+        "         */\n"
+        "        @Override\n"
+        '        @Deprecated(since = "0.42.0")\n'
+        '        public String legacyTwo() { return ""; }\n'
+        "        /**\n"
+        "         * @deprecated use modernThree()\n"
+        "         */\n"
+        "        @Override\n"
+        '        @Deprecated(since = "0.42.0")\n'
+        '        public String legacyThree() { return ""; }\n'
+        "    }\n"
+        "}\n",
+    )
+    result = run(root, "javadoc-tags")
+    assert result.returncode == 1, "missing @deprecated tag and since drift must fail"
+    assert "missing @deprecated tag for legacy:" in result.stdout
+    assert 'mismatched @Deprecated(since) for legacy (expected since="0.42.0", found "0.67.0"):' in result.stdout
+    assert "missing @deprecated tag for legacyTwo:" in result.stdout
+    assert "legacyThree" not in result.stdout
+
+
 def case_package_info_check(root: Path) -> None:
     """Every non-empty production package directory (including plugins and plugins/shared/*) needs a documented package-info.java."""
     write(
@@ -3480,6 +3539,7 @@ CASES = (
     case_undocumented_constructor,
     case_undocumented_enum_constants_and_fields,
     case_missing_param_and_return_tags,
+    case_deprecated_override_javadoc_and_since_consistency,
     case_package_info_check,
     case_buildsrc_javadoc_and_package_info_zero_ceiling,
     case_scripts_templates_javadoc_zero_ceiling,

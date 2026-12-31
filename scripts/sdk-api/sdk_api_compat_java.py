@@ -99,6 +99,7 @@ from sdk_api_compat_java_parse import (  # noqa: F401
     parse_target_annotation,
 )
 from sdk_api_compat_java_policy import (  # noqa: F401
+    COMPAT_POLICY_EXCEPTION_CEILINGS,
     _is_sealed_lifecycle_event_type,
     _is_strict_int,
     _is_well_formed_cubism_version,
@@ -109,16 +110,19 @@ from sdk_api_compat_java_policy import (  # noqa: F401
     _validate_cubism_narrowing_symbol,
     _validate_retirement_symbol,
     find_plugin_callers,
+    find_unhit_compat_policy_exceptions,
     load_compat_policy,
     load_retirement_manifest,
     load_reviewed_cubism_versions,
     parse_compat_policy,
     parse_retirement_manifest,
     validate_compat_policy,
+    validate_compat_policy_ratchet,
     validate_retirement_manifest,
 )
 
 __all__ = [
+    "COMPAT_POLICY_EXCEPTION_CEILINGS",
     "COMPAT_POLICY_SCHEMA_VERSION",
     "CUBISM_EDITOR_DESCRIPTOR",
     "CUBISM_NARROWING_KINDS",
@@ -160,6 +164,7 @@ __all__ = [
     "decode_encoded_list",
     "decode_encoded_string",
     "find_plugin_callers",
+    "find_unhit_compat_policy_exceptions",
     "format_violations",
     "load_compat_policy",
     "load_retirement_manifest",
@@ -177,5 +182,6 @@ __all__ = [
     "resolve_effective_method_cubism_availability",
     "resolve_effective_record_component_cubism_availability",
     "validate_compat_policy",
+    "validate_compat_policy_ratchet",
     "validate_retirement_manifest",
 ]
