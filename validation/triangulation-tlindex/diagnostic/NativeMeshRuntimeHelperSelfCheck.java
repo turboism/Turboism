@@ -1,11 +1,11 @@
 import dev.turboism.adapter.cubism.mesh.NativeMeshEdgeTableOwnedAccess;
 import dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeLookup;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual helper refusal/disposal and exposed-view counterexamples. No production admission. */
 public final class NativeMeshRuntimeHelperSelfCheck {
@@ -39,8 +39,8 @@ public final class NativeMeshRuntimeHelperSelfCheck {
                     Field cached = field(meshType, "cached_indices");
                     List<Object> edges =
                             (List<Object>) field(meshType, "_edges").get(mesh);
-                    Method nativeFind =
-                            ProbeReflect.declaredMethod(meshType, "chechExistingEdge_exe", int.class, int.class, boolean.class);
+                    Method nativeFind = ProbeReflect.declaredMethod(
+                            meshType, "chechExistingEdge_exe", int.class, int.class, boolean.class);
                     nativeFind.setAccessible(true);
                     edges.add(constructor.newInstance(0, 1, normal));
                     edges.add(constructor.newInstance(0, 1, normal));

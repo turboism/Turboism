@@ -1,15 +1,16 @@
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Validates packaged raw-field access against the actual 5303 SDK, without initializing UI classes. */
 public final class NativeInputStateSdkSelfCheck {
     private NativeInputStateSdkSelfCheck() {}
 
     public static void main(String[] args) throws Exception {
-        Method read = ProbeReflect.declaredMethod(NativeInputStateObservation.class, "field", Class.class, String.class);
+        Method read =
+                ProbeReflect.declaredMethod(NativeInputStateObservation.class, "field", Class.class, String.class);
         read.setAccessible(true);
         ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
         String uiEventMouse = hostMappings.resolveClassOrThrow("editor.uiEventMouse");

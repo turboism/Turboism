@@ -1,6 +1,7 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.ref.WeakReference;
@@ -12,7 +13,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes only owned classes in a real JVM; does not load official Cubism code. */
 public final class OwnedDefinitionLifecycleSelfCheck implements Opcodes {

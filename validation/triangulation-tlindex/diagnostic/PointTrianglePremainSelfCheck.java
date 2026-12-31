@@ -1,12 +1,12 @@
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.*;
 import java.net.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual sole-premain shared admission, SDK method and definition revocation. */
 public final class PointTrianglePremainSelfCheck {
@@ -80,10 +80,11 @@ public final class PointTrianglePremainSelfCheck {
             } finally {
                 require(Arrays.equals(input, coords) && Arrays.equals(ids, indices), "input changed");
                 require(
-                        Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getX").invoke(point))
+                        Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getX")
+                                                .invoke(point))
                                         == Float.floatToRawIntBits(x)
-                                && Float.floatToRawIntBits(
-                                                (float) ProbeReflect.publicMethod(vector, "getY").invoke(point))
+                                && Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getY")
+                                                .invoke(point))
                                         == Float.floatToRawIntBits(y),
                         "point changed");
             }

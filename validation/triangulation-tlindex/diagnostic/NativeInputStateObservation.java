@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -9,7 +10,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Detached raw-field input snapshot, outside the measured invocation. Never resolves Lazy. */
 final class NativeInputStateObservation {

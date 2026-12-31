@@ -12,8 +12,8 @@ public final class ArchiveTextureProof {
     static SortedSet<String> paths(ArchiveReader reader) throws Exception {
         var field = ArchiveReader.class.getDeclaredField("fileInfoList");
         field.setAccessible(true);
-        String pathMethod = ProbeHostMappingResolver.loadDefault()
-                .resolveMethodOrThrow("modelImport3d.archiveFileInfo", "path");
+        String pathMethod =
+                ProbeHostMappingResolver.loadDefault().resolveMethodOrThrow("modelImport3d.archiveFileInfo", "path");
         var paths = new TreeSet<String>();
         for (var info : (List<?>) field.get(reader)) {
             String path = (String) info.getClass().getMethod(pathMethod).invoke(info);

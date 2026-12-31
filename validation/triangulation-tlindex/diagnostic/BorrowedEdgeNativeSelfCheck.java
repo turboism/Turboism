@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -12,7 +13,6 @@ import java.util.Random;
 import java.util.jar.JarFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Complete native 53 h.a(TriangleList,k) with owned fixtures and nullable lease. */
 public final class BorrowedEdgeNativeSelfCheck {
@@ -164,8 +164,8 @@ public final class BorrowedEdgeNativeSelfCheck {
             }
             if (fixture >= 8 && fixture % 9 == 5 && i == 2) x = Float.NaN;
             if (fixture >= 8 && fixture % 9 == 6 && i == 2) y = Float.POSITIVE_INFINITY;
-            Object vertex =
-                    ProbeReflect.publicConstructor(point, float.class, float.class, int.class).newInstance(x, y, i);
+            Object vertex = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
+                    .newInstance(x, y, i);
             pointIds.put(vertex, pointIds.size());
             points.add(vertex);
         }
@@ -190,10 +190,12 @@ public final class BorrowedEdgeNativeSelfCheck {
                         .newInstance(-20.0f, y, 1000 + i * 2);
                 Object b = ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
                         .newInstance(20.0f, y, 1001 + i * 2);
-                nativeEdges.add(ProbeReflect.publicConstructor(edge, point, point).newInstance(a, b));
+                nativeEdges.add(
+                        ProbeReflect.publicConstructor(edge, point, point).newInstance(a, b));
             }
             if (fixture >= 8 && fixture % 9 == 8) {
-                nativeEdges.add(ProbeReflect.publicConstructor(edge, point, point).newInstance(points.get(0), points.get(1)));
+                nativeEdges.add(
+                        ProbeReflect.publicConstructor(edge, point, point).newInstance(points.get(0), points.get(1)));
             }
         }
         boolean subclass = fixture == 2 || fixture == 3;

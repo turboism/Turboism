@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Dialog;
 import java.awt.Window;
 import java.io.File;
@@ -23,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only second CMO open. Observes document/model object identity, raw names/GUIDs,

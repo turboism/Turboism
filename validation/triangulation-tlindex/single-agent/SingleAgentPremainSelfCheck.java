@@ -4,10 +4,10 @@ import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationE
 import dev.turboism.bootstrap.TriangulationSingleAgentValidationHook;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Runs after the real Turboism premain; official classes are metadata only. */
 public final class SingleAgentPremainSelfCheck {
@@ -64,12 +64,14 @@ public final class SingleAgentPremainSelfCheck {
         Class<?> capture = ProbeReflect.loadClass("dev.turboism.validation.triweave.Capture", false, app);
         require(capture.getClassLoader() == app, "official-typed capture was incorrectly bootstrap loaded");
         ProbeReflect.declaredMethods(capture);
-        Class<?> list = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.triangulation.TriangleList", false, app);
+        Class<?> list =
+                ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.triangulation.TriangleList", false, app);
         ProbeReflect.declaredMethods(list);
         ProbeReflect.declaredFields(list);
         ProbeReflect.declaredConstructors(list);
         final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
-        Class<?> host = ProbeReflect.loadClass(hostMappings.resolveClassOrThrow("triangulation.hostEngine"), false, app);
+        Class<?> host =
+                ProbeReflect.loadClass(hostMappings.resolveClassOrThrow("triangulation.hostEngine"), false, app);
         ProbeReflect.declaredMethods(host);
         ProbeReflect.declaredFields(host);
         ProbeReflect.declaredConstructors(host);

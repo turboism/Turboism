@@ -66,7 +66,8 @@ final class AngleGuardBytecodePrototype implements Opcodes {
         int branch = site + 3;
         if (ops.get(branch).getOpcode() == FCONST_0) branch++;
         else {
-            String point2dInternal = ProbeHostMappingResolver.loadDefault().resolveClassInternalOrThrow("triangulation.point2d");
+            String point2dInternal =
+                    ProbeHostMappingResolver.loadDefault().resolveClassInternalOrThrow("triangulation.point2d");
             require(
                     ops.get(branch) instanceof FieldInsnNode field
                             && field.getOpcode() == GETSTATIC

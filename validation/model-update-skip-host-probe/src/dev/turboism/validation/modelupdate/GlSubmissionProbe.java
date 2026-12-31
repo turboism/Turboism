@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -11,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only GL call attribution. Forwards every native call exactly once;
@@ -174,7 +174,8 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         boolean identicalPayload = false;
         if (metric != null && payloads != null && observesBufferState(method.getName())) {
             try {
-                identicalPayload = payloads.before(ProbeReflect.invoke(contextGetter, downstream), method.getName(), args);
+                identicalPayload =
+                        payloads.before(ProbeReflect.invoke(contextGetter, downstream), method.getName(), args);
             } catch (Throwable observationFailure) {
                 payloads.observerFailure();
             }
@@ -524,7 +525,8 @@ final class GlSubmissionProbe implements InvocationHandler, AutoCloseable {
         Object current = ProbeReflect.invoke(getGl, drawable);
         if (current != pipeline) throw new IllegalStateException("GL pipeline ownership changed; not overwriting");
         setGl.invoke(drawable, downstream);
-        if (ProbeReflect.invoke(getGl, drawable) != downstream) throw new IllegalStateException("GL pipeline restoration failed");
+        if (ProbeReflect.invoke(getGl, drawable) != downstream)
+            throw new IllegalStateException("GL pipeline restoration failed");
         drawable = null;
     }
 }

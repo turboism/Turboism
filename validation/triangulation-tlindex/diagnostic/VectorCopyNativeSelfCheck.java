@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -12,7 +13,6 @@ import java.util.Random;
 import java.util.jar.JarFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Complete native d: common angle lease/guard, original copies vs leased copy elision. */
 public final class VectorCopyNativeSelfCheck {
@@ -307,9 +307,10 @@ public final class VectorCopyNativeSelfCheck {
         try (Loader baseline = new Loader(jar, false, assertions);
                 Loader candidate = new Loader(jar, true, assertions)) {
             require(
-                    ProbeReflect.publicField(baseline.loadClass("kotlin._Assertions"), "ENABLED").getBoolean(null) == assertions
-                            && ProbeReflect.publicField(candidate
-                                            .loadClass("kotlin._Assertions"), "ENABLED")
+                    ProbeReflect.publicField(baseline.loadClass("kotlin._Assertions"), "ENABLED")
+                                            .getBoolean(null)
+                                    == assertions
+                            && ProbeReflect.publicField(candidate.loadClass("kotlin._Assertions"), "ENABLED")
                                             .getBoolean(null)
                                     == assertions,
                     "actual native Kotlin assertion mode");

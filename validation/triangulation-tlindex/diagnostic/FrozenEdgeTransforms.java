@@ -1,5 +1,6 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -8,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Loads only own patchers from the pinned performance Agent; host bytes remain data. */
 final class FrozenEdgeTransforms implements AutoCloseable {

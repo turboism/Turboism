@@ -2,10 +2,10 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Validation-only first premain contributor; never defines the official target here. */
 public final class TriangulationSingleAgentShadowPreHook implements HookContributor {

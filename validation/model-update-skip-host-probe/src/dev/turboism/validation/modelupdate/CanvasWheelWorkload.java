@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.EventQueue;
@@ -21,7 +22,6 @@ import java.util.function.Supplier;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Test-only, task-window-scoped camera workload. Uses the real Swing mouse-wheel

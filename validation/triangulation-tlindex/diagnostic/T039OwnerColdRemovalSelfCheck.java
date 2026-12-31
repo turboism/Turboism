@@ -3,6 +3,7 @@ package dev.turboism.validation.tlindex.diagnostic;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.validation.atlasimage.t039.T039OwnedTargetLoader;
 import dev.turboism.validation.atlasimage.t039.T039ShadowAgent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -15,7 +16,6 @@ import java.security.ProtectionDomain;
 import java.util.HexFormat;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Real sole-agent gateway regression; only an owned fixture is defined, never Cubism. */
 public final class T039OwnerColdRemovalSelfCheck {

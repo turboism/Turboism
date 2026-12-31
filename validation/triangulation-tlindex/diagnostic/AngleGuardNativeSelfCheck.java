@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -11,7 +12,6 @@ import java.util.Random;
 import java.util.jar.JarFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes complete native h.d with owned fixture/lease; does not establish live admission. */
 public final class AngleGuardNativeSelfCheck {

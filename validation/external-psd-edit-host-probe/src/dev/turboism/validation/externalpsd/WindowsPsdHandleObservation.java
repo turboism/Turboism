@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -13,7 +14,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Failure-only metadata from this JVM's handles. Never closes an observed handle. */
 final class WindowsPsdHandleObservation {
@@ -64,7 +64,8 @@ final class WindowsPsdHandleObservation {
                     break;
                 }
                 seen++;
-                final Object h = ProbeReflect.publicMethod(pointer, "createConstant", long.class).invoke(null, handle);
+                final Object h = ProbeReflect.publicMethod(pointer, "createConstant", long.class)
+                        .invoke(null, handle);
                 ProbeReflect.invoke(clearError, null, 0);
                 final int fileType = call(invoke, type, h);
                 final int typeError = (Integer) ProbeReflect.invoke(lastError, null);

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import jdk.jfr.Enabled;
@@ -7,7 +8,6 @@ import jdk.jfr.Event;
 import jdk.jfr.Name;
 import jdk.jfr.StackTrace;
 import jdk.jfr.Threshold;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Independent memory diagnostic overlay only; never include in a performance candidate. */
 @Name("dev.turboism.validation.NativeMeshMemoryScope")

@@ -1,4 +1,5 @@
 import dev.turboism.adapter.cubism.mesh.NativeMeshEdgeTableOwnedAccess;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -9,7 +10,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.jar.JarFile;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Complete official autoConnect invocation in isolated owned loaders; no Editor. */
 public final class NativeMeshMemoryLargeAutoConnectSelfCheck {
@@ -73,7 +73,8 @@ public final class NativeMeshMemoryLargeAutoConnectSelfCheck {
         Object mesh = ProbeReflect.publicConstructor(meshClass).newInstance();
         Object normal = ProbeReflect.publicField(edgeType, "NORMAL").get(null);
         Object normalPoint = ProbeReflect.publicField(pointType, "NORMAL").get(null);
-        Method addPoint = ProbeReflect.publicMethod(meshClass, "addPoint", float.class, float.class, pointType, long.class);
+        Method addPoint =
+                ProbeReflect.publicMethod(meshClass, "addPoint", float.class, float.class, pointType, long.class);
         Random random = new Random(810000L + fixture);
         int count = fixture == 0
                 ? 0
@@ -123,7 +124,10 @@ public final class NativeMeshMemoryLargeAutoConnectSelfCheck {
                     && !changed[0]
                     && !edges.isEmpty()
                     && field(meshClass, "cached_indices").get(mesh) != null) {
-                edges.set(0, ProbeReflect.publicConstructor(edge, int.class, int.class, edgeType).newInstance(0, count - 1, normal));
+                edges.set(
+                        0,
+                        ProbeReflect.publicConstructor(edge, int.class, int.class, edgeType)
+                                .newInstance(0, count - 1, normal));
                 changed[0] = true;
                 callbacks.add("same-size-pre-entry-edit");
             }
@@ -172,9 +176,12 @@ public final class NativeMeshMemoryLargeAutoConnectSelfCheck {
                     + ProbeReflect.publicMethod(edge, "getIndex2").invoke(value) + ":"
                     + ProbeReflect.publicMethod(edge, "getType").invoke(value));
         List<String> points = new ArrayList<>();
-        for (Object value : (List<?>) ProbeReflect.publicMethod(meshClass, "getPoints").invoke(mesh))
-            points.add(Float.floatToRawIntBits((float) ProbeReflect.publicMethod(point, "getX").invoke(value)) + ":"
-                    + Float.floatToRawIntBits((float) ProbeReflect.publicMethod(point, "getY").invoke(value)));
+        for (Object value :
+                (List<?>) ProbeReflect.publicMethod(meshClass, "getPoints").invoke(mesh))
+            points.add(Float.floatToRawIntBits(
+                            (float) ProbeReflect.publicMethod(point, "getX").invoke(value)) + ":"
+                    + Float.floatToRawIntBits(
+                            (float) ProbeReflect.publicMethod(point, "getY").invoke(value)));
         return new Result(
                 rows,
                 points,

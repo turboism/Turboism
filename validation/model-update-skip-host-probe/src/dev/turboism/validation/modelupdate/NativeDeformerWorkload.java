@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.EventQueue;
@@ -21,7 +22,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JComponent;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Real-machine human-simulated Warp Deformer interaction workload on Cubism 5.3.04:
@@ -506,8 +506,8 @@ final class NativeDeformerWorkload {
 
         // Hover at (x, y) and verify boundingBox.getActionFor returns 100 (DRAG_MOVE)
         mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
-        final Object action =
-                ProbeReflect.invoke(getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
+        final Object action = ProbeReflect.invoke(
+                getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
         final int code = ((Number) call(action, "a")).intValue();
         return code == 100 ? new Point(x, y) : null;
     }
@@ -527,8 +527,8 @@ final class NativeDeformerWorkload {
 
             // Hover at (x, y) and verify boundingBox does NOT intercept this point (code == 0)
             mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
-            final Object action =
-                    ProbeReflect.invoke(getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
+            final Object action = ProbeReflect.invoke(
+                    getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
             final int code = ((Number) call(action, "a")).intValue();
             if (code == 0) {
                 return new int[] {x, y, idx};
@@ -581,9 +581,12 @@ final class NativeDeformerWorkload {
         documentType = ProbeReflect.loadClass("com.live2d.cubism.doc.IDocument", false, loader);
         vector2Type = ProbeReflect.loadClass("com.live2d.graphics3d.type.GVector2", false, loader);
         selectionType = ProbeReflect.loadClass("com.live2d.doc.selection.ISelection", false, loader);
-        boundingBoxClass = ProbeReflect.loadClass("com.live2d.cubism.view.context.boundingBox.ACBoundingBox", false, loader);
+        boundingBoxClass =
+                ProbeReflect.loadClass("com.live2d.cubism.view.context.boundingBox.ACBoundingBox", false, loader);
         actionManagerNClass = ProbeReflect.loadClass("com.live2d.cubism.view.context.actionManager.N", false, loader);
-        getActionForDefault = ProbeReflect.publicMethod(boundingBoxClass, "getActionFor$default",
+        getActionForDefault = ProbeReflect.publicMethod(
+                boundingBoxClass,
+                "getActionFor$default",
                 boundingBoxClass,
                 actionManagerNClass,
                 vector2Type,
@@ -716,7 +719,8 @@ final class NativeDeformerWorkload {
     }
 
     private Object vector(final float x, final float y) throws Exception {
-        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class).newInstance(x, y);
+        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class)
+                .newInstance(x, y);
     }
 
     private static float number(final Object value) {

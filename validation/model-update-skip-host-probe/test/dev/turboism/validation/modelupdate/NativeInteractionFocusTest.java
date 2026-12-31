@@ -1,11 +1,11 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.EventQueue;
 import java.nio.file.Files;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JPanel;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Deterministic activation/focus transitions; no native window, GL or Editor. */
 public final class NativeInteractionFocusTest {

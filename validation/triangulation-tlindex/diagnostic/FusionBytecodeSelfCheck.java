@@ -1,12 +1,12 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import org.objectweb.asm.*;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes only generated own fixtures under JVM verification, never official classes. */
 public final class FusionBytecodeSelfCheck implements Opcodes {

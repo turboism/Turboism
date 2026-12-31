@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
@@ -24,7 +25,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Test-only human input trace: record real AWT events with their OS timestamps and
@@ -578,8 +578,8 @@ final class HumanTrace {
             final ClassLoader loader = canvas.getClass().getClassLoader();
             final Class<?> drawable = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
             final Class<?> callback = ProbeReflect.loadClass("com.jogamp.opengl.GLEventListener", false, loader);
-            final FrameTimeline timeline =
-                    new FrameTimeline(canvas, zoom, ProbeReflect.publicMethod(drawable, "removeGLEventListener", callback));
+            final FrameTimeline timeline = new FrameTimeline(
+                    canvas, zoom, ProbeReflect.publicMethod(drawable, "removeGLEventListener", callback));
             final Object proxy = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[] {callback}, (instance, method, args) -> {
                         if (method.getDeclaringClass() == Object.class) {

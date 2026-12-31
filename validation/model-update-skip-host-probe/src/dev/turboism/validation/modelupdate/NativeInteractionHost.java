@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.EventQueue;
 import java.awt.Frame;
 import java.awt.Point;
@@ -8,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Exact-host test access: reads state, selects a target, and invokes native Undo/Redo. */
 final class NativeInteractionHost {
@@ -458,7 +458,8 @@ final class NativeInteractionHost {
     }
 
     private Object vector(float x, float y) throws Exception {
-        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class).newInstance(x, y);
+        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class)
+                .newInstance(x, y);
     }
 
     private static List<?> list(Object value) {

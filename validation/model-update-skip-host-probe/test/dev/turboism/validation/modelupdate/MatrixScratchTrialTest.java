@@ -1,11 +1,11 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.EventQueue;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline benchmark-factor checks; no Editor, geometry changes or real GL. */
 public final class MatrixScratchTrialTest {

@@ -1,12 +1,12 @@
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.bootstrap.TurboismAgent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Record complete official mesh operations using actual system-loader definitions. */
 public final class NativeMeshMemoryLargeProductionExecutionSelfCheck {
@@ -24,10 +24,16 @@ public final class NativeMeshMemoryLargeProductionExecutionSelfCheck {
                 if (lease == null) throw new AssertionError("actual SDK extended admission missing");
             }
         }
-        Method run = ProbeReflect.declaredMethod(NativeMeshMemoryLargeAutoConnectSelfCheck.class, "run", NativeMeshEdgeLoopSelfCheck.Loader.class, int.class, boolean.class);
+        Method run = ProbeReflect.declaredMethod(
+                NativeMeshMemoryLargeAutoConnectSelfCheck.class,
+                "run",
+                NativeMeshEdgeLoopSelfCheck.Loader.class,
+                int.class,
+                boolean.class);
         run.setAccessible(true);
         ArrayList<String> rows = new ArrayList<>();
-        Class<?> table = ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
+        Class<?> table =
+                ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
         Method reservation = ProbeReflect.declaredMethod(table, "reservedBytes");
         reservation.setAccessible(true);
         // SDK Classes delegate to the actual system loader, so this fixture loader
@@ -38,7 +44,8 @@ public final class NativeMeshMemoryLargeProductionExecutionSelfCheck {
                 Object result = ProbeReflect.invoke(run, null, loader, fixture, false);
                 rows.add(fixture + "|"
                         + Base64.getEncoder().encodeToString(result.toString().getBytes(StandardCharsets.UTF_8)));
-                if ((int) ProbeReflect.invoke(reservation, null) != 0) throw new AssertionError("fixture scope reservation retained");
+                if ((int) ProbeReflect.invoke(reservation, null) != 0)
+                    throw new AssertionError("fixture scope reservation retained");
                 if (agent)
                     try (AutoCloseable lease = LazyTriangulationEdgeBridge.enterMesh(mesh)) {
                         if (lease == null) throw new AssertionError("mesh gate lost after fixture " + fixture);

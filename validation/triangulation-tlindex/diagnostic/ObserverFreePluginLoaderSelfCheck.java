@@ -1,11 +1,11 @@
 package dev.turboism.kernel;
 
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Uses the exact production JAR's inspector and plugin loader; no Cubism startup. */
 public final class ObserverFreePluginLoaderSelfCheck {
@@ -21,7 +21,8 @@ public final class ObserverFreePluginLoaderSelfCheck {
         Class<?> inspector = ProbeReflect.loadClass("dev.turboism.distribution.PluginJarInspector");
         var limits = ProbeReflect.declaredField(inspector, "LIMITS");
         limits.setAccessible(true);
-        var policy = ProbeReflect.declaredField(ProbeReflect.loadClass("dev.turboism.distribution.PluginPathPolicy"), "ARCHIVE");
+        var policy = ProbeReflect.declaredField(
+                ProbeReflect.loadClass("dev.turboism.distribution.PluginPathPolicy"), "ARCHIVE");
         policy.setAccessible(true);
         try (var archive = dev.turboism.core.archive.StrictZipArchive.open(
                 jar,
@@ -41,8 +42,7 @@ public final class ObserverFreePluginLoaderSelfCheck {
         descriptorMethod.setAccessible(true);
         Object descriptor = descriptorMethod.invoke(inspected);
         require(
-                ProbeReflect.publicMethod(descriptor
-                        .getClass(), "id")
+                ProbeReflect.publicMethod(descriptor.getClass(), "id")
                         .invoke(descriptor)
                         .equals("dev.turboism.validation.observerfreemesh"),
                 "real inspector metadata");

@@ -1,11 +1,11 @@
 import com.live2d.graphics3d.editableMesh.triangulation.TriPoint;
 import com.live2d.graphics3d.editableMesh.triangulation.j;
 import com.live2d.graphics3d.editableMesh.triangulation.k;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Random;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** T058 owned-only native membership proof; no host method is patched. */
 public final class BorrowedEdgeMembershipSelfCheck {

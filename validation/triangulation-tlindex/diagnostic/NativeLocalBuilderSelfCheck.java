@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -16,7 +17,6 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline execution of the local weave; substituted leases never establish host admission. */
 public final class NativeLocalBuilderSelfCheck implements Opcodes {
@@ -180,8 +180,10 @@ public final class NativeLocalBuilderSelfCheck implements Opcodes {
     }
 
     private static List<?> edges(final Object list) throws Exception {
-        final Object collection = ProbeReflect.publicMethod(list.getClass(), "b").invoke(list);
-        return List.copyOf((List<?>) ProbeReflect.publicMethod(collection.getClass(), "a").invoke(collection));
+        final Object collection =
+                ProbeReflect.publicMethod(list.getClass(), "b").invoke(list);
+        return List.copyOf(
+                (List<?>) ProbeReflect.publicMethod(collection.getClass(), "a").invoke(collection));
     }
 
     private static void one(final Path jar) throws Exception {

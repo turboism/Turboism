@@ -1,9 +1,9 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Reads already computed native arrays; never calls updateMesh/getGlIndices or retains host objects. */
 final class MeshResultSnapshot {

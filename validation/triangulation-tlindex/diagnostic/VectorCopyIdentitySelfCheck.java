@@ -1,8 +1,8 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.Random;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual native minus freshness, raw-field copy and no-alias controls on owned values. */
 public final class VectorCopyIdentitySelfCheck {

@@ -1,14 +1,14 @@
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Random;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** System-loader fixtures using actual sole-premain transforms/shared lease; no synthetic gate. */
 public final class VectorCopyPremainExecutionSelfCheck {
@@ -22,12 +22,20 @@ public final class VectorCopyPremainExecutionSelfCheck {
         if (host.getClassLoader() != ClassLoader.getSystemClassLoader())
             throw new AssertionError("system host required");
         boolean assertions = host.desiredAssertionStatus();
-        if (ProbeReflect.publicField(ProbeReflect.loadClass("kotlin._Assertions"), "ENABLED").getBoolean(null) != assertions)
-            throw new AssertionError("actual native assertion mode mismatch");
+        if (ProbeReflect.publicField(ProbeReflect.loadClass("kotlin._Assertions"), "ENABLED")
+                        .getBoolean(null)
+                != assertions) throw new AssertionError("actual native assertion mode mismatch");
         Class<?> fixtureLoader = ProbeReflect.loadClass("VectorCopyPremainFixtures$Loader");
         var constructor = ProbeReflect.declaredConstructor(fixtureLoader, Path.class, boolean.class, boolean.class);
         constructor.setAccessible(true);
-        var run = ProbeReflect.declaredMethod(ProbeReflect.loadClass("VectorCopyPremainFixtures"), "run", fixtureLoader, float[][].class, boolean.class, boolean.class, boolean.class);
+        var run = ProbeReflect.declaredMethod(
+                ProbeReflect.loadClass("VectorCopyPremainFixtures"),
+                "run",
+                fixtureLoader,
+                float[][].class,
+                boolean.class,
+                boolean.class,
+                boolean.class);
         run.setAccessible(true);
         Random random = new Random(0x560a11L);
         ArrayList<String> rows = new ArrayList<>();

@@ -1,6 +1,7 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +17,6 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes freshly generated owned class bodies only, never official Cubism bodies. */
 public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
@@ -556,7 +556,8 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
         LeaseBridge.acquired = LeaseBridge.released = 0;
         Throwable failure = null;
         try {
-            ProbeReflect.publicMethod(host, "c").invoke(ProbeReflect.publicConstructor(host).newInstance());
+            ProbeReflect.publicMethod(host, "c")
+                    .invoke(ProbeReflect.publicConstructor(host).newInstance());
         } catch (InvocationTargetException expected) {
             failure = expected.getCause();
         }
@@ -646,8 +647,13 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
                 input = productionStage("TriangulationMembershipPatcher", "patch", input);
             }
             if (leased) {
-                var method = ProbeReflect.declaredMethod(ProbeReflect.loadClass(
-                                "dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgePatcher"), "patchShape", byte[].class, java.util.function.Function.class, String.class);
+                var method = ProbeReflect.declaredMethod(
+                        ProbeReflect.loadClass(
+                                "dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgePatcher"),
+                        "patchShape",
+                        byte[].class,
+                        java.util.function.Function.class,
+                        String.class);
                 method.setAccessible(true);
                 try {
                     return (byte[]) method.invoke(
@@ -672,7 +678,8 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
     }
 
     private static byte[] productionStage(String owner, String name, byte[] bytes) throws Exception {
-        var method = ProbeReflect.declaredMethod(ProbeReflect.loadClass("dev.turboism.adapter.cubism.mesh." + owner), name, byte[].class);
+        var method = ProbeReflect.declaredMethod(
+                ProbeReflect.loadClass("dev.turboism.adapter.cubism.mesh." + owner), name, byte[].class);
         method.setAccessible(true);
         try {
             return (byte[]) method.invoke(null, (Object) bytes);
@@ -693,12 +700,22 @@ public final class LazyEdgeBytecodeSelfCheck implements Opcodes {
             for (int round = 0; round < 3; round++) {
                 require(
                         ProbeReflect.publicMethod(before, "a", Triangle.class, Triangle.class, Edge.class)
-                                        .invoke(ProbeReflect.publicConstructor(before).newInstance(), face, other, null)
+                                        .invoke(
+                                                ProbeReflect.publicConstructor(before)
+                                                        .newInstance(),
+                                                face,
+                                                other,
+                                                null)
                                 == null,
                         "native membership return");
                 require(
                         ProbeReflect.publicMethod(after, "a", Triangle.class, Triangle.class, Edge.class)
-                                        .invoke(ProbeReflect.publicConstructor(after).newInstance(), face, other, null)
+                                        .invoke(
+                                                ProbeReflect.publicConstructor(after)
+                                                        .newInstance(),
+                                                face,
+                                                other,
+                                                null)
                                 == null,
                         "composed membership return");
                 require(

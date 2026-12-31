@@ -748,8 +748,9 @@ public final class CatNativeDragAgent {
                             String graphicsCtx = ProbeHostMappingResolver.loadDefault()
                                     .resolveClassInternalOrThrow("modelImport3d.graphicsContext");
                             boolean drawing = name.equals("preDraw_exe")
-                                    && desc.equals("(L" + graphicsCtx
-                                            + ";Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V");
+                                    && desc.equals(
+                                            "(L" + graphicsCtx
+                                                    + ";Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V");
                             boolean invalidate = name.equals("init_exe") && desc.equals("(L" + graphicsCtx + ";)V")
                                     || name.equals("setGlProgramID") && desc.equals("(I)V");
                             return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, base) {

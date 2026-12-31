@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -9,7 +10,6 @@ import jdk.jfr.Name;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Real JFR recording verifies scope even when Java's supplied epoch clock is offset. */
 public final class NativeCommandJfrClockSelfCheck {
@@ -72,7 +72,11 @@ public final class NativeCommandJfrClockSelfCheck {
                     marker("after");
                     try {
                         NativeCommandJfrClock.invokeMeasured(
-                                ProbeReflect.publicMethod(Command.class, "fail", Object.class), command, command, cpu(), 2);
+                                ProbeReflect.publicMethod(Command.class, "fail", Object.class),
+                                command,
+                                command,
+                                cpu(),
+                                2);
                         throw new AssertionError("failure swallowed");
                     } catch (IllegalArgumentException expected) {
                         check(true);

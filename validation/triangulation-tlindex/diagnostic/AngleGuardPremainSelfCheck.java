@@ -3,12 +3,12 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefin
 import dev.turboism.agent.shaded.asm.*;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.concurrent.atomic.AtomicReference;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual sole-premain live dependency controls, without initializing geometry or Editor. */
 public final class AngleGuardPremainSelfCheck {

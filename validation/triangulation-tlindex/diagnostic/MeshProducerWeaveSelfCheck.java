@@ -5,6 +5,7 @@ import dev.turboism.agent.shaded.asm.FieldVisitor;
 import dev.turboism.agent.shaded.asm.Label;
 import dev.turboism.agent.shaded.asm.MethodVisitor;
 import dev.turboism.agent.shaded.asm.Opcodes;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +14,6 @@ import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.jar.JarFile;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Execute own woven fixtures; official producer bytes are inspected/verified as data only. */
 public final class MeshProducerWeaveSelfCheck {

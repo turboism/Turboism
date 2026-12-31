@@ -1,12 +1,12 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import org.objectweb.asm.*;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes generated own fixtures only, never copied official classes. */
 public final class FreshEdgeBytecodeSelfCheck implements Opcodes {
@@ -125,7 +125,8 @@ public final class FreshEdgeBytecodeSelfCheck implements Opcodes {
         ProbeReflect.publicField(type, "sink").set(null, null);
         String failure = "none";
         try {
-            ProbeReflect.publicMethod(type, "c").invoke(ProbeReflect.publicConstructor(type).newInstance());
+            ProbeReflect.publicMethod(type, "c")
+                    .invoke(ProbeReflect.publicConstructor(type).newInstance());
         } catch (InvocationTargetException e) {
             failure = e.getCause().getClass().getName();
         }

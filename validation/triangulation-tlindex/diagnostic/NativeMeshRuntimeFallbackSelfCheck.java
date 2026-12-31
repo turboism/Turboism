@@ -1,7 +1,7 @@
 import dev.turboism.adapter.cubism.mesh.NativeMeshEdgeTableOwnedAccess;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Unmodified runtime patcher/helper frontends with unavailable admission: complete native fallback. */
 public final class NativeMeshRuntimeFallbackSelfCheck {
@@ -10,7 +10,12 @@ public final class NativeMeshRuntimeFallbackSelfCheck {
     public static void main(String[] args) throws Exception {
         if (args.length != 3 || !Boolean.getBoolean("turboism.validation.meshRuntimeNativeAdmission"))
             throw new AssertionError("three official archives and actual admission frontend required");
-        Method run = ProbeReflect.declaredMethod(NativeMeshAutoConnectSelfCheck.class, "run", NativeMeshEdgeLoopSelfCheck.Loader.class, int.class, boolean.class);
+        Method run = ProbeReflect.declaredMethod(
+                NativeMeshAutoConnectSelfCheck.class,
+                "run",
+                NativeMeshEdgeLoopSelfCheck.Loader.class,
+                int.class,
+                boolean.class);
         run.setAccessible(true);
         int groups = 0;
         for (String path : args)

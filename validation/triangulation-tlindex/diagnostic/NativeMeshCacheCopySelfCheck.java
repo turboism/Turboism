@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -9,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Owned native copy seam; no action context, Editor, Unsafe or synthetic SDK. */
 public final class NativeMeshCacheCopySelfCheck {
@@ -55,10 +55,13 @@ public final class NativeMeshCacheCopySelfCheck {
 
     private static String points(Class<?> mesh, Object source) throws Exception {
         List<String> rows = new ArrayList<>();
-        for (Object point : (List<?>) ProbeReflect.publicMethod(mesh, "getPoints").invoke(source)) {
+        for (Object point :
+                (List<?>) ProbeReflect.publicMethod(mesh, "getPoints").invoke(source)) {
             Class<?> type = point.getClass();
-            rows.add(Float.floatToRawIntBits((float) ProbeReflect.publicMethod(type, "getX").invoke(point)) + ":"
-                    + Float.floatToRawIntBits((float) ProbeReflect.publicMethod(type, "getY").invoke(point)));
+            rows.add(Float.floatToRawIntBits(
+                            (float) ProbeReflect.publicMethod(type, "getX").invoke(point)) + ":"
+                    + Float.floatToRawIntBits(
+                            (float) ProbeReflect.publicMethod(type, "getY").invoke(point)));
         }
         return rows.toString();
     }
@@ -84,12 +87,12 @@ public final class NativeMeshCacheCopySelfCheck {
         if (agent) {
             if (ProbeReflect.loadClass("dev.turboism.bootstrap.TurboismAgent").getClassLoader() != null)
                 throw new AssertionError("canonical premain required");
-            Class<?> bridge =
-                    ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge");
+            Class<?> bridge = ProbeReflect.loadClass(
+                    "dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge");
             admission = ProbeReflect.declaredMethod(bridge, "enterMesh", Class.class);
             admission.setAccessible(true);
-            Class<?> table =
-                    ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
+            Class<?> table = ProbeReflect.loadClass(
+                    "dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
             reservation = ProbeReflect.declaredMethod(table, "reservedBytes");
             reservation.setAccessible(true);
         }
@@ -133,8 +136,13 @@ public final class NativeMeshCacheCopySelfCheck {
                 for (int i = 0; i < count; i++) {
                     double angle = 2 * Math.PI * i / count;
                     float radius = shape == 0 ? 10f : 9f + random.nextFloat();
-                    ProbeReflect.invoke(add, source, (float) Math.cos(angle) * radius, (float) Math.sin(angle) * radius, normal, (long)
-                                    i);
+                    ProbeReflect.invoke(
+                            add,
+                            source,
+                            (float) Math.cos(angle) * radius,
+                            (float) Math.sin(angle) * radius,
+                            normal,
+                            (long) i);
                 }
                 @SuppressWarnings("unchecked")
                 List<Object> edges = (List<Object>) field(mesh, "_edges").get(source);
@@ -151,7 +159,9 @@ public final class NativeMeshCacheCopySelfCheck {
                 String originalPoints = points(mesh, source), before = state(mesh, source);
                 // Same getGlPositions + same-coordinate copy seam used by ac. No selection transform/context is
                 // claimed.
-                float[] positions = ((float[]) ProbeReflect.publicMethod(mesh, "getGlPositions").invoke(source)).clone();
+                float[] positions = ((float[]) ProbeReflect.publicMethod(mesh, "getGlPositions")
+                                .invoke(source))
+                        .clone();
                 String afterPositions = state(mesh, source), copyState = "", failure = "";
                 try {
                     copyState = state(mesh, copy(mesh, source, positions));

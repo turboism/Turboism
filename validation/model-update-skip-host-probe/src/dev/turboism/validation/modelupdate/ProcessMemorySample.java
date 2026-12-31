@@ -1,7 +1,7 @@
 package dev.turboism.validation.modelupdate;
 
-import java.lang.reflect.Method;
 import dev.turboism.validation.shared.reflect.ProbeReflect;
+import java.lang.reflect.Method;
 
 /** Read-only Windows/Proton own-process memory; no external process is opened. */
 final class ProcessMemorySample {
@@ -26,13 +26,15 @@ final class ProcessMemorySample {
         int convention = ProbeReflect.publicField(functions, "ALT_CONVENTION").getInt(null);
         Method get = ProbeReflect.publicMethod(functions, "getFunction", String.class, String.class, int.class);
         Object current = ProbeReflect.invoke(get, null, "kernel32", "GetCurrentProcess", convention);
-        process = ProbeReflect.publicMethod(functions, "invokePointer", Object[].class).invoke(current, (Object) new Object[0]);
+        process = ProbeReflect.publicMethod(functions, "invokePointer", Object[].class)
+                .invoke(current, (Object) new Object[0]);
         function = ProbeReflect.invoke(get, null, "psapi", "GetProcessMemoryInfo", convention);
         invokeInt = ProbeReflect.publicMethod(functions, "invokeInt", Object[].class);
     }
 
     Reading read() throws ReflectiveOperationException {
-        int ok = ((Number) ProbeReflect.invoke(invokeInt, function, (Object) new Object[] {process, counters, size})).intValue();
+        int ok = ((Number) ProbeReflect.invoke(invokeInt, function, (Object) new Object[] {process, counters, size}))
+                .intValue();
         if (ok == 0) throw new IllegalStateException("GetProcessMemoryInfo returned false");
         return new Reading(word(8L + pointerBytes), word(8L + 8L * pointerBytes));
     }

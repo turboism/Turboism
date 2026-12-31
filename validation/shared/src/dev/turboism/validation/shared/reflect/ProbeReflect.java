@@ -39,8 +39,7 @@ public final class ProbeReflect {
         }
     }
 
-    public static Method declaredMethod(
-            final Class<?> type, final String name, final Class<?>... parameterTypes)
+    public static Method declaredMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
@@ -49,8 +48,7 @@ public final class ProbeReflect {
         return method;
     }
 
-    public static Method publicMethod(
-            final Class<?> type, final String name, final Class<?>... parameterTypes)
+    public static Method publicMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
@@ -59,8 +57,7 @@ public final class ProbeReflect {
         return method;
     }
 
-    public static Method findMethodInHierarchy(
-            final Class<?> type, final String name, final Class<?>... parameterTypes)
+    public static Method findMethodInHierarchy(final Class<?> type, final String name, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
@@ -98,54 +95,41 @@ public final class ProbeReflect {
     }
 
     public static Object call(
-            final Object target,
-            final String methodName,
-            final Class<?>[] parameterTypes,
-            final Object... args)
+            final Object target, final String methodName, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
         Objects.requireNonNull(target, "target");
         final Method method = findMethodInHierarchy(target.getClass(), methodName, parameterTypes);
         return method.invoke(target, args);
     }
 
-    public static Object call(final Object target, final String methodName)
-            throws ReflectiveOperationException {
+    public static Object call(final Object target, final String methodName) throws ReflectiveOperationException {
         return call(target, methodName, new Class<?>[0]);
     }
 
     public static Object callPublic(
-            final Object target,
-            final String methodName,
-            final Class<?>[] parameterTypes,
-            final Object... args)
+            final Object target, final String methodName, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
         Objects.requireNonNull(target, "target");
         final Method method = publicMethod(target.getClass(), methodName, parameterTypes);
         return method.invoke(target, args);
     }
 
-    public static Object callPublic(final Object target, final String methodName)
-            throws ReflectiveOperationException {
+    public static Object callPublic(final Object target, final String methodName) throws ReflectiveOperationException {
         return callPublic(target, methodName, new Class<?>[0]);
     }
 
     public static Object callStatic(
-            final Class<?> type,
-            final String methodName,
-            final Class<?>[] parameterTypes,
-            final Object... args)
+            final Class<?> type, final String methodName, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
         final Method method = findMethodInHierarchy(type, methodName, parameterTypes);
         return method.invoke(null, args);
     }
 
-    public static Object callStatic(final Class<?> type, final String methodName)
-            throws ReflectiveOperationException {
+    public static Object callStatic(final Class<?> type, final String methodName) throws ReflectiveOperationException {
         return callStatic(type, methodName, new Class<?>[0]);
     }
 
-    public static Field declaredField(final Class<?> type, final String name)
-            throws NoSuchFieldException {
+    public static Field declaredField(final Class<?> type, final String name) throws NoSuchFieldException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
         final Field field = type.getDeclaredField(name);
@@ -153,8 +137,7 @@ public final class ProbeReflect {
         return field;
     }
 
-    public static Field publicField(final Class<?> type, final String name)
-            throws NoSuchFieldException {
+    public static Field publicField(final Class<?> type, final String name) throws NoSuchFieldException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
         final Field field = type.getField(name);
@@ -162,8 +145,7 @@ public final class ProbeReflect {
         return field;
     }
 
-    public static Field findFieldInHierarchy(final Class<?> type, final String name)
-            throws NoSuchFieldException {
+    public static Field findFieldInHierarchy(final Class<?> type, final String name) throws NoSuchFieldException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
@@ -190,8 +172,7 @@ public final class ProbeReflect {
         return type.getFields();
     }
 
-    public static Object getField(final Object target, final String fieldName)
-            throws ReflectiveOperationException {
+    public static Object getField(final Object target, final String fieldName) throws ReflectiveOperationException {
         Objects.requireNonNull(target, "target");
         return findFieldInHierarchy(target.getClass(), fieldName).get(target);
     }
@@ -212,16 +193,16 @@ public final class ProbeReflect {
         findFieldInHierarchy(type, fieldName).set(null, value);
     }
 
-    public static <T> Constructor<T> declaredConstructor(
-            final Class<T> type, final Class<?>... parameterTypes) throws NoSuchMethodException {
+    public static <T> Constructor<T> declaredConstructor(final Class<T> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
         Objects.requireNonNull(type, "type");
         final Constructor<T> ctor = type.getDeclaredConstructor(parameterTypes);
         ctor.setAccessible(true);
         return ctor;
     }
 
-    public static <T> Constructor<T> publicConstructor(
-            final Class<T> type, final Class<?>... parameterTypes) throws NoSuchMethodException {
+    public static <T> Constructor<T> publicConstructor(final Class<T> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
         Objects.requireNonNull(type, "type");
         final Constructor<T> ctor = type.getConstructor(parameterTypes);
         ctor.setAccessible(true);
@@ -245,8 +226,7 @@ public final class ProbeReflect {
         return ctor.newInstance(args);
     }
 
-    public static <T> T newInstance(
-            final Class<T> type, final Class<?>[] parameterTypes, final Object... args)
+    public static <T> T newInstance(final Class<T> type, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
         final Constructor<T> ctor = declaredConstructor(type, parameterTypes);
         return ctor.newInstance(args);

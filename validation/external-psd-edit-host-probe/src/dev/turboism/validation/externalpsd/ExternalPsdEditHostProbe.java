@@ -53,6 +53,7 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Dialog;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
@@ -100,7 +101,6 @@ import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Test-only 025 external PSD edit pipeline probe.
@@ -3441,8 +3441,8 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             if (!Modifier.isPublic(localize.getModifiers())) {
                 throw new IllegalStateException("localizer method is not public");
             }
-            final Object templateValue =
-                    ProbeReflect.invoke(localize, localizerInstance, PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY, new String[0]);
+            final Object templateValue = ProbeReflect.invoke(
+                    localize, localizerInstance, PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY, new String[0]);
             if (!(templateValue instanceof String template)
                     || template.isBlank()
                     || template.equals(PersistSaveChecks.UNUSED_RAW_MESSAGE_KEY)) {

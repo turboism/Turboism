@@ -3,13 +3,13 @@ import dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeLook
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.agent.shaded.asm.*;
 import dev.turboism.bootstrap.TurboismAgent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Field;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual official native mesh dependency admission through canonical sole premain. */
 public final class NativeMeshPremainSelfCheck {
@@ -95,8 +95,8 @@ public final class NativeMeshPremainSelfCheck {
         TriangulationDefinitionLifecycle owner = lifecycle();
         if (mode.equals("callback") || mode.equals("mesh-mutation"))
             owner.instrumentation().addTransformer(new Mutator(mode), true);
-        Class<?> host = ProbeReflect.loadClass(
-                dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
+        Class<?> host =
+                ProbeReflect.loadClass(dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
                         .resolveClassOrThrow("triangulation.hostEngine"));
         Class<?> listType = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.triangulation.TriangleList");
         Class<?> meshType = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
@@ -113,7 +113,8 @@ public final class NativeMeshPremainSelfCheck {
         Object normal = ProbeReflect.publicField(rank, "NORMAL").get(null),
                 auto = ProbeReflect.publicField(rank, "AUTO_TRIANGULATION").get(null);
         List<Object> edges = (List<Object>) field(meshType, "_edges").get(mesh);
-        edges.add(ProbeReflect.publicConstructor(edge, int.class, int.class, rank).newInstance(0, 1, auto));
+        edges.add(
+                ProbeReflect.publicConstructor(edge, int.class, int.class, rank).newInstance(0, 1, auto));
         field(meshType, "cached_indices").set(mesh, new int[] {0, 1, 2});
         require(
                 NativeMeshEdgeLookup.enter(mesh) == null,
@@ -127,7 +128,8 @@ public final class NativeMeshPremainSelfCheck {
                 : null) {
             require((scope != null) == admitted, "actual public runtime helper entry");
             if (admitted) require(NativeMeshEdgeLookup.find(mesh, 0, 1, false) == 0, "real admitted first-slot table");
-            var add = ProbeReflect.publicMethod(meshType, "addEdge", int.class, int.class, rank, boolean.class, boolean.class);
+            var add = ProbeReflect.publicMethod(
+                    meshType, "addEdge", int.class, int.class, rank, boolean.class, boolean.class);
             Object promoted = add.invoke(mesh, 0, 1, normal, false, false);
             Object appended = add.invoke(mesh, 0, 2, normal, false, false);
             require(
@@ -139,7 +141,8 @@ public final class NativeMeshPremainSelfCheck {
                                 && ProbeReflect.publicMethod(edge, "getType").invoke(edges.get(0)) == normal,
                         "actual woven append/table promotion");
         }
-        Class<?> table = ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
+        Class<?> table =
+                ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
         var reservation = ProbeReflect.declaredMethod(table, "reservedBytes");
         reservation.setAccessible(true);
         require((int) reservation.invoke(null) == 0, "scope reservation fully released");

@@ -1,6 +1,7 @@
 package dev.turboism.validation.externalpsd;
 
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.IOException;
@@ -27,7 +28,6 @@ import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.tree.TreePath;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only resolver for an ArtMesh row in the reviewed Cubism 5.3.02 tree tables.

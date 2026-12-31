@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Validation-only manifest contributor; the production premain stays the sole Agent. */
 public final class TriangulationSingleAgentValidationHook implements HookContributor {
@@ -134,7 +134,8 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
 
     private static void start(Class<?> entry, Instrumentation instrumentation) throws Exception {
         try {
-            ProbeReflect.publicMethod(entry, "premain", String.class, Instrumentation.class).invoke(null, null, instrumentation);
+            ProbeReflect.publicMethod(entry, "premain", String.class, Instrumentation.class)
+                    .invoke(null, null, instrumentation);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception exception) throw exception;
             if (failure.getCause() instanceof Error error) throw error;
@@ -194,8 +195,8 @@ public final class TriangulationSingleAgentValidationHook implements HookContrib
                         }
                     });
             Class<?> probe = append(instrumentation, files.get(0));
-            Class<?> configType =
-                    ProbeReflect.loadClass("dev.turboism.validation.triweave.WeaveAbConfig", true, probe.getClassLoader());
+            Class<?> configType = ProbeReflect.loadClass(
+                    "dev.turboism.validation.triweave.WeaveAbConfig", true, probe.getClassLoader());
             Object config = ProbeReflect.publicConstructor(configType).newInstance();
             var validate = ProbeReflect.declaredMethod(configType, "validate");
             validate.setAccessible(true);

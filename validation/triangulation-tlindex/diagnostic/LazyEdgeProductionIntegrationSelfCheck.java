@@ -3,6 +3,8 @@ package dev.turboism.validation.tlindex.diagnostic;
 import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationEdgeBridge;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationEdgeIndexTransformer;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.reflect.Constructor;
 import java.net.URL;
@@ -22,8 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.objectweb.asm.*;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Real production weave/admission with official definitions; invokes no official code.
@@ -84,8 +84,8 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
 
     private static TriangulationEdgeIndexTransformer transformer(
             Consumer<String> receipt, TriangulationDefinitionLifecycle owner) throws Exception {
-        Constructor<TriangulationEdgeIndexTransformer> constructor =
-                ProbeReflect.declaredConstructor(TriangulationEdgeIndexTransformer.class, Consumer.class, TriangulationDefinitionLifecycle.class);
+        Constructor<TriangulationEdgeIndexTransformer> constructor = ProbeReflect.declaredConstructor(
+                TriangulationEdgeIndexTransformer.class, Consumer.class, TriangulationDefinitionLifecycle.class);
         constructor.setAccessible(true);
         return ProbeReflect.construct(constructor, receipt, owner);
     }

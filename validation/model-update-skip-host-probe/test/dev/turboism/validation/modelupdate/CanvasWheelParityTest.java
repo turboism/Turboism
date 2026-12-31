@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Color;
 import java.awt.EventQueue;
 import java.awt.Graphics;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes the real wheel parity path, without a Cubism/GL host. */
 public final class CanvasWheelParityTest {
@@ -33,7 +33,8 @@ public final class CanvasWheelParityTest {
             if (!EventQueue.isDispatchThread()) throw new AssertionError("metadata left EDT");
             return "camera=" + (changingMetadata ? canvas.frames : 0) + "\n";
         });
-        var verify = ProbeReflect.declaredMethod(CanvasWheelWorkload.class, "verifyUniformPixelsAtState", String.class, StringBuilder.class);
+        var verify = ProbeReflect.declaredMethod(
+                CanvasWheelWorkload.class, "verifyUniformPixelsAtState", String.class, StringBuilder.class);
         verify.setAccessible(true);
         StringBuilder report = new StringBuilder();
         try {

@@ -1,12 +1,12 @@
 package dev.turboism.validation.tlindex;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import dev.turboism.validation.tlindex.own.OwnTri;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * T029-TLINDEX weave self-check, own fixtures only (official bytecode is
@@ -159,12 +159,14 @@ public final class WeaveSelfCheck {
 
         @SuppressWarnings("unchecked")
         public List<OwnTri.L> query(OwnTri.E e) throws Exception {
-            return (List<OwnTri.L>) ProbeReflect.publicMethod(cls, "a", OwnTri.E.class).invoke(inst, e);
+            return (List<OwnTri.L>)
+                    ProbeReflect.publicMethod(cls, "a", OwnTri.E.class).invoke(inst, e);
         }
 
         @SuppressWarnings("unchecked")
         public List<OwnTri.L> iter() throws Exception {
-            Iterator<?> it = (Iterator<?>) ProbeReflect.publicMethod(cls, "iterator").invoke(inst);
+            Iterator<?> it =
+                    (Iterator<?>) ProbeReflect.publicMethod(cls, "iterator").invoke(inst);
             List<OwnTri.L> out = new ArrayList<>();
             it.forEachRemaining(o -> out.add((OwnTri.L) o));
             return out;

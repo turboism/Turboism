@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -9,7 +10,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline focused checks for the official current-document replacement baseline. */
 public final class OfficialPsdReplacementBaselineTest {

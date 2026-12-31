@@ -1,6 +1,7 @@
 package dev.turboism.validation.externalpsd;
 
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.InputStream;
@@ -22,7 +23,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline tests for the exact 5.3.02 host row resolver; no pseudo host is in the probe build. */
 public final class ExactHostRowTargetTest {

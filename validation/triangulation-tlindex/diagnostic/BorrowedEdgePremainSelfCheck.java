@@ -3,11 +3,11 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefin
 import dev.turboism.agent.shaded.asm.*;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.concurrent.atomic.AtomicReference;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Sole-premain borrowed-edge live dependency controls; no Editor or synthetic lifecycle owner. */
 public final class BorrowedEdgePremainSelfCheck {

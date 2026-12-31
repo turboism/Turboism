@@ -1,11 +1,11 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only attribution experiment. An appended JOGL display callback waits
@@ -31,8 +31,8 @@ final class GpuCompletionProbe implements AutoCloseable {
         final Method getGl = ProbeReflect.publicMethod(drawableType, "getGL");
         final Method finish = ProbeReflect.publicMethod(glType, "glFinish");
         remove = ProbeReflect.publicMethod(drawableType, "removeGLEventListener", listenerType);
-        capabilities = String.valueOf(
-                ProbeReflect.publicMethod(drawable.getClass(), "getChosenGLCapabilities").invoke(drawable));
+        capabilities = String.valueOf(ProbeReflect.publicMethod(drawable.getClass(), "getChosenGLCapabilities")
+                .invoke(drawable));
         listener = Proxy.newProxyInstance(loader, new Class<?>[] {listenerType}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {
@@ -57,7 +57,8 @@ final class GpuCompletionProbe implements AutoCloseable {
             }
             return null;
         });
-        ProbeReflect.publicMethod(drawableType, "addGLEventListener", listenerType).invoke(drawable, listener);
+        ProbeReflect.publicMethod(drawableType, "addGLEventListener", listenerType)
+                .invoke(drawable, listener);
     }
 
     void start() {

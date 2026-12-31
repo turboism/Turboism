@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Robot;
@@ -34,7 +35,6 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Task-local reconnaissance probe for Warp deformer control points on an exact
@@ -551,14 +551,18 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             float cx = ((Number) ProbeReflect.invoke(xMethod, pivot)).floatValue();
             float cy = ((Number) ProbeReflect.invoke(yMethod, pivot)).floatValue();
             Class<?> vector = (Class<?>) handles.gv2Class();
-            Object screen = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object screen = ProbeReflect.publicMethod(handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
-                            ProbeReflect.publicConstructor(vector, float.class, float.class).newInstance(cx, cy));
+                            ProbeReflect.publicConstructor(vector, float.class, float.class)
+                                    .newInstance(cx, cy));
             java.awt.Point origin = handles.viewport().getLocationOnScreen();
-            int sx = origin.x + Math.round(((Number) ProbeReflect.publicMethod(vector, "getX").invoke(screen)).floatValue());
-            int sy = origin.y + Math.round(((Number) ProbeReflect.publicMethod(vector, "getY").invoke(screen)).floatValue());
+            int sx = origin.x
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getX").invoke(screen)).floatValue());
+            int sy = origin.y
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(screen)).floatValue());
             final var rotationHandleMethod =
                     ProbeReflect.declaredMethod(bridge, "rotationHandle", Object.class, Object.class, axis.getClass());
             rotationHandleMethod.setAccessible(true);
@@ -568,11 +572,11 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             double normalArm = Math.hypot(
                     ((Number) ProbeReflect.invoke(xMethod, normalHandle)).doubleValue() - (sx - origin.x),
                     ((Number) ProbeReflect.invoke(yMethod, normalHandle)).doubleValue() - (sy - origin.y));
-            Object wrapper = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "getCameraWrapper")
+            Object wrapper = ProbeReflect.publicMethod(handles.cameraManager().getClass(), "getCameraWrapper")
                     .invoke(handles.cameraManager());
-            float originalZoom =
-                    ((Number) ProbeReflect.publicMethod(wrapper.getClass(), "getCameraScale").invoke(wrapper)).floatValue();
+            float originalZoom = ((Number) ProbeReflect.publicMethod(wrapper.getClass(), "getCameraScale")
+                            .invoke(wrapper))
+                    .floatValue();
             final var frameLines = new java.util.concurrent.atomic.AtomicInteger(-1);
             final var frameCount = new java.util.concurrent.atomic.AtomicInteger();
             final var frameFailure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
@@ -588,8 +592,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                                 default -> "ArtMeshAxisFrameObserver";
                             };
                         try {
-                            Object graph = ProbeReflect.publicMethod(handles.viewContext()
-                                    .getClass(), "getSceneGraph")
+                            Object graph = ProbeReflect.publicMethod(
+                                            handles.viewContext().getClass(), "getSceneGraph")
                                     .invoke(handles.viewContext());
                             Object root = ProbeReflect.publicMethod(graph.getClass(), "getObjectsOnComponent")
                                     .invoke(graph);
@@ -602,8 +606,7 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     });
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    ProbeReflect.publicMethod(handles.viewContext()
-                            .getClass(), "addComponent", componentType)
+                    ProbeReflect.publicMethod(handles.viewContext().getClass(), "addComponent", componentType)
                             .invoke(handles.viewContext(), frameObserver);
                 } catch (ReflectiveOperationException failure) {
                     throw new IllegalStateException(failure);
@@ -614,11 +617,9 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     try {
                         ProbeReflect.publicMethod(wrapper.getClass(), "setCameraScale", float.class)
                                 .invoke(wrapper, originalZoom / 2);
-                        ProbeReflect.publicMethod(handles.cameraManager()
-                                .getClass(), "updateCamera", boolean.class)
+                        ProbeReflect.publicMethod(handles.cameraManager().getClass(), "updateCamera", boolean.class)
                                 .invoke(handles.cameraManager(), true);
-                        ProbeReflect.publicMethod(handles.viewContext()
-                                .getClass(), "repaintCanvas")
+                        ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas")
                                 .invoke(handles.viewContext());
                     } catch (ReflectiveOperationException failure) {
                         throw new IllegalStateException(failure);
@@ -627,16 +628,21 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 sleep(600);
                 Object zoomHandle =
                         rotationHandleMethod.invoke(null, handles.cameraManager(), handles.viewContext(), zoomAxis);
-                Object zoomPivot = ProbeReflect.publicMethod(handles.cameraManager()
-                        .getClass(), "documentToComponent", vector)
+                Object zoomPivot = ProbeReflect.publicMethod(
+                                handles.cameraManager().getClass(), "documentToComponent", vector)
                         .invoke(
                                 handles.cameraManager(),
-                                ProbeReflect.publicConstructor(vector, float.class, float.class).newInstance(cx, cy));
+                                ProbeReflect.publicConstructor(vector, float.class, float.class)
+                                        .newInstance(cx, cy));
                 double zoomArm = Math.hypot(
                         ((Number) ProbeReflect.invoke(xMethod, zoomHandle)).doubleValue()
-                                - ((Number) ProbeReflect.publicMethod(vector, "getX").invoke(zoomPivot)).doubleValue(),
+                                - ((Number) ProbeReflect.publicMethod(vector, "getX")
+                                                .invoke(zoomPivot))
+                                        .doubleValue(),
                         ((Number) ProbeReflect.invoke(yMethod, zoomHandle)).doubleValue()
-                                - ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(zoomPivot)).doubleValue());
+                                - ((Number) ProbeReflect.publicMethod(vector, "getY")
+                                                .invoke(zoomPivot))
+                                        .doubleValue());
                 if (Math.abs(zoomArm / normalArm - 2) > .05)
                     throw new IllegalStateException(
                             "Rotation arm did not follow zoom: normal=" + normalArm + " zoom=" + zoomArm);
@@ -647,11 +653,9 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                             frameCount.set(0);
                             ProbeReflect.publicMethod(wrapper.getClass(), "setCameraScale", float.class)
                                     .invoke(wrapper, originalZoom / factor);
-                            ProbeReflect.publicMethod(handles.cameraManager()
-                                    .getClass(), "updateCamera", boolean.class)
+                            ProbeReflect.publicMethod(handles.cameraManager().getClass(), "updateCamera", boolean.class)
                                     .invoke(handles.cameraManager(), true);
-                            ProbeReflect.publicMethod(handles.viewContext()
-                                    .getClass(), "repaintCanvas")
+                            ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas")
                                     .invoke(handles.viewContext());
                         } catch (ReflectiveOperationException failure) {
                             throw new IllegalStateException(failure);
@@ -672,16 +676,13 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             } finally {
                 SwingUtilities.invokeAndWait(() -> {
                     try {
-                        ProbeReflect.publicMethod(handles.viewContext()
-                                .getClass(), "removeComponent", componentType)
+                        ProbeReflect.publicMethod(handles.viewContext().getClass(), "removeComponent", componentType)
                                 .invoke(handles.viewContext(), frameObserver);
                         ProbeReflect.publicMethod(wrapper.getClass(), "setCameraScale", float.class)
                                 .invoke(wrapper, originalZoom);
-                        ProbeReflect.publicMethod(handles.cameraManager()
-                                .getClass(), "updateCamera", boolean.class)
+                        ProbeReflect.publicMethod(handles.cameraManager().getClass(), "updateCamera", boolean.class)
                                 .invoke(handles.cameraManager(), true);
-                        ProbeReflect.publicMethod(handles.viewContext()
-                                .getClass(), "repaintCanvas")
+                        ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas")
                                 .invoke(handles.viewContext());
                     } catch (ReflectiveOperationException failure) {
                         throw new IllegalStateException(failure);
@@ -690,28 +691,33 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 sleep(600);
             }
             origin = handles.viewport().getLocationOnScreen();
-            Object restoredScreen = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object restoredScreen = ProbeReflect.publicMethod(
+                            handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
-                            ProbeReflect.publicConstructor(vector, float.class, float.class).newInstance(cx, cy));
-            sx = origin.x + Math.round(((Number) ProbeReflect.publicMethod(vector, "getX").invoke(restoredScreen)).floatValue());
-            sy = origin.y + Math.round(((Number) ProbeReflect.publicMethod(vector, "getY").invoke(restoredScreen)).floatValue());
+                            ProbeReflect.publicConstructor(vector, float.class, float.class)
+                                    .newInstance(cx, cy));
+            sx = origin.x
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getX").invoke(restoredScreen)).floatValue());
+            sy = origin.y
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(restoredScreen)).floatValue());
             final double initialAngle = ((Number) ProbeReflect.invoke(angleMethod, axis)).doubleValue();
             final var meshesBefore = (java.util.List<?>)
-                    ProbeReflect.publicMethod(handles.model().getClass(), "getAllArtMeshes").invoke(handles.model());
-            Object formBefore = ProbeReflect.publicMethod(meshesBefore
-                    .get(0)
-                    .getClass(), "getCalculatedForm")
+                    ProbeReflect.publicMethod(handles.model().getClass(), "getAllArtMeshes")
+                            .invoke(handles.model());
+            Object formBefore = ProbeReflect.publicMethod(meshesBefore.get(0).getClass(), "getCalculatedForm")
                     .invoke(meshesBefore.get(0));
-            float[] untouched =
-                    ((float[]) ProbeReflect.publicMethod(formBefore.getClass(), "getPositions").invoke(formBefore)).clone();
+            float[] untouched = ((float[]) ProbeReflect.publicMethod(formBefore.getClass(), "getPositions")
+                            .invoke(formBefore))
+                    .clone();
             dispatchGesture(handles.viewport(), origin, sx, sy, 13, 17);
             sleep(700);
             axis = axisField.get(state);
             Object movedPivot = ProbeReflect.invoke(pivotMethod, axis);
-            Object movedScreen = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object movedScreen = ProbeReflect.publicMethod(
+                            handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
                             ProbeReflect.publicConstructor(vector, float.class, float.class)
@@ -722,15 +728,14 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             float movedY = ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(movedScreen)).floatValue();
             if (Math.hypot(movedX - (sx - origin.x + 13), movedY - (sy - origin.y + 17)) > 2
                     || Math.abs(((Number) ProbeReflect.invoke(angleMethod, axis)).doubleValue() - initialAngle) > .001)
-                throw new IllegalStateException(
-                        "Native center drag mismatch: expected=" + (sx - origin.x + 13) + "," + (sy - origin.y + 17)
-                                + " actual=" + movedX + "," + movedY + " angle=" + ProbeReflect.invoke(angleMethod, axis));
-            Object unchangedForm = ProbeReflect.publicMethod(meshesBefore
-                    .get(0)
-                    .getClass(), "getCalculatedForm")
+                throw new IllegalStateException("Native center drag mismatch: expected=" + (sx - origin.x + 13) + ","
+                        + (sy - origin.y + 17) + " actual=" + movedX + "," + movedY + " angle="
+                        + ProbeReflect.invoke(angleMethod, axis));
+            Object unchangedForm = ProbeReflect.publicMethod(meshesBefore.get(0).getClass(), "getCalculatedForm")
                     .invoke(meshesBefore.get(0));
-            if (!java.util.Arrays.equals(untouched, (float[])
-                    ProbeReflect.publicMethod(unchangedForm.getClass(), "getPositions").invoke(unchangedForm)))
+            if (!java.util.Arrays.equals(
+                    untouched, (float[]) ProbeReflect.publicMethod(unchangedForm.getClass(), "getPositions")
+                            .invoke(unchangedForm)))
                 throw new IllegalStateException("Moving axis changed mesh vertices");
             logger.info("ARTMESH_NATIVE_TRANSLATION_PASS delta=13,17");
             final var rotationHandle =
@@ -756,22 +761,31 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     .resetAxis();
             sleep(500);
             final var meshes = (java.util.List<?>)
-                    ProbeReflect.publicMethod(handles.model().getClass(), "getAllArtMeshes").invoke(handles.model());
+                    ProbeReflect.publicMethod(handles.model().getClass(), "getAllArtMeshes")
+                            .invoke(handles.model());
             Object mesh = meshes.get(0);
-            Object form = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm").invoke(mesh);
-            float[] before =
-                    ((float[]) ProbeReflect.publicMethod(form.getClass(), "getPositions").invoke(form)).clone();
-            Object vertex = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object form = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm")
+                    .invoke(mesh);
+            float[] before = ((float[]) ProbeReflect.publicMethod(form.getClass(), "getPositions")
+                            .invoke(form))
+                    .clone();
+            Object vertex = ProbeReflect.publicMethod(handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
-                            ProbeReflect.publicConstructor(vector, float.class, float.class).newInstance(before[0], before[1]));
-            int vx = origin.x + Math.round(((Number) ProbeReflect.publicMethod(vector, "getX").invoke(vertex)).floatValue());
-            int vy = origin.y + Math.round(((Number) ProbeReflect.publicMethod(vector, "getY").invoke(vertex)).floatValue());
+                            ProbeReflect.publicConstructor(vector, float.class, float.class)
+                                    .newInstance(before[0], before[1]));
+            int vx = origin.x
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getX").invoke(vertex)).floatValue());
+            int vy = origin.y
+                    + Math.round(
+                            ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(vertex)).floatValue());
             dispatchGesture(handles.viewport(), origin, vx, vy, 18, -12);
             sleep(700);
-            form = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm").invoke(mesh);
-            float[] after = (float[]) ProbeReflect.publicMethod(form.getClass(), "getPositions").invoke(form);
+            form = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm")
+                    .invoke(mesh);
+            float[] after = (float[])
+                    ProbeReflect.publicMethod(form.getClass(), "getPositions").invoke(form);
             int paired = -1;
             for (int j = 2; j < before.length; j += 2) {
                 if (Math.hypot(before[j] - (2 * cx - before[0]), before[j + 1] - before[1]) < .1) paired = j;
@@ -798,8 +812,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             int thx = Math.round(((Number) ProbeReflect.invoke(xMethod, tiltedHandle)).floatValue());
             int thy = Math.round(((Number) ProbeReflect.invoke(yMethod, tiltedHandle)).floatValue());
             double requestedAngle = Math.toRadians(83);
-            Object tiltedTarget = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object tiltedTarget = ProbeReflect.publicMethod(
+                            handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
                             ProbeReflect.publicConstructor(vector, float.class, float.class)
@@ -811,17 +825,25 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     origin,
                     origin.x + thx,
                     origin.y + thy,
-                    Math.round(((Number) ProbeReflect.publicMethod(vector, "getX").invoke(tiltedTarget)).floatValue()) - thx,
-                    Math.round(((Number) ProbeReflect.publicMethod(vector, "getY").invoke(tiltedTarget)).floatValue()) - thy);
+                    Math.round(((Number) ProbeReflect.publicMethod(vector, "getX")
+                                            .invoke(tiltedTarget))
+                                    .floatValue())
+                            - thx,
+                    Math.round(((Number) ProbeReflect.publicMethod(vector, "getY")
+                                            .invoke(tiltedTarget))
+                                    .floatValue())
+                            - thy);
             sleep(500);
             double tiltedAngle = ((Number) ProbeReflect.invoke(angleMethod, axisField.get(state))).doubleValue();
             if (Math.abs(tiltedAngle - requestedAngle) > .04)
                 throw new IllegalStateException("Tilted axis rotation mismatch: " + tiltedAngle);
-            Object tiltedForm = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm").invoke(mesh);
-            float[] tiltedBefore =
-                    ((float[]) ProbeReflect.publicMethod(tiltedForm.getClass(), "getPositions").invoke(tiltedForm)).clone();
-            Object tiltedVertex = ProbeReflect.publicMethod(handles.cameraManager()
-                    .getClass(), "documentToComponent", vector)
+            Object tiltedForm = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm")
+                    .invoke(mesh);
+            float[] tiltedBefore = ((float[]) ProbeReflect.publicMethod(tiltedForm.getClass(), "getPositions")
+                            .invoke(tiltedForm))
+                    .clone();
+            Object tiltedVertex = ProbeReflect.publicMethod(
+                            handles.cameraManager().getClass(), "documentToComponent", vector)
                     .invoke(
                             handles.cameraManager(),
                             ProbeReflect.publicConstructor(vector, float.class, float.class)
@@ -829,14 +851,21 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             dispatchGesture(
                     handles.viewport(),
                     origin,
-                    origin.x + Math.round(((Number) ProbeReflect.publicMethod(vector, "getX").invoke(tiltedVertex)).floatValue()),
-                    origin.y + Math.round(((Number) ProbeReflect.publicMethod(vector, "getY").invoke(tiltedVertex)).floatValue()),
+                    origin.x
+                            + Math.round(((Number) ProbeReflect.publicMethod(vector, "getX")
+                                            .invoke(tiltedVertex))
+                                    .floatValue()),
+                    origin.y
+                            + Math.round(((Number) ProbeReflect.publicMethod(vector, "getY")
+                                            .invoke(tiltedVertex))
+                                    .floatValue()),
                     -10,
                     8);
             sleep(700);
-            tiltedForm = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm").invoke(mesh);
-            float[] tiltedAfter =
-                    (float[]) ProbeReflect.publicMethod(tiltedForm.getClass(), "getPositions").invoke(tiltedForm);
+            tiltedForm = ProbeReflect.publicMethod(mesh.getClass(), "getCalculatedForm")
+                    .invoke(mesh);
+            float[] tiltedAfter = (float[]) ProbeReflect.publicMethod(tiltedForm.getClass(), "getPositions")
+                    .invoke(tiltedForm);
             float tdx = tiltedAfter[0] - tiltedBefore[0], tdy = tiltedAfter[1] - tiltedBefore[1];
             float tmx = tiltedAfter[paired] - tiltedBefore[paired],
                     tmy = tiltedAfter[paired + 1] - tiltedBefore[paired + 1];
@@ -855,21 +884,20 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 Object previousAxis = axisField.get(state);
                 SwingUtilities.invokeAndWait(() -> {
                     try {
-                        Object source =
-                                ProbeReflect.publicMethod(selectedMesh.getClass(), "getSource").invoke(selectedMesh);
-                        ProbeReflect.publicMethod(handles.selector()
-                                .getClass(), "clearSelection")
+                        Object source = ProbeReflect.publicMethod(selectedMesh.getClass(), "getSource")
+                                .invoke(selectedMesh);
+                        ProbeReflect.publicMethod(handles.selector().getClass(), "clearSelection")
                                 .invoke(handles.selector());
-                        ProbeReflect.publicMethod(handles.selector()
-                                .getClass(), "addSelected",
+                        ProbeReflect.publicMethod(
+                                        handles.selector().getClass(),
+                                        "addSelected",
                                         ProbeReflect.loadClass(
                                                 "com.live2d.cubism.doc.model.ACParameterControllableSource",
                                                 true,
                                                 handles.hostClassLoader()),
                                         int.class)
                                 .invoke(handles.selector(), source, -1);
-                        ProbeReflect.publicMethod(handles.viewContext()
-                                .getClass(), "repaintCanvas")
+                        ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas")
                                 .invoke(handles.viewContext());
                     } catch (ReflectiveOperationException failure) {
                         throw new IllegalStateException(failure);
@@ -880,10 +908,10 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 if (selectedAxis == previousAxis)
                     throw new IllegalStateException("Selection change retained the previous mesh axis");
                 Object selectedPivot = ProbeReflect.invoke(pivotMethod, selectedAxis);
-                Object selectedForm =
-                        ProbeReflect.publicMethod(selectedMesh.getClass(), "getCalculatedForm").invoke(selectedMesh);
-                float[] points = (float[])
-                        ProbeReflect.publicMethod(selectedForm.getClass(), "getPositions").invoke(selectedForm);
+                Object selectedForm = ProbeReflect.publicMethod(selectedMesh.getClass(), "getCalculatedForm")
+                        .invoke(selectedMesh);
+                float[] points = (float[]) ProbeReflect.publicMethod(selectedForm.getClass(), "getPositions")
+                        .invoke(selectedForm);
                 float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
                 float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
                 for (int j = 0; j < points.length; j += 2) {
@@ -1032,11 +1060,12 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
             final java.lang.reflect.Method yMethod,
             final Class<?> vector)
             throws Exception {
-        Object screenCenter = ProbeReflect.publicMethod(handles.cameraManager()
-                .getClass(), "documentToComponent", vector)
+        Object screenCenter = ProbeReflect.publicMethod(
+                        handles.cameraManager().getClass(), "documentToComponent", vector)
                 .invoke(
                         handles.cameraManager(),
-                        ProbeReflect.publicConstructor(vector, float.class, float.class).newInstance(pivotX, pivotY));
+                        ProbeReflect.publicConstructor(vector, float.class, float.class)
+                                .newInstance(pivotX, pivotY));
         float cx = ((Number) ProbeReflect.publicMethod(vector, "getX").invoke(screenCenter)).floatValue();
         float cy = ((Number) ProbeReflect.publicMethod(vector, "getY").invoke(screenCenter)).floatValue();
         var rotationHandleMethod =
@@ -1054,15 +1083,18 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
 
     private static int countArtMeshAxisLines(Object entity) throws ReflectiveOperationException {
         int count = 0;
-        if (!Boolean.TRUE.equals(ProbeReflect.publicMethod(entity.getClass(), "getEnabled").invoke(entity))) return 0;
-        Object renderer = ProbeReflect.publicMethod(entity.getClass(), "getRenderer").invoke(entity);
+        if (!Boolean.TRUE.equals(
+                ProbeReflect.publicMethod(entity.getClass(), "getEnabled").invoke(entity))) return 0;
+        Object renderer =
+                ProbeReflect.publicMethod(entity.getClass(), "getRenderer").invoke(entity);
         if (renderer != null && renderer.getClass().getName().equals("com.live2d.graphics3d.component.GLineRenderer")) {
-            int order =
-                    ((Number) ProbeReflect.publicMethod(renderer.getClass(), "getOrderInLayer").invoke(renderer)).intValue();
+            int order = ((Number) ProbeReflect.publicMethod(renderer.getClass(), "getOrderInLayer")
+                            .invoke(renderer))
+                    .intValue();
             if (order == 90 || order == 91) count++;
         }
-        for (Object child :
-                (Iterable<?>) ProbeReflect.publicMethod(entity.getClass(), "getChildren").invoke(entity))
+        for (Object child : (Iterable<?>)
+                ProbeReflect.publicMethod(entity.getClass(), "getChildren").invoke(entity))
             count += countArtMeshAxisLines(child);
         return count;
     }
@@ -1075,15 +1107,18 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final var meshes = (java.util.List<?>) ProbeReflect.publicMethod(handles.model()
-                            .getClass(), "getAllArtMeshes")
-                            .invoke(handles.model());
+                    final var meshes = (java.util.List<?>)
+                            ProbeReflect.publicMethod(handles.model().getClass(), "getAllArtMeshes")
+                                    .invoke(handles.model());
                     if (meshes.isEmpty()) throw new IllegalStateException("Fixture contains no ArtMesh");
-                    final Object source =
-                            ProbeReflect.publicMethod(meshes.get(0).getClass(), "getSource").invoke(meshes.get(0));
-                    ProbeReflect.publicMethod(handles.selector().getClass(), "clearSelection").invoke(handles.selector());
-                    ProbeReflect.publicMethod(handles.selector()
-                            .getClass(), "addSelected",
+                    final Object source = ProbeReflect.publicMethod(
+                                    meshes.get(0).getClass(), "getSource")
+                            .invoke(meshes.get(0));
+                    ProbeReflect.publicMethod(handles.selector().getClass(), "clearSelection")
+                            .invoke(handles.selector());
+                    ProbeReflect.publicMethod(
+                                    handles.selector().getClass(),
+                                    "addSelected",
                                     ProbeReflect.loadClass(
                                             "com.live2d.cubism.doc.model.ACParameterControllableSource",
                                             true,
@@ -1096,7 +1131,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     context.services()
                             .require(dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry.class)
                             .updateButtonState("artmesh-mirror.toggle", 1);
-                    ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas").invoke(handles.viewContext());
+                    ProbeReflect.publicMethod(handles.viewContext().getClass(), "repaintCanvas")
+                            .invoke(handles.viewContext());
                     logger.info("ARTMESH_OBSERVE_SELECTED source=" + source);
                 } catch (ReflectiveOperationException failure) {
                     throw new IllegalStateException(failure);
@@ -1869,8 +1905,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                         handles.viewport().repaint();
                         Object grid = null;
                         for (int i = 0; i < 4 && grid == null; i++) {
-                            final Object cache = ProbeReflect.publicMethod(handles.warpDeformer()
-                                    .getClass(), "getBezierControllerCache", int.class)
+                            final Object cache = ProbeReflect.publicMethod(
+                                            handles.warpDeformer().getClass(), "getBezierControllerCache", int.class)
                                     .invoke(handles.warpDeformer(), i);
                             if (cache != null) {
                                 // 5.2.x exposes the grid as f.a(), 5.3.x as
@@ -1912,7 +1948,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
      */
     private void installBezierExtension(final WeightHostHandles handles) throws Exception {
         final Object warp = handles.warpDeformer();
-        final Object source = ProbeReflect.publicMethod(warp.getClass(), "getSource").invoke(warp);
+        final Object source =
+                ProbeReflect.publicMethod(warp.getClass(), "getSource").invoke(warp);
         final java.lang.reflect.Field extensionsField = ProbeReflect.declaredField(source.getClass(), "_extensions");
         extensionsField.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -2069,28 +2106,38 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                             hostMappings.resolveClassOrThrow("warpSymmetry.selectionSpace"),
                             true,
                             handles.hostClassLoader());
-                    final Object companion = ProbeReflect.declaredField(dType, hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
+                    final Object companion = ProbeReflect.declaredField(
+                                    dType, hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
                             .get(null);
-                    final Object space = ProbeReflect.publicMethod(companion.getClass(), hostMappings.resolveMethodOrThrow("warpSymmetry.selectionSpaceCompanion", "defaultSpace"))
+                    final Object space = ProbeReflect.publicMethod(
+                                    companion.getClass(),
+                                    hostMappings.resolveMethodOrThrow(
+                                            "warpSymmetry.selectionSpaceCompanion", "defaultSpace"))
                             .invoke(companion);
                     @SuppressWarnings("unchecked")
-                    final java.util.List<Object> refs = (java.util.List<Object>) ProbeReflect.publicMethod(grid.getClass(), "getAllPointRef", dType, boolean.class)
-                            .invoke(grid, space, true);
+                    final java.util.List<Object> refs = (java.util.List<Object>)
+                            ProbeReflect.publicMethod(grid.getClass(), "getAllPointRef", dType, boolean.class)
+                                    .invoke(grid, space, true);
                     final String colMethod = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "col");
                     final String rowMethod = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "row");
                     final String kindMethod = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "kind");
                     int bezierCol = -1, bezierRow = -1;
                     for (final Object ref : refs) {
-                        final int col = (Integer) ProbeReflect.publicMethod(ref.getClass(), colMethod).invoke(ref);
-                        final int row = (Integer) ProbeReflect.publicMethod(ref.getClass(), rowMethod).invoke(ref);
+                        final int col = (Integer) ProbeReflect.publicMethod(ref.getClass(), colMethod)
+                                .invoke(ref);
+                        final int row = (Integer) ProbeReflect.publicMethod(ref.getClass(), rowMethod)
+                                .invoke(ref);
                         bezierCol = Math.max(bezierCol, col);
                         bezierRow = Math.max(bezierRow, row);
-                        final String kind =
-                                String.valueOf(ProbeReflect.publicMethod(ref.getClass(), kindMethod).invoke(ref));
-                        final Object pos = ProbeReflect.publicMethod(ref.getClass(), "getPos").invoke(ref);
+                        final String kind = String.valueOf(ProbeReflect.publicMethod(ref.getClass(), kindMethod)
+                                .invoke(ref));
+                        final Object pos = ProbeReflect.publicMethod(ref.getClass(), "getPos")
+                                .invoke(ref);
                         out.put(col + "," + row + "," + kind, new float[] {
-                            (Float) ProbeReflect.publicMethod(pos.getClass(), "getX").invoke(pos),
-                            (Float) ProbeReflect.publicMethod(pos.getClass(), "getY").invoke(pos)
+                            (Float) ProbeReflect.publicMethod(pos.getClass(), "getX")
+                                    .invoke(pos),
+                            (Float) ProbeReflect.publicMethod(pos.getClass(), "getY")
+                                    .invoke(pos)
                         });
                     }
                     report.put("bezier.cols", Integer.toString(bezierCol));
@@ -2120,14 +2167,15 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final Object manager = ProbeReflect.publicMethod(handles.viewContext()
-                            .getClass(), "getActionManager")
+                    final Object manager = ProbeReflect.publicMethod(
+                                    handles.viewContext().getClass(), "getActionManager")
                             .invoke(handles.viewContext());
                     ProbeReflect.publicMethod(manager.getClass(), "setRecordAction", boolean.class)
                             .invoke(manager, on);
                     // The history gate is a private static flag; set it
                     // directly in case setRecordAction writes a different one.
-                    final java.lang.reflect.Field flag = ProbeReflect.declaredField(manager.getClass(), "recordActionCandidate");
+                    final java.lang.reflect.Field flag =
+                            ProbeReflect.declaredField(manager.getClass(), "recordActionCandidate");
                     flag.setAccessible(true);
                     flag.setBoolean(null, on);
                 } catch (Exception | Error ignored) {
@@ -2147,12 +2195,12 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final Object manager = ProbeReflect.publicMethod(handles.viewContext()
-                            .getClass(), "getActionManager")
+                    final Object manager = ProbeReflect.publicMethod(
+                                    handles.viewContext().getClass(), "getActionManager")
                             .invoke(handles.viewContext());
                     final StringBuilder sb = new StringBuilder();
-                    final Object current =
-                            ProbeReflect.publicMethod(manager.getClass(), "getCurAction").invoke(manager);
+                    final Object current = ProbeReflect.publicMethod(manager.getClass(), "getCurAction")
+                            .invoke(manager);
                     sb.append("cur=")
                             .append(
                                     current == null
@@ -2160,8 +2208,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                                             : current.getClass().getName());
                     for (final String historyName :
                             new String[] {"getPressActionCandidateHistory", "getActionCandidateHistory"}) {
-                        final Object history =
-                                ProbeReflect.publicMethod(manager.getClass(), historyName).invoke(manager);
+                        final Object history = ProbeReflect.publicMethod(manager.getClass(), historyName)
+                                .invoke(manager);
                         if (!(history instanceof java.util.List<?> events)) continue;
                         int i = 0;
                         for (final Object group : events) {
@@ -2200,22 +2248,26 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         final AtomicReference<String> out = new AtomicReference<>("unavailable");
         final Runnable body = () -> {
             try {
-                final Object manager = ProbeReflect.publicMethod(handles.viewContext()
-                        .getClass(), "getActionManager")
+                final Object manager = ProbeReflect.publicMethod(
+                                handles.viewContext().getClass(), "getActionManager")
                         .invoke(handles.viewContext());
-                final Object current =
-                        ProbeReflect.publicMethod(manager.getClass(), "getCurAction").invoke(manager);
+                final Object current = ProbeReflect.publicMethod(manager.getClass(), "getCurAction")
+                        .invoke(manager);
                 final StringBuilder sb = new StringBuilder()
                         .append("cur=")
                         .append(current == null ? "null" : current.getClass().getSimpleName());
-                final Object tempMgr = ProbeReflect.publicMethod(handles.viewContext()
-                        .getClass(), "getTemporaryHandlerManager")
+                final Object tempMgr = ProbeReflect.publicMethod(
+                                handles.viewContext().getClass(), "getTemporaryHandlerManager")
                         .invoke(handles.viewContext());
                 if (tempMgr != null) {
                     final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
-                    final Object busy = ProbeReflect.publicMethod(tempMgr.getClass(), hostMappings.resolveMethodOrThrow("warpSymmetry.tempHandlerManager", "busy"))
+                    final Object busy = ProbeReflect.publicMethod(
+                                    tempMgr.getClass(),
+                                    hostMappings.resolveMethodOrThrow("warpSymmetry.tempHandlerManager", "busy"))
                             .invoke(tempMgr);
-                    final Object handler = ProbeReflect.publicMethod(tempMgr.getClass(), hostMappings.resolveMethodOrThrow("warpSymmetry.tempHandlerManager", "handler"))
+                    final Object handler = ProbeReflect.publicMethod(
+                                    tempMgr.getClass(),
+                                    hostMappings.resolveMethodOrThrow("warpSymmetry.tempHandlerManager", "handler"))
                             .invoke(tempMgr);
                     sb.append(" tempBusy=")
                             .append(busy)
@@ -2289,10 +2341,13 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     if (cpointCtor == null) {
                         throw new IllegalStateException("CPoint has no 2-arg ctor");
                     }
-                    final Object companion = ProbeReflect.declaredField(dType, hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
+                    final Object companion = ProbeReflect.declaredField(
+                                    dType, hostMappings.resolveFieldOrThrow("warpSymmetry.selectionSpace", "companion"))
                             .get(null);
-                    final Object space = ProbeReflect.publicMethod(companion.getClass(), hostMappings.resolveMethodOrThrow(
-                                    "warpSymmetry.selectionSpaceCompanion", "defaultSpace"))
+                    final Object space = ProbeReflect.publicMethod(
+                                    companion.getClass(),
+                                    hostMappings.resolveMethodOrThrow(
+                                            "warpSymmetry.selectionSpaceCompanion", "defaultSpace"))
                             .invoke(companion);
                     final java.awt.Point origin = handles.viewport().getLocationOnScreen();
                     final java.awt.Rectangle view =
@@ -2311,13 +2366,15 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                         if (axis == 1 && row * 2 == bezierRow) continue;
                         if (axis == 2 && col * 2 == bezierCol) continue;
                         final float[] pos = entry.getValue();
-                        final Object dst =
-                                ProbeReflect.publicConstructor(gv2, float.class, float.class).newInstance(pos[0], pos[1]);
-                        final Object comp = ProbeReflect.publicMethod(handles.cameraManager()
-                                .getClass(), "documentToComponent", gv2)
+                        final Object dst = ProbeReflect.publicConstructor(gv2, float.class, float.class)
+                                .newInstance(pos[0], pos[1]);
+                        final Object comp = ProbeReflect.publicMethod(
+                                        handles.cameraManager().getClass(), "documentToComponent", gv2)
                                 .invoke(handles.cameraManager(), dst);
-                        final float cx = (Float) ProbeReflect.publicMethod(gv2, "getX").invoke(comp);
-                        final float cy = (Float) ProbeReflect.publicMethod(gv2, "getY").invoke(comp);
+                        final float cx =
+                                (Float) ProbeReflect.publicMethod(gv2, "getX").invoke(comp);
+                        final float cy =
+                                (Float) ProbeReflect.publicMethod(gv2, "getY").invoke(comp);
                         if (cx < 20 || cy < 20 || cx > view.width - 20 || cy > view.height - 20) {
                             continue;
                         }
@@ -2332,18 +2389,22 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                         final Object cpoint = cpointCtor.getParameterTypes()[0] == int.class
                                 ? ProbeReflect.construct(cpointCtor, rx, ry)
                                 : ProbeReflect.construct(cpointCtor, (float) rx, (float) ry);
-                        final Object back = ProbeReflect.publicMethod(handles.cameraManager()
-                                .getClass(), "componentToDocument", cpointType)
+                        final Object back = ProbeReflect.publicMethod(
+                                        handles.cameraManager().getClass(), "componentToDocument", cpointType)
                                 .invoke(handles.cameraManager(), cpoint);
-                        final Object hit = ProbeReflect.publicMethod(grid.getClass(), "getNearestPointRef", gv2, dType, boolean.class)
+                        final Object hit = ProbeReflect.publicMethod(
+                                        grid.getClass(), "getNearestPointRef", gv2, dType, boolean.class)
                                 .invoke(grid, back, space, true);
                         if (hit == null) continue;
                         final String hitCol = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "col");
                         final String hitRow = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "row");
                         final String hitKind = hostMappings.resolveMethodOrThrow("warpSymmetry.bezierPointRef", "kind");
-                        final String hitKey = ProbeReflect.publicMethod(hit.getClass(), hitCol).invoke(hit) + ","
-                                + ProbeReflect.publicMethod(hit.getClass(), hitRow).invoke(hit) + ","
-                                + ProbeReflect.publicMethod(hit.getClass(), hitKind).invoke(hit);
+                        final String hitKey = ProbeReflect.publicMethod(hit.getClass(), hitCol)
+                                        .invoke(hit) + ","
+                                + ProbeReflect.publicMethod(hit.getClass(), hitRow)
+                                        .invoke(hit) + ","
+                                + ProbeReflect.publicMethod(hit.getClass(), hitKind)
+                                        .invoke(hit);
                         if (!hitKey.equals(entry.getKey())) continue;
                         resolved++;
                         float isolation = Float.MAX_VALUE;
@@ -2643,7 +2704,8 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     final Object app = instanceField.get(null);
 
                     step.set("document");
-                    final Object doc = ProbeReflect.publicMethod(appClass, "getCurrentDoc").invoke(app);
+                    final Object doc =
+                            ProbeReflect.publicMethod(appClass, "getCurrentDoc").invoke(app);
                     if (doc == null
                             || !doc.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingDocument")) {
                         step.set("document:not-modeling:"
@@ -2652,30 +2714,35 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     }
 
                     step.set("editMode");
-                    final Object editMode =
-                            ProbeReflect.publicMethod(doc.getClass(), "getEditMode_modeling").invoke(doc);
-                    final Object selector =
-                            ProbeReflect.publicMethod(editMode.getClass(), "getSelector").invoke(editMode);
-                    final Object model =
-                            ProbeReflect.publicMethod(editMode.getClass(), "getCurrentModel").invoke(editMode);
+                    final Object editMode = ProbeReflect.publicMethod(doc.getClass(), "getEditMode_modeling")
+                            .invoke(doc);
+                    final Object selector = ProbeReflect.publicMethod(editMode.getClass(), "getSelector")
+                            .invoke(editMode);
+                    final Object model = ProbeReflect.publicMethod(editMode.getClass(), "getCurrentModel")
+                            .invoke(editMode);
 
                     step.set("completePack");
-                    final Object pack = ProbeReflect.publicMethod(appClass, "getCompletePack").invoke(app);
+                    final Object pack = ProbeReflect.publicMethod(appClass, "getCompletePack")
+                            .invoke(app);
 
                     step.set("camera");
-                    final Object viewContext =
-                            ProbeReflect.publicMethod(appClass, "getCurrentViewContext").invoke(app);
-                    final Object cameraManager =
-                            ProbeReflect.publicMethod(viewContext.getClass(), "getCameraManager").invoke(viewContext);
-                    ProbeReflect.publicMethod(cameraManager.getClass(), "getCameraWrapper").invoke(cameraManager);
+                    final Object viewContext = ProbeReflect.publicMethod(appClass, "getCurrentViewContext")
+                            .invoke(app);
+                    final Object cameraManager = ProbeReflect.publicMethod(viewContext.getClass(), "getCameraManager")
+                            .invoke(viewContext);
+                    ProbeReflect.publicMethod(cameraManager.getClass(), "getCameraWrapper")
+                            .invoke(cameraManager);
 
                     step.set("viewport");
                     final java.awt.Component viewport = findViewportComponent();
 
                     step.set("warpDeformer");
-                    final Object guid =
-                            ProbeReflect.publicMethod(warpSource.getClass(), "getGuid").invoke(warpSource);
-                    final Object warp = ProbeReflect.publicMethod(model.getClass(), "getWarpDeformer", ProbeReflect.loadClass("com.live2d.type.CDeformerGuid", true, host))
+                    final Object guid = ProbeReflect.publicMethod(warpSource.getClass(), "getGuid")
+                            .invoke(warpSource);
+                    final Object warp = ProbeReflect.publicMethod(
+                                    model.getClass(),
+                                    "getWarpDeformer",
+                                    ProbeReflect.loadClass("com.live2d.type.CDeformerGuid", true, host))
                             .invoke(model, guid);
 
                     out.set(new WeightHostHandles(
@@ -2714,17 +2781,19 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    ProbeReflect.publicMethod(handles.selector().getClass(), "clearSelection").invoke(handles.selector());
-                    ProbeReflect.publicMethod(handles.selector()
-                            .getClass(), "addSelected",
+                    ProbeReflect.publicMethod(handles.selector().getClass(), "clearSelection")
+                            .invoke(handles.selector());
+                    ProbeReflect.publicMethod(
+                                    handles.selector().getClass(),
+                                    "addSelected",
                                     ProbeReflect.loadClass(
                                             "com.live2d.cubism.doc.model.ACParameterControllableSource",
                                             true,
                                             handles.hostClassLoader()),
                                     int.class)
                             .invoke(handles.selector(), handles.warpSource(), -1);
-                    final Object count = ProbeReflect.publicMethod(handles.selector()
-                            .getClass(), "getSelectedCount")
+                    final Object count = ProbeReflect.publicMethod(
+                                    handles.selector().getClass(), "getSelectedCount")
                             .invoke(handles.selector());
                     state.set("selected:" + count);
                 } catch (Exception | Error failure) {
@@ -2760,18 +2829,20 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final Class<?> brushGroupClass = ProbeReflect.loadClass(toolGroupClassName, true, handles.hostClassLoader());
-                    final Object brushGroup =
-                            ProbeReflect.publicField(brushGroupClass, "INSTANCE").get(null);
-                    ProbeReflect.publicMethod(handles.completePack()
-                            .getClass(), "setToolGroup",
+                    final Class<?> brushGroupClass =
+                            ProbeReflect.loadClass(toolGroupClassName, true, handles.hostClassLoader());
+                    final Object brushGroup = ProbeReflect.publicField(brushGroupClass, "INSTANCE")
+                            .get(null);
+                    ProbeReflect.publicMethod(
+                                    handles.completePack().getClass(),
+                                    "setToolGroup",
                                     ProbeReflect.loadClass(
                                             "com.live2d.cubism.view.palette.tool.toolMode.AToolGroup",
                                             true,
                                             handles.hostClassLoader()))
                             .invoke(handles.completePack(), brushGroup);
-                    final Object current = ProbeReflect.publicMethod(handles.completePack()
-                            .getClass(), "getToolGroup")
+                    final Object current = ProbeReflect.publicMethod(
+                                    handles.completePack().getClass(), "getToolGroup")
                             .invoke(handles.completePack());
                     state.set(Boolean.toString(current == brushGroup) + ":"
                             + (current == null ? "null" : current.getClass().getSimpleName()));
@@ -2811,34 +2882,41 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                     final int pointIndex = index;
                     final Point2 local = grid.controlPoints().get(index);
                     final Class<?> gv2 = (Class<?>) handles.gv2Class();
-                    final Object dst =
-                            ProbeReflect.publicConstructor(gv2, float.class, float.class).newInstance(local.x(), local.y());
+                    final Object dst = ProbeReflect.publicConstructor(gv2, float.class, float.class)
+                            .newInstance(local.x(), local.y());
                     report.put("weight.canvasPoint", local.x() + "," + local.y());
                     report.put(
                             "weight.cameraScale",
-                            String.valueOf(ProbeReflect.publicMethod(handles.cameraManager()
-                                    .getClass(), "getScaleComponentToDocument")
+                            String.valueOf(ProbeReflect.publicMethod(
+                                            handles.cameraManager().getClass(), "getScaleComponentToDocument")
                                     .invoke(handles.cameraManager())));
                     report.put(
                             "weight.componentRect",
-                            String.valueOf(ProbeReflect.publicMethod(handles.cameraManager()
-                                    .getClass(), "getComponentRect")
+                            String.valueOf(ProbeReflect.publicMethod(
+                                            handles.cameraManager().getClass(), "getComponentRect")
                                     .invoke(handles.cameraManager())));
-                    final Object comp = ProbeReflect.publicMethod(handles.cameraManager()
-                            .getClass(), "documentToComponent", gv2)
+                    final Object comp = ProbeReflect.publicMethod(
+                                    handles.cameraManager().getClass(), "documentToComponent", gv2)
                             .invoke(handles.cameraManager(), dst);
-                    final float cx = (Float) ProbeReflect.publicMethod(gv2, "getX").invoke(comp);
-                    final float cy = (Float) ProbeReflect.publicMethod(gv2, "getY").invoke(comp);
+                    final float cx =
+                            (Float) ProbeReflect.publicMethod(gv2, "getX").invoke(comp);
+                    final float cy =
+                            (Float) ProbeReflect.publicMethod(gv2, "getY").invoke(comp);
                     try {
                         final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
-                        final Object nearest = ProbeReflect.publicMethod(handles.warpDeformer()
-                                .getClass(), "getNearestPointRefEx", gv2)
+                        final Object nearest = ProbeReflect.publicMethod(
+                                        handles.warpDeformer().getClass(), "getNearestPointRefEx", gv2)
                                 .invoke(handles.warpDeformer(), dst);
-                        final Object ref = ProbeReflect.publicMethod(nearest.getClass(), hostMappings.resolveMethodOrThrow("warpSymmetry.nearestPointResult", "ref"))
+                        final Object ref = ProbeReflect.publicMethod(
+                                        nearest.getClass(),
+                                        hostMappings.resolveMethodOrThrow("warpSymmetry.nearestPointResult", "ref"))
                                 .invoke(nearest);
                         report.put(
                                 "weight.nearestRef",
-                                String.valueOf(ProbeReflect.publicMethod(ref.getClass(), hostMappings.resolveMethodOrThrow("warpSymmetry.warpPointRef", "index"))
+                                String.valueOf(ProbeReflect.publicMethod(
+                                                        ref.getClass(),
+                                                        hostMappings.resolveMethodOrThrow(
+                                                                "warpSymmetry.warpPointRef", "index"))
                                                 .invoke(ref))
                                         + ":"
                                         + ref.getClass().getName());
@@ -2874,20 +2952,22 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    final Object selection = ProbeReflect.publicMethod(handles.warpSource()
-                            .getClass(), "getSelection")
+                    final Object selection = ProbeReflect.publicMethod(
+                                    handles.warpSource().getClass(), "getSelection")
                             .invoke(handles.warpSource());
-                    final Object pointSelector =
-                            ProbeReflect.publicMethod(selection.getClass(), "getPointSelector").invoke(selection);
+                    final Object pointSelector = ProbeReflect.publicMethod(selection.getClass(), "getPointSelector")
+                            .invoke(selection);
                     @SuppressWarnings("unchecked")
                     final java.util.Map<Object, Object> weightMap = (java.util.Map<Object, Object>)
-                            ProbeReflect.publicMethod(pointSelector.getClass(), "getWeightMap").invoke(pointSelector);
+                            ProbeReflect.publicMethod(pointSelector.getClass(), "getWeightMap")
+                                    .invoke(pointSelector);
                     final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
                     final String indexMethod = hostMappings.resolveMethodOrThrow("warpSymmetry.warpPointRef", "index");
                     final java.util.Map<Integer, Float> byIndex = new java.util.TreeMap<>();
                     for (java.util.Map.Entry<Object, Object> entry : weightMap.entrySet()) {
-                        final Object index =
-                                ProbeReflect.publicMethod(entry.getKey().getClass(), indexMethod).invoke(entry.getKey());
+                        final Object index = ProbeReflect.publicMethod(
+                                        entry.getKey().getClass(), indexMethod)
+                                .invoke(entry.getKey());
                         if (index instanceof Integer i) {
                             byIndex.put(i, (Float) entry.getValue());
                         }

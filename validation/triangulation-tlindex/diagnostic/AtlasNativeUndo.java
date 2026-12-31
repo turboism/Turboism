@@ -1,9 +1,9 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Unpackaged diagnostic adapter. No host classes are loaded or mutated during discovery. */
 final class AtlasNativeUndo {

@@ -1,10 +1,10 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.*;
 import java.net.*;
 import java.nio.file.*;
 import java.util.*;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Owned loader experiment only; no production installation or host editor. */
 public final class PointTriangleReusePrototype {
@@ -171,11 +171,11 @@ public final class PointTriangleReusePrototype {
                 if (!Arrays.equals(before, coords) || !Arrays.equals(beforeIndices, indices))
                     throw new AssertionError("input mutated");
                 if (p != null
-                        && (Float.floatToRawIntBits(
-                                                (float) ProbeReflect.publicMethod(vector, "getX").invoke(p))
+                        && (Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getX")
+                                                .invoke(p))
                                         != Float.floatToRawIntBits(px)
-                                || Float.floatToRawIntBits(
-                                                (float) ProbeReflect.publicMethod(vector, "getY").invoke(p))
+                                || Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getY")
+                                                .invoke(p))
                                         != Float.floatToRawIntBits(py))) throw new AssertionError("point mutated");
                 return snapshot(result);
             } catch (InvocationTargetException e) {

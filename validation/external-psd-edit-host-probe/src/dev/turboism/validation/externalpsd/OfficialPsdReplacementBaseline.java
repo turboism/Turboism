@@ -2,6 +2,7 @@ package dev.turboism.validation.externalpsd;
 
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -36,7 +37,6 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only baseline for one official Cubism PSD replacement.
@@ -397,7 +397,8 @@ public final class OfficialPsdReplacementBaseline {
         for (final Object mesh : meshes) {
             if (mesh == null || mesh.getClass() != access.meshClass())
                 throw new IllegalStateException("official authoring ArtMesh shape differs");
-            final String guid = (String) ProbeReflect.invoke(guidString, access.meshGuid().invoke(mesh));
+            final String guid =
+                    (String) ProbeReflect.invoke(guidString, access.meshGuid().invoke(mesh));
             final String id = remaining.remove(guid);
             if (id == null) throw new IllegalStateException("official authoring ArtMesh has no unique SDK counterpart");
             final Object form = access.currentForm().invoke(mesh);
@@ -575,7 +576,8 @@ public final class OfficialPsdReplacementBaseline {
         final Map<String, ImageInputDetails> result = new java.util.TreeMap<>();
         for (final Object image : images) {
             requireExactValue(image, access.imageClass());
-            final String id = (String) ProbeReflect.invoke(guidString, access.imageGuid().invoke(image));
+            final String id =
+                    (String) ProbeReflect.invoke(guidString, access.imageGuid().invoke(image));
             requireText(id, "model image GUID");
             final Object env = access.environment().invoke(image);
             requireExactValue(env, access.envClass());
@@ -596,8 +598,8 @@ public final class OfficialPsdReplacementBaseline {
                         requireExactValue(record, access.inputClass());
                         final Object layer = access.layer().invoke(record);
                         requireExactValue(layer, access.layerClass());
-                        final String layerId =
-                                (String) ProbeReflect.invoke(guidString, access.layerGuid().invoke(layer));
+                        final String layerId = (String) ProbeReflect.invoke(
+                                guidString, access.layerGuid().invoke(layer));
                         requireText(layerId, "layer GUID");
                         final Object owner = access.layerOwner().invoke(layer);
                         if (!raw.equals(ProbeReflect.invoke(guidString, ProbeReflect.invoke(rawGuid, owner))))
@@ -670,7 +672,8 @@ public final class OfficialPsdReplacementBaseline {
         if (value == null) return "null";
         requireExactValue(value, access.affineClass());
         final List<String> result = new ArrayList<>();
-        for (final Method component : access.components()) result.add(finiteHex((Float) ProbeReflect.invoke(component, value)));
+        for (final Method component : access.components())
+            result.add(finiteHex((Float) ProbeReflect.invoke(component, value)));
         return result.toString();
     }
 

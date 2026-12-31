@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.model.RawLayerBinding;
 import dev.turboism.sdk.cubism.model.TextureInputBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Window;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -42,7 +43,6 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline focused checks for the official PSD preparation gates. */
 public final class OfficialPsdFixturePreparationTest {
@@ -1077,11 +1077,12 @@ public final class OfficialPsdFixturePreparationTest {
             exactMethod(guid, "getUuidString", String.class, false);
             assertTrue(AbstractButton.class.isAssignableFrom(button), "exact j button is a Swing button");
             assertTrue(AbstractButton.class.isAssignableFrom(buttonSubclass), "verified CButton$b is a Swing button");
-            final java.lang.reflect.Constructor<?> buttonActionConstructor = ProbeReflect.publicConstructor(cButton, action);
+            final java.lang.reflect.Constructor<?> buttonActionConstructor =
+                    ProbeReflect.publicConstructor(cButton, action);
             assertEquals(cButton, buttonActionConstructor.getDeclaringClass(), "CButton(CAction) shape is exact");
 
-            final Field instance =
-                    ProbeReflect.declaredField(localizer, hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"));
+            final Field instance = ProbeReflect.declaredField(
+                    localizer, hostMappings.resolveFieldOrThrow("externalPsd.localizer", "instance"));
             assertTrue(
                     Modifier.isPublic(instance.getModifiers())
                             && Modifier.isStatic(instance.getModifiers())

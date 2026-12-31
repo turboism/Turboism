@@ -2,6 +2,8 @@ import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationE
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
 import dev.turboism.agent.shaded.asm.*;
 import dev.turboism.bootstrap.TurboismAgent;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Constructor;
@@ -14,8 +16,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Real Turboism ownership; synthetic classes test shared bridge protocol, not native admission. */
 public final class SharedMeshPremainSelfCheck {
@@ -127,7 +127,8 @@ public final class SharedMeshPremainSelfCheck {
                 if (!mesh || mode.equals("missing-mesh")) wanted.remove(MESH);
                 Class<?>[] types = new Class<?>[wanted.size()];
                 int at = 0;
-                for (String name : wanted.keySet()) types[at++] = ProbeReflect.loadClass(name, false, host.getClassLoader());
+                for (String name : wanted.keySet())
+                    types[at++] = ProbeReflect.loadClass(name, false, host.getClassLoader());
                 captures.incrementAndGet();
                 // The fallback control refuses the extended leg so the legacy recapture runs.
                 boolean extendedRefused = mode.equals("fallback");
@@ -173,7 +174,8 @@ public final class SharedMeshPremainSelfCheck {
         TriangulationDefinitionLifecycle owner = lifecycle();
         require(owner.startupReason().equals("SUPPORTED_OWNED_PREMAIN"), "actual ownership supported");
         Class<?> result = ProbeReflect.loadClass(LazyTriangulationEdgeBridge.class.getName() + "$Admission");
-        admission = ProbeReflect.declaredConstructor(result, TriangulationDefinitionLifecycle.Gate.class, boolean.class);
+        admission =
+                ProbeReflect.declaredConstructor(result, TriangulationDefinitionLifecycle.Gate.class, boolean.class);
         admission.setAccessible(true);
         Map<String, byte[]> definitions = new LinkedHashMap<>();
         Map<String, String> expected = new LinkedHashMap<>();
@@ -184,7 +186,8 @@ public final class SharedMeshPremainSelfCheck {
         Loader loader = new Loader(SharedMeshPremainSelfCheck.class.getClassLoader(), definitions);
         AtomicInteger calls = new AtomicInteger(), captures = new AtomicInteger();
         Factory factory = new Factory(owner, Map.copyOf(expected), mode, calls, captures);
-        Method register = ProbeReflect.declaredMethod(LazyTriangulationEdgeBridge.class, "registerShared", ClassLoader.class, Function.class);
+        Method register = ProbeReflect.declaredMethod(
+                LazyTriangulationEdgeBridge.class, "registerShared", ClassLoader.class, Function.class);
         register.setAccessible(true);
         require((boolean) ProbeReflect.invoke(register, null, loader, factory), "shared registration accepted");
         require(!(boolean) ProbeReflect.invoke(register, null, loader, factory), "duplicate registration refused");

@@ -1,10 +1,10 @@
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.event.MouseEvent;
 import java.lang.reflect.Field;
 import java.util.List;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** One task-owned native canvas mouse-move delivery; never moves the OS pointer or writes native fields. */
 final class NativeCanvasInputDispatch {

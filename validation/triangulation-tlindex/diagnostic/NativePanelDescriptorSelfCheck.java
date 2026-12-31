@@ -1,3 +1,4 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -5,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Loads official method metadata without initializing or instantiating native UI classes. */
 public final class NativePanelDescriptorSelfCheck {

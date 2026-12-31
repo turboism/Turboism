@@ -1,7 +1,7 @@
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Own fixtures only: not native execution, plugin-loader or generation admission. */
 public final class NativeObserverFreeAutoConnectSelfCheck {

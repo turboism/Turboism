@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -7,7 +8,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Opt-in, validation-only experiment: memoize confirmed uniform locations within
@@ -69,8 +69,10 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         trial.afterListener = trial.listener(loader, listener, false);
         try {
             set.invoke(drawable, trial.pipeline);
-            if (ProbeReflect.invoke(get, drawable) != trial.pipeline) throw new IllegalStateException("GL trial not installed");
-            ProbeReflect.publicMethod(auto, "addGLEventListener", int.class, listener).invoke(drawable, 0, trial.beforeListener);
+            if (ProbeReflect.invoke(get, drawable) != trial.pipeline)
+                throw new IllegalStateException("GL trial not installed");
+            ProbeReflect.publicMethod(auto, "addGLEventListener", int.class, listener)
+                    .invoke(drawable, 0, trial.beforeListener);
             ProbeReflect.publicMethod(auto, "addGLEventListener", listener).invoke(drawable, trial.afterListener);
             return trial;
         } catch (Throwable failure) {
@@ -157,7 +159,8 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
 
     private int packInteger(int key) throws Exception {
         int[] value = new int[1];
-        ProbeReflect.publicMethod(api, "glGetIntegerv", int.class, int[].class, int.class).invoke(downstream, key, value, 0);
+        ProbeReflect.publicMethod(api, "glGetIntegerv", int.class, int[].class, int.class)
+                .invoke(downstream, key, value, 0);
         return value[0];
     }
 
@@ -312,7 +315,8 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         if (drawable == null) return;
         removeListener.invoke(drawable, beforeListener);
         removeListener.invoke(drawable, afterListener);
-        if (ProbeReflect.invoke(getGl, drawable) != pipeline) throw new IllegalStateException("GL owner changed; not overwriting");
+        if (ProbeReflect.invoke(getGl, drawable) != pipeline)
+            throw new IllegalStateException("GL owner changed; not overwriting");
         setGl.invoke(drawable, downstream);
         if (ProbeReflect.invoke(getGl, drawable) != downstream) throw new IllegalStateException("GL restore failed");
         drawable = null;

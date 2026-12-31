@@ -1,5 +1,6 @@
 package dev.turboism.validation.modelupdate;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Color;
 import java.awt.EventQueue;
 import java.awt.Graphics;
@@ -7,7 +8,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Offline controls and non-vacuous capture checks; does not load native GL. */
 public final class NarrowUniformTrialTest {
@@ -29,7 +29,8 @@ public final class NarrowUniformTrialTest {
                 0L,
                 "glErrors",
                 0L));
-        ProbeReflect.systemProperties().put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.copyOf(counts));
+        ProbeReflect.systemProperties()
+                .put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.copyOf(counts));
         System.setProperty(NarrowUniformTrial.ENABLE, "original-value");
         try {
             EventQueue.invokeAndWait(() -> {

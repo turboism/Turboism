@@ -25,6 +25,7 @@ import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
 import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -69,7 +70,6 @@ import javax.swing.JList;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only preparation for the official Cubism 5.3.02 PSD new-model path.

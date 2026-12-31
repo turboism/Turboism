@@ -1,5 +1,6 @@
 package dev.turboism.validation.tlindex.diagnostic;
 
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.net.URL;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import org.objectweb.asm.*;
-import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Defines reviewed official class bodies for verification only; invokes no official code. */
 public final class NativeClassDefinitionCheck implements Opcodes {
@@ -262,7 +262,8 @@ public final class NativeClassDefinitionCheck implements Opcodes {
                 expected.put(type.getName(), DefinitionFingerprint.runtimeOf(reviewed));
                 types.add(type);
                 metadata.add(name + "\t" + type.getModifiers() + "\t" + ProbeReflect.declaredMethods(type).length + "\t"
-                        + ProbeReflect.declaredConstructors(type).length + "\t" + ProbeReflect.declaredFields(type).length);
+                        + ProbeReflect.declaredConstructors(type).length + "\t"
+                        + ProbeReflect.declaredFields(type).length);
             }
             // Only this owned Agent is passed in this isolated process. It has
             // installed no transformer; the observer/collector are our sole ones.
