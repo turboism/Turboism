@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.plugin.mcp.domain.common.McpListQuery;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;

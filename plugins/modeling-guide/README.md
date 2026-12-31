@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.modeling-guide
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds free angles to native Cubism modeling guides, persists per-model angles in 
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Plugin ID | `dev.turboism.plugin.modeling-guide` |
 | Category | `modeling` |
 | Tags | guide, modeling, angle, constraint |
@@ -109,6 +109,10 @@ No telemetry is sent by this plugin.
 - If the direction-constraint button is missing, confirm the plugin is enabled and the active document is a modeling view.
 
 ## Changelog
+
+### 0.1.1
+
+- The plugin now packages only the digest helper and omits unused file operations.
 
 ### 0.1.0
 

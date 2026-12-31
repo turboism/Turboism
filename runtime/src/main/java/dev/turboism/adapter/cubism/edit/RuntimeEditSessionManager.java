@@ -571,8 +571,12 @@ public final class RuntimeEditSessionManager {
     private void disengage(final RuntimeEditSession session) {
         try {
             session.uiLock().disengage();
-        } catch (RuntimeException ignored) {
-            // releasing the lock is best-effort; it must never mask the close outcome
+        } catch (RuntimeException failure) {
+            try {
+                host.diagnosticId(CODE_UI_LOCK, failure);
+            } catch (RuntimeException ignored) {
+                // A non-fatal diagnostic failure must never mask the close outcome.
+            }
         }
     }
 
