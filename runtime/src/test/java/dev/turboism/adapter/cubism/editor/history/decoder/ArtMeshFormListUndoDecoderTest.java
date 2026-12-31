@@ -93,6 +93,186 @@ class ArtMeshFormListUndoDecoderTest {
     }
 
     @Test
+    void inPlaceArtMeshListUndoDecodesAcrossTopOfStackUndoAndRedoUsingDeepCopySnapshots() {
+        final Source source = new Source("ArtMesh1", "Face shadow", new Grid(List.of(), Map.of()));
+        final MutableForm liveForm = new MutableForm(
+                source, new Guid("form-default"), 1.0F, 500, color(1.0F, 1.0F, 1.0F), color(0, 0, 0), new float[] {
+                    0.0F, 0.0F, 10.0F, 0.0F, 10.0F, 10.0F
+                });
+        final ArrayList<MutableForm> targetList = new ArrayList<>(List.of(liveForm));
+        final InPlaceListEntry entry = new InPlaceListEntry(targetList);
+
+        // Simulate in-place edit on the live keyform after ListUndo construction.
+        liveForm.reinitFrom(new MutableForm(
+                source, new Guid("form-default"), 0.5F, 520, color(1.0F, 1.0F, 1.0F), color(0, 0, 0), new float[] {
+                    0.0F, 0.0F, 15.0F, 2.0F, 10.0F, 10.0F
+                }));
+
+        final VerifiedMemberResolver deepCopyResolver = inPlaceListResolver(true);
+        final VerifiedMemberResolver shallowCopyResolver = inPlaceListResolver(false);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // 1. Top-of-stack (redo is null, live target readable): deep-copy undo snapshot vs live target.
+        assertArtMeshInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit Artmesh", true));
+        final NativeHistoryDecodeResult shallowTop = registry.decode(shallowCopyResolver, entry, "Edit Artmesh", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, shallowTop.outcome());
+        assertEquals("history.detail.unchanged-form", shallowTop.diagnosticId());
+
+        // 2. Non-top-of-stack before undo() (redo is null, live target withheld): PARTIAL with target retained.
+        final NativeHistoryDecodeResult nonTop = registry.decode(deepCopyResolver, entry, "Edit Artmesh", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nonTop.outcome());
+        final HistoryEntryDetail nonTopDetail = nonTop.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTopDetail.detailLevel());
+        assertEquals(
+                "history.detail.post-state-unavailable",
+                nonTopDetail.degradationCode().orElseThrow());
+        assertEquals("ArtMesh1", nonTopDetail.targets().get(0).id().orElseThrow());
+
+        // 3. After undo(): live form is reverted in-place; deep-copy redo snapshot holds post-edit state.
+        entry.undo();
+        assertEquals(1.0F, liveForm.opacity());
+        assertArtMeshInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit Artmesh", false));
+        final NativeHistoryDecodeResult shallowAfterUndo =
+                registry.decode(shallowCopyResolver, entry, "Edit Artmesh", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, shallowAfterUndo.outcome());
+        assertEquals("history.detail.unchanged-form", shallowAfterUndo.diagnosticId());
+
+        // 4. After redo(): live form is re-applied in-place; deep-copy snapshots still decode FULL diff.
+        entry.redo();
+        assertEquals(0.5F, liveForm.opacity());
+        assertArtMeshInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit Artmesh", true));
+        final NativeHistoryDecodeResult shallowAfterRedo =
+                registry.decode(shallowCopyResolver, entry, "Edit Artmesh", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, shallowAfterRedo.outcome());
+        assertEquals("history.detail.unchanged-form", shallowAfterRedo.diagnosticId());
+    }
+
+    private static void assertArtMeshInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ART_MESH", detail.targets().get(0).type());
+        assertEquals("ArtMesh1", detail.targets().get(0).id().orElseThrow());
+        final Map<String, HistoryChange> byProperty = new HashMap<>();
+        for (final HistoryChange change : detail.changes()) {
+            byProperty.put(change.property().orElseThrow(), change);
+        }
+        assertEquals("1.0", byProperty.get("opacity").before().orElseThrow());
+        assertEquals("0.5", byProperty.get("opacity").after().orElseThrow());
+        assertEquals("500", byProperty.get("drawOrder").before().orElseThrow());
+        assertEquals("520", byProperty.get("drawOrder").after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "3"),
+                byProperty.get("vertexPositions").before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "3", "1"),
+                byProperty.get("vertexPositions").after().orElseThrow());
+    }
+
+    private static VerifiedMemberResolver inPlaceListResolver(final boolean useDeepCopySnapshots) {
+        final String undoGetter = useDeepCopySnapshots ? "getDeepCopiedEntriesForUndo" : "getTargetListEntriesForUndo";
+        final String redoGetter = useDeepCopySnapshots ? "getDeepCopiedEntriesForRedo" : "getTargetListEntriesForRedo";
+        final List<StaticSelector> selectors = List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.list.class", internal(InPlaceListEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.list.target",
+                        InPlaceListEntry.class,
+                        "getTargetList",
+                        "()Ljava/util/ArrayList;"),
+                method(
+                        "cubism.editor-history.semantic.list.undo",
+                        InPlaceListEntry.class,
+                        undoGetter,
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.list.redo",
+                        InPlaceListEntry.class,
+                        redoGetter,
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.art-mesh-form.class", internal(MutableForm.class)),
+                method(
+                        "cubism.editor-history.semantic.art-mesh-form.source",
+                        MutableForm.class,
+                        "source",
+                        desc(Source.class)),
+                method("cubism.editor-history.semantic.form.guid", MutableForm.class, "guid", desc(Guid.class)),
+                method("cubism.editor-model.form-guid.value", Guid.class, "value", "()Ljava/lang/String;"),
+                method("cubism.editor-model.drawable-form.opacity", MutableForm.class, "opacity", "()F"),
+                method("cubism.editor-model.drawable-form.draw-order", MutableForm.class, "drawOrder", "()I"),
+                method(
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        MutableForm.class,
+                        "multiply",
+                        desc(Color.class)),
+                method(
+                        "cubism.editor-model.drawable-form.screen-color",
+                        MutableForm.class,
+                        "screen",
+                        desc(Color.class)),
+                method("cubism.editor-model.art-mesh-form.positions", MutableForm.class, "positions", "()[F"),
+                method("cubism.editor-model.float-color.red", Color.class, "red", "()F"),
+                method("cubism.editor-model.float-color.green", Color.class, "green", "()F"),
+                method("cubism.editor-model.float-color.blue", Color.class, "blue", "()F"),
+                method("cubism.editor-model.float-color.alpha", Color.class, "alpha", "()F"),
+                method("cubism.editor-model.parameter-controllable-source.id", Source.class, "id", desc(HostId.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.local-name",
+                        Source.class,
+                        "name",
+                        "()Ljava/lang/String;"),
+                method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.parameter-controllable.keyform-grid",
+                        Source.class,
+                        "grid",
+                        desc(Grid.class)),
+                method("cubism.editor-model.keyform-grid.bindings", Grid.class, "bindings", "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+                        Grid.class,
+                        "formsForGuid",
+                        "(" + type(Guid.class) + ")Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.keyform-on-grid.class", internal(KeyformOnGrid.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-on-grid.access-key",
+                        KeyformOnGrid.class,
+                        "accessKey",
+                        desc(AccessKey.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.keyform-access-key.class", internal(AccessKey.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-access-key.coordinates",
+                        AccessKey.class,
+                        "coordinates",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.key-on-parameter.class", internal(KeyOnParameter.class)),
+                method(
+                        "cubism.editor-history.semantic.key-on-parameter.binding",
+                        KeyOnParameter.class,
+                        "binding",
+                        desc(Binding.class)),
+                method("cubism.editor-history.semantic.key-on-parameter.value", KeyOnParameter.class, "value", "()F"),
+                StaticSelector.classSelector("cubism.editor-model.keyform-binding.class", internal(Binding.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-binding.parameter",
+                        Binding.class,
+                        "parameter",
+                        desc(Parameter.class)),
+                method("cubism.editor-model.parameter-source.id", Parameter.class, "id", desc(HostId.class)),
+                method("cubism.editor-model.parameter-source.name", Parameter.class, "name", "()Ljava/lang/String;"));
+        return TestVerifiedResolvers.create(
+                "5.3.03",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.semantic-read"),
+                selectors,
+                ArtMeshFormListUndoDecoderTest.class.getClassLoader());
+    }
+
+    @Test
     void retainsTheArtMeshWithoutAStoredPostState() {
         final Source source = new Source("ArtMesh1", "Face shadow", new Grid(List.of(), Map.of()));
         final Form before = form(source, "form-default", color(1.0F, 1.0F, 1.0F), color(0, 0, 0));
@@ -1497,6 +1677,121 @@ class ArtMeshFormListUndoDecoderTest {
 
     record Form(
             Source source, Guid guid, float opacity, int drawOrder, Color multiply, Color screen, float[] positions) {}
+
+    static final class MutableForm {
+        private final Source source;
+        private final Guid guid;
+        private float opacity;
+        private int drawOrder;
+        private Color multiply;
+        private Color screen;
+        private float[] positions;
+
+        MutableForm(
+                final Source source,
+                final Guid guid,
+                final float opacity,
+                final int drawOrder,
+                final Color multiply,
+                final Color screen,
+                final float[] positions) {
+            this.source = source;
+            this.guid = guid;
+            this.opacity = opacity;
+            this.drawOrder = drawOrder;
+            this.multiply = multiply;
+            this.screen = screen;
+            this.positions = positions.clone();
+        }
+
+        MutableForm deepCopy() {
+            return new MutableForm(source, guid, opacity, drawOrder, multiply, screen, positions.clone());
+        }
+
+        void reinitFrom(final MutableForm other) {
+            this.opacity = other.opacity;
+            this.drawOrder = other.drawOrder;
+            this.multiply = other.multiply;
+            this.screen = other.screen;
+            this.positions = other.positions.clone();
+        }
+
+        public Source source() {
+            return source;
+        }
+
+        public Guid guid() {
+            return guid;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public int drawOrder() {
+            return drawOrder;
+        }
+
+        public Color multiply() {
+            return multiply;
+        }
+
+        public Color screen() {
+            return screen;
+        }
+
+        public float[] positions() {
+            return positions;
+        }
+    }
+
+    static final class InPlaceListEntry {
+        private final ArrayList<MutableForm> targetList;
+        private final List<MutableForm> shallowUndo;
+        private final List<MutableForm> deepUndo;
+        private List<MutableForm> shallowRedo;
+        private List<MutableForm> deepRedo;
+
+        InPlaceListEntry(final ArrayList<MutableForm> targetList) {
+            this.targetList = targetList;
+            this.shallowUndo = new ArrayList<>(targetList);
+            this.deepUndo = targetList.stream().map(MutableForm::deepCopy).toList();
+        }
+
+        void undo() {
+            this.shallowRedo = new ArrayList<>(targetList);
+            this.deepRedo = targetList.stream().map(MutableForm::deepCopy).toList();
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepUndo.get(i));
+            }
+        }
+
+        void redo() {
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepRedo.get(i));
+            }
+        }
+
+        public ArrayList<MutableForm> getTargetList() {
+            return targetList;
+        }
+
+        public List<MutableForm> getTargetListEntriesForUndo() {
+            return shallowUndo;
+        }
+
+        public List<MutableForm> getTargetListEntriesForRedo() {
+            return shallowRedo;
+        }
+
+        public List<MutableForm> getDeepCopiedEntriesForUndo() {
+            return deepUndo;
+        }
+
+        public List<MutableForm> getDeepCopiedEntriesForRedo() {
+            return deepRedo;
+        }
+    }
 
     static final class MorphAccessCounters {
         final AtomicInteger morphTargetSetCalls = new AtomicInteger();

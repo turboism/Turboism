@@ -1359,11 +1359,11 @@ class ArtPathHistoryDecoderTest {
     static final class ArtPathForm {
         private final ArtPathSource source;
         private final FormGuid guid;
-        private final float opacity;
-        private final int drawOrder;
-        private final FloatColor multiplyColor;
-        private final FloatColor screenColor;
-        private final List<?> positions;
+        private float opacity;
+        private int drawOrder;
+        private FloatColor multiplyColor;
+        private FloatColor screenColor;
+        private List<?> positions;
 
         ArtPathForm(
                 final ArtPathSource source,
@@ -1396,6 +1396,19 @@ class ArtPathHistoryDecoderTest {
             this.multiplyColor = multiplyColor;
             this.screenColor = screenColor;
             this.positions = positions;
+        }
+
+        ArtPathForm deepCopy() {
+            return new ArtPathForm(
+                    source, guid.getValue(), opacity, drawOrder, multiplyColor, screenColor, List.copyOf(positions));
+        }
+
+        void reinitFrom(final ArtPathForm other) {
+            this.opacity = other.opacity;
+            this.drawOrder = other.drawOrder;
+            this.multiplyColor = other.multiplyColor;
+            this.screenColor = other.screenColor;
+            this.positions = List.copyOf(other.positions);
         }
 
         public ArtPathSource getSource() {
@@ -1592,6 +1605,116 @@ class ArtPathHistoryDecoderTest {
         public List<Object> redo() {
             return redo;
         }
+    }
+
+    static final class InPlaceArtPathListEntry {
+        private final ArrayList<ArtPathForm> targetList;
+        private final List<ArtPathForm> shallowUndo;
+        private final List<ArtPathForm> deepUndo;
+        private List<ArtPathForm> shallowRedo;
+        private List<ArtPathForm> deepRedo;
+
+        InPlaceArtPathListEntry(final ArrayList<ArtPathForm> targetList) {
+            this.targetList = targetList;
+            this.shallowUndo = new ArrayList<>(targetList);
+            this.deepUndo = targetList.stream().map(ArtPathForm::deepCopy).toList();
+        }
+
+        void undo() {
+            this.shallowRedo = new ArrayList<>(targetList);
+            this.deepRedo = targetList.stream().map(ArtPathForm::deepCopy).toList();
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepUndo.get(i));
+            }
+        }
+
+        void redo() {
+            for (int i = 0; i < targetList.size(); i++) {
+                targetList.get(i).reinitFrom(deepRedo.get(i));
+            }
+        }
+
+        public ArrayList<ArtPathForm> getTargetList() {
+            return targetList;
+        }
+
+        public List<ArtPathForm> getTargetListEntriesForUndo() {
+            return shallowUndo;
+        }
+
+        public List<ArtPathForm> getTargetListEntriesForRedo() {
+            return shallowRedo;
+        }
+
+        public List<ArtPathForm> getDeepCopiedEntriesForUndo() {
+            return deepUndo;
+        }
+
+        public List<ArtPathForm> getDeepCopiedEntriesForRedo() {
+            return deepRedo;
+        }
+    }
+
+    @Test
+    void inPlaceArtPathListUndoDecodesAcrossTopOfStackUndoAndRedo() {
+        final ArtPathSource source = new ArtPathSource("ArtPath1", "Hair line", new Grid(List.of(), Map.of()));
+        final ArtPathForm live = new ArtPathForm(source, "f-def", 1.0f, 500, List.of(pt(0, 0), pt(10, 0)));
+        final InPlaceArtPathListEntry entry = new InPlaceArtPathListEntry(new ArrayList<>(List.of(live)));
+
+        // Mutate live form in-place (opacity + drawOrder + point position).
+        live.reinitFrom(new ArtPathForm(source, "f-def", 0.5f, 520, List.of(pt(0, 0), pt(15, 3))));
+
+        final List<StaticSelector> selectors = new ArrayList<>();
+        for (final StaticSelector selector : allArtPathSelectors()) {
+            if (!selector.alias().startsWith("cubism.editor-history.semantic.list.")) {
+                selectors.add(selector);
+            }
+        }
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.list.class", internal(InPlaceArtPathListEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.target",
+                InPlaceArtPathListEntry.class,
+                "getTargetList",
+                "()Ljava/util/ArrayList;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.undo",
+                InPlaceArtPathListEntry.class,
+                "getDeepCopiedEntriesForUndo",
+                "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.redo",
+                InPlaceArtPathListEntry.class,
+                "getDeepCopiedEntriesForRedo",
+                "()Ljava/util/List;"));
+
+        final VerifiedMemberResolver deepCopyResolver = resolver(selectors);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        assertArtPathInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit ArtPath", true));
+        entry.undo();
+        assertEquals(1.0f, live.getOpacity());
+        assertArtPathInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit ArtPath", false));
+        entry.redo();
+        assertEquals(0.5f, live.getOpacity());
+        assertArtPathInPlaceDiff(registry.decode(deepCopyResolver, entry, "Edit ArtPath", true));
+    }
+
+    private static void assertArtPathInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ART_PATH", detail.targets().get(0).type());
+        assertEquals("ArtPath1", detail.targets().get(0).id().orElseThrow());
+        final java.util.Map<String, HistoryChange> byProperty = new java.util.HashMap<>();
+        for (final HistoryChange change : detail.changes()) {
+            byProperty.put(change.property().orElseThrow(), change);
+        }
+        assertEquals("1.0", byProperty.get("opacity").before().orElseThrow());
+        assertEquals("0.5", byProperty.get("opacity").after().orElseThrow());
+        assertEquals("500", byProperty.get("drawOrder").before().orElseThrow());
+        assertEquals("520", byProperty.get("drawOrder").after().orElseThrow());
+        assertTrue(byProperty.containsKey("controlPointPositions"));
     }
 
     static final class SimpleEntry {
