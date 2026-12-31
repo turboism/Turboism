@@ -7,7 +7,8 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
@@ -16,6 +17,8 @@ import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -753,9 +756,11 @@ abstract class ParameterControllerReadSupport extends ParameterControllerHostSup
                 ? bakeUtils.getClass().getClassLoader()
                 : resolver.hostClassLoader();
         try {
-            final Class<?> intRangeClass = HostClassCache.load(loader, "kotlin.ranges.IntRange", false);
-            return intRangeClass.getConstructor(int.class, int.class).newInstance(startFrame, endFrame);
-        } catch (ReflectiveOperationException e) {
+            final MethodHandle ctor = HostTableHandleBinder.forLoader("kotlin-int-range", loader)
+                    .construct("intRange.ctor", MethodType.methodType(Object.class, int.class, int.class));
+            return ctor.invokeExact(startFrame, endFrame);
+        } catch (Throwable e) {
+            FatalErrors.rethrowIfFatal(e);
             throw new IllegalStateException(
                     "Failed to construct kotlin.ranges.IntRange(" + startFrame + ", " + endFrame + ").", e);
         }
