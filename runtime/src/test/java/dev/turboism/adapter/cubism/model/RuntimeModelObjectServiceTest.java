@@ -578,6 +578,42 @@ final class RuntimeModelObjectServiceTest {
         }
     }
 
+    @Test
+    void listScansWarpAndRotationDeformersOnceEachAndPreservesAmbiguityValidation() {
+        final MutableModel model = new MutableModel();
+        final MutablePart root = model.addPart("PartRoot", "Root", null);
+        final MutableRotation rotation = model.addRotation(
+                "RotationHead", "Head Rotation", root, new RotationDeformerForm(0F, 0F, 0F, 1F, false, false));
+        final MutableWarp warp = model.addWarp("WarpFace", "Face Warp", root, grid(1, 1));
+        warp.setParent(rotation, 0);
+        final MutableDrawable face = model.addDrawable("ArtMeshFace", "Face", root);
+        face.setParent(warp, 0);
+        final RuntimeModelObjectService service = service(model, () -> true);
+
+        final var listed = service.list();
+        assertEquals(1, model.warps.allCalls, "list() must scan warpDeformers().all() exactly once");
+        assertEquals(1, model.rotations.allCalls, "list() must scan rotationDeformers().all() exactly once");
+        assertEquals(
+                List.of(
+                        new ModelObjectReference(ModelObjectKind.PART, "PartRoot"),
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMeshFace"),
+                        new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "WarpFace"),
+                        new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "RotationHead")),
+                listed.stream().map(value -> value.reference()).toList());
+        assertEquals(
+                Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "WarpFace")),
+                listed.get(1).parent());
+        assertEquals(
+                Optional.of(new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "RotationHead")),
+                listed.get(2).parent());
+
+        model.addRotation("WarpFace", "Duplicate Id", root, new RotationDeformerForm(0F, 0F, 0F, 1F, false, false));
+        final ModelObjectOperationException ambiguous =
+                assertThrows(ModelObjectOperationException.class, service::list);
+        assertTrue(ambiguous.getCause() instanceof IllegalStateException);
+        assertTrue(ambiguous.getMessage().contains("WarpFace"));
+    }
+
     private static RuntimeModelObjectService service(
             final MutableModel model, final java.util.function.BooleanSupplier active) {
         return new RuntimeModelObjectService(() -> model, PermissionChecker.allowAll(), active);
@@ -1031,9 +1067,11 @@ final class RuntimeModelObjectServiceTest {
 
         private final class MutableWarpDeformers implements WarpDeformers {
             final List<MutableWarp> values = new ArrayList<>();
+            int allCalls;
 
             @Override
             public List<WarpDeformer> all() {
+                allCalls++;
                 return List.copyOf(values);
             }
 
@@ -1048,9 +1086,11 @@ final class RuntimeModelObjectServiceTest {
 
         private final class MutableRotationDeformers implements RotationDeformers {
             final List<MutableRotation> values = new ArrayList<>();
+            int allCalls;
 
             @Override
             public List<RotationDeformer> all() {
+                allCalls++;
                 return List.copyOf(values);
             }
 

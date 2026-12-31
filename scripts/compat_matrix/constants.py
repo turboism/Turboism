@@ -248,6 +248,7 @@ TASK_PLUGIN_ALIASES = {
     "recent-project-board": "recent-project-board",
     "skinning-weight-tools": "skinning-weight-tools",
     "texture-atlas-stats": "texture-atlas-stats",
+    "viewport-solo-bar": "viewport-solo-bar",
     "virtual-bone-deformer": "virtual-bone-deformer",
     "warp-row-column-deform": "warp-row-column-deform",
 }

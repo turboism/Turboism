@@ -222,6 +222,182 @@ class DeformerFormListUndoDecoderTest {
     }
 
     @Test
+    void inPlaceWarpAndRotationListUndoDecodeAcrossTopOfStackUndoAndRedo() {
+        final VerifiedMemberResolver deepCopyResolver = inPlaceListResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        // 1. Warp deformer in-place edit (opacity + controlPointPositions)
+        final Source warpSource = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
+        final WarpForm liveWarp = warp(warpSource, "form-default", 1.0F, QUAD.clone());
+        final InPlaceListEntry<WarpForm> warpEntry =
+                new InPlaceListEntry<>(new ArrayList<>(List.of(liveWarp)), WarpForm::deepCopy, WarpForm::reinitFrom);
+        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        liveWarp.reinitFrom(warp(warpSource, "form-default", 0.5F, dragged));
+
+        assertWarpInPlaceDiff(registry.decode(deepCopyResolver, warpEntry, "Edit warp", true));
+        warpEntry.undo();
+        assertEquals(1.0F, liveWarp.opacity());
+        assertWarpInPlaceDiff(registry.decode(deepCopyResolver, warpEntry, "Edit warp", false));
+        warpEntry.redo();
+        assertEquals(0.5F, liveWarp.opacity());
+        assertWarpInPlaceDiff(registry.decode(deepCopyResolver, warpEntry, "Edit warp", true));
+
+        // 2. Rotation deformer in-place edit (angle + origin)
+        final Source rotSource = new Source("Rot1", "Arm rotation", new Grid(List.of(), Map.of()));
+        final RotationForm liveRot =
+                new RotationForm(rotSource, new Guid("form-default"), 1.0F, 0.0F, 10.0F, 20.0F, 1.0F, false, false);
+        final InPlaceListEntry<RotationForm> rotEntry = new InPlaceListEntry<>(
+                new ArrayList<>(List.of(liveRot)), RotationForm::deepCopy, RotationForm::reinitFrom);
+        liveRot.reinitFrom(
+                new RotationForm(rotSource, new Guid("form-default"), 1.0F, 45.0F, 14.0F, 24.0F, 1.0F, false, false));
+
+        assertRotationInPlaceDiff(registry.decode(deepCopyResolver, rotEntry, "Edit rotation", true));
+        rotEntry.undo();
+        assertEquals(0.0F, liveRot.angle());
+        assertRotationInPlaceDiff(registry.decode(deepCopyResolver, rotEntry, "Edit rotation", false));
+        rotEntry.redo();
+        assertEquals(45.0F, liveRot.angle());
+        assertRotationInPlaceDiff(registry.decode(deepCopyResolver, rotEntry, "Edit rotation", true));
+    }
+
+    private static void assertWarpInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("WARP_DEFORMER", detail.targets().get(0).type());
+        assertEquals("Warp1", detail.targets().get(0).id().orElseThrow());
+        final Map<String, HistoryChange> byProperty = new HashMap<>();
+        for (final HistoryChange change : detail.changes()) {
+            byProperty.put(change.property().orElseThrow(), change);
+        }
+        assertEquals("1.0", byProperty.get("opacity").before().orElseThrow());
+        assertEquals("0.5", byProperty.get("opacity").after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "4", "2"),
+                byProperty.get("controlPointPositions").after().orElseThrow());
+    }
+
+    private static void assertRotationInPlaceDiff(final NativeHistoryDecodeResult result) {
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("ROTATION_DEFORMER", detail.targets().get(0).type());
+        assertEquals("Rot1", detail.targets().get(0).id().orElseThrow());
+        assertEquals(2, detail.changes().size());
+        assertEquals("angle", detail.changes().get(0).property().orElseThrow());
+        assertEquals("0.0", detail.changes().get(0).before().orElseThrow());
+        assertEquals("45.0", detail.changes().get(0).after().orElseThrow());
+        assertEquals("origin", detail.changes().get(1).property().orElseThrow());
+    }
+
+    private static VerifiedMemberResolver inPlaceListResolver() {
+        final List<StaticSelector> selectors = List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.list.class", internal(InPlaceListEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.list.target",
+                        InPlaceListEntry.class,
+                        "getTargetList",
+                        "()Ljava/util/ArrayList;"),
+                method(
+                        "cubism.editor-history.semantic.list.undo",
+                        InPlaceListEntry.class,
+                        "getDeepCopiedEntriesForUndo",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.list.redo",
+                        InPlaceListEntry.class,
+                        "getDeepCopiedEntriesForRedo",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.warp-form.class", internal(WarpForm.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.rotation-form.class", internal(RotationForm.class)),
+                method(
+                        "cubism.editor-history.semantic.deformer-form.source",
+                        DeformerForm.class,
+                        "source",
+                        desc(Source.class)),
+                method("cubism.editor-history.semantic.form.guid", DeformerForm.class, "guid", desc(Guid.class)),
+                method("cubism.editor-model.form-guid.value", Guid.class, "value", "()Ljava/lang/String;"),
+                method("cubism.editor-model.deformer-form.opacity", DeformerForm.class, "opacity", "()F"),
+                method(
+                        "cubism.editor-model.deformer-form.multiply-color",
+                        DeformerForm.class,
+                        "multiply",
+                        desc(Color.class)),
+                method(
+                        "cubism.editor-model.deformer-form.screen-color",
+                        DeformerForm.class,
+                        "screen",
+                        desc(Color.class)),
+                method("cubism.editor-model.warp-form.positions", WarpForm.class, "positions", "()[F"),
+                method("cubism.editor-model.rotation-form.angle", RotationForm.class, "angle", "()F"),
+                method("cubism.editor-model.rotation-form.origin-x", RotationForm.class, "originX", "()F"),
+                method("cubism.editor-model.rotation-form.origin-y", RotationForm.class, "originY", "()F"),
+                method("cubism.editor-model.rotation-form.scale", RotationForm.class, "scale", "()F"),
+                method("cubism.editor-model.rotation-form.reflect-x", RotationForm.class, "reflectX", "()Z"),
+                method("cubism.editor-model.rotation-form.reflect-y", RotationForm.class, "reflectY", "()Z"),
+                method("cubism.editor-model.float-color.red", Color.class, "red", "()F"),
+                method("cubism.editor-model.float-color.green", Color.class, "green", "()F"),
+                method("cubism.editor-model.float-color.blue", Color.class, "blue", "()F"),
+                method("cubism.editor-model.parameter-controllable-source.id", Source.class, "id", desc(HostId.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.local-name",
+                        Source.class,
+                        "name",
+                        "()Ljava/lang/String;"),
+                method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.parameter-controllable.keyform-grid",
+                        Source.class,
+                        "grid",
+                        desc(Grid.class)),
+                method("cubism.editor-model.keyform-grid.bindings", Grid.class, "bindings", "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+                        Grid.class,
+                        "formsForGuid",
+                        "(" + type(Guid.class) + ")Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.keyform-on-grid.class", internal(KeyformOnGrid.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-on-grid.access-key",
+                        KeyformOnGrid.class,
+                        "accessKey",
+                        desc(AccessKey.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.keyform-access-key.class", internal(AccessKey.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-access-key.coordinates",
+                        AccessKey.class,
+                        "coordinates",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.key-on-parameter.class", internal(KeyOnParameter.class)),
+                method(
+                        "cubism.editor-history.semantic.key-on-parameter.binding",
+                        KeyOnParameter.class,
+                        "binding",
+                        desc(Binding.class)),
+                method("cubism.editor-history.semantic.key-on-parameter.value", KeyOnParameter.class, "value", "()F"),
+                StaticSelector.classSelector("cubism.editor-model.keyform-binding.class", internal(Binding.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-binding.parameter",
+                        Binding.class,
+                        "parameter",
+                        desc(Parameter.class)),
+                method("cubism.editor-model.parameter-source.id", Parameter.class, "id", desc(HostId.class)),
+                method("cubism.editor-model.parameter-source.name", Parameter.class, "name", "()Ljava/lang/String;"));
+        return TestVerifiedResolvers.create(
+                "5.3.03",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.semantic-read"),
+                selectors,
+                DeformerFormListUndoDecoderTest.class.getClassLoader());
+    }
+
+    @Test
     void aSimpleUndoOnAWarpFormDecodesThroughItsStoredRedo() {
         final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
         final WarpForm before = warp(source, "form-default", 1.0F, QUAD);
@@ -713,9 +889,9 @@ class DeformerFormListUndoDecoderTest {
     static class DeformerForm {
         private final Source source;
         private final Guid guid;
-        private final float opacity;
-        private final Color multiply;
-        private final Color screen;
+        private float opacity;
+        private Color multiply;
+        private Color screen;
 
         DeformerForm(
                 final Source source, final Guid guid, final float opacity, final Color multiply, final Color screen) {
@@ -724,6 +900,12 @@ class DeformerFormListUndoDecoderTest {
             this.opacity = opacity;
             this.multiply = multiply;
             this.screen = screen;
+        }
+
+        void reinitBaseFrom(final DeformerForm other) {
+            this.opacity = other.opacity;
+            this.multiply = other.multiply;
+            this.screen = other.screen;
         }
 
         public Source source() {
@@ -748,11 +930,20 @@ class DeformerFormListUndoDecoderTest {
     }
 
     static final class WarpForm extends DeformerForm {
-        private final float[] positions;
+        private float[] positions;
 
         WarpForm(final Source source, final Guid guid, final float opacity, final float[] positions) {
             super(source, guid, opacity, new Color(1, 1, 1), new Color(0, 0, 0));
             this.positions = positions;
+        }
+
+        WarpForm deepCopy() {
+            return new WarpForm(source(), guid(), opacity(), positions.clone());
+        }
+
+        void reinitFrom(final WarpForm other) {
+            reinitBaseFrom(other);
+            this.positions = other.positions.clone();
         }
 
         public float[] positions() {
@@ -761,12 +952,12 @@ class DeformerFormListUndoDecoderTest {
     }
 
     static final class RotationForm extends DeformerForm {
-        private final float angle;
-        private final float originX;
-        private final float originY;
-        private final float scale;
-        private final boolean reflectX;
-        private final boolean reflectY;
+        private float angle;
+        private float originX;
+        private float originY;
+        private float scale;
+        private boolean reflectX;
+        private boolean reflectY;
 
         RotationForm(
                 final Source source,
@@ -785,6 +976,20 @@ class DeformerFormListUndoDecoderTest {
             this.scale = scale;
             this.reflectX = reflectX;
             this.reflectY = reflectY;
+        }
+
+        RotationForm deepCopy() {
+            return new RotationForm(source(), guid(), opacity(), angle, originX, originY, scale, reflectX, reflectY);
+        }
+
+        void reinitFrom(final RotationForm other) {
+            reinitBaseFrom(other);
+            this.angle = other.angle;
+            this.originX = other.originX;
+            this.originY = other.originY;
+            this.scale = other.scale;
+            this.reflectX = other.reflectX;
+            this.reflectY = other.reflectY;
         }
 
         public float angle() {
@@ -809,6 +1014,61 @@ class DeformerFormListUndoDecoderTest {
 
         public boolean reflectY() {
             return reflectY;
+        }
+    }
+
+    static final class InPlaceListEntry<T> {
+        private final ArrayList<T> targetList;
+        private final List<T> shallowUndo;
+        private final List<T> deepUndo;
+        private final java.util.function.UnaryOperator<T> copier;
+        private final java.util.function.BiConsumer<T, T> reiniter;
+        private List<T> shallowRedo;
+        private List<T> deepRedo;
+
+        InPlaceListEntry(
+                final ArrayList<T> targetList,
+                final java.util.function.UnaryOperator<T> copier,
+                final java.util.function.BiConsumer<T, T> reiniter) {
+            this.targetList = targetList;
+            this.copier = copier;
+            this.reiniter = reiniter;
+            this.shallowUndo = new ArrayList<>(targetList);
+            this.deepUndo = targetList.stream().map(copier).toList();
+        }
+
+        void undo() {
+            this.shallowRedo = new ArrayList<>(targetList);
+            this.deepRedo = targetList.stream().map(copier).toList();
+            for (int i = 0; i < targetList.size(); i++) {
+                reiniter.accept(targetList.get(i), deepUndo.get(i));
+            }
+        }
+
+        void redo() {
+            for (int i = 0; i < targetList.size(); i++) {
+                reiniter.accept(targetList.get(i), deepRedo.get(i));
+            }
+        }
+
+        public ArrayList<T> getTargetList() {
+            return targetList;
+        }
+
+        public List<T> getTargetListEntriesForUndo() {
+            return shallowUndo;
+        }
+
+        public List<T> getTargetListEntriesForRedo() {
+            return shallowRedo;
+        }
+
+        public List<T> getDeepCopiedEntriesForUndo() {
+            return deepUndo;
+        }
+
+        public List<T> getDeepCopiedEntriesForRedo() {
+            return deepRedo;
         }
     }
 

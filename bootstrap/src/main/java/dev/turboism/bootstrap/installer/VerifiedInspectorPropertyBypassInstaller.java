@@ -56,7 +56,7 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
     public static final int EXPECTED_OWNERS = 6;
 
     private final InstallContext context;
-    private InspectorPropertyBypassBridge bridge;
+    private volatile InspectorPropertyBypassBridge bridge;
     private final VerifiedHookHandle<String> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("inspector bypass")));
 
@@ -217,6 +217,7 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
      * @return the result
      */
     public Map<String, Long> snapshot() {
-        return bridge.snapshot();
+        final InspectorPropertyBypassBridge activeBridge = bridge;
+        return activeBridge == null ? Map.of() : activeBridge.snapshot();
     }
 }

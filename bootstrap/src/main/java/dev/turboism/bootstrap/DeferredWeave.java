@@ -120,6 +120,11 @@ interface DeferredWeave {
         public void resetAfterBatchRollback() {
             participant.resetAfterBatchRollback();
         }
+
+        @Override
+        public void setLazyFailureCallback(final Runnable callback) {
+            participant.setLazyFailureCallback(callback);
+        }
     }
 
     /**

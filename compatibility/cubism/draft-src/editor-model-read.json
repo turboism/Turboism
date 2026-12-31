@@ -11875,7 +11875,19 @@
         "template": 5
       }
     ],
+    "cubism.editor-history.semantic.morph-target-param.new-parameter-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.morph-target-param.new-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.morph-target-param.old-parameter-guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6
@@ -16625,6 +16637,48 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 8
+      }
+    ],
+    "cubism.editor-history.semantic.editor-extension-add-remove.owner": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-add-remove.setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.atlas-update.model-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.morph-target-add.morph-target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.morph-target-base-param.map": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.owner": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.param-ctrl-element.list": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
       }
     ]
   },

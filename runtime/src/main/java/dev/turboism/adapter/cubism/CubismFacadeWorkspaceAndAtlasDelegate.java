@@ -48,6 +48,19 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
         return new SnapshotWithVersion(runtimeSnapshot(read), facade.source.versionOfSdkRuntime(read.observed()));
     }
 
+    SelectionSnapshot selectionSnapshot() {
+        facade.requireActiveScope();
+        facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "selection");
+        final SelectionSnapshot selection = facade.source.observeSdkSelection();
+        return selection != null ? selection : EMPTY_RUNTIME_SELECTION;
+    }
+
+    Optional<ModelSnapshot> activeModelSlice() {
+        facade.requireActiveScope();
+        facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "activeModel");
+        return observeActiveModel();
+    }
+
     private RuntimeRead observeRuntimeRead() {
         final HostSnapshotSource.SdkRuntimeObservation observed = facade.source.observeSdkRuntime();
         if (observed.host() == null) {
@@ -473,7 +486,11 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
     Optional<dev.turboism.sdk.cubism.DocumentSnapshot> activeDocument() {
         facade.requireActiveScope();
         facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "activeDocument");
-        final HostSnapshotSource.SdkRuntimeObservation observed = facade.source.observeSdkRuntime();
+        return observeActiveDocument();
+    }
+
+    private Optional<dev.turboism.sdk.cubism.DocumentSnapshot> observeActiveDocument() {
+        final HostSnapshotSource.SdkDocumentObservation observed = facade.source.observeSdkDocument();
         return observed.host() != null
                 ? observed.host().document().map(facade.snapshotFactory::document)
                 : Optional.ofNullable(observed.document());
@@ -518,7 +535,11 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
     Optional<dev.turboism.sdk.cubism.ModelSnapshot> activeModel() {
         facade.requireActiveScope();
         facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, "activeModel");
-        final HostSnapshotSource.SdkRuntimeObservation observed = facade.source.observeSdkRuntime();
+        return observeActiveModel();
+    }
+
+    private Optional<dev.turboism.sdk.cubism.ModelSnapshot> observeActiveModel() {
+        final HostSnapshotSource.SdkDocumentObservation observed = facade.source.observeSdkDocument();
         if (observed.host() != null) {
             return observed.host().model().map(facade.snapshotFactory::model);
         }
