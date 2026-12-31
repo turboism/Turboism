@@ -50,7 +50,7 @@
       "dev/turboism/adapter/cubism/optimization/deferred/DeferredGlErrorCheckBridge": 1,
       "dev/turboism/adapter/cubism/optimization/export/MocExportIndexAccelerator": 2,
       "dev/turboism/adapter/cubism/optimization/export/MotionExportFastSupport": 1,
-      "dev/turboism/adapter/cubism/optimization/geometry/MatrixScratchBridge": 2,
+      "dev/turboism/adapter/cubism/optimization/geometry/MatrixScratchAccessorEmitter": 2,
       "dev/turboism/adapter/cubism/optimization/inspector/InspectorPropertyBypassBridge": 3,
       "dev/turboism/adapter/cubism/optimization/interpolation/DerivedCacheSerializationBridge": 1,
       "dev/turboism/adapter/cubism/optimization/interpolation/LocalFormState": 5,

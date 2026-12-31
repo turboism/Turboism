@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeAccessorAsmHelpers;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.objectweb.asm.MethodVisitor;
@@ -136,17 +135,17 @@ public final class EditSubtreeCompiledAccessors {
 
     static void emitColorChannelCopy(
             final MethodVisitor mv, final int dstSlot, final int srcSlot, final String getter, final String setter) {
-        SubtreeAccessorAsmHelpers.emitColorChannelCopy(mv, CFLOAT_COLOR, dstSlot, srcSlot, getter, setter);
+        EditSubtreeOverlayAndKeyformEmitter.emitColorChannelCopy(mv, CFLOAT_COLOR, dstSlot, srcSlot, getter, setter);
     }
 
     static void emitMultiplyFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
-        SubtreeAccessorAsmHelpers.emitMultiplyFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
+        EditSubtreeOverlayAndKeyformEmitter.emitMultiplyFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
     }
 
     static void emitScreenFloatColor(
             final MethodVisitor mv, final int dstSlot, final int localSlot, final int parentSlot) {
-        SubtreeAccessorAsmHelpers.emitScreenFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
+        EditSubtreeOverlayAndKeyformEmitter.emitScreenFloatColor(mv, CFLOAT_COLOR, dstSlot, localSlot, parentSlot);
     }
 
     /** Direct host-accessor contract invoked by subtree coordination and topology caches. */

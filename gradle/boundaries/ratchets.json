@@ -737,7 +737,7 @@
         "cubism/optimization/warpdeform/EditOverlayBridge.java": 1380,
         "cubism/optimization/warpdeform/EditOverlayElisionCoordinator.java": 1488,
         "cubism/optimization/warpdeform/EditSubtreeBridge.java": 1164,
-        "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java": 1442,
+        "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java": 1441,
         "cubism/optimization/warpdeform/EditSubtreeCoordinator.java": 1388,
         "cubism/optimization/warpdeform/EditSubtreeFallbackHostOps.java": 1408,
         "cubism/optimization/warpdeform/EditSubtreeHandles.java": 1028,
