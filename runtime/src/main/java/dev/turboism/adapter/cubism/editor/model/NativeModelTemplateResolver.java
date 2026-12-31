@@ -44,17 +44,18 @@ public final class NativeModelTemplateResolver {
     private static final String LABEL_COLOR = "com.live2d.cubism.doc.model.CLabelColor";
     private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
     private static final String C_COLOR = "com.live2d.type.CColor";
-    private static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
-    private static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String DRAWABLE_GUID = "com.live2d.type.CDrawableGuid";
-    private static final String GROUP_UNDO = "com.live2d.undo.GroupUndo";
+    static final String MODEL_SOURCE = "com.live2d.cubism.doc.model.CModelSource";
+    static final String MODEL = "com.live2d.cubism.doc.model.CModel";
+    static final String COMPLETE_PACK = "com.live2d.cubism.pack.CECompletePack";
+    static final String MODELING_DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
+    static final String DRAWABLE_GUID = "com.live2d.type.CDrawableGuid";
+    static final String GROUP_UNDO = "com.live2d.undo.GroupUndo";
     private static final String KOTLIN_FUNCTION0 = "kotlin.jvm.functions.Function0";
     private static final String KOTLIN_UNIT = "kotlin.Unit";
     private static final String RESOURCE_SUFFIX = ".class";
     private static final String VOID_NO_ARG = "()V";
     private static final String FILE_ARRAY_VOID = "([Ljava/io/File;)V";
-    private static final String INSTANCE_FIELD = hostSymbol("instanceField");
+    static final String INSTANCE_FIELD = hostSymbol("instanceField");
     private static final String COMPANION_FIELD = hostSymbol("nativeModelTemplateResolver.companionField");
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
@@ -100,7 +101,7 @@ public final class NativeModelTemplateResolver {
         return DIRECTORIES_CACHE.getOrCompute(loader, key -> resolveDirectoriesUncached(key, chooserViewName));
     }
 
-    private static String resolveHostClassName(final String cubismVersion, final String symbolId)
+    static String resolveHostClassName(final String cubismVersion, final String symbolId)
             throws ClassNotFoundException {
         if (cubismVersion != null && !cubismVersion.isBlank()) {
             return optionalHostSymbol(cubismVersion, symbolId)
@@ -423,7 +424,7 @@ public final class NativeModelTemplateResolver {
         throw new NoSuchMethodException(type.getName() + ".<init>(1)");
     }
 
-    private static Method findNoArgMethodReturning(final Class<?> owner, final Class<?> returnType)
+    static Method findNoArgMethodReturning(final Class<?> owner, final Class<?> returnType)
             throws NoSuchMethodException {
         for (Method method : owner.getMethods()) {
             if (method.getParameterCount() == 0
@@ -435,8 +436,7 @@ public final class NativeModelTemplateResolver {
         throw new NoSuchMethodException(owner.getName() + " () -> " + returnType.getName());
     }
 
-    private static Method findMethodByParams(
-            final Class<?> owner, final Class<?> returnType, final Class<?>... paramTypes)
+    static Method findMethodByParams(final Class<?> owner, final Class<?> returnType, final Class<?>... paramTypes)
             throws NoSuchMethodException {
         for (Method method : owner.getMethods()) {
             if (Modifier.isStatic(method.getModifiers())) {
@@ -572,7 +572,7 @@ public final class NativeModelTemplateResolver {
         throw new NoSuchMethodException("Apply method on " + applyEngineType.getName());
     }
 
-    private static Class<?> load(final ClassLoader loader, final String name) throws ClassNotFoundException {
+    static Class<?> load(final ClassLoader loader, final String name) throws ClassNotFoundException {
         return HostClassCache.load(loader, name, false);
     }
 

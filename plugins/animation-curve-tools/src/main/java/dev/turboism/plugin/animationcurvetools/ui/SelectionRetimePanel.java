@@ -2,7 +2,6 @@ package dev.turboism.plugin.animationcurvetools.ui;
 
 import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner;
 import dev.turboism.plugin.animationcurvetools.domain.CurveBatchPlanner.TrackAttributeRef;
-import dev.turboism.plugin.animationcurvetools.domain.TimelineIssueFormatter;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
@@ -10,7 +9,6 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
@@ -42,7 +40,6 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
-import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 
@@ -52,13 +49,10 @@ import javax.swing.SpinnerNumberModel;
  * preflight via {@link AnimationScene#planSelectionRetime(AnimationSelectionRetimeRequest)} and
  * single-Undo commit via {@link AnimationScene#retimeSelection(AnimationSelectionRetimeRequest)}.
  */
-public final class SelectionRetimePanel extends JPanel {
+public final class SelectionRetimePanel extends AbstractCurveToolPanel {
 
     private static final long serialVersionUID = 1L;
     private static final String PRESET_NONE = "__PRESERVE__";
-
-    private final transient Function<String, String> text;
-    private final transient Runnable onSceneMutated;
 
     private final transient DefaultListModel<AttributeItem> attrModel = new DefaultListModel<>();
     private final transient JList<AttributeItem> attrList = new JList<>(attrModel);
@@ -73,15 +67,8 @@ public final class SelectionRetimePanel extends JPanel {
     private final transient JSpinner scaleFactorSpinner;
     private final transient JComboBox<Object> intervalPresetCombo;
 
-    private final transient JTextArea previewArea = new JTextArea(7, 50);
-    private final transient JLabel statusLabel = new JLabel();
-    private final transient JButton previewButton;
-    private final transient JButton applyButton;
-
-    private transient AnimationScene scene;
     private transient AnimationSelectionRetimeRequest latestRequest;
     private transient AnimationSelectionRetimePlan latestPlan;
-    private transient boolean writeUnsupported;
     private transient boolean sceneAvailable = true;
 
     /**
@@ -93,17 +80,10 @@ public final class SelectionRetimePanel extends JPanel {
      */
     public SelectionRetimePanel(
             final AnimationScene scene, final Function<String, String> text, final Runnable onSceneMutated) {
-        super(new BorderLayout(8, 8));
-        this.scene = Objects.requireNonNull(scene, "scene");
-        this.text = Objects.requireNonNull(text, "text");
-        this.onSceneMutated = Objects.requireNonNull(onSceneMutated, "onSceneMutated");
+        super(scene, text, onSceneMutated, "tab.retime.button.apply", 7, 50);
 
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        final int defaultStart = defaultStart(scene);
-        final int defaultEnd = defaultEnd(scene);
-        rangeStartSpinner = new JSpinner(new SpinnerNumberModel(defaultStart, -100_000, 100_000, 1));
-        rangeEndSpinner = new JSpinner(new SpinnerNumberModel(defaultEnd, -100_000, 100_000, 1));
+        rangeStartSpinner = createFrameSpinner(defaultStart(scene));
+        rangeEndSpinner = createFrameSpinner(defaultEnd(scene));
 
         anchorCombo = new JComboBox<>(AnimationRetimeAnchor.values());
         anchorCombo.setRenderer(new AnchorRenderer());
@@ -115,10 +95,6 @@ public final class SelectionRetimePanel extends JPanel {
             intervalPresetCombo.addItem(preset);
         }
         intervalPresetCombo.setRenderer(new PresetRenderer());
-
-        previewButton = new JButton(text.apply("button.preview"));
-        applyButton = new JButton(text.apply("tab.retime.button.apply"));
-        applyButton.setEnabled(false);
 
         buildLayout();
         wireEvents();
@@ -132,8 +108,7 @@ public final class SelectionRetimePanel extends JPanel {
      * @param resetRange whether to reset range spinners and select all items by default
      */
     public void rebindScene(final AnimationScene newScene, final boolean resetRange) {
-        this.scene = Objects.requireNonNull(newScene, "newScene");
-        this.writeUnsupported = false;
+        resetSceneBase(newScene);
         this.sceneAvailable = true;
         previewButton.setEnabled(true);
         if (resetRange) {
@@ -210,18 +185,14 @@ public final class SelectionRetimePanel extends JPanel {
         }
         final double scaleFactor = ((Number) scaleFactorSpinner.getValue()).doubleValue();
         if (!Double.isFinite(scaleFactor) || scaleFactor <= 0.0) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("tab.retime.error.invalidScale"));
-            previewArea.setText(text.apply("tab.retime.error.invalidScale"));
+            showStatus(TurboismThemeTokens.errorForeground(), text.apply("tab.retime.error.invalidScale"));
             applyButton.setEnabled(false);
             return null;
         }
         final int rangeStart = ((Number) rangeStartSpinner.getValue()).intValue();
         final int rangeEnd = ((Number) rangeEndSpinner.getValue()).intValue();
         if (rangeStart > rangeEnd) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.invalidFrameRange"));
-            previewArea.setText(text.apply("error.invalidFrameRange"));
+            showStatus(TurboismThemeTokens.errorForeground(), text.apply("error.invalidFrameRange"));
             applyButton.setEnabled(false);
             return null;
         }
@@ -273,9 +244,7 @@ public final class SelectionRetimePanel extends JPanel {
         }
 
         if (selectedKeysByAttr.isEmpty() && selectedMarkers.isEmpty() && selectedUserData.isEmpty()) {
-            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("tab.retime.error.emptySelection"));
-            previewArea.setText(text.apply("tab.retime.error.emptySelection"));
+            showStatus(TurboismThemeTokens.warningForeground(), text.apply("tab.retime.error.emptySelection"));
             applyButton.setEnabled(false);
             return null;
         }
@@ -297,10 +266,7 @@ public final class SelectionRetimePanel extends JPanel {
             applyButton.setEnabled(sceneAvailable && !writeUnsupported && plan.isValid());
             return plan;
         } catch (RuntimeException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(
-                    ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            previewArea.setText(statusLabel.getText());
+            renderRuntimeError(ex);
             applyButton.setEnabled(false);
             return null;
         }
@@ -327,58 +293,17 @@ public final class SelectionRetimePanel extends JPanel {
                 || !latestPlan.isValid()) {
             return null;
         }
-        applyButton.setEnabled(false);
-        try {
-            final AnimationSelectionRetimeResult result = scene.retimeSelection(latestRequest);
-            latestPlan = null;
-            final String summary = MessageFormat.format(
-                    text.apply("tab.retime.status.applied"),
-                    String.valueOf(result.affectedAttributes()),
-                    String.valueOf(result.movedKeyframes()),
-                    String.valueOf(result.movedMarkers()),
-                    String.valueOf(result.movedUserDataEvents()),
-                    String.valueOf(result.anchorFrame()));
-            statusLabel.setForeground(TurboismThemeTokens.successForeground());
-            statusLabel.setText(summary);
-            previewArea.setText(summary);
-            onSceneMutated.run();
-            return result;
-        } catch (AnimationTimelineEditException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-            previewArea.setText(TimelineIssueFormatter.formatEditException(ex, text));
-            return null;
-        } catch (UnsupportedOperationException ex) {
-            writeUnsupported = true;
-            statusLabel.setForeground(TurboismThemeTokens.warningForeground());
-            statusLabel.setText(text.apply("error.writeUnavailable"));
-            previewArea.setText(TimelineIssueFormatter.formatUnsupported(ex, text));
-            return null;
-        } catch (RuntimeException ex) {
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(
-                    ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            previewArea.setText(statusLabel.getText());
-            return null;
-        }
-    }
-
-    /**
-     * Returns whether the Apply Retime button is currently enabled (for tests).
-     *
-     * @return {@code true} if Apply Retime is enabled
-     */
-    public boolean isApplyEnabled() {
-        return applyButton.isEnabled();
-    }
-
-    /**
-     * Returns the current preview text (for tests).
-     *
-     * @return preview area text
-     */
-    public String previewText() {
-        return previewArea.getText();
+        final AnimationSelectionRetimeRequest request = latestRequest;
+        return executeCommit(
+                () -> scene.retimeSelection(request),
+                () -> latestPlan = null,
+                result -> MessageFormat.format(
+                        text.apply("tab.retime.status.applied"),
+                        String.valueOf(result.affectedAttributes()),
+                        String.valueOf(result.movedKeyframes()),
+                        String.valueOf(result.movedMarkers()),
+                        String.valueOf(result.movedUserDataEvents()),
+                        String.valueOf(result.anchorFrame())));
     }
 
     private void renderPlan(final AnimationSelectionRetimePlan plan) {
@@ -391,15 +316,7 @@ public final class SelectionRetimePanel extends JPanel {
                 String.valueOf(plan.totalMovedKeyframes()),
                 String.valueOf(plan.markerMoves().size()),
                 String.valueOf(plan.userDataEventMoves().size())));
-        if (!plan.issues().isEmpty()) {
-            sb.append("\n\n").append(TimelineIssueFormatter.formatIssues(plan.issues(), text));
-            statusLabel.setForeground(TurboismThemeTokens.errorForeground());
-            statusLabel.setText(text.apply("error.validationFailed"));
-        } else {
-            statusLabel.setForeground(TurboismThemeTokens.successForeground());
-            statusLabel.setText(text.apply("status.previewValid"));
-        }
-        previewArea.setText(sb.toString());
+        renderValidationIssues(sb, plan.issues());
     }
 
     private void buildLayout() {
@@ -473,24 +390,11 @@ public final class SelectionRetimePanel extends JPanel {
 
         centerPanel.add(paramsPanel, BorderLayout.NORTH);
 
-        previewArea.setEditable(false);
-        previewArea.setLineWrap(true);
-        previewArea.setWrapStyleWord(true);
-        final JScrollPane previewScroll = new JScrollPane(previewArea);
-        previewScroll.setPreferredSize(new Dimension(480, 120));
-        centerPanel.add(previewScroll, BorderLayout.CENTER);
+        centerPanel.add(createPreviewScrollPane(new Dimension(480, 120)), BorderLayout.CENTER);
         add(centerPanel, BorderLayout.CENTER);
 
         // Bottom action bar
-        final JPanel actionBar = new JPanel(new BorderLayout(8, 0));
-        statusLabel.setForeground(TurboismThemeTokens.textMuted());
-        statusLabel.setText(text.apply("status.readyPreview"));
-        actionBar.add(statusLabel, BorderLayout.CENTER);
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        buttons.add(previewButton);
-        buttons.add(applyButton);
-        actionBar.add(buttons, BorderLayout.EAST);
-        add(actionBar, BorderLayout.SOUTH);
+        add(createActionBar(), BorderLayout.SOUTH);
     }
 
     private static JPanel wrapList(final JList<?> list, final String title) {
@@ -610,24 +514,13 @@ public final class SelectionRetimePanel extends JPanel {
         anchorCombo.addActionListener(e -> invalidatePlan());
         scaleFactorSpinner.addChangeListener(e -> invalidatePlan());
         intervalPresetCombo.addActionListener(e -> invalidatePlan());
-        previewButton.addActionListener(e -> previewNow());
-        applyButton.addActionListener(e -> applyNow());
+        wireActionButtons(this::previewNow, this::applyNow);
     }
 
     private void invalidatePlan() {
         latestPlan = null;
         latestRequest = null;
         applyButton.setEnabled(false);
-    }
-
-    private static int defaultStart(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame() ? s.workspaceStartFrame() : s.startFrame();
-    }
-
-    private static int defaultEnd(final AnimationScene s) {
-        return s.workspaceEndFrame() > s.workspaceStartFrame()
-                ? s.workspaceEndFrame()
-                : s.startFrame() + Math.max(1, s.durationFrames());
     }
 
     JList<?> attributeListForTest() {

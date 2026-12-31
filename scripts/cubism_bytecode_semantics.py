@@ -4,14 +4,38 @@
 Verifies semantic invariants beyond structural class/member existence for:
 1. ``CubismIdConverter`` To21/To30 dispatch targets in ``-editor-command-extended.json``.
 2. Movie-track start/duration/bounds edits, anime scene fade-in/fade-out edits,
-   and Swing layer/track reorder edits in ``-editor-swing-history.json``.
+   Swing layer/track reorder edits, Morph Editor texture deletion (``morphEditor/a/a``),
+   and point-shape add/remove edits (``view/event/aj$a``) in ``-editor-swing-history.json``.
 """
 
 from __future__ import annotations
 
-import struct
+import sys
+from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from cubism_bytecode_decoder import (
+    decode_method_instructions as _decode_method_instructions,
+)
+from cubism_bytecode_decoder import (
+    extract_flag_branch_invokes as _extract_flag_branch_invokes,
+)
+from cubism_bytecode_decoder import (
+    extract_getter_setter_field_bindings as _extract_getter_setter_field_bindings,
+)
+from cubism_bytecode_decoder import (
+    parse_class_method_code as _parse_class_method_code,
+)
+from cubism_bytecode_decoder import (
+    require_field_selector as _require_field_selector,
+)
+from cubism_bytecode_decoder import (
+    require_int_field_selector as _require_int_field_selector,
+)
 from cubism_legacy_ui_undo_semantics import (
     LegacyUiVerificationContext,
     verify_legacy_ui_undo_semantics,
@@ -94,6 +118,47 @@ _ANIME_FADE_FIELD_SPECS = (
     ),
 )
 
+_TEXTURE_MANAGER_OWNER = "jp/live2d/cubism/ui/morphEditor/TextureManager"
+_TEXTURE_IMAGE_DESC = "Ljp/live2d/cubism/ui/morphEditor/TextureImage;"
+_MORPH_TEXTURE_REMOVE_CLASS_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.class"
+)
+_MORPH_TEXTURE_REMOVE_MANAGER_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.manager"
+)
+_MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.texture"
+)
+_MORPH_TEXTURE_REMOVE_INDEX_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.index"
+)
+
+_POINT_SHAPE_FILL_OWNER = "jp/noids/model3Dp/parts/draw/data/DDPointShapeFill"
+_POINT_SHAPE_FILL_POINT_DESC = "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;"
+_TYPE_EDITOR_POINT_DESC = "Ljp/live2d/type_editor/g;"
+_POINT_SHAPE_INSERT_DESC = (
+    f"({_TYPE_EDITOR_POINT_DESC}FZZ{_POINT_SHAPE_FILL_POINT_DESC}){_POINT_SHAPE_FILL_POINT_DESC}"
+)
+_POINT_SHAPE_DELETE_DESC = f"([{_POINT_SHAPE_FILL_POINT_DESC})Z"
+_AJ_A_CLASS_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class"
+)
+_AJ_A_TARGET_FILL_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-0.target"
+)
+_AJ_A_TARGET_POINT_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target"
+)
+_AJ_A_ANCHOR_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count"
+)
+_AJ_A_COORD_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count"
+)
+_AJ_A_ADD_FLAG_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag"
+)
+
 _REORDER_UNDO_SPECS = (
     (
         "atlas.layer-order-edit",
@@ -132,215 +197,6 @@ _REORDER_UNDO_SPECS = (
         f"(L{_IMV_TRACK_OWNER};I)V",
     ),
 )
-
-_JVM_OP_LENGTH_2 = frozenset(
-    {
-        0x10,  # bipush
-        0x12,  # ldc
-        0x15,  # iload
-        0x16,  # lload
-        0x17,  # fload
-        0x18,  # dload
-        0x19,  # aload
-        0x36,  # istore
-        0x37,  # lstore
-        0x38,  # fstore
-        0x39,  # dstore
-        0x3A,  # astore
-        0xA9,  # ret
-        0xBC,  # newarray
-    }
-)
-
-_JVM_OP_LENGTH_3 = frozenset(
-    {
-        0x11,  # sipush
-        0x13,  # ldc_w
-        0x14,  # ldc2_w
-        0x84,  # iinc
-        0x99,  # ifeq
-        0x9A,  # ifne
-        0x9B,  # iflt
-        0x9C,  # ifge
-        0x9D,  # ifgt
-        0x9E,  # ifle
-        0x9F,  # if_icmpeq
-        0xA0,  # if_icmpne
-        0xA1,  # if_icmplt
-        0xA2,  # if_icmpge
-        0xA3,  # if_icmpgt
-        0xA4,  # if_icmple
-        0xA5,  # if_acmpeq
-        0xA6,  # if_acmpne
-        0xA7,  # goto
-        0xA8,  # jsr
-        0xB2,  # getstatic
-        0xB3,  # putstatic
-        0xB4,  # getfield
-        0xB5,  # putfield
-        0xB6,  # invokevirtual
-        0xB7,  # invokespecial
-        0xB8,  # invokestatic
-        0xBB,  # new
-        0xBD,  # anewarray
-        0xC0,  # checkcast
-        0xC1,  # instanceof
-        0xC6,  # ifnull
-        0xC7,  # ifnonnull
-    }
-)
-
-_JVM_OP_LENGTH_5 = frozenset(
-    {0xB9, 0xBA, 0xC8, 0xC9}
-)  # invokeinterface, invokedynamic, goto_w, jsr_w
-
-
-def _parse_class_method_code(
-    jar_index: Any, owner_internal_name: str
-) -> tuple[dict[tuple[str, str], bytes], list[Any], str | None]:
-    """Parse constant pool and method Code bytes from a class inside jar_index."""
-    entry = owner_internal_name + ".class"
-    if entry not in jar_index.names:
-        return {}, [], f"missing {entry}"
-    data = jar_index.zf.read(entry)
-    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
-        return {}, [], f"invalid classfile header for {owner_internal_name}"
-    pos = 8
-    (cp_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    cp: list[Any] = [None] * cp_count
-    i = 1
-    while i < cp_count:
-        tag = data[pos]
-        pos += 1
-        if tag == 1:
-            (ln,) = struct.unpack_from(">H", data, pos)
-            pos += 2
-            cp[i] = ("utf8", data[pos : pos + ln].decode("utf-8", errors="replace"))
-            pos += ln
-        elif tag in (3, 4):
-            pos += 4
-        elif tag in (5, 6):
-            pos += 8
-            i += 1
-        elif tag in (7, 8, 16, 19, 20):
-            (idx,) = struct.unpack_from(">H", data, pos)
-            cp[i] = (tag, idx)
-            pos += 2
-        elif tag in (9, 10, 11, 12, 17, 18):
-            a, b = struct.unpack_from(">HH", data, pos)
-            cp[i] = (tag, a, b)
-            pos += 4
-        elif tag == 15:
-            pos += 3
-        else:
-            return (
-                {},
-                [],
-                f"unsupported constant pool tag {tag} in {owner_internal_name}",
-            )
-        i += 1
-
-    def utf8(idx: int) -> str:
-        """Return the UTF-8 string entry at constant-pool index ``idx``."""
-        return cp[idx][1]
-
-    pos += 6  # access, this, super
-    (iface_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2 + iface_count * 2
-    (field_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    for _ in range(field_count):
-        pos += 6
-        (ac,) = struct.unpack_from(">H", data, pos)
-        pos += 2
-        for _ in range(ac):
-            pos += 2
-            (ln,) = struct.unpack_from(">I", data, pos)
-            pos += 4 + ln
-    (method_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    methods: dict[tuple[str, str], bytes] = {}
-    for _ in range(method_count):
-        _, n_idx, d_idx = struct.unpack_from(">HHH", data, pos)
-        pos += 6
-        (ac,) = struct.unpack_from(">H", data, pos)
-        pos += 2
-        m_name = utf8(n_idx)
-        m_desc = utf8(d_idx)
-        for _ in range(ac):
-            (an_idx,) = struct.unpack_from(">H", data, pos)
-            pos += 2
-            (ln,) = struct.unpack_from(">I", data, pos)
-            pos += 4
-            if utf8(an_idx) == "Code":
-                (code_len,) = struct.unpack_from(">I", data, pos + 4)
-                methods[(m_name, m_desc)] = data[pos + 8 : pos + 8 + code_len]
-            pos += ln
-    return methods, cp, None
-
-
-def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[int, Any]]:
-    """Decode JVM bytecode into (opcode, resolved_operand) tuples."""
-
-    def utf8(idx: int) -> str:
-        """Return the UTF-8 string entry at constant-pool index ``idx``."""
-        return cp[idx][1]
-
-    def member_ref(idx: int) -> tuple[str, str, str]:
-        """Resolve a Fieldref/Methodref/InterfaceMethodref constant-pool entry to (owner, name, desc)."""
-        _, c_idx, nt_idx = cp[idx]
-        _, n_idx, d_idx = cp[nt_idx]
-        return utf8(cp[c_idx][1]), utf8(n_idx), utf8(d_idx)
-
-    instructions: list[tuple[int, Any]] = []
-    pc = 0
-    end = len(code_bytes)
-    while pc < end:
-        op = code_bytes[pc]
-        if op in (0xB2, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8):
-            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            instructions.append((op, member_ref(idx)))
-            pc += 3
-        elif op == 0xB9:  # invokeinterface
-            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            instructions.append((op, member_ref(idx)))
-            pc += 5
-        elif op in (0x15, 0x19):  # iload <index>, aload <index>
-            instructions.append((op, code_bytes[pc + 1]))
-            pc += 2
-        elif op == 0xC4:  # wide
-            sub_op = code_bytes[pc + 1]
-            instructions.append((op, sub_op))
-            pc += 6 if sub_op == 0x84 else 4
-        elif op == 0xC5:  # multianewarray
-            instructions.append((op, None))
-            pc += 4
-        elif op == 0xAA:  # tableswitch
-            pad = (4 - ((pc + 1) % 4)) % 4
-            base = pc + 1 + pad
-            _default, low, high = struct.unpack_from(">iii", code_bytes, base)
-            instructions.append((op, None))
-            pc = base + 12 + (high - low + 1) * 4
-        elif op == 0xAB:  # lookupswitch
-            pad = (4 - ((pc + 1) % 4)) % 4
-            base = pc + 1 + pad
-            _default, npairs = struct.unpack_from(">ii", code_bytes, base)
-            instructions.append((op, None))
-            pc = base + 8 + npairs * 8
-        elif op in _JVM_OP_LENGTH_2:
-            instructions.append((op, None))
-            pc += 2
-        elif op in _JVM_OP_LENGTH_3:
-            instructions.append((op, None))
-            pc += 3
-        elif op in _JVM_OP_LENGTH_5:
-            instructions.append((op, None))
-            pc += 5
-        else:
-            instructions.append((op, None))
-            pc += 1
-    return instructions
 
 
 def _extract_id_converter_dispatch_targets(
@@ -411,111 +267,6 @@ def verify_id_converter_dispatch_semantics(
                 f"CubismIdConverter.{target_enum} dispatches to {actual}"
             )
     return failures
-
-
-def _extract_getter_setter_field_bindings(
-    code_bytes: bytes, cp: list[Any], owner_internal_name: str
-) -> tuple[
-    dict[tuple[str, str, str], set[str]],
-    dict[str, set[tuple[str, str, str]]],
-    dict[int, set[str]],
-    set[tuple[str, str, str]],
-]:
-    """Extract getter->putfield, getfield->setter, iload->putfield, and invoke calls."""
-    instrs = _decode_method_instructions(code_bytes, cp)
-    getter_to_fields: dict[tuple[str, str, str], set[str]] = {}
-    field_to_setters: dict[str, set[tuple[str, str, str]]] = {}
-    iload_to_fields: dict[int, set[str]] = {}
-    invokes: set[tuple[str, str, str]] = set()
-    for idx, (op, operand) in enumerate(instrs):
-        if op in (0xB6, 0xB7, 0xB8, 0xB9) and isinstance(operand, tuple):
-            invokes.add(operand)
-        if idx + 1 >= len(instrs):
-            continue
-        next_op, next_operand = instrs[idx + 1]
-        if (
-            op in (0xB6, 0xB9)
-            and isinstance(operand, tuple)
-            and next_op == 0xB5
-            and isinstance(next_operand, tuple)
-            and next_operand[0] == owner_internal_name
-            and next_operand[2] == "I"
-        ):
-            getter_to_fields.setdefault(operand, set()).add(next_operand[1])
-        if (
-            op == 0xB4
-            and isinstance(operand, tuple)
-            and operand[0] == owner_internal_name
-            and operand[2] == "I"
-            and next_op in (0xB6, 0xB9)
-            and isinstance(next_operand, tuple)
-        ):
-            field_to_setters.setdefault(operand[1], set()).add(next_operand)
-        if (
-            next_op == 0xB5
-            and isinstance(next_operand, tuple)
-            and next_operand[0] == owner_internal_name
-            and next_operand[2] == "I"
-        ):
-            slot: int | None = None
-            if op == 0x1A:
-                slot = 0
-            elif op == 0x1B:
-                slot = 1
-            elif op == 0x1C:
-                slot = 2
-            elif op == 0x1D:
-                slot = 3
-            elif op == 0x15 and isinstance(operand, int):
-                slot = operand
-            if slot is not None:
-                iload_to_fields.setdefault(slot, set()).add(next_operand[1])
-    return getter_to_fields, field_to_setters, iload_to_fields, invokes
-
-
-def _require_field_selector(
-    by_alias: dict[str, dict[str, Any]],
-    alias: str,
-    expected_owner: str,
-    expected_descriptor: str,
-    filename: str,
-    version: str,
-    failures: list[str],
-) -> str | None:
-    """Validate that a field selector exists with the expected owner and descriptor."""
-    sel = by_alias.get(alias)
-    if sel is None:
-        failures.append(f"{filename}: missing required selector {alias!r} on {version}")
-        return None
-    if (
-        sel.get("ownerInternalName") != expected_owner
-        or sel.get("descriptor") != expected_descriptor
-    ):
-        failures.append(
-            f"{filename}: selector {alias!r} on {version} declares "
-            f"{sel.get('ownerInternalName')}.{sel.get('memberName')}:{sel.get('descriptor')}, "
-            f"expected owner {expected_owner} with descriptor {expected_descriptor}"
-        )
-        return None
-    member = sel.get("memberName")
-    if not isinstance(member, str) or not member:
-        failures.append(f"{filename}: selector {alias!r} on {version} has empty memberName")
-        return None
-    return member
-
-
-def _require_int_field_selector(
-    by_alias: dict[str, dict[str, Any]],
-    alias: str,
-    expected_owner: str,
-    filename: str,
-    version: str,
-    failures: list[str],
-) -> str | None:
-    """Validate that an integer field selector exists and belongs to expected_owner."""
-    return _require_field_selector(
-        by_alias, alias, expected_owner, "I", filename, version, failures
-    )
 
 
 def _verify_anime_fade_edit_semantics(
@@ -702,10 +453,218 @@ def _verify_reorder_edit_semantics(
         )
 
 
+def _verify_morph_texture_remove_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify Morph Editor texture deletion edit (jp/live2d/cubism/ui/morphEditor/a/a)."""
+    cls_sel = by_alias.get(_MORPH_TEXTURE_REMOVE_CLASS_ALIAS)
+    if cls_sel is None:
+        failures.append(
+            f"{filename}: missing required selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} on {version}"
+        )
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    _require_field_selector(
+        by_alias,
+        _MORPH_TEXTURE_REMOVE_MANAGER_ALIAS,
+        owner,
+        f"L{_TEXTURE_MANAGER_OWNER};",
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS,
+        owner,
+        _TEXTURE_IMAGE_DESC,
+        filename,
+        version,
+        failures,
+    )
+    index_field = _require_int_field_selector(
+        by_alias, _MORPH_TEXTURE_REMOVE_INDEX_ALIAS, owner, filename, version, failures
+    )
+    if index_field is None:
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove semantic check failed on {version}: {error}"
+        )
+        return
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} missing redo() or undo()"
+        )
+        return
+    redo_getters, _, _, redo_invokes = _extract_getter_setter_field_bindings(redo_code, cp, owner)
+    _, undo_setters, _, undo_invokes = _extract_getter_setter_field_bindings(undo_code, cp, owner)
+    get_no_ref = (_TEXTURE_MANAGER_OWNER, "getTextureImageNo", f"({_TEXTURE_IMAGE_DESC})I")
+    delete_ref = (_TEXTURE_MANAGER_OWNER, "deleteTextureImage", f"({_TEXTURE_IMAGE_DESC})Z")
+    insert_ref = (_TEXTURE_MANAGER_OWNER, "insertTextureImage", f"({_TEXTURE_IMAGE_DESC}I)I")
+    if index_field not in redo_getters.get(get_no_ref, set()):
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not store "
+            f"TextureManager.getTextureImageNo() into {_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} "
+            f"(field {index_field!r})"
+        )
+    if delete_ref not in redo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not call "
+            "TextureManager.deleteTextureImage(TextureImage)"
+        )
+    if insert_ref in redo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() unexpectedly calls "
+            "TextureManager.insertTextureImage"
+        )
+    if insert_ref not in undo_setters.get(index_field, set()):
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() does not pass "
+            f"{_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} (field {index_field!r}) to "
+            "TextureManager.insertTextureImage(TextureImage, int)"
+        )
+    if delete_ref in undo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() unexpectedly calls "
+            "TextureManager.deleteTextureImage"
+        )
+
+
+def _verify_point_shape_add_remove_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify point-shape add/remove dual-mode edit (jp/live2d/cubism/view/event/aj$a)."""
+    cls_sel = by_alias.get(_AJ_A_CLASS_ALIAS)
+    if cls_sel is None:
+        failures.append(f"{filename}: missing required selector {_AJ_A_CLASS_ALIAS!r} on {version}")
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {_AJ_A_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    _require_field_selector(
+        by_alias,
+        _AJ_A_TARGET_FILL_ALIAS,
+        owner,
+        f"L{_POINT_SHAPE_FILL_OWNER};",
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_TARGET_POINT_ALIAS,
+        owner,
+        _POINT_SHAPE_FILL_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_ANCHOR_ALIAS,
+        owner,
+        _POINT_SHAPE_FILL_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_COORD_ALIAS,
+        owner,
+        _TYPE_EDITOR_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    add_flag_field = _require_field_selector(
+        by_alias,
+        _AJ_A_ADD_FLAG_ALIAS,
+        owner,
+        "Z",
+        filename,
+        version,
+        failures,
+    )
+    if add_flag_field is None:
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(f"{filename}: legacy-ui.aj$a semantic check failed on {version}: {error}")
+        return
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} missing redo() or undo()"
+        )
+        return
+    insert_point_ref = (_POINT_SHAPE_FILL_OWNER, "insertNewPoint", _POINT_SHAPE_INSERT_DESC)
+    delete_points_ref = (_POINT_SHAPE_FILL_OWNER, "deletePoints", _POINT_SHAPE_DELETE_DESC)
+
+    redo_branches = _extract_flag_branch_invokes(redo_code, cp, owner, add_flag_field, methods)
+    if redo_branches is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() does not branch on "
+            f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+        )
+    else:
+        redo_true, redo_false = redo_branches
+        if insert_point_ref not in redo_true or delete_points_ref in redo_true:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() true-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+            )
+        if delete_points_ref not in redo_false or insert_point_ref in redo_false:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() false-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+            )
+
+    undo_branches = _extract_flag_branch_invokes(undo_code, cp, owner, add_flag_field, methods)
+    if undo_branches is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() does not branch on "
+            f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+        )
+    else:
+        undo_true, undo_false = undo_branches
+        if delete_points_ref not in undo_true or insert_point_ref in undo_true:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() true-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+            )
+        if insert_point_ref not in undo_false or delete_points_ref in undo_false:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() false-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+            )
+
+
 def verify_editor_swing_history_undo_semantics(
     filename: str, version: str, jar_index: Any, selectors: list[dict[str, Any]]
 ) -> list[str]:
-    """Verify movie-track, anime fade, and Swing reorder undo bytecode matches selectors."""
+    """Verify movie-track, anime fade, reorder, morph texture, and point-shape undo bytecode."""
     by_alias: dict[str, dict[str, Any]] = {
         alias: sel
         for sel in selectors
@@ -803,6 +762,8 @@ def verify_editor_swing_history_undo_semantics(
         _verify_reorder_edit_semantics(
             filename, version, jar_index, by_alias, failures, reorder_spec
         )
+    _verify_morph_texture_remove_semantics(filename, version, jar_index, by_alias, failures)
+    _verify_point_shape_add_remove_semantics(filename, version, jar_index, by_alias, failures)
 
     verify_legacy_ui_undo_semantics(
         LegacyUiVerificationContext(
