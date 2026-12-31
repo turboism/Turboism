@@ -95,6 +95,64 @@ class GifFrameEncoderTest {
     }
 
     @Test
+    void optimizationOffSameDimensionsTakesPassThroughCopyWithoutReencoding() throws Exception {
+        final Path raw = temporary.resolve("raw-passthrough.gif");
+        final Path output = temporary.resolve("output-passthrough.gif");
+        writeRecording(raw, 4, 25, false);
+        // Append a harmless trailing marker after the GIF trailer (0x3B): a re-encoding pass would
+        // strip it, whereas a direct pass-through copy preserves the file byte-for-byte.
+        final byte[] original = Files.readAllBytes(raw);
+        final byte[] withMarker = java.util.Arrays.copyOf(original, original.length + 4);
+        withMarker[original.length] = 'T';
+        withMarker[original.length + 1] = 'R';
+        withMarker[original.length + 2] = 'B';
+        withMarker[original.length + 3] = 'O';
+        Files.write(raw, withMarker);
+
+        GifFrameEncoder.optimize("missing-gifsicle", raw, output, Long.MAX_VALUE, 160, 100, 4);
+
+        assertArrayEquals(withMarker, Files.readAllBytes(output), "same-size unoptimized export must copy as-is");
+    }
+
+    @Test
+    void optimizationOffDifferentDimensionsRescalesAndPreservesTiming() throws Exception {
+        final Path raw = temporary.resolve("raw-rescale.gif");
+        final Path output = temporary.resolve("output-rescale.gif");
+        writeRecording(raw, 6, 30, false);
+
+        GifFrameEncoder.optimize("missing-gifsicle", raw, output, Long.MAX_VALUE, 80, 50, 6);
+
+        assertGif(output, 6, 20, 80, 50);
+    }
+
+    @Test
+    void cachedMetadataPreservesConstantDelayTimingAndLoopOnlyOnFirstFrame() throws Exception {
+        final Path raw = temporary.resolve("constant-fps.gif");
+        writeRecording(raw, 10, 25, false);
+        assertGif(raw, 10, 40, 160, 100);
+        try (var input = ImageIO.createImageInputStream(raw.toFile())) {
+            final var reader = ImageIO.getImageReadersByFormatName("gif").next();
+            try {
+                reader.setInput(input);
+                final var firstRoot =
+                        (IIOMetadataNode) reader.getImageMetadata(0).getAsTree("javax_imageio_gif_image_1.0");
+                assertEquals(
+                        1,
+                        firstRoot.getElementsByTagName("ApplicationExtension").getLength(),
+                        "frame 0 carries NETSCAPE loop extension");
+                final var secondRoot =
+                        (IIOMetadataNode) reader.getImageMetadata(1).getAsTree("javax_imageio_gif_image_1.0");
+                assertEquals(
+                        0,
+                        secondRoot.getElementsByTagName("ApplicationExtension").getLength(),
+                        "subsequent frames must not duplicate NETSCAPE loop extension");
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    @Test
     void interruptionStopsOptimizationBeforeStartingAnotherProcess() throws Exception {
         Thread.currentThread().interrupt();
         try {

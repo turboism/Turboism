@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
-import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;

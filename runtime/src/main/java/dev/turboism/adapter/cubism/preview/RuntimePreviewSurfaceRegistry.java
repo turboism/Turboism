@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
@@ -25,14 +26,17 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -66,9 +70,11 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     private final Object lock = new Object();
     private final List<Entry> entries = new ArrayList<>();
     private final List<FocusListenerBinding> focusListenerBindings = new ArrayList<>();
+    private final Map<String, CaptureSession> activeCaptures = new HashMap<>();
     private final ExecutorService readback =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-preview-readback"));
     private final Predicate<JComponent> focusProbe;
+    private final CaptureSessionFactory captureFactory;
     /**
      * The preview that held focus last, or {@code null} while none did. A focus change keeps
      * resolving it while it stays on screen, so clicking another window never withdraws a strip.
@@ -94,7 +100,25 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      *     replace the host window probe so the focus rule stays exercisable without a live host
      */
     RuntimePreviewSurfaceRegistry(final Predicate<JComponent> focusProbe) {
+        this(focusProbe, new CaptureSessionFactory() {
+            @Override
+            public CaptureSession open(final Object panel, final Object wrapper, final Object drawable)
+                    throws Exception {
+                return new PreviewFramebufferCapture(wrapper, drawable, true);
+            }
+
+            @Override
+            public CaptureSession open(
+                    final Object panel, final Object wrapper, final Object drawable, final boolean includeAlpha)
+                    throws Exception {
+                return new PreviewFramebufferCapture(wrapper, drawable, includeAlpha);
+            }
+        });
+    }
+
+    RuntimePreviewSurfaceRegistry(final Predicate<JComponent> focusProbe, final CaptureSessionFactory captureFactory) {
         this.focusProbe = Objects.requireNonNull(focusProbe, "focusProbe");
+        this.captureFactory = Objects.requireNonNull(captureFactory, "captureFactory");
     }
 
     /**
@@ -215,8 +239,8 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     /**
-     * Reads one frame of {@code surface} on the registry's readback thread using default capture
-     * options.
+     * Reads one PNG-encoded frame of {@code surface} on the registry's readback thread using
+     * default capture options.
      *
      * @param surface the surface to read, never {@code null}
      * @return a stage completing with the frame, or failing when the surface went away
@@ -251,6 +275,35 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             });
         } catch (RejectedExecutionException fenced) {
             // close() shut the readback thread down between the check and the submission.
+            result.completeExceptionally(new PreviewFrameSourceClosedException());
+        }
+        return result;
+    }
+
+    /**
+     * Reads one raw uncompressed frame of {@code surface} on the registry's readback thread,
+     * reusing the surface's GL readback buffer across frames.
+     *
+     * @param surface the surface to read, never {@code null}
+     * @return a stage completing with the raw pixel frame, or failing when the surface went away
+     */
+    public CompletionStage<PreviewRawFrame> captureRaw(final Surface surface) {
+        Objects.requireNonNull(surface, "surface");
+        final CompletableFuture<PreviewRawFrame> result = new CompletableFuture<>();
+        if (isClosed()) {
+            result.completeExceptionally(new PreviewFrameSourceClosedException());
+            return result;
+        }
+        try {
+            readback.execute(() -> {
+                try {
+                    result.complete(readRawFrame(surface));
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    result.completeExceptionally(failure);
+                }
+            });
+        } catch (RejectedExecutionException fenced) {
             result.completeExceptionally(new PreviewFrameSourceClosedException());
         }
         return result;
@@ -322,7 +375,20 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             publishFocusEvent(Optional.empty());
         }
         focusRegistrations.forEach(Registration::close);
-        readback.shutdownNow();
+        try {
+            readback.execute(this::disposeAllCapturesOnReadback);
+        } catch (RejectedExecutionException ignored) {
+            // Already shutting down.
+        }
+        readback.shutdown();
+        try {
+            if (!readback.awaitTermination(2, TimeUnit.SECONDS)) {
+                readback.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            readback.shutdownNow();
+        }
     }
 
     private boolean isClosed() {
@@ -387,6 +453,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     private void installLifecycleObserversOnEdt(final JComponent surface) {
+        final String surfaceId = surfaceIdOf(surface);
         final AtomicReference<WeakReference<Window>> boundWindow = new AtomicReference<>(new WeakReference<>(null));
         final WindowAdapter windowListener = new WindowAdapter() {
             @Override
@@ -401,11 +468,13 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
             @Override
             public void windowClosed(final WindowEvent event) {
+                disposeSurfaceCaptureAsync(surfaceId);
                 evaluateFocusChangeOnEdt();
             }
 
             @Override
             public void windowClosing(final WindowEvent event) {
+                disposeSurfaceCaptureAsync(surfaceId);
                 evaluateFocusChangeOnEdt();
             }
         };
@@ -423,11 +492,16 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             if (current != null) {
                 current.addWindowFocusListener(windowListener);
                 current.addWindowListener(windowListener);
+            } else if (!surface.isDisplayable()) {
+                disposeSurfaceCaptureAsync(surfaceId);
             }
         };
         rebindWindow.run();
         surface.addHierarchyListener(event -> {
             final long flags = event.getChangeFlags();
+            if ((flags & HierarchyEvent.DISPLAYABILITY_CHANGED) != 0L && !surface.isDisplayable()) {
+                disposeSurfaceCaptureAsync(surfaceId);
+            }
             if ((flags
                             & (HierarchyEvent.DISPLAYABILITY_CHANGED
                                     | HierarchyEvent.SHOWING_CHANGED
@@ -504,6 +578,16 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         }
 
         @Override
+        public CompletionStage<PreviewRawFrame> captureRaw() {
+            if (isClosed() || !surface.component().isDisplayable()) {
+                final CompletableFuture<PreviewRawFrame> fenced = new CompletableFuture<>();
+                fenced.completeExceptionally(new PreviewFrameSourceClosedException());
+                return fenced;
+            }
+            return RuntimePreviewSurfaceRegistry.this.captureRaw(surface);
+        }
+
+        @Override
         public Registration attachControls(
                 final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
             if (isClosed()) throw new PreviewFrameSourceClosedException();
@@ -572,15 +656,128 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     private PreviewFrame readFrame(final Surface surface, final PreviewCaptureOptions options) throws Exception {
-        if (isClosed() || !surface.component().isDisplayable()) throw new PreviewFrameSourceClosedException();
-        // The capture object owns one readback buffer and is disposed with the frame, so a retired
-        // OpenGL context is never reused by the next capture.
-        try (PreviewFramebufferCapture capture =
-                new PreviewFramebufferCapture(surface.panel(), options.includeAlpha())) {
-            final BufferedImage image = capture.capture();
-            final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
-            if (!ImageIO.write(image, "png", encoded)) throw new IllegalStateException("PNG encoder unavailable");
-            return new PreviewFrame(image.getWidth(), image.getHeight(), encoded.toByteArray());
+        final BufferedImage image = readBufferedImage(surface, options.includeAlpha());
+        final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", encoded)) throw new IllegalStateException("PNG encoder unavailable");
+        return new PreviewFrame(image.getWidth(), image.getHeight(), encoded.toByteArray());
+    }
+
+    private PreviewRawFrame readRawFrame(final Surface surface) throws Exception {
+        if (isClosed() || !surface.component().isDisplayable()) {
+            disposeCaptureOnReadback(surface.surfaceId());
+            throw new PreviewFrameSourceClosedException();
+        }
+        final CaptureSession session = acquireCaptureOnReadback(surface, true);
+        try {
+            return session.captureRaw();
+        } catch (Throwable failure) {
+            disposeCaptureOnReadback(surface.surfaceId());
+            FatalErrors.rethrowIfFatal(failure);
+            throw failure;
+        }
+    }
+
+    private BufferedImage readBufferedImage(final Surface surface, final boolean includeAlpha) throws Exception {
+        if (isClosed() || !surface.component().isDisplayable()) {
+            disposeCaptureOnReadback(surface.surfaceId());
+            throw new PreviewFrameSourceClosedException();
+        }
+        final CaptureSession session = acquireCaptureOnReadback(surface, includeAlpha);
+        try {
+            return session.capture();
+        } catch (Throwable failure) {
+            disposeCaptureOnReadback(surface.surfaceId());
+            FatalErrors.rethrowIfFatal(failure);
+            throw failure;
+        }
+    }
+
+    private CaptureSession acquireCaptureOnReadback(final Surface surface, final boolean includeAlpha)
+            throws Exception {
+        final Object wrapper = PreviewFramebufferCapture.resolveViewPanel(surface.panel());
+        final Object drawable = PreviewFramebufferCapture.resolveDrawable(wrapper);
+        final String surfaceId = surface.surfaceId();
+        CaptureSession session = activeCaptures.get(surfaceId);
+        if (session != null && (session.drawable() != drawable || session.includesAlpha() != includeAlpha)) {
+            activeCaptures.remove(surfaceId);
+            closeCaptureQuietly(session);
+            session = null;
+        }
+        if (session == null) {
+            session = captureFactory.open(surface.panel(), wrapper, drawable, includeAlpha);
+            activeCaptures.put(surfaceId, session);
+        }
+        return session;
+    }
+
+    private void disposeSurfaceCaptureAsync(final String surfaceId) {
+        if (isClosed()) {
+            return;
+        }
+        try {
+            readback.execute(() -> disposeCaptureOnReadback(surfaceId));
+        } catch (RejectedExecutionException ignored) {
+            // Registry closed concurrently; close() drains all active captures.
+        }
+    }
+
+    private void disposeCaptureOnReadback(final String surfaceId) {
+        final CaptureSession stale = activeCaptures.remove(surfaceId);
+        if (stale != null) {
+            closeCaptureQuietly(stale);
+        }
+    }
+
+    private void disposeAllCapturesOnReadback() {
+        if (activeCaptures.isEmpty()) {
+            return;
+        }
+        final List<CaptureSession> sessions = new ArrayList<>(activeCaptures.values());
+        activeCaptures.clear();
+        for (CaptureSession session : sessions) {
+            closeCaptureQuietly(session);
+        }
+    }
+
+    private static void closeCaptureQuietly(final CaptureSession session) {
+        try {
+            session.close();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                    "preview-capture", "Preview framebuffer reader disposal failed", failure);
+        }
+    }
+
+    private static String surfaceIdOf(final JComponent component) {
+        return "cubism.preview." + Integer.toHexString(System.identityHashCode(component));
+    }
+
+    /** Reusable GL framebuffer capture session bound to one preview surface and drawable. */
+    interface CaptureSession extends AutoCloseable {
+        Object drawable();
+
+        default boolean includesAlpha() {
+            return true;
+        }
+
+        BufferedImage capture() throws Exception;
+
+        PreviewRawFrame captureRaw() throws Exception;
+
+        @Override
+        void close() throws Exception;
+    }
+
+    /** Factory creating one {@link CaptureSession} for a preview panel's current drawable. */
+    @FunctionalInterface
+    interface CaptureSessionFactory {
+        CaptureSession open(Object panel, Object wrapper, Object drawable) throws Exception;
+
+        default CaptureSession open(
+                final Object panel, final Object wrapper, final Object drawable, final boolean includeAlpha)
+                throws Exception {
+            return open(panel, wrapper, drawable);
         }
     }
 
@@ -618,8 +815,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             final Object host = panel.get();
             final JComponent component = view.get();
             if (host == null || component == null) return null;
-            return new Surface(
-                    "cubism.preview." + Integer.toHexString(System.identityHashCode(component)), host, component);
+            return new Surface(surfaceIdOf(component), host, component);
         }
     }
 

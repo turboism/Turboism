@@ -367,7 +367,7 @@
     "maxFileLines": 1000,
     "lineCountGuidance": "extract pure Gradle logic into buildSrc helpers instead of growing monolithic build scripts",
     "legacyFileLimits": {
-      "module-boundaries.gradle.kts": 1673
+      "module-boundaries.gradle.kts": 1669
     }
   } ],
   "runtimeTopPackages": {
@@ -375,11 +375,11 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1076,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1046,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1036,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1059,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1393,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1368,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1283,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -390,16 +390,16 @@
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1410,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1741,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
-        "cubism/editor/model/NativeModelTemplateBridge.java": 1449,
+        "cubism/editor/model/NativeModelTemplateBridge.java": 1443,
         "cubism/editor/model/NativeModelTemplateResolver.java": 1099,
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
-        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
+        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1134,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
-        "cubism/editor/ow/NativeMotionSyncBridge.java": 1365,
+        "cubism/editor/ow/NativeMotionSyncBridge.java": 1342,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
@@ -408,11 +408,11 @@
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
-        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1579,
+        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1587,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1581,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1018,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
@@ -432,7 +432,7 @@
         "cubism/optimization/FastPngEncoder.java": 1388,
         "cubism/optimization/RuntimeExportScope.java": 1041,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
-        "cubism/optimization/animation/AnimationMethodEmitters.java": 1146,
+        "cubism/optimization/animation/AnimationMethodEmitters.java": 1139,
         "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1227,
         "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1446,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
@@ -458,7 +458,7 @@
         "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1566,
         "cubism/optimization/modelopen/ImageDecodeBridge.java": 1285,
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
-        "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1267,
+        "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1156,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1801,
         "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1220,
         "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1077,
@@ -483,7 +483,7 @@
         "cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java": 1390,
         "cubism/physics/PhysicsEditorCoordinator.java": 1517,
         "cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter.java": 1160,
-        "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1167,
+        "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1810,
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1420,
@@ -656,12 +656,7 @@
     ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
-    ":plugins:history-panel": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/historypanel/service/HistoryPanelService.java": 1273
-      }
-    },
+    ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
     ":plugins:mcp": {
       "maxFileLines": 1000,
@@ -750,6 +745,7 @@
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,
+    ":plugins:shared:digest-utils": 1000,
     ":plugins:shared:io-utils": 1000,
     ":plugins:shared:psd": 1000,
     ":plugins:shared:settings-binding": 1000

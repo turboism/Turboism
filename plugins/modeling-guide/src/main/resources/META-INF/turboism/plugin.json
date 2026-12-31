@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.modeling-guide",
   "name": "Modeling Guide",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Adds free-angle native modeling guides with persisted angles and a modeling-strip direction constraint for object movement.",
   "entrypoints": [ "dev.turboism.plugin.modelingguide.ModelingGuidePlugin" ],
   "turboismApi": "[0.70.17,)",

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
@@ -496,7 +497,7 @@ class PhysicsGifRecorderPluginTest {
                 controller.close();
             }
         } finally {
-            FrameStagingDirectory.cleanupDirectory(tempRoot, NoopPluginLogger.INSTANCE);
+            PluginRecursiveDeletes.deleteQuietly(tempRoot);
         }
     }
 

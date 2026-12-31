@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -126,9 +128,14 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
         }
     }
 
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
+    }
+
     private void runHumanRecord(final String hostVersion, final String modelId, final String path) {
         try {
-            Thread.sleep(WARMUP_MILLIS);
+            awaitDelayMillis(WARMUP_MILLIS);
             final long seconds = Long.parseLong(System.getProperty("turboism.validation.recordSeconds", "30"));
             new CanvasWheelWorkload(System.getProperty("turboism.validation.fixtureName"), stateDir)
                     .record(java.nio.file.Path.of(path), seconds);
@@ -161,7 +168,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
 
     private void runWheelBenchmark(final String hostVersion, final String modelId, final String mode) {
         try {
-            Thread.sleep(WARMUP_MILLIS);
+            awaitDelayMillis(WARMUP_MILLIS);
             final String interaction = System.getProperty("turboism.validation.nativeInteraction", "");
             if (interaction.isEmpty()) {
                 new CanvasWheelWorkload(System.getProperty("turboism.validation.fixtureName"), stateDir)
@@ -246,7 +253,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
                 // host or document not ready yet; keep polling
             }
             try {
-                Thread.sleep(SETTLE_STEP_MILLIS);
+                awaitDelayMillis(SETTLE_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return Optional.empty();
@@ -288,7 +295,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
         try {
             // Identical warm-up and observation lengths for OFF, PROBE and ON.
             // Work-count-dependent termination would compare different workloads.
-            Thread.sleep(WARMUP_MILLIS);
+            awaitDelayMillis(WARMUP_MILLIS);
             if (Boolean.getBoolean("turboism.validation.modelUpdateUiInventory")) {
                 inventoryFixtureWindow();
             }
@@ -306,7 +313,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
             try {
                 final long windowNanos = Duration.ofMillis(SAMPLE_WINDOW_MILLIS).toNanos();
                 while (System.nanoTime() - started < windowNanos) {
-                    Thread.sleep(Math.min(250L, SAMPLE_WINDOW_MILLIS));
+                    awaitDelayMillis(Math.min(250L, SAMPLE_WINDOW_MILLIS));
                 }
                 last = statsSnapshot();
                 windowEndStats = last;
@@ -326,7 +333,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
                 final long skippedBefore = number(last, "skipped");
                 final long fullBefore = number(last, "full");
                 System.setProperty(ENABLE_PROPERTY, "false");
-                Thread.sleep(DISABLE_OBSERVE_MILLIS);
+                awaitDelayMillis(DISABLE_OBSERVE_MILLIS);
                 System.setProperty(ENABLE_PROPERTY, "true");
                 final Map<String, Long> after = statsSnapshot();
                 if (after != null && number(after, "skipped") == skippedBefore && number(after, "full") > fullBefore) {
@@ -671,7 +678,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
         logger.info("MODEL_UPDATE_SKIP_RESULT_FILE status=" + (pass ? "PASS" : "FAIL") + " mode=" + mode + " outcome="
                 + outcome);
         try {
-            Thread.sleep(PASS_SETTLE_MILLIS);
+            awaitDelayMillis(PASS_SETTLE_MILLIS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

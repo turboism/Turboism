@@ -245,6 +245,7 @@ def _validate_python_ast_rules_document(data: object, source_path: Path) -> None
         "namespaceReflectionBuiltins",
         "allowedPep263Encodings",
         "sensitiveDunderAttrs",
+        "sensitiveFrameAttrs",
         "extraSensitiveBuiltins",
         "osWriteAttrs",
         "osReadAttrs",

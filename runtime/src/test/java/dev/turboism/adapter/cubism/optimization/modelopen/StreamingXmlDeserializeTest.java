@@ -712,6 +712,410 @@ final class StreamingXmlDeserializeTest {
                 "Malformed deferred float-array drained inside assignProperty must fail closed to UNHANDLED");
     }
 
+    @Test
+    void skipsDrainForInterleavedOrdinarySettersAndDispatchesSmallerBatchesEarly() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        final Object propLabel = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(propLabel, OrdinarySetterNode.class.getDeclaredMethod("setLabel", String.class));
+        env.registerClassKotlinProperty("OrdinarySetterNode.label", propLabel, true);
+
+        final Object propCount = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(propCount, OrdinarySetterNode.class.getDeclaredMethod("setCount", int.class));
+        env.registerClassKotlinProperty("OrdinarySetterNode.count", propCount, true);
+
+        final Object propEnabled = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(propEnabled, OrdinarySetterNode.class.getDeclaredMethod("setEnabled", boolean.class));
+        env.registerClassKotlinProperty("OrdinarySetterNode.enabled", propEnabled, true);
+
+        final Object propMode = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(propMode, OrdinarySetterNode.class.getDeclaredMethod("setMode", SampleMode.class));
+        env.registerClassKotlinProperty("OrdinarySetterNode.mode", propMode, true);
+
+        final int arrayCount = 18;
+        final int floatsPerArray = 128;
+        final StringBuilder xml = new StringBuilder();
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<?import ")
+                .append(ScopedInterleavedRoot.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(OrdinarySetterNode.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(CustomPayload.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(SampleMode.class.getName())
+                .append("?>\n")
+                .append("<root>\n")
+                .append("  <shared/>\n")
+                .append("  <main>\n")
+                .append("    <ScopedInterleavedRoot>\n")
+                .append("      <array_list xs.n=\"items\" count=\"")
+                .append(arrayCount + 2)
+                .append("\">\n");
+        for (int i = 0; i < arrayCount; i++) {
+            xml.append("        <float-array count=\"")
+                    .append(floatsPerArray)
+                    .append("\">")
+                    .append(buildFloatSequence(floatsPerArray, (i + 1) * 10.0f))
+                    .append("</float-array>\n");
+            if (i == 5) {
+                xml.append("        <OrdinarySetterNode>\n")
+                        .append("          <s xs.n=\"label\">interleaved-label</s>\n")
+                        .append("          <i xs.n=\"count\">42</i>\n")
+                        .append("          <b xs.n=\"enabled\">true</b>\n")
+                        .append("          <SampleMode xs.n=\"mode\" v=\"BETA\"/>\n")
+                        .append("        </OrdinarySetterNode>\n");
+            } else if (i == 12) {
+                xml.append("        <CustomPayload attr=\"no-ref\">\n")
+                        .append("          <nested k=\"k\">v</nested>\n")
+                        .append("        </CustomPayload>\n");
+            }
+        }
+        xml.append("      </array_list>\n")
+                .append("    </ScopedInterleavedRoot>\n")
+                .append("  </main>\n")
+                .append("</root>");
+
+        final Object xmlReader =
+                binding.newXmlReader.invokeExact(env.newArchiveReader(), new HashMap<String, Object>());
+        final StreamingXmlDeserializeBridge.FloatBatchTelemetry telemetry =
+                new StreamingXmlDeserializeBridge.FloatBatchTelemetry();
+        final Object raw = StreamingXmlDeserializeBridge.deserializeWithReader(
+                xml.toString().getBytes(StandardCharsets.UTF_8), xmlReader, binding, -1, telemetry);
+
+        assertTrue(raw instanceof ScopedInterleavedRoot, "Expected ScopedInterleavedRoot, got: " + raw);
+        final ScopedInterleavedRoot root = (ScopedInterleavedRoot) raw;
+        assertEquals(arrayCount + 2, root.items.size());
+
+        if (Runtime.getRuntime().availableProcessors() >= 2) {
+            assertTrue(
+                    telemetry.batchesSubmitted >= 1,
+                    "Lowered thresholds (16 arrays / 2048 floats) must dispatch at least one batch early");
+            assertTrue(telemetry.maxBatchSequence >= 2, "Expected at least two distinct batch sequences");
+            assertEquals(
+                    0,
+                    telemetry.scopedAwaitCalls,
+                    "Interleaved ordinary setters and ref-free local JDOM must not trigger any scoped drain");
+            assertTrue(
+                    telemetry.scopedAwaitSkipped >= 5,
+                    "Expected 4 ordinary setters + 1 local JDOM to skip draining, got: "
+                            + telemetry.scopedAwaitSkipped);
+            assertTrue(
+                    telemetry.finalDrainBatchesAwaited >= 1,
+                    "Submitted batches must remain unblocked until final drain");
+        }
+
+        int floatIdx = 0;
+        for (final Object item : root.items) {
+            if (item instanceof float[] arr) {
+                final float expectedStart = (floatIdx + 1) * 10.0f;
+                assertEquals(floatsPerArray, arr.length);
+                assertEquals(expectedStart, arr[0]);
+                assertEquals(expectedStart + (floatsPerArray - 1), arr[floatsPerArray - 1]);
+                floatIdx++;
+            } else if (item instanceof OrdinarySetterNode node) {
+                assertEquals("interleaved-label", node.label);
+                assertEquals(42, node.count);
+                assertTrue(node.enabled);
+                assertEquals(SampleMode.BETA, node.mode);
+                assertEquals(4, node.setterInvocationCount);
+            } else if (item instanceof CustomPayload payload) {
+                assertEquals("no-ref", payload.attrValue);
+                assertEquals("k:v", payload.nestedSummary);
+            }
+        }
+        assertEquals(arrayCount, floatIdx);
+    }
+
+    @Test
+    void awaitsScopedDependencyForTaintedTargetNestedContainersAndTailOnlyBatch() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        final Object propTrigger = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(
+                propTrigger, TaintedTargetSetterNode.class.getDeclaredMethod("setTriggerLabel", String.class));
+        env.registerClassKotlinProperty("TaintedTargetSetterNode.triggerLabel", propTrigger, true);
+
+        final Object propNested = env.newKotlinMutablePropertyProxy(null);
+        env.registerKotlinSetter(
+                propNested, NestedContainerSetterNode.class.getDeclaredMethod("setNestedSet", Object.class));
+        env.registerClassKotlinProperty("NestedContainerSetterNode.nestedSet", propNested, true);
+
+        final int backgroundArrays = 18;
+        final int floatsPerArray = 128;
+        final StringBuilder xml = new StringBuilder();
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<?import ")
+                .append(ScopedTaintRoot.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(TaintedTargetSetterNode.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(NestedContainerSetterNode.class.getName())
+                .append("?>\n")
+                .append("<?import java.lang.Object?>\n")
+                .append("<root>\n")
+                .append("  <shared/>\n")
+                .append("  <main>\n")
+                .append("    <ScopedTaintRoot>\n")
+                .append("      <array_list xs.n=\"backgroundFloats\" count=\"")
+                .append(backgroundArrays)
+                .append("\">\n");
+        for (int i = 0; i < backgroundArrays; i++) {
+            xml.append("        <float-array count=\"")
+                    .append(floatsPerArray)
+                    .append("\">")
+                    .append(buildFloatSequence(floatsPerArray, (i + 1) * 5.0f))
+                    .append("</float-array>\n");
+        }
+        xml.append("      </array_list>\n")
+                // TaintedTargetSetterNode: direct-field float[] lands in tail batch, then setter reads it.
+                .append("      <TaintedTargetSetterNode xs.n=\"taintedTarget\">\n")
+                .append("        <float-array xs.n=\"directFloats\" count=\"")
+                .append(floatsPerArray)
+                .append("\">")
+                .append(buildFloatSequence(floatsPerArray, 700.25f))
+                .append("</float-array>\n")
+                .append("        <s xs.n=\"triggerLabel\">read-earlier-floats</s>\n")
+                .append("      </TaintedTargetSetterNode>\n")
+                // NestedContainerSetterNode: float[] nested inside Object[] -> ArrayList -> HashMap -> LinkedHashSet.
+                .append("      <NestedContainerSetterNode xs.n=\"nestedTarget\">\n")
+                .append("        <linked_set xs.n=\"nestedSet\" count=\"1\">\n")
+                .append("          <hash_map count=\"1\" keyType=\"string\">\n")
+                .append("            <array_list xs.n=\"bucket\" count=\"1\">\n")
+                .append("              <array count=\"1\" type=\"Object\">\n")
+                .append("                <float-array count=\"")
+                .append(floatsPerArray)
+                .append("\">")
+                .append(buildFloatSequence(floatsPerArray, 900.5f))
+                .append("</float-array>\n")
+                .append("              </array>\n")
+                .append("            </array_list>\n")
+                .append("          </hash_map>\n")
+                .append("        </linked_set>\n")
+                .append("      </NestedContainerSetterNode>\n")
+                .append("    </ScopedTaintRoot>\n")
+                .append("  </main>\n")
+                .append("</root>");
+
+        final Object xmlReader =
+                binding.newXmlReader.invokeExact(env.newArchiveReader(), new HashMap<String, Object>());
+        final StreamingXmlDeserializeBridge.FloatBatchTelemetry telemetry =
+                new StreamingXmlDeserializeBridge.FloatBatchTelemetry();
+        final Object raw = StreamingXmlDeserializeBridge.deserializeWithReader(
+                xml.toString().getBytes(StandardCharsets.UTF_8), xmlReader, binding, -1, telemetry);
+
+        assertTrue(raw instanceof ScopedTaintRoot, "Expected ScopedTaintRoot, got: " + raw);
+        final ScopedTaintRoot root = (ScopedTaintRoot) raw;
+
+        assertNotNull(root.taintedTarget);
+        assertEquals("read-earlier-floats", root.taintedTarget.triggerLabel);
+        assertEquals(700.25f, root.taintedTarget.observedEarlierFirst);
+        assertEquals(700.25f + (floatsPerArray - 1), root.taintedTarget.observedEarlierLast);
+
+        assertNotNull(root.nestedTarget);
+        assertEquals(900.5f, root.nestedTarget.observedNestedFirst);
+        assertEquals(900.5f + (floatsPerArray - 1), root.nestedTarget.observedNestedLast);
+
+        if (Runtime.getRuntime().availableProcessors() >= 2) {
+            assertTrue(telemetry.batchesSubmitted >= 1, "Background arrays must submit at least one batch");
+            assertEquals(
+                    2,
+                    telemetry.scopedAwaitCalls,
+                    "Expected exactly two scoped awaits (tainted target + nested container)");
+            assertEquals(
+                    2,
+                    telemetry.inlineTailRuns,
+                    "On-demand awaits hitting pending tail batches should execute only those tail batches inline");
+            assertTrue(
+                    telemetry.finalDrainBatchesAwaited >= 1,
+                    "Earlier submitted background batch must not be blocked by tail-batch on-demand awaits");
+        }
+    }
+
+    @Test
+    void localJdomWithXsRefAwaitsSharedFloatWithoutBlockingUnrelatedMainBatches() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        final int floatsPerArray = 128;
+        final int mainArrays = 18;
+        final StringBuilder xml = new StringBuilder();
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<?import ")
+                .append(ScopedLocalJdomRoot.class.getName())
+                .append("?>\n")
+                .append("<?import ")
+                .append(CustomPayload.class.getName())
+                .append("?>\n")
+                .append("<?import com.live2d.test.XsRefLocalJdomNode?>\n")
+                .append("<root>\n")
+                .append("  <shared>\n")
+                .append("    <float-array xs.id=\"sfRef\" count=\"")
+                .append(floatsPerArray)
+                .append("\">")
+                .append(buildFloatSequence(floatsPerArray, 333.5f))
+                .append("</float-array>\n")
+                .append("  </shared>\n")
+                .append("  <main>\n")
+                .append("    <ScopedLocalJdomRoot>\n")
+                .append("      <XsRefLocalJdomNode xs.n=\"xsRefNode\">\n")
+                .append("        <float-array xs.ref=\"sfRef\"/>\n")
+                .append("      </XsRefLocalJdomNode>\n")
+                .append("      <array_list xs.n=\"mainFloats\" count=\"")
+                .append(mainArrays)
+                .append("\">\n");
+        for (int i = 0; i < mainArrays; i++) {
+            xml.append("        <float-array count=\"")
+                    .append(floatsPerArray)
+                    .append("\">")
+                    .append(buildFloatSequence(floatsPerArray, (i + 1) * 2.0f))
+                    .append("</float-array>\n");
+        }
+        xml.append("      </array_list>\n")
+                .append("      <CustomPayload xs.n=\"plainLocalJdom\" attr=\"after-main\">\n")
+                .append("        <nested k=\"p\">q</nested>\n")
+                .append("      </CustomPayload>\n")
+                .append("    </ScopedLocalJdomRoot>\n")
+                .append("  </main>\n")
+                .append("</root>");
+
+        final Object xmlReader =
+                binding.newXmlReader.invokeExact(env.newArchiveReader(), new HashMap<String, Object>());
+        final StreamingXmlDeserializeBridge.FloatBatchTelemetry telemetry =
+                new StreamingXmlDeserializeBridge.FloatBatchTelemetry();
+        final Object raw = StreamingXmlDeserializeBridge.deserializeWithReader(
+                xml.toString().getBytes(StandardCharsets.UTF_8), xmlReader, binding, -1, telemetry);
+
+        assertTrue(raw instanceof ScopedLocalJdomRoot, "Expected ScopedLocalJdomRoot, got: " + raw);
+        final ScopedLocalJdomRoot root = (ScopedLocalJdomRoot) raw;
+        assertNotNull(root.xsRefNode);
+        assertEquals(333.5f, invokeFloatGetter(root.xsRefNode, "getObservedFirst"));
+        assertEquals(333.5f + (floatsPerArray - 1), invokeFloatGetter(root.xsRefNode, "getObservedLast"));
+        assertNotNull(root.plainLocalJdom);
+        assertEquals("after-main", root.plainLocalJdom.attrValue);
+        assertEquals("p:q", root.plainLocalJdom.nestedSummary);
+        assertEquals(mainArrays, root.mainFloats.size());
+
+        if (Runtime.getRuntime().availableProcessors() >= 2) {
+            assertEquals(1, telemetry.scopedAwaitCalls, "Only the xs.ref local JDOM should trigger a scoped await");
+            assertEquals(
+                    1,
+                    telemetry.scopedAwaitSkipped,
+                    "Subsequent local JDOM without pending shared refs must skip draining");
+            assertTrue(telemetry.batchesSubmitted >= 1);
+            assertTrue(
+                    telemetry.finalDrainBatchesAwaited >= 1,
+                    "Main-section submitted float batches must not be drained by ref-free local JDOM");
+        }
+    }
+
+    @Test
+    void cancelsRemainingBatchesOnMalformedPooledBatchOrInterruption() throws Throwable {
+        final SyntheticHostEnv env = new SyntheticHostEnv();
+        final StreamingXmlDeserializeBridge.HostBinding binding =
+                StreamingXmlDeserializeBridge.resolveHostBinding(env.loader);
+        assertTrue(binding.available, () -> "HostBinding failed: " + binding.resolutionFailure);
+
+        final int floatsPerArray = 128;
+        final StringBuilder malformedXml = new StringBuilder();
+        malformedXml
+                .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<?import ")
+                .append(ScopedInterleavedRoot.class.getName())
+                .append("?>\n")
+                .append("<root>\n")
+                .append("  <shared/>\n")
+                .append("  <main>\n")
+                .append("    <ScopedInterleavedRoot>\n")
+                .append("      <array_list xs.n=\"items\" count=\"20\">\n");
+        for (int i = 0; i < 19; i++) {
+            malformedXml
+                    .append("        <float-array count=\"")
+                    .append(floatsPerArray)
+                    .append("\">")
+                    .append(buildFloatSequence(floatsPerArray, 1.0f))
+                    .append("</float-array>\n");
+        }
+        malformedXml
+                .append("        <float-array count=\"")
+                .append(floatsPerArray)
+                .append("\">")
+                .append(buildFloatSequence(floatsPerArray - 1, 1.0f))
+                .append(" bad-token</float-array>\n")
+                .append("      </array_list>\n")
+                .append("    </ScopedInterleavedRoot>\n")
+                .append("  </main>\n")
+                .append("</root>");
+
+        assertSame(
+                StreamingXmlDeserializeBridge.UNHANDLED,
+                StreamingXmlDeserializeBridge.tryDeserialize(
+                        malformedXml.toString().getBytes(StandardCharsets.UTF_8),
+                        env.newArchiveReader(),
+                        new HashMap<>(),
+                        -1,
+                        false),
+                "Malformed deferred float batch must fail closed to UNHANDLED");
+
+        // Pre-interrupted calling thread awaiting a submitted batch must fail closed and restore interrupt status.
+        final StringBuilder validPooledXml = new StringBuilder();
+        validPooledXml
+                .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<?import ")
+                .append(ScopedInterleavedRoot.class.getName())
+                .append("?>\n")
+                .append("<root>\n")
+                .append("  <shared/>\n")
+                .append("  <main>\n")
+                .append("    <ScopedInterleavedRoot>\n")
+                .append("      <array_list xs.n=\"items\" count=\"20\">\n");
+        for (int i = 0; i < 20; i++) {
+            validPooledXml
+                    .append("        <float-array count=\"")
+                    .append(floatsPerArray)
+                    .append("\">")
+                    .append(buildFloatSequence(floatsPerArray, 2.0f))
+                    .append("</float-array>\n");
+        }
+        validPooledXml
+                .append("      </array_list>\n")
+                .append("    </ScopedInterleavedRoot>\n")
+                .append("  </main>\n")
+                .append("</root>");
+
+        if (Runtime.getRuntime().availableProcessors() >= 2) {
+            Thread.currentThread().interrupt();
+            try {
+                final Object result = StreamingXmlDeserializeBridge.tryDeserialize(
+                        validPooledXml.toString().getBytes(StandardCharsets.UTF_8),
+                        env.newArchiveReader(),
+                        new HashMap<>(),
+                        -1,
+                        false);
+                assertSame(
+                        StreamingXmlDeserializeBridge.UNHANDLED,
+                        result,
+                        "Interrupted parallel float await must fail closed to UNHANDLED");
+                assertTrue(Thread.currentThread().isInterrupted(), "Interrupt status must be restored");
+            } finally {
+                Thread.interrupted();
+            }
+        }
+    }
+
     private static String buildFloatSequence(final int count, final float start) {
         final StringBuilder sb = new StringBuilder(count * 8);
         for (int i = 0; i < count; i++) {
@@ -904,6 +1308,81 @@ final class StreamingXmlDeserializeTest {
             this.setterObservedLast = values[values.length - 1];
             this.kotlinSetterFloats = values;
         }
+    }
+
+    public static final class ScopedInterleavedRoot {
+        public ArrayList<Object> items;
+    }
+
+    public static final class OrdinarySetterNode {
+        public String label;
+        public int count;
+        public boolean enabled;
+        public SampleMode mode;
+        public int setterInvocationCount;
+
+        public void setLabel(final String value) {
+            this.label = value;
+            this.setterInvocationCount++;
+        }
+
+        public void setCount(final int value) {
+            this.count = value;
+            this.setterInvocationCount++;
+        }
+
+        public void setEnabled(final boolean value) {
+            this.enabled = value;
+            this.setterInvocationCount++;
+        }
+
+        public void setMode(final SampleMode value) {
+            this.mode = value;
+            this.setterInvocationCount++;
+        }
+    }
+
+    public static final class ScopedTaintRoot {
+        public ArrayList<Object> backgroundFloats;
+        public TaintedTargetSetterNode taintedTarget;
+        public NestedContainerSetterNode nestedTarget;
+    }
+
+    public static final class TaintedTargetSetterNode {
+        public float[] directFloats;
+        public String triggerLabel;
+        public float observedEarlierFirst;
+        public float observedEarlierLast;
+
+        public void setTriggerLabel(final String value) {
+            this.triggerLabel = value;
+            this.observedEarlierFirst = this.directFloats[0];
+            this.observedEarlierLast = this.directFloats[this.directFloats.length - 1];
+        }
+    }
+
+    public static final class NestedContainerSetterNode {
+        public Object nestedSet;
+        public float observedNestedFirst;
+        public float observedNestedLast;
+
+        @SuppressWarnings("unchecked")
+        public void setNestedSet(final Object value) {
+            this.nestedSet = value;
+            final LinkedHashSet<Object> set = (LinkedHashSet<Object>) value;
+            final Map<Object, Object> map = (Map<Object, Object>) set.iterator().next();
+            final List<Object> list = (List<Object>) map.get("bucket");
+            final Object[] array = (Object[]) list.get(0);
+            final float[] floats = (float[]) array[0];
+            this.observedNestedFirst = floats[0];
+            this.observedNestedLast = floats[floats.length - 1];
+        }
+    }
+
+    public static final class ScopedLocalJdomRoot {
+        public Object xsRefNode;
+        public ArrayList<Object> mainFloats;
+        public CustomPayload plainLocalJdom;
     }
 
     @FunctionalInterface
@@ -1410,6 +1889,18 @@ final class StreamingXmlDeserializeTest {
                                 + "public void onDeserialized(Element e, XmlReader r) { "
                                 + "  float[] arr = (float[]) r.getReadObjectRef(e.getAttributeValue(\"refId\")); "
                                 + "  this.postObservedFirst = arr[0]; this.postObservedLast = arr[arr.length - 1]; } }");
+                writeJava(
+                        tmpDir,
+                        "com/live2d/test/XsRefLocalJdomNode.java",
+                        "package com.live2d.test; import com.live2d.serialize.XmlReader; import org.jdom.Element; "
+                                + "public final class XsRefLocalJdomNode { "
+                                + "public float observedFirst; public float observedLast; "
+                                + "public float getObservedFirst() { return observedFirst; } "
+                                + "public float getObservedLast() { return observedLast; } "
+                                + "public void deserialize(Element e, XmlReader r) { "
+                                + "  Element child = e.getChildren().get(0); "
+                                + "  float[] arr = (float[]) r.getReadObjectRef(child.getAttributeValue(\"xs.ref\")); "
+                                + "  this.observedFirst = arr[0]; this.observedLast = arr[arr.length - 1]; } }");
                 writeJava(
                         tmpDir,
                         "com/live2d/test/SuperFloatBase.java",

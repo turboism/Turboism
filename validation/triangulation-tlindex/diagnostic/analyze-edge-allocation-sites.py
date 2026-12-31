@@ -1,4 +1,5 @@
 """Attribute retained JFR edge samples; never launches or accepts a host run."""
+
 import argparse
 from collections import Counter
 import datetime
@@ -11,8 +12,9 @@ import subprocess
 
 EDGE = "com.live2d.graphics3d.editableMesh.triangulation.j"
 HOST = "com.live2d.graphics3d.editableMesh.triangulation.h"
-READ_EVENTS = runpy.run_path(str(Path(__file__).resolve().parents[1]
-                                / "analyze-resource-windows.py"))["jfr_events"]
+READ_EVENTS = runpy.run_path(
+    str(Path(__file__).resolve().parents[1] / "analyze-resource-windows.py")
+)["jfr_events"]
 
 
 def require(condition, message):
@@ -30,17 +32,21 @@ def frames(value):
     for frame in (value.get("stackTrace") or {}).get("frames", []):
         method = frame.get("method") or {}
         owner = (method.get("type") or {}).get("name")
-        result.append((owner.replace("/", ".") if isinstance(owner, str) else None,
-                       method.get("name"), method.get("descriptor"),
-                       frame.get("bytecodeIndex")))
+        result.append(
+            (
+                owner.replace("/", ".") if isinstance(owner, str) else None,
+                method.get("name"),
+                method.get("descriptor"),
+                frame.get("bytecodeIndex"),
+            )
+        )
     return result
 
 
 def caller(stack):
     # Skip only edge constructors. An enclosing h.c frame is not automatically
     # the allocating method: h.c can call another allocating native method.
-    return next((f for f in stack if f[:2] != (EDGE, "<init>")),
-                (None, None, None, None))
+    return next((f for f in stack if f[:2] != (EDGE, "<init>")), (None, None, None, None))
 
 
 class Pipe:
@@ -52,9 +58,14 @@ class Pipe:
 
 
 def ranked(counter, total):
-    return [{"frame": list(key), "estimatedWeightBytes": weight,
-             "percentOfEdgeWeight": 100 * weight / total if total else 0}
-            for key, weight in counter.most_common()]
+    return [
+        {
+            "frame": list(key),
+            "estimatedWeightBytes": weight,
+            "percentOfEdgeWeight": 100 * weight / total if total else 0,
+        }
+        for key, weight in counter.most_common()
+    ]
 
 
 def analyze(events, start, end, raw):
@@ -95,19 +106,32 @@ def analyze(events, start, end, raw):
             weights["edgeDirectHostCEstimatedWeightBytes"] += weight
         if site[0] is None:
             weights["edgeUnresolvedCallerEstimatedWeightBytes"] += weight
-        raw.write(json.dumps({"epochMillis": epoch, "estimatedWeightBytes": weight,
-                              "stack": stack,
-                              "stackTruncated": (value.get("stackTrace") or {}).get("truncated")}) + "\n")
+        raw.write(
+            json.dumps(
+                {
+                    "epochMillis": epoch,
+                    "estimatedWeightBytes": weight,
+                    "stack": stack,
+                    "stackTruncated": (value.get("stackTrace") or {}).get("truncated"),
+                }
+            )
+            + "\n"
+        )
     total = weights["edgeEstimatedWeightBytes"]
     require(sum(callers.values()) == sum(leaves.values()) == total, "site partition mismatch")
-    return {"counts": dict(counts), "weights": dict(weights),
-            "edgeDirectHostCWeightPercent": 100 * weights["edgeDirectHostCEstimatedWeightBytes"] / total
-            if total else 0,
-            "allocationCallerSites": ranked(callers, total),
-            "allocationLeafSites": ranked(leaves, total),
-            "inclusiveHostCSites": ranked(host_frames, total),
-            "topCallerExamples": [{"caller": list(site), "stack": examples[site]}
-                                  for site, _ in callers.most_common(8)]}
+    return {
+        "counts": dict(counts),
+        "weights": dict(weights),
+        "edgeDirectHostCWeightPercent": 100 * weights["edgeDirectHostCEstimatedWeightBytes"] / total
+        if total
+        else 0,
+        "allocationCallerSites": ranked(callers, total),
+        "allocationLeafSites": ranked(leaves, total),
+        "inclusiveHostCSites": ranked(host_frames, total),
+        "topCallerExamples": [
+            {"caller": list(site), "stack": examples[site]} for site, _ in callers.most_common(8)
+        ],
+    }
 
 
 def main():
@@ -123,33 +147,56 @@ def main():
     runs_path = evidence / "final-ab-runs.json"
     runs = json.loads(runs_path.read_text())
     args.out.mkdir(parents=True)
-    report = {"status": "RETAINED_EDGE_ALLOCATION_CALLERS_ATTRIBUTED",
-              "productionAcceptance": "HOLD_PRODUCTION_ACCEPTANCE",
-              "newHostTasksSubmitted": 0, "officialClassesExecuted": False,
-              "inputs": {str(p): sha(p) for p in
-                         (reference_path, runs_path, Path(__file__),
-                          Path(__file__).resolve().parents[1] / "analyze-resource-windows.py")},
-              "legs": {},
-              "limitations": [
-                  "Sample weights are estimates, not exact allocation counts, live bytes or causal CPU cost.",
-                  "Caller and inclusive frames are separate; inlining, absent or truncated frames limit attribution.",
-                  "BCIs must be matched to actual defined bytecode before assigning a constructor site.",
-                  "No production transformation, host benefit or theoretical bottleneck is proved."]}
+    report = {
+        "status": "RETAINED_EDGE_ALLOCATION_CALLERS_ATTRIBUTED",
+        "productionAcceptance": "HOLD_PRODUCTION_ACCEPTANCE",
+        "newHostTasksSubmitted": 0,
+        "officialClassesExecuted": False,
+        "inputs": {
+            str(p): sha(p)
+            for p in (
+                reference_path,
+                runs_path,
+                Path(__file__),
+                Path(__file__).resolve().parents[1] / "analyze-resource-windows.py",
+            )
+        },
+        "legs": {},
+        "limitations": [
+            "Sample weights are estimates, not exact allocation counts, live bytes or causal CPU cost.",
+            "Caller and inclusive frames are separate; inlining, absent or truncated frames limit attribution.",
+            "BCIs must be matched to actual defined bytecode before assigning a constructor site.",
+            "No production transformation, host benefit or theoretical bottleneck is proved.",
+        ],
+    }
     for leg in ("on", "off"):
         key = "tlprod-5302-" + leg
         prior = reference["legs"][leg]
         window_path = evidence / (key + "-window-analysis.json")
         require(sha(window_path) == prior["inputs"][str(window_path)], "window drift")
         window = json.loads(window_path.read_text())
-        first = next(w for w in window["windows"] if w["phase"] == "operation" and w["operation"] == 1)
+        first = next(
+            w for w in window["windows"] if w["phase"] == "operation" and w["operation"] == 1
+        )
         bounds = [first["startEpochMillis"], first["endEpochMillis"]]
         require(bounds == prior["firstOperationEpochMillis"], "operation bounds drift")
         recording = Path(runs[key]["taskDir"]) / "turboism-home/atlas-profiling.jfr"
         require(sha(recording) == prior["inputs"][str(recording)], "recording drift")
         raw_path = args.out / (leg + "-edge-samples.jsonl")
-        proc = subprocess.Popen(["jfr", "print", "--json", "--stack-depth", "32", "--events",
-                                 "jdk.ObjectAllocationSample", str(recording)],
-                                stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen(
+            [
+                "jfr",
+                "print",
+                "--json",
+                "--stack-depth",
+                "32",
+                "--events",
+                "jdk.ObjectAllocationSample",
+                str(recording),
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         try:
             with raw_path.open("x") as raw:
                 result = analyze(READ_EVENTS(Pipe(proc.stdout)), *bounds, raw)
@@ -159,21 +206,47 @@ def main():
                 proc.terminate()
                 proc.wait(timeout=10)
         expected_edge = dict(prior["firstAllocatedClassEstimatedWeights"])[EDGE]
-        require(result["counts"]["allAllocationEvents"] == prior["allocations"]["allEvents"],
-                "full event count disagrees with prior report")
-        require(result["counts"]["firstAllocationEvents"] == prior["firstAllocationEvents"],
-                "operation event count disagrees with prior report")
-        require(result["weights"]["allClassesEstimatedWeightBytes"] ==
-                prior["allocations"]["firstEstimatedWeightBytes"], "all-class weight disagrees")
-        require(result["weights"]["edgeEstimatedWeightBytes"] == expected_edge, "edge weight disagrees")
-        require(sha(recording) == prior["inputs"][str(recording)], "recording changed during analysis")
-        require(sha(window_path) == prior["inputs"][str(window_path)], "window changed during analysis")
+        require(
+            result["counts"]["allAllocationEvents"] == prior["allocations"]["allEvents"],
+            "full event count disagrees with prior report",
+        )
+        require(
+            result["counts"]["firstAllocationEvents"] == prior["firstAllocationEvents"],
+            "operation event count disagrees with prior report",
+        )
+        require(
+            result["weights"]["allClassesEstimatedWeightBytes"]
+            == prior["allocations"]["firstEstimatedWeightBytes"],
+            "all-class weight disagrees",
+        )
+        require(
+            result["weights"]["edgeEstimatedWeightBytes"] == expected_edge, "edge weight disagrees"
+        )
+        require(
+            sha(recording) == prior["inputs"][str(recording)], "recording changed during analysis"
+        )
+        require(
+            sha(window_path) == prior["inputs"][str(window_path)], "window changed during analysis"
+        )
         result["inputs"] = {str(p): sha(p) for p in (window_path, recording, raw_path)}
         result["firstOperationEpochMillis"] = bounds
         result["priorAggregateAgreement"] = "PASS"
         report["legs"][leg] = result
-        print(leg, json.dumps({k: result[k] for k in
-              ("counts", "weights", "edgeDirectHostCWeightPercent", "allocationCallerSites")}), flush=True)
+        print(
+            leg,
+            json.dumps(
+                {
+                    k: result[k]
+                    for k in (
+                        "counts",
+                        "weights",
+                        "edgeDirectHostCWeightPercent",
+                        "allocationCallerSites",
+                    )
+                }
+            ),
+            flush=True,
+        )
     with (args.out / "allocation-site-review.json").open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")

@@ -5,12 +5,16 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageTypeSpecifier;
+import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.ImageOutputStream;
 
@@ -31,28 +35,42 @@ final class GifFrameEncoder implements AutoCloseable {
 
     private final ImageWriter writer =
             ImageIO.getImageWritersByFormatName("gif").next();
+    private final ImageWriteParam writeParam;
     private final ImageOutputStream stream;
     private final int fps;
     private int frames;
+    private IIOMetadata cachedMetadata;
+    private String cachedFormat;
+    private IIOMetadataNode cachedRoot;
+    private IIOMetadataNode cachedControl;
+    private IIOMetadataNode cachedExtensions;
+    private int cachedImageType = -1;
+    private int lastDelayCentiseconds = -1;
 
     GifFrameEncoder(final Path destination, final int fps) throws IOException {
         this.fps = fps;
+        writeParam = writer.getDefaultWriteParam();
         stream = ImageIO.createImageOutputStream(destination.toFile());
         writer.setOutput(stream);
         writer.prepareWriteSequence(null);
     }
 
     void append(final BufferedImage image) throws IOException {
-        final var metadata = writer.getDefaultImageMetadata(
-                javax.imageio.ImageTypeSpecifier.createFromRenderedImage(image), writer.getDefaultWriteParam());
-        final String format = metadata.getNativeMetadataFormatName();
-        final var root = (IIOMetadataNode) metadata.getAsTree(format);
-        final var control = (IIOMetadataNode)
-                root.getElementsByTagName("GraphicControlExtension").item(0);
-        control.setAttribute("disposalMethod", "none");
         // GIF stores centiseconds. Distribute rounding so 30 FPS remains 3 seconds per 90 frames.
-        control.setAttribute("delayTime", Integer.toString((int)
-                (Math.round((frames + 1) * 100.0 / fps) - Math.round(frames * 100.0 / fps))));
+        final int delayCentiseconds = (int) (Math.round((frames + 1) * 100.0 / fps) - Math.round(frames * 100.0 / fps));
+        if (cachedMetadata == null || image.getType() != cachedImageType) {
+            cachedMetadata =
+                    writer.getDefaultImageMetadata(ImageTypeSpecifier.createFromRenderedImage(image), writeParam);
+            cachedFormat = cachedMetadata.getNativeMetadataFormatName();
+            cachedRoot = (IIOMetadataNode) cachedMetadata.getAsTree(cachedFormat);
+            cachedControl = (IIOMetadataNode)
+                    cachedRoot.getElementsByTagName("GraphicControlExtension").item(0);
+            cachedControl.setAttribute("disposalMethod", "none");
+            cachedExtensions = null;
+            cachedImageType = image.getType();
+            lastDelayCentiseconds = -1;
+        }
+        boolean metadataDirty = false;
         if (frames == 0) {
             final var extensions = new IIOMetadataNode("ApplicationExtensions");
             final var loop = new IIOMetadataNode("ApplicationExtension");
@@ -60,10 +78,23 @@ final class GifFrameEncoder implements AutoCloseable {
             loop.setAttribute("authenticationCode", "2.0");
             loop.setUserObject(new byte[] {1, 0, 0});
             extensions.appendChild(loop);
-            root.appendChild(extensions);
+            cachedRoot.appendChild(extensions);
+            cachedExtensions = extensions;
+            metadataDirty = true;
+        } else if (cachedExtensions != null) {
+            cachedRoot.removeChild(cachedExtensions);
+            cachedExtensions = null;
+            metadataDirty = true;
         }
-        metadata.setFromTree(format, root);
-        writer.writeToSequence(new IIOImage(image, null, metadata), writer.getDefaultWriteParam());
+        if (delayCentiseconds != lastDelayCentiseconds) {
+            cachedControl.setAttribute("delayTime", Integer.toString(delayCentiseconds));
+            lastDelayCentiseconds = delayCentiseconds;
+            metadataDirty = true;
+        }
+        if (metadataDirty) {
+            cachedMetadata.setFromTree(cachedFormat, cachedRoot);
+        }
+        writer.writeToSequence(new IIOImage(image, null, cachedMetadata), writeParam);
         frames++;
     }
 
@@ -241,6 +272,10 @@ final class GifFrameEncoder implements AutoCloseable {
     private static void rescale(
             final Path source, final Path output, final int width, final int height, final int frameCount)
             throws IOException {
+        if (matchesSourceDimensions(source, width, height)) {
+            Files.copy(source, output, StandardCopyOption.REPLACE_EXISTING);
+            return;
+        }
         try (var input = ImageIO.createImageInputStream(source.toFile())) {
             final var reader = ImageIO.getImageReadersByFormatName("gif").next();
             try {
@@ -294,6 +329,19 @@ final class GifFrameEncoder implements AutoCloseable {
                         writer.dispose();
                     }
                 }
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static boolean matchesSourceDimensions(final Path source, final int width, final int height)
+            throws IOException {
+        try (var input = ImageIO.createImageInputStream(source.toFile())) {
+            final var reader = ImageIO.getImageReadersByFormatName("gif").next();
+            try {
+                reader.setInput(input);
+                return reader.getWidth(0) == width && reader.getHeight(0) == height;
             } finally {
                 reader.dispose();
             }

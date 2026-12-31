@@ -72,6 +72,20 @@ public interface PreviewFrameSource extends AutoCloseable {
     }
 
     /**
+     * Reads one raw uncompressed frame of the preview without PNG encoding overhead.
+     *
+     * <p>High-frequency consumers such as video or GIF recorders should prefer this method over
+     * {@link #capture()} to avoid per-frame PNG encode/decode round-trips. Implementations that do
+     * not override this method fall back to decoding {@link #capture()}.</p>
+     *
+     * @return a stage completing with the raw pixel frame, or failing with
+     *     {@link PreviewFrameSourceClosedException} or an implementation-defined capture failure
+     */
+    default CompletionStage<PreviewRawFrame> captureRaw() {
+        return capture().thenApply(PreviewRawFrame::fromPng);
+    }
+
+    /**
      * Places a plugin-owned control strip on this preview, replacing whatever strip is there.
      *
      * <p>The runtime renders {@code content} and reports the action id of a pressed or edited

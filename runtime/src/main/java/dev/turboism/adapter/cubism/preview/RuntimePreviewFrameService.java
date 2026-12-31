@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -234,6 +235,16 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
                 return fenced;
             }
             return registry.capture(surface, options);
+        }
+
+        @Override
+        public CompletionStage<PreviewRawFrame> captureRaw() {
+            if (sourceClosed || closed || !surface.component().isDisplayable()) {
+                final CompletableFuture<PreviewRawFrame> fenced = new CompletableFuture<>();
+                fenced.completeExceptionally(new PreviewFrameSourceClosedException());
+                return fenced;
+            }
+            return registry.captureRaw(surface);
         }
 
         @Override

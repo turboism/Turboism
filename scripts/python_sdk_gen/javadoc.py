@@ -171,8 +171,8 @@ both plugin entrypoints and standalone automation scripts:
 - Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
 - Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
   ``SdkInputStream``, ``SdkWritableStream``, ``SharedArrayView``
-- SDK proxy and value base types: ``SdkObject``, ``ClosableSdkObject``, ``SdkRecord``,
-  ``SdkEnum``, ``SdkEnumValue``, ``SdkException``"""
+- SDK proxy, value, and exception base types: ``SdkObject``, ``ClosableSdkObject``,
+  ``SdkRecord``, ``SdkEnum``, ``SdkEnumValue``, ``SdkException``, ``ScriptCancelledError``"""
 
 _ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
     "ClosableSdkObject",
@@ -185,6 +185,7 @@ _ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
 
 _ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
     "DeferredAuthoringTransaction",
+    "ScriptCancelledError",
     "SdkFuture",
     "SdkInputStream",
     "SdkWritableStream",

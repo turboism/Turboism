@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationE
 import dev.turboism.bootstrap.TriangulationSingleAgentShadowPreHook;
 import dev.turboism.bootstrap.TriangulationSingleAgentValidationHook;
 import dev.turboism.bootstrap.TurboismAgent;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -70,7 +71,12 @@ public final class SingleAgentShadowPremainSelfCheck {
         var status = weave.getClass().getDeclaredMethod("status");
         status.setAccessible(true);
         require(status.invoke(weave).equals("REGISTERED_NOT_OBSERVED"), "producer observed before metadata check");
-        Class<?> mesh = Class.forName("com.live2d.graphics3d.editableMesh.b", false, loader);
+        ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
+        String meshHelperClass = mappings.resolveClassOrThrow("triangulation.editableMeshHelper");
+        String shadowClass = mappings.resolveClassOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
+        String shadowInternal = shadowClass.replace('.', '/');
+        String hostEngineClass = mappings.resolveClassOrThrow("triangulation.hostEngine");
+        Class<?> mesh = Class.forName(meshHelperClass, false, loader);
         mesh.getDeclaredMethods();
         mesh.getDeclaredFields();
         mesh.getDeclaredConstructors();
@@ -79,7 +85,7 @@ public final class SingleAgentShadowPremainSelfCheck {
         installed.invoke(weave);
         require(status.invoke(weave).equals("INITIAL_DEFINITION_WOVEN"), "producer initial definition not woven");
         Class<?> shadow = Class.forName("dev.turboism.validation.atlasimage.t039.T039ShadowAgent", false, loader);
-        Class<?> target = Class.forName("com.live2d.util.f.g", false, loader);
+        Class<?> target = Class.forName(shadowClass, false, loader);
         require(
                 target.getClassLoader() == loader
                         && target.getProtectionDomain()
@@ -91,8 +97,8 @@ public final class SingleAgentShadowPremainSelfCheck {
                 "official target identity");
         byte[] original;
         try (ZipFile jar = new ZipFile(args[0])) {
-            original = jar.getInputStream(jar.getEntry("com/live2d/util/f/g.class"))
-                    .readAllBytes();
+            original =
+                    jar.getInputStream(jar.getEntry(shadowInternal + ".class")).readAllBytes();
         }
         require(
                 sha(original).equals("ff1d1ce9b4291212d255c6e84c8b57242234c1fa174af09e440c1162a4a1f8d6"),
@@ -108,21 +114,15 @@ public final class SingleAgentShadowPremainSelfCheck {
                 sha(shadowBytes).equals("800e3f6758e47bb1d8d974e72dcfed220f8773e15a5f05cac101ae2b56c1d160"),
                 "shadow byte pin");
         byte[] composed = new AtlasTileBboxTransformer()
-                .transform(
-                        target.getModule(),
-                        loader,
-                        "com/live2d/util/f/g",
-                        null,
-                        target.getProtectionDomain(),
-                        shadowBytes);
+                .transform(target.getModule(), loader, shadowInternal, null, target.getProtectionDomain(), shadowBytes);
         require(composed != null, "production Atlas did not independently compose");
         byte[] observed =
-                TriangulationSingleAgentValidationHook.initialDefinitions().get("com.live2d.util.f.g");
+                TriangulationSingleAgentValidationHook.initialDefinitions().get(shadowClass);
         require(
                 observed != null && sha(observed).equals(sha(composed)),
                 "actual initial weave differs from independent composition");
         System.out.println("SHADOW_COMPOSED_INITIAL_DEFINITION_SHA256=" + sha(observed));
-        Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h", false, loader);
+        Class<?> host = Class.forName(hostEngineClass, false, loader);
         host.getDeclaredMethods();
         host.getDeclaredFields();
         host.getDeclaredConstructors();

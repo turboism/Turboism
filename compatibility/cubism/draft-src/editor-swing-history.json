@@ -1604,19 +1604,19 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.before": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.after": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.opaque": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -1634,7 +1634,7 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.flag": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -3128,6 +3128,24 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.relocator-draw-layer.ddc": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.relocator-source-layer.source-region": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.relocator-source-layer.src-tex-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.source-image.combo-box-text": [
       {
         "versions": "5.0.00-5.3.05",
@@ -3147,6 +3165,18 @@
       }
     ],
     "cubism.editor-swing-history.summary.source-region-psd-layer.to-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region.region-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region.source-image": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

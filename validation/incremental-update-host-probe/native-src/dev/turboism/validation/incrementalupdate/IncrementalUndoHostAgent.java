@@ -7,6 +7,7 @@ import com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource;
 import com.live2d.cubism.doc.modeling.CModelingDocument;
 import com.live2d.graphics3d.sceneGraph.GCameraManager;
 import com.live2d.graphics3d.type.GVector2;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.lang.instrument.Instrumentation;
@@ -306,7 +307,8 @@ public final class IncrementalUndoHostAgent {
             // Match the point-selection and hover overlays before both A/B legs.
             doc.getSelector().clearSubSelection();
             doc.getSelector().clearHoveringObject();
-            Class<?> mouse = Class.forName("com.live2d.ui.event.m");
+            final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+            Class<?> mouse = Class.forName(hostMappings.resolveClassOrThrow("editor.uiEventMouse"));
             Object exit = mouse.getConstructor(MouseEvent.class)
                     .newInstance(new MouseEvent(
                             canvas, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, -100, -100, 0, false, 0));
@@ -473,7 +475,9 @@ public final class IncrementalUndoHostAgent {
         RESULT.setProperty(
                 leg + ".drag.projectedBits",
                 Float.floatToRawIntBits(mapped.getX()) + "," + Float.floatToRawIntBits(mapped.getY()));
-        Class<?> mouse = Class.forName("com.live2d.ui.event.m"), gesture = Class.forName("com.live2d.ui.event.l");
+        final ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+        Class<?> mouse = Class.forName(hostMappings.resolveClassOrThrow("editor.uiEventMouse"));
+        Class<?> gesture = Class.forName(hostMappings.resolveClassOrThrow("editor.uiEventDrag"));
         Object hover = mouse.getConstructor(MouseEvent.class)
                 .newInstance(new MouseEvent(
                         canvas, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, x, y, 0, false, 0));
@@ -501,10 +505,11 @@ public final class IncrementalUndoHostAgent {
                     0,
                     false,
                     0);
-            gesture.getMethod("a", MouseEvent.class).invoke(drag, event);
+            gesture.getMethod(hostMappings.resolveMethodOrThrow("editor.uiEventDrag", "drag"), MouseEvent.class)
+                    .invoke(drag, event);
             call(view, "onInputEvent", drag);
         }
-        gesture.getMethod("b", MouseEvent.class)
+        gesture.getMethod(hostMappings.resolveMethodOrThrow("editor.uiEventDrag", "release"), MouseEvent.class)
                 .invoke(
                         drag,
                         new MouseEvent(

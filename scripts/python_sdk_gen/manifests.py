@@ -11,43 +11,50 @@ from python_sdk_gen.jvm_types import AdmittedMember, JvmType
 from sdk_api_baseline_common import ACC_ENUM, ACC_INTERFACE
 from sdk_api_baseline_model import ClassInfo
 
-_FORBIDS_UI_THREAD_METHODS: frozenset[tuple[str, str]] = frozenset(
+THREAD_AFFINITY_FORBIDS_UI_THREAD = "FORBIDS_UI_THREAD"
+THREAD_AFFINITY_UI_THREAD_EXEMPT = "UI_THREAD_EXEMPT"
+_VALID_THREAD_AFFINITIES: frozenset[str] = frozenset(
     {
-        ("dev/turboism/sdk/cubism/model/CubismModel", "bakeMotionSync"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "bakePhysics"),
-    }
-)
-
-# Lock-free UI-package mutating methods backed by atomic state publication and event-driven
-# repaint scheduling that are safe to invoke off the Swing EDT (including during active
-# synchronous EDT pointer callbacks).
-_LOCK_FREE_UI_THREAD_EXEMPT_METHODS: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("dev/turboism/sdk/ui/CanvasOverlaySurface", "setScene"),
-        ("dev/turboism/sdk/ui/CanvasOverlaySurface", "clearScene"),
+        THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        THREAD_AFFINITY_UI_THREAD_EXEMPT,
     }
 )
 
 
 def method_forbids_ui_thread(
-    owner_internal: str, method_name: str, is_static: bool, is_ctor: bool
+    owner_internal: str,
+    method_name: str,
+    is_static: bool,
+    is_ctor: bool,
+    *,
+    descriptor: str | None = None,
+    manifest: ThreadAffinityManifest | None = None,
 ) -> bool:
     """Return whether invoking the given SDK method on the Swing/Cubism UI thread is forbidden."""
     if is_ctor or is_static:
         return False
-    return (owner_internal, method_name) in _FORBIDS_UI_THREAD_METHODS
+    active_manifest = manifest if manifest is not None else _DEFAULT_THREAD_AFFINITY_MANIFEST
+    affinity, _matched = active_manifest.lookup(owner_internal, method_name, descriptor)
+    return affinity == THREAD_AFFINITY_FORBIDS_UI_THREAD
 
 
 def method_requires_ui_thread(
-    owner_internal: str, method_name: str, is_static: bool, is_ctor: bool
+    owner_internal: str,
+    method_name: str,
+    is_static: bool,
+    is_ctor: bool,
+    *,
+    descriptor: str | None = None,
+    manifest: ThreadAffinityManifest | None = None,
 ) -> bool:
     """Return whether the given SDK method must be dispatched on the Cubism UI thread."""
     if is_ctor:
         return False
-    if method_forbids_ui_thread(owner_internal, method_name, is_static, is_ctor):
-        return False
-    if not is_static and (owner_internal, method_name) in _LOCK_FREE_UI_THREAD_EXEMPT_METHODS:
-        return False
+    active_manifest = manifest if manifest is not None else _DEFAULT_THREAD_AFFINITY_MANIFEST
+    if not is_static:
+        affinity, _matched = active_manifest.lookup(owner_internal, method_name, descriptor)
+        if affinity in (THREAD_AFFINITY_FORBIDS_UI_THREAD, THREAD_AFFINITY_UI_THREAD_EXEMPT):
+            return False
     if is_static and method_name in (
         "unavailable",
         "of",
@@ -241,6 +248,9 @@ _PURE_STATIC_FACTORIES = frozenset(
 DEFAULT_READ_ONLY_MANIFEST_PATH = ROOT / "scripts" / "python-sdk-read-only-manifest.json"
 DEFAULT_STATIC_PERMISSION_MANIFEST_PATH = (
     ROOT / "scripts" / "python-sdk-static-permission-manifest.json"
+)
+DEFAULT_THREAD_AFFINITY_MANIFEST_PATH = (
+    ROOT / "scripts" / "python-sdk-thread-affinity-manifest.json"
 )
 _UNPRIVILEGED_STATIC_PARAM_TYPES = frozenset(
     {
@@ -615,7 +625,148 @@ def validate_static_permission_manifest(
         raise ValueError("\n\n".join(errors))
 
 
+@dataclass(frozen=True)
+class ThreadAffinityManifest:
+    """Declarative UI-thread affinity exception manifest loaded from JSON."""
+
+    by_owner_method: dict[tuple[str, str], str]
+    by_owner_method_descriptor: dict[tuple[str, str, str], str]
+    source_path: Path | None = None
+
+    def lookup(
+        self,
+        owner_internal: str,
+        method_name: str,
+        descriptor: str | None = None,
+    ) -> tuple[str | None, tuple[str, str, str | None] | None]:
+        """Look up a thread-affinity override by exact signature or class-member key."""
+        if descriptor is not None:
+            exact_key = (owner_internal, method_name, descriptor)
+            if exact_key in self.by_owner_method_descriptor:
+                return self.by_owner_method_descriptor[exact_key], exact_key
+        base_key = (owner_internal, method_name)
+        if base_key in self.by_owner_method:
+            return self.by_owner_method[base_key], (owner_internal, method_name, None)
+        return None, None
+
+    def all_keys(self) -> set[tuple[str, str, str | None]]:
+        """Return the set of all exact and class-member keys declared in this manifest."""
+        keys: set[tuple[str, str, str | None]] = {
+            (owner, method, None) for owner, method in self.by_owner_method
+        }
+        keys.update(self.by_owner_method_descriptor.keys())
+        return keys
+
+
+def load_thread_affinity_manifest(
+    path: Path = DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
+) -> ThreadAffinityManifest:
+    """Load and validate a declarative JSON thread-affinity exception manifest."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Thread-affinity manifest {path} must be a JSON object")
+    schema_version = raw.get("schemaVersion")
+    if isinstance(schema_version, bool) or schema_version != 1:
+        raise ValueError(
+            f"Unsupported thread-affinity manifest schemaVersion in {path}: {schema_version!r}"
+        )
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"Thread-affinity manifest {path} must contain an 'entries' array")
+
+    by_owner_method: dict[tuple[str, str], str] = {}
+    by_owner_method_descriptor: dict[tuple[str, str, str], str] = {}
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"Thread-affinity manifest {path} entry #{idx} must be a JSON object")
+        owner = entry.get("owner")
+        method = entry.get("method")
+        affinity = entry.get("affinity")
+        descriptor = entry.get("descriptor")
+        if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
+            raise ValueError(
+                f"Thread-affinity manifest {path} entry #{idx} has invalid 'owner': {owner!r}"
+            )
+        if not isinstance(method, str) or not method:
+            raise ValueError(
+                f"Thread-affinity manifest {path} entry #{idx} has invalid 'method': {method!r}"
+            )
+        if not isinstance(affinity, str) or affinity not in _VALID_THREAD_AFFINITIES:
+            raise ValueError(
+                f"Thread-affinity manifest {path} entry #{idx} has invalid 'affinity': "
+                f"{affinity!r} (expected one of {sorted(_VALID_THREAD_AFFINITIES)})"
+            )
+        if descriptor is not None:
+            if not isinstance(descriptor, str) or not descriptor.startswith("("):
+                raise ValueError(
+                    f"Thread-affinity manifest {path} entry #{idx} has invalid 'descriptor': "
+                    f"{descriptor!r}"
+                )
+            exact_key = (owner, method, descriptor)
+            if exact_key in by_owner_method_descriptor:
+                raise ValueError(
+                    f"Duplicate thread-affinity manifest entry in {path}: "
+                    f"{owner}#{method}{descriptor}"
+                )
+            by_owner_method_descriptor[exact_key] = affinity
+        else:
+            base_key = (owner, method)
+            if base_key in by_owner_method:
+                raise ValueError(
+                    f"Duplicate thread-affinity manifest entry in {path}: {owner}#{method}"
+                )
+            by_owner_method[base_key] = affinity
+
+    for owner, method, descriptor in by_owner_method_descriptor:
+        if (owner, method) in by_owner_method:
+            raise ValueError(
+                f"Ambiguous thread-affinity manifest entries in {path}: {owner}#{method} has both "
+                f"descriptor-less and descriptor-specific ({descriptor}) entries"
+            )
+
+    return ThreadAffinityManifest(
+        by_owner_method=by_owner_method,
+        by_owner_method_descriptor=by_owner_method_descriptor,
+        source_path=path,
+    )
+
+
+def validate_thread_affinity_manifest(
+    members: list[AdmittedMember],
+    manifest: ThreadAffinityManifest,
+    by_name: dict[str, ClassInfo] | None = None,
+) -> None:
+    """Validate that every thread-affinity manifest entry matches at least one admitted instance method."""
+    matched_keys: set[tuple[str, str, str | None]] = set()
+    for m in members:
+        if m.is_static or m.is_constructor or m.is_field_getter:
+            continue
+        if by_name is not None:
+            cls = by_name.get(m.owner_internal)
+            if cls is not None and (cls.is_record or bool(cls.access & ACC_ENUM)):
+                continue
+        _affinity, matched_key = manifest.lookup(m.owner_internal, m.name, m.descriptor)
+        if matched_key is not None:
+            matched_keys.add(matched_key)
+
+    stale_keys = sorted(
+        manifest.all_keys() - matched_keys,
+        key=lambda item: (item[0], item[1], item[2] or ""),
+    )
+    if stale_keys:
+        formatted_stale = "\n".join(
+            f"  - {owner}#{method}{desc or ''}" for owner, method, desc in stale_keys
+        )
+        raise ValueError(
+            f"Stale entries in thread-affinity manifest ({len(stale_keys)}):\n{formatted_stale}"
+        )
+
+
 _DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
+_DEFAULT_THREAD_AFFINITY_MANIFEST = load_thread_affinity_manifest(
+    DEFAULT_THREAD_AFFINITY_MANIFEST_PATH
+)
 _READ_ONLY_OVERRIDES = frozenset(
     key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
 )

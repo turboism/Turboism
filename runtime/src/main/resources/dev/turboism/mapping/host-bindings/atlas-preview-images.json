@@ -104,6 +104,12 @@
       "member": "_materialLocalToCanvasTransform",
       "descriptor": "Lcom/live2d/type/CAffine;"
     },
+    "modelImageGetLocalToCanvasTransform": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getModelImageLocalToCanvasTransform",
+      "descriptor": "()Lcom/live2d/type/CAffine;"
+    },
     "modelImageSetFilteredImage": {
       "owner": "@class:modelImage",
       "kind": "virtual",

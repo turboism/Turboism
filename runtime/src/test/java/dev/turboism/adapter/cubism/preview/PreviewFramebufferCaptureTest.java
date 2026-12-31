@@ -67,7 +67,7 @@ class PreviewFramebufferCaptureTest {
             assertEquals(4, defaultFrame.width());
             assertEquals(4, defaultFrame.height());
             assertTrue((Boolean) harnessClass.getMethod("lastAlphaFlag").invoke(null));
-            assertTrue((Boolean) harnessClass.getMethod("wasDisposed").invoke(null));
+            assertFalse((Boolean) harnessClass.getMethod("wasDisposed").invoke(null));
 
             final BufferedImage decodedDefault = ImageIO.read(new ByteArrayInputStream(defaultFrame.png()));
             assertNotNull(decodedDefault);
@@ -94,6 +94,7 @@ class PreviewFramebufferCaptureTest {
             assertNotNull(decodedOpaque);
             assertFalse(decodedOpaque.getColorModel().hasAlpha(), "opaque capture produces RGB PNG without alpha");
         }
+        assertTrue((Boolean) harnessClass.getMethod("wasDisposed").invoke(null));
     }
 
     private static ClassLoader compileFakeJoglClasses(final Path root) throws Exception {

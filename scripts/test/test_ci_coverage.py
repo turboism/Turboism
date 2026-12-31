@@ -2457,7 +2457,7 @@ def self_test_affected_selector() -> None:
         ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
     ]
-    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+    assert select(["plugins/shared/digest-utils/src/main/java/Qux.java"]) == [
         ":plugins:acp:javadoc",
         ":plugins:acp:test",
         ":plugins:atlas-dalsoo-polygon:javadoc",
@@ -2474,12 +2474,21 @@ def self_test_affected_selector() -> None:
         ":plugins:parameter-lock:test",
         ":plugins:parameter-sync:javadoc",
         ":plugins:parameter-sync:test",
-        ":plugins:physics-gif-recorder:javadoc",
-        ":plugins:physics-gif-recorder:test",
         ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
         ":plugins:recent-preview:javadoc",
         ":plugins:recent-preview:test",
+        ":plugins:shared:digest-utils:javadoc",
+        ":plugins:shared:digest-utils:test",
+        ":testing:integration-tests:test",
+    ]
+    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:javadoc",
+        ":plugins:acp:test",
+        ":plugins:mcp:javadoc",
+        ":plugins:mcp:test",
+        ":plugins:physics-gif-recorder:javadoc",
+        ":plugins:physics-gif-recorder:test",
         ":plugins:shared:io-utils:javadoc",
         ":plugins:shared:io-utils:test",
         ":testing:integration-tests:test",
@@ -2577,6 +2586,54 @@ def self_test_affected_selector() -> None:
     ) == ["checkPreviewBundleLayout"]
     assert "checkPreviewBundleLayout" in select(["gradle/distribution-preview.gradle.kts"])
     assert select(["gradle/distribution-preview.gradle.kts"]) == all_fallback_tasks
+
+    # Host-validation packaging and transport integration gate selection.
+    for psd_validation_path in (
+        "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/model/PsdClipMaskPlanner.java",
+        "scripts/preview/package-windows-psd-clip-mask-validation.sh",
+        "scripts/preview/check-psd-clip-mask-validation-bundle.sh",
+        "scripts/preview/windows-psd-clip-mask-validation-plugin.json",
+        "scripts/preview/windows-psd-clip-mask-validation-messages.properties",
+        "testing/integration-tests/src/test/java/dev/turboism/tests/plugin/WindowsPsdClipMaskValidationProbe.java",
+    ):
+        assert select_affected_tests.select_integration_gate_tasks([psd_validation_path]) == [
+            "checkPsdClipMaskHostValidationBundle"
+        ]
+        assert "checkPsdClipMaskHostValidationBundle" in select([psd_validation_path])
+        assert "checkPsdClipMaskHostValidationBundle" in select_affected_tests.select_pr_tasks(
+            [psd_validation_path], dir_to_project, root=ROOT
+        )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/package-windows-history-panel-validation.sh"]
+    ) == ["checkHistoryValidationProbePackaging"]
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/test/test_history_validation_probe_packaging.sh"]
+    )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/test/test_cubism_host_validation_local_transport.sh"]
+    ) == ["checkCubismHostValidationLocalTransport"]
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/host-validation-transport.sh"]
+    ) == [
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+    ]
+    assert "checkCubismHostValidationLocalTransport" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    for host_gate in (
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+        "checkPsdClipMaskHostValidationBundle",
+    ):
+        assert host_gate in all_integration_gates
+        assert host_gate in all_fallback_tasks
+        assert host_gate in select_affected_tests.select_pr_tasks(
+            ["sdk/build.gradle.kts"], dir_to_project, root=ROOT
+        )
 
     # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(["docs/README.md"]) == []
@@ -2708,9 +2765,9 @@ def self_test_affected_selector() -> None:
         "packaging/windows-installer/example.py",
         "plugins/demo/artwork/example.py",
         "testing/host-validation/example.py",
+        "validation/probe/run.py",
     ):
         assert check_formatting_coverage.classify_python_path(active_py) == "active", active_py
-    assert check_formatting_coverage.classify_python_path("validation/probe/run.py") == "exempt"
     for uncovered_py in ("tools/new_script.py", "stray.py"):
         assert check_formatting_coverage.classify_python_path(uncovered_py) == "uncovered", (
             uncovered_py
@@ -2782,7 +2839,7 @@ def self_test_affected_selector() -> None:
         check_formatting_coverage.classify_gradle_kts_path(
             "validation/probe/build.gradle.kts", sample_subprojects
         )
-        == "exempt"
+        == "uncovered"
     )
     assert (
         check_formatting_coverage.classify_gradle_kts_path(
@@ -2803,6 +2860,9 @@ def self_test_affected_selector() -> None:
         "scripts/shellcheck-warning-baseline.json",
         "validation/shared/probe-host-mappings.json",
         "validation/probe/src/META-INF/turboism/plugin.json",
+        "validation/texture-atlas-current-page/host-ab-summary.json",
+        "validation/cubism-version-matrix/inventory.json",
+        "validation/atlas-nesting-host-probe/compatibility-evidence.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(
@@ -2810,11 +2870,7 @@ def self_test_affected_selector() -> None:
             )
             == "active"
         ), active_json
-    for exempt_json in (
-        "testing/fixtures/sample.json",
-        "validation/texture-atlas-current-page/host-ab-summary.json",
-        "validation/cubism-version-matrix/inventory.json",
-    ):
+    for exempt_json in ("testing/fixtures/sample.json",):
         assert (
             check_formatting_coverage.classify_json_path(
                 exempt_json, sample_subprojects, root_json_excludes
@@ -3247,7 +3303,8 @@ def self_test_affected_selector() -> None:
     ), narrowed_restored_violations
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
-    runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
+    runtime_gradle_source = (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8")
+    runtime_bodies = task_bodies(runtime_gradle_source)
     assert "pythonRuntimeTests" in runtime_bodies, (
         "runtime/build.gradle.kts must register pythonRuntimeTests"
     )
@@ -3261,6 +3318,31 @@ def self_test_affected_selector() -> None:
         assert required_token in python_runtime_body, (
             f":runtime:pythonRuntimeTests lost required filter/guard token: {required_token}"
         )
+
+    # Negative contract check: dropping any external data file read by packaging.py from
+    # generatePythonSdkBindings inputs.files must fail loudly.
+    packaging_source = (ROOT / "scripts/python_sdk_gen/packaging.py").read_text(encoding="utf-8")
+    check_python_sdk_bindings_inputs(runtime_gradle_source, packaging_source)
+    for required_json in (
+        "compatibility/cubism/reviewed-releases.json",
+        "scripts/python_sdk_template/publish-contract.json",
+        "scripts/python_sdk_template/python-ast-rules.json",
+    ):
+        mutated_runtime_gradle = runtime_gradle_source.replace(
+            f'rootProject.file("{required_json}"),\n',
+            "",
+        )
+        assert mutated_runtime_gradle != runtime_gradle_source, (
+            f"expected runtime/build.gradle.kts to declare {required_json}"
+        )
+        try:
+            check_python_sdk_bindings_inputs(mutated_runtime_gradle, packaging_source)
+        except AssertionError as err:
+            assert required_json in str(err), str(err)
+        else:
+            raise AssertionError(
+                f"dropping {required_json} from generatePythonSdkBindings inputs was silently accepted"
+            )
 
     # Negative contract check: an unmapped checkCompletedCommit root gate must fail loudly with its task name.
     manifest_text = (ROOT / GATES_MANIFEST).read_text(encoding="utf-8")
@@ -3572,6 +3654,74 @@ def check_code_quality_rule_sync(
         )
 
 
+def _extract_root_relative_paths(python_source: str) -> set[str]:
+    """Return all static ``ROOT / "..."`` (including chained ``/``) relative paths in ``python_source``."""
+    tree = ast.parse(python_source)
+    paths: set[str] = set()
+
+    def _root_chain_parts(node: ast.AST) -> list[str] | None:
+        if isinstance(node, ast.Name) and node.id == "ROOT":
+            return []
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Div)
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+        ):
+            prefix = _root_chain_parts(node.left)
+            if prefix is not None:
+                return [*prefix, node.right.value]
+        return None
+
+    class _Visitor(ast.NodeVisitor):
+        def visit_BinOp(self, node: ast.BinOp) -> None:
+            parts = _root_chain_parts(node)
+            if parts:
+                paths.add("/".join(part.strip("/") for part in parts))
+                return
+            self.generic_visit(node)
+
+    _Visitor().visit(tree)
+    return paths
+
+
+def check_python_sdk_bindings_inputs(
+    runtime_gradle_source: str,
+    packaging_source: str,
+) -> None:
+    """Assert generatePythonSdkBindings declares all ROOT-relative data files read by packaging.py."""
+    required_paths = _extract_root_relative_paths(packaging_source)
+    expected_core_paths = {
+        "compatibility/cubism/reviewed-releases.json",
+        "scripts/python_sdk_template/publish-contract.json",
+        "scripts/python_sdk_template/python-ast-rules.json",
+        "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt",
+    }
+    missing_from_packaging = sorted(expected_core_paths - required_paths)
+    assert not missing_from_packaging, (
+        "scripts/python_sdk_gen/packaging.py ROOT / extraction missed expected data files: "
+        f"{missing_from_packaging}"
+    )
+
+    runtime_bodies = task_bodies(runtime_gradle_source)
+    assert "generatePythonSdkBindings" in runtime_bodies, (
+        "runtime/build.gradle.kts must register generatePythonSdkBindings"
+    )
+    tokens = runtime_bodies["generatePythonSdkBindings"]
+    input_tokens: set[str] = set()
+    for index, token in enumerate(tokens[:-1]):
+        if token in {"inputs.files", "inputs.file"} and tokens[index + 1] == "(":
+            end = balanced(tokens, index + 1, "(", ")")
+            input_tokens.update(tokens[index + 2 : end])
+    assert input_tokens, "generatePythonSdkBindings must declare inputs.files(...)"
+
+    missing_inputs = sorted(path for path in required_paths if f'"{path}"' not in input_tokens)
+    assert not missing_inputs, (
+        "generatePythonSdkBindings inputs.files is missing external files read via ROOT / in "
+        f"scripts/python_sdk_gen/packaging.py: {missing_inputs}"
+    )
+
+
 def contract(root: Path) -> None:
     self_test()
     check_workflow_run_expressions(root)
@@ -3608,6 +3758,10 @@ def contract(root: Path) -> None:
     check_code_quality_rule_sync(
         (root / "gradle/verification/code-quality.gradle.kts").read_text(encoding="utf-8"),
         check_code_quality.ALL_RULES,
+    )
+    check_python_sdk_bindings_inputs(
+        (root / "runtime/build.gradle.kts").read_text(encoding="utf-8"),
+        (root / "scripts/python_sdk_gen/packaging.py").read_text(encoding="utf-8"),
     )
     check_affected_selector_root_gate_coverage(
         manifest,

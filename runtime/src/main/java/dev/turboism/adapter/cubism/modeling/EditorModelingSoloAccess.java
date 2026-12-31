@@ -126,35 +126,46 @@ public final class EditorModelingSoloAccess
                             sites, view, request.targetObjectIds().get())
                     : null;
 
-            boolean needsSoloStateSync = false;
-            if (request.active().isPresent()) {
-                sites.setSolo().invoke(view, request.active().get());
-                needsSoloStateSync = true;
-            }
-            if (resolvedTargets != null) {
-                final Collection<Object> targetSet = HostHandles.asMutableCollection(
-                        sites.getSoloTargetObjects().invoke(view),
-                        "Host CEViewContext_ModelingView.getSoloTargetObjects() returned null.");
-                targetSet.clear();
-                targetSet.addAll(resolvedTargets);
-                needsSoloStateSync = true;
-            }
-            if (request.maskColorRgba().isPresent()) {
-                final Color color = request.maskColorRgba().get();
-                final Object hostColor =
-                        sites.colorCtorRgba().construct(color.red(), color.green(), color.blue(), color.alpha());
-                sites.setSoloMaskColor().invoke(view, hostColor);
-            }
-            if (request.applyOpacity().isPresent()) {
-                sites.setEnableApplyOpacityForSolo()
-                        .invoke(view, request.applyOpacity().get());
-            }
-            if (request.applyColor().isPresent()) {
-                sites.setEnableApplyColorForSolo()
-                        .invoke(view, request.applyColor().get());
-            }
-            if (needsSoloStateSync) {
-                sites.updateSoloState().invoke(view);
+            final Boolean previousInHook = IN_HOOK.get();
+            IN_HOOK.set(Boolean.TRUE);
+            boolean completedNormally = false;
+            try {
+                boolean needsSoloStateSync = false;
+                if (request.active().isPresent()) {
+                    sites.setSolo().invoke(view, request.active().get());
+                    needsSoloStateSync = true;
+                }
+                if (resolvedTargets != null) {
+                    final Collection<Object> targetSet = HostHandles.asMutableCollection(
+                            sites.getSoloTargetObjects().invoke(view),
+                            "Host CEViewContext_ModelingView.getSoloTargetObjects() returned null.");
+                    targetSet.clear();
+                    targetSet.addAll(resolvedTargets);
+                    needsSoloStateSync = true;
+                }
+                if (request.maskColorRgba().isPresent()) {
+                    final Color color = request.maskColorRgba().get();
+                    final Object hostColor =
+                            sites.colorCtorRgba().construct(color.red(), color.green(), color.blue(), color.alpha());
+                    sites.setSoloMaskColor().invoke(view, hostColor);
+                }
+                if (request.applyOpacity().isPresent()) {
+                    sites.setEnableApplyOpacityForSolo()
+                            .invoke(view, request.applyOpacity().get());
+                }
+                if (request.applyColor().isPresent()) {
+                    sites.setEnableApplyColorForSolo()
+                            .invoke(view, request.applyColor().get());
+                }
+                if (needsSoloStateSync) {
+                    sites.updateSoloState().invoke(view);
+                }
+                completedNormally = true;
+            } finally {
+                if (!completedNormally) {
+                    lastStates.remove(view);
+                }
+                IN_HOOK.set(Boolean.TRUE.equals(previousInHook));
             }
 
             final ModelingSoloState current = readStateOnEdt(view);
@@ -164,8 +175,37 @@ public final class EditorModelingSoloAccess
     }
 
     /**
-     * Hook callback invoked on normal exit of {@code CEViewContext_ModelingView#updateSoloState()}
-     * or a Cubism 5.3.00+ solo display-control setter.
+     * Hook callback invoked on entry of a hooked solo mutator before host fields are modified.
+     *
+     * <p>Performs an O(1) lookup against {@code lastStates}; only captures a read-only baseline
+     * snapshot when the modeling view has not been observed yet.</p>
+     *
+     * @param modelingView host {@code CEViewContext_ModelingView} instance
+     */
+    @Override
+    public void onBeforeSoloStateUpdate(final Object modelingView) {
+        if (closed || modelingView == null || Boolean.TRUE.equals(IN_HOOK.get())) {
+            return;
+        }
+        if (lastStates.containsKey(modelingView)) {
+            return;
+        }
+        final Boolean previousInHook = IN_HOOK.get();
+        IN_HOOK.set(Boolean.TRUE);
+        try {
+            final GeneratedModelingSoloCallSites sites = callSites();
+            if (!sites.modelingViewClass().isInstance(modelingView)) {
+                return;
+            }
+            lastStates.putIfAbsent(modelingView, readStateOnEdt(modelingView));
+        } finally {
+            IN_HOOK.set(Boolean.TRUE.equals(previousInHook));
+        }
+    }
+
+    /**
+     * Hook callback invoked on normal exit of {@code CEViewContext_ModelingView#updateSoloState()},
+     * {@code setSoloMaskColor(CColor)}, or a Cubism 5.3.00+ solo display-control setter.
      *
      * <p>Strictly read-only and re-entrancy guarded: never invokes host setters or traverses the
      * full model object graph.</p>
@@ -177,6 +217,7 @@ public final class EditorModelingSoloAccess
         if (closed || modelingView == null || Boolean.TRUE.equals(IN_HOOK.get())) {
             return;
         }
+        final Boolean previousInHook = IN_HOOK.get();
         IN_HOOK.set(Boolean.TRUE);
         try {
             final GeneratedModelingSoloCallSites sites = callSites();
@@ -189,7 +230,7 @@ public final class EditorModelingSoloAccess
                 eventPublisher.accept(new ModelingSoloStateChangedEvent(previous, current));
             }
         } finally {
-            IN_HOOK.set(Boolean.FALSE);
+            IN_HOOK.set(Boolean.TRUE.equals(previousInHook));
         }
     }
 
@@ -207,6 +248,59 @@ public final class EditorModelingSoloAccess
             final ModelingSoloState current = readStateOnEdt(modelingView);
             lastStates.putIfAbsent(modelingView, current);
             return current;
+        });
+    }
+
+    /**
+     * Records an initial baseline snapshot for the currently active modeling view on the EDT if
+     * one is active and not yet tracked.
+     */
+    void observeActiveBaselineOnEdt() {
+        if (closed || Boolean.TRUE.equals(IN_HOOK.get())) {
+            return;
+        }
+        final Object view = activeModelingViewOrNull();
+        if (view == null || lastStates.containsKey(view)) {
+            return;
+        }
+        final Boolean previousInHook = IN_HOOK.get();
+        IN_HOOK.set(Boolean.TRUE);
+        try {
+            lastStates.putIfAbsent(view, readStateOnEdt(view));
+        } finally {
+            IN_HOOK.set(Boolean.TRUE.equals(previousInHook));
+        }
+    }
+
+    /**
+     * Records an initial baseline snapshot for {@code candidateView} when it is an untracked
+     * {@code CEViewContext_ModelingView} instance; safely ignores null or non-modeling views.
+     *
+     * @param candidateView newly activated host view context
+     */
+    void observeBaselineIfModelingView(final Object candidateView) {
+        if (closed || candidateView == null || Boolean.TRUE.equals(IN_HOOK.get())) {
+            return;
+        }
+        if (lastStates.containsKey(candidateView)) {
+            return;
+        }
+        dispatchOnEdt("modeling-solo.observeBaseline", () -> {
+            if (closed || Boolean.TRUE.equals(IN_HOOK.get()) || lastStates.containsKey(candidateView)) {
+                return null;
+            }
+            final Boolean previousInHook = IN_HOOK.get();
+            IN_HOOK.set(Boolean.TRUE);
+            try {
+                final GeneratedModelingSoloCallSites sites = callSites();
+                if (!sites.modelingViewClass().isInstance(candidateView)) {
+                    return null;
+                }
+                lastStates.putIfAbsent(candidateView, readStateOnEdt(candidateView));
+            } finally {
+                IN_HOOK.set(Boolean.TRUE.equals(previousInHook));
+            }
+            return null;
         });
     }
 

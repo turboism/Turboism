@@ -61,6 +61,7 @@ PYTHON_SDK_EXACT_PATHS = frozenset(
         "scripts/generate_python_sdk.py",
         "scripts/python-sdk-read-only-manifest.json",
         "scripts/python-sdk-static-permission-manifest.json",
+        "scripts/python-sdk-thread-affinity-manifest.json",
         "scripts/test/run_host_tooling_selftest.py",
         "scripts/test/test_generate_python_sdk.py",
         "scripts/test/test_python_event_subscription.py",
@@ -228,6 +229,29 @@ ROOT_GATE_EXCLUSIONS: dict[str, str] = {}
 # packaging/layout gates that should also run on pull requests (kept separate from
 # `ROOT_GATE_RULES` so `completed_commit_only_root_gates` invariants stay exact).
 INTEGRATION_GATE_RULES: dict[str, RootGateRule] = {
+    "checkCubismHostValidationLocalTransport": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/test/test_cubism_host_validation_local_transport.sh",
+                "scripts/preview/host-validation-transport.sh",
+                "scripts/preview/host-validation-env.sh",
+                "scripts/preview/run-cubism-host-validation.sh",
+            }
+        ),
+    ),
+    "checkHistoryValidationProbePackaging": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/test/test_history_validation_probe_packaging.sh",
+                "scripts/preview/package-windows-history-panel-validation.sh",
+                "scripts/preview/run-history-native-ui-validation.sh",
+                "scripts/preview/run-history-primary-validation.sh",
+                "scripts/preview/run-cubism-host-validation.sh",
+                "scripts/preview/host-validation-env.sh",
+                "scripts/preview/host-validation-transport.sh",
+            }
+        ),
+    ),
     "checkPreviewBundleLayout": RootGateRule(
         exact=frozenset(
             {
@@ -239,6 +263,18 @@ INTEGRATION_GATE_RULES: dict[str, RootGateRule] = {
             }
         ),
         prefixes=("bootstrap/",),
+    ),
+    "checkPsdClipMaskHostValidationBundle": RootGateRule(
+        exact=frozenset(
+            {
+                "scripts/preview/package-windows-psd-clip-mask-validation.sh",
+                "scripts/preview/check-psd-clip-mask-validation-bundle.sh",
+                "scripts/preview/windows-psd-clip-mask-validation-plugin.json",
+                "scripts/preview/windows-psd-clip-mask-validation-messages.properties",
+                "testing/integration-tests/src/test/java/dev/turboism/tests/plugin/WindowsPsdClipMaskValidationProbe.java",
+            }
+        ),
+        prefixes=("plugins/psd-clip-mask-import/",),
     ),
 }
 

@@ -1,4 +1,4 @@
-package dev.turboism.plugin.ioutils;
+package dev.turboism.plugin.digest;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;

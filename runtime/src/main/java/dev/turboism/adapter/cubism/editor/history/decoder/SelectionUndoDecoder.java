@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -18,15 +19,16 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     static final String SELECTION_ONLY_DIAGNOSTIC = "history.detail.selection-only";
 
     private static final String SELECTION_CLASS_ALIAS = "cubism.editor-history.semantic.selection.class";
-    private static final String PRE_SELECTION_ALIAS = "cubism.editor-history.semantic.entry.pre-selection";
-    private static final String POST_SELECTION_ALIAS = "cubism.editor-history.semantic.entry.post-selection";
     private static final String TARGET_DOCUMENT = "DOCUMENT";
     private static final String PROPERTY_SELECTION = "selection";
     private static final String DEGRADATION_SELECTION_STATE_UNAVAILABLE = "history.detail.selection-state-unavailable";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
-                SELECTION_CLASS_ALIAS, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES, this);
+                SELECTION_CLASS_ALIAS,
+                EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES,
+                this,
+                WriterFootprint.knownLeaf());
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

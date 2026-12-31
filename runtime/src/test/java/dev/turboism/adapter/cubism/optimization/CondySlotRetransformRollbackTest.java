@@ -72,7 +72,6 @@ import org.objectweb.asm.Opcodes;
  * {@code ConstantDynamic} slot dispatch and {@link DeferredGlErrorCheckTransformer}.
  */
 @ExtendWith(SyntheticReferenceShapeExtension.class)
-@HostAppLibArtifactTest(reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.GL3) for real host class linkage.")
 final class CondySlotRetransformRollbackTest {
 
     private static final String TEST_SLOT_PROPERTY = "turboism.test.condy-rollback-slot";
@@ -557,6 +556,8 @@ final class CondySlotRetransformRollbackTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib JOGL (com.jogamp.opengl.GL3) for real host class linkage.")
     void realReviewedHostArtifactInstallRollbackReinstallCyclesComposeCleanly() throws Exception {
         final String configuredJar = System.getProperty("turboism.test.cubism5305Jar", "");
         final Path artifact = !configuredJar.isBlank()

@@ -1,5 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder;
 
+import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.io.IOException;
@@ -26,7 +27,6 @@ final class FrameStagingDirectory implements AutoCloseable {
 
     private final Path directory;
     private final long maxTotalBytes;
-    private final PluginLogger logger;
     private final List<Path> frames = new ArrayList<>();
     private int width;
     private int height;
@@ -41,7 +41,7 @@ final class FrameStagingDirectory implements AutoCloseable {
         if (maxTotalBytes <= 0L) {
             throw new IllegalArgumentException("maxTotalBytes must be positive");
         }
-        this.logger = Objects.requireNonNull(logger, "logger");
+        Objects.requireNonNull(logger, "logger");
         this.maxTotalBytes = maxTotalBytes;
         this.directory = Files.createTempDirectory("turboism-physics-frames-");
     }
@@ -122,30 +122,7 @@ final class FrameStagingDirectory implements AutoCloseable {
             return;
         }
         closed = true;
-        cleanupDirectory(directory, logger);
-    }
-
-    static void cleanupDirectory(final Path root, final PluginLogger logger) {
-        if (root == null || !Files.exists(root)) {
-            return;
-        }
-        try (var walk = Files.walk(root)) {
-            final List<Path> paths =
-                    walk.sorted(java.util.Comparator.reverseOrder()).toList();
-            for (Path path : paths) {
-                try {
-                    Files.deleteIfExists(path);
-                } catch (IOException failure) {
-                    if (logger != null) {
-                        logger.error("Temporary frame cleanup failed for " + path, failure);
-                    }
-                }
-            }
-        } catch (IOException failure) {
-            if (logger != null) {
-                logger.error("Temporary frame directory cleanup failed: " + root, failure);
-            }
-        }
+        PluginRecursiveDeletes.deleteQuietly(directory);
     }
 
     static final class FrameSizeChangedException extends IllegalStateException {
