@@ -372,6 +372,60 @@ final class TurboismAcpPluginLifecycleTest {
     }
 
     @Test
+    void pluginManifestDeclaresAllPermissionsRequiredByEventSubscribers() throws Exception {
+        final String manifestJson;
+        try (java.io.InputStream stream =
+                TurboismAcpPlugin.class.getResourceAsStream("/META-INF/turboism/plugin.json")) {
+            assertTrue(stream != null, "plugin.json must be present on the plugin classpath");
+            manifestJson = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        final int permissionsStart = manifestJson.indexOf("\"permissions\"");
+        assertTrue(permissionsStart >= 0, "plugin.json must declare a permissions section");
+        final int arrayStart = manifestJson.indexOf('[', permissionsStart);
+        final int arrayEnd = manifestJson.indexOf(']', arrayStart);
+        assertTrue(arrayStart >= 0 && arrayEnd > arrayStart, "plugin.json permissions must be a JSON array");
+        final String permissionsSection = manifestJson.substring(arrayStart, arrayEnd + 1);
+        final java.util.Set<String> declaredPermissions = new java.util.LinkedHashSet<>();
+        final java.util.regex.Matcher idMatcher =
+                java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(permissionsSection);
+        while (idMatcher.find()) {
+            declaredPermissions.add(idMatcher.group(1));
+        }
+
+        final List<java.lang.reflect.Method> subscribers = java.util.Arrays.stream(TurboismAcpPlugin.class.getMethods())
+                .filter(method -> method.isAnnotationPresent(dev.turboism.sdk.event.SubscribeEvent.class))
+                .toList();
+        assertTrue(!subscribers.isEmpty(), "TurboismAcpPlugin must expose @SubscribeEvent handlers");
+        assertTrue(
+                declaredPermissions.contains(dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                "plugin.json must declare turboism.event.subscribe");
+
+        for (final java.lang.reflect.Method subscriber : subscribers) {
+            assertEquals(1, subscriber.getParameterCount(), "event subscriber must accept one event parameter");
+            final Class<?> eventType = subscriber.getParameterTypes()[0];
+            final String requiredPermission;
+            if (eventType == dev.turboism.sdk.cubism.event.SelectionChangedEvent.class) {
+                requiredPermission = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE;
+            } else if (eventType == dev.turboism.sdk.cubism.event.CubismActivityChangedEvent.class
+                    || eventType == dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class) {
+                requiredPermission = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
+            } else if (eventType == dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class
+                    || eventType == dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class
+                    || eventType == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class
+                    || eventType == dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After.class) {
+                requiredPermission = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE;
+            } else {
+                throw new AssertionError(
+                        "Unhandled @SubscribeEvent parameter type in manifest permission test: " + eventType.getName());
+            }
+            assertTrue(
+                    declaredPermissions.contains(requiredPermission),
+                    "plugin.json must declare " + requiredPermission + " for @SubscribeEvent " + subscriber.getName()
+                            + "(" + eventType.getSimpleName() + ")");
+        }
+    }
+
+    @Test
     void targetSdkRefreshesOnWindowOpenPluginEventsActivationAndDropdownWithoutPolling() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         final var scheduler = new TestUiScheduler();

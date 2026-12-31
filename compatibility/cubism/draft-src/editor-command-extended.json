@@ -44,6 +44,48 @@
     }
   ],
   "entries": {
+    "cubism.editor-command.extended.alias-form.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.get-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.get-multiply-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.get-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.get-screen-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.set-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.alias-form.set-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.animation-setting.parameter-bookmark": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1139,6 +1181,48 @@
     "cubism.editor-command.extended.parameter.set-repeat": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.part-form.get-draw-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.get-multiply-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.get-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.get-screen-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.set-draw-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-form.set-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 1
       }
     ],

@@ -81,9 +81,6 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class AtlasCacheReuseDelegate {
 
-    /** Bound on one filtered image's pixels for hashing; larger → fall back to rebuild. */
-    private static final long MAX_PIXELS = 64L * 1024L * 1024L;
-
     /**
      * Per-instance record of the last build: the exact {@code cachedAtlasImage} object the
      * signature belongs to plus the signature itself. Weak keys keep atlas lifetime owned

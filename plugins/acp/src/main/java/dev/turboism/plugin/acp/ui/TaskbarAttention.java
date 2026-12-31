@@ -6,39 +6,43 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.awt.RenderingHints;
+import java.awt.Taskbar;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.util.Objects;
+import java.util.function.LongSupplier;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * Asks for the attention of a user who is working in another application.
  *
- * <p>A plugin JVM cannot call the native taskbar flash API, so this class repaints the window icon
- * instead: desktop taskbars refresh the button icon for every window icon change. The flash always
- * restores the untouched product icon, stops on window activation, and expires after a bounded
- * number of cycles so an unnoticed notification never animates forever.</p>
+ * <p>Uses {@link Taskbar#requestWindowUserAttention(Window)} where supported by the desktop
+ * environment and applies a static badged window icon until the window is activated or closed,
+ * restoring the untouched product icon without any periodic Swing timer.</p>
  */
 final class TaskbarAttention {
-    private static final int FLASH_INTERVAL_MILLIS = 600;
-    private static final int FLASH_CYCLES = 12;
     private static final long ACTIVATION_GRACE_NANOS = 300_000_000L;
     private static final float BADGE_DIAMETER_RATIO = 0.52F;
     private static final int MINIMUM_BADGE_DIAMETER = 4;
     private static final int BADGE_SEPARATOR = 1;
 
+    private final LongSupplier clock;
     private Window target;
     private Image baseIcon;
-    private Image alertIcon;
-    private Timer timer;
     private WindowAdapter activationListener;
-    private int remainingCycles;
-    private boolean alertPhase;
     private long startedNanos;
 
-    /** Starts one flash, immediately from the window thread and queued from a worker thread. */
+    TaskbarAttention() {
+        this(System::nanoTime);
+    }
+
+    TaskbarAttention(final LongSupplier clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** Requests native taskbar attention and applies a static alert badge on the EDT. */
     void request(final Window window) {
         if (window == null || GraphicsEnvironment.isHeadless()) return;
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -46,59 +50,64 @@ final class TaskbarAttention {
             return;
         }
         stop();
+        requestNativeAttention(window);
         final Image base = currentIcon(window);
         if (base == null) return;
         target = window;
         baseIcon = base;
-        alertIcon = alertIcon(base);
-        remainingCycles = FLASH_CYCLES;
-        startedNanos = System.nanoTime();
+        startedNanos = clock.getAsLong();
         activationListener = new WindowAdapter() {
             @Override
             public void windowActivated(final WindowEvent event) {
                 // The request itself may raise the window; only a later activation means the user returned.
-                if (System.nanoTime() - startedNanos < ACTIVATION_GRACE_NANOS) return;
+                if (clock.getAsLong() - startedNanos < ACTIVATION_GRACE_NANOS) return;
+                stop();
+            }
+
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                stop();
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
                 stop();
             }
         };
         window.addWindowListener(activationListener);
-        // ast-grep-ignore: no-repeating-swing-timer (taskbar attention flash interval animation)
-        timer = new Timer(FLASH_INTERVAL_MILLIS, event -> tick());
-        tick();
-        timer.start();
+        apply(window, alertIcon(base));
     }
 
-    /** Cancels the flash and restores the icon that the window owned before the request. */
+    /** Clears the attention badge and restores the icon that the window owned before the request. */
     void stop() {
-        final Timer active = timer;
-        timer = null;
-        if (active != null) active.stop();
         final Window window = target;
         final WindowAdapter listener = activationListener;
+        final Image previous = baseIcon;
         target = null;
         activationListener = null;
-        if (window != null && listener != null) window.removeWindowListener(listener);
-        if (window != null) apply(window, baseIcon);
         baseIcon = null;
-        alertIcon = null;
-        remainingCycles = 0;
-        alertPhase = false;
         startedNanos = 0L;
+        if (window != null && listener != null) window.removeWindowListener(listener);
+        if (window != null) apply(window, previous);
     }
 
     boolean isFlashing() {
-        return timer != null;
+        return target != null;
     }
 
-    /** Advances one animation step; the timer owns the cadence in production. */
-    void tick() {
-        if (target == null || remainingCycles <= 0) {
-            stop();
-            return;
+    private static void requestNativeAttention(final Window window) {
+        try {
+            if (Taskbar.isTaskbarSupported()) {
+                final Taskbar taskbar = Taskbar.getTaskbar();
+                if (taskbar.isSupported(Taskbar.Feature.USER_ATTENTION_WINDOW)) {
+                    taskbar.requestWindowUserAttention(window);
+                }
+            }
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (Throwable ignored) {
+            // Headless, unsupported desktop environments, or disposed windows must not break attention requests.
         }
-        remainingCycles--;
-        alertPhase = !alertPhase;
-        apply(target, alertPhase ? alertIcon : baseIcon);
     }
 
     private static Image currentIcon(final Window window) {

@@ -1047,6 +1047,76 @@
       "kind": "method",
       "optional": true
     },
+    "extendedPartFormClass": {
+      "alias": "cubism.editor-command.extended.part-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedPartFormGetDrawOrder": {
+      "alias": "cubism.editor-command.extended.part-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartFormSetDrawOrder": {
+      "alias": "cubism.editor-command.extended.part-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartFormGetOpacity": {
+      "alias": "cubism.editor-command.extended.part-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartFormSetOpacity": {
+      "alias": "cubism.editor-command.extended.part-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.extended.part-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPartFormGetScreenColor": {
+      "alias": "cubism.editor-command.extended.part-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormClass": {
+      "alias": "cubism.editor-command.extended.alias-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extendedAliasFormGetDrawOrder": {
+      "alias": "cubism.editor-command.extended.alias-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormSetDrawOrder": {
+      "alias": "cubism.editor-command.extended.alias-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormGetOpacity": {
+      "alias": "cubism.editor-command.extended.alias-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormSetOpacity": {
+      "alias": "cubism.editor-command.extended.alias-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.extended.alias-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedAliasFormGetScreenColor": {
+      "alias": "cubism.editor-command.extended.alias-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
     "extendedEditorTextureAutoInsertAll": {
       "alias": "cubism.editor-command.extended.editor-texture.auto-insert-all",
       "kind": "staticField",

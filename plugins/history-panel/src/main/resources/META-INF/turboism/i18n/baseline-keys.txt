@@ -308,6 +308,7 @@ history.property.settings
 history.property.sketch
 history.property.slider-value
 history.property.snap-epsilon
+history.property.source-region
 history.property.sprite-data
 history.property.start
 history.property.start-frame

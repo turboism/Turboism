@@ -397,6 +397,9 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.glue-form.class",
             "cubism.editor-command.extended.glue-form.get-intensity",
             "cubism.editor-command.extended.glue-form.set-intensity",
+            "cubism.editor-command.extended.part-form.class",
+            "cubism.editor-command.extended.part-form.get-draw-order",
+            "cubism.editor-command.extended.part-form.set-draw-order",
             "cubism.editor-command.extended.float-color.get-r",
             "cubism.editor-command.extended.float-color.get-g",
             "cubism.editor-command.extended.float-color.get-b",
@@ -509,6 +512,19 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.copy-paste.v52.blend-shape-entry",
             "cubism.editor-command.extended.copy-paste.v52.apply-map",
             "cubism.editor-command.extended.copy-paste.v52.cache-entry-ctor");
+    /** Version-gated selector aliases for CPartForm offscreen and CAliasForm properties (Cubism 5.3.00+). */
+    public static final Set<String> FORM_SNAPSHOT_V53_ALIASES = Set.of(
+            "cubism.editor-command.extended.part-form.get-opacity",
+            "cubism.editor-command.extended.part-form.set-opacity",
+            "cubism.editor-command.extended.part-form.get-multiply-color",
+            "cubism.editor-command.extended.part-form.get-screen-color",
+            "cubism.editor-command.extended.alias-form.class",
+            "cubism.editor-command.extended.alias-form.get-draw-order",
+            "cubism.editor-command.extended.alias-form.set-draw-order",
+            "cubism.editor-command.extended.alias-form.get-opacity",
+            "cubism.editor-command.extended.alias-form.set-opacity",
+            "cubism.editor-command.extended.alias-form.get-multiply-color",
+            "cubism.editor-command.extended.alias-form.get-screen-color");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -524,6 +540,9 @@ public final class EditorCommandExtendedVerificationManifest {
         } else {
             aliases.addAll(PASTE_BLEND_V50_ALIASES);
             aliases.addAll(BLEND_SHAPE_V50_ALIASES);
+        }
+        if (record.cubismVersion().compareTo("5.3.00") >= 0) {
+            aliases.addAll(FORM_SNAPSHOT_V53_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }
