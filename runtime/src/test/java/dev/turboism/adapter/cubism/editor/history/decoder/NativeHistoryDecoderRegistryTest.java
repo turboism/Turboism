@@ -1109,8 +1109,7 @@ class NativeHistoryDecoderRegistryTest {
         // 4. ChangeMorphTargetParameterUndoRedo -> MorphTargetUndoDecoder (old/new floats, FULL, target ID preserved)
         final var morphParamDetail = registry.decode(
                         unified,
-                        new UnifiedChangeMorphTargetParam(
-                                new UnifiedMorphTarget(mesh), null, null, 0.1f, 0.9f),
+                        new UnifiedChangeMorphTargetParam(new UnifiedMorphTarget(mesh), null, null, 0.1f, 0.9f),
                         "Morph param")
                 .detail()
                 .orElseThrow();
@@ -1140,11 +1139,9 @@ class NativeHistoryDecoderRegistryTest {
                 Optional.of("parameterGuid"),
                 morphParamRebindDetail.changes().get(0).property());
         assertEquals(
-                Optional.of("param-a"),
-                morphParamRebindDetail.changes().get(0).before());
+                Optional.of("param-a"), morphParamRebindDetail.changes().get(0).before());
         assertEquals(
-                Optional.of("param-b"),
-                morphParamRebindDetail.changes().get(0).after());
+                Optional.of("param-b"), morphParamRebindDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
                 NativeHistoryOperations.resolve(morphParamRebindDetail).operation());

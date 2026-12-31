@@ -112,11 +112,9 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             final Object entry,
             final String label) {
         final Optional<String> oldParamGuid = extractGuid(
-                handles,
-                handles.structure().morphTargetParamOldParameterGuid().invoke(entry));
+                handles, handles.structure().morphTargetParamOldParameterGuid().invoke(entry));
         final Optional<String> newParamGuid = extractGuid(
-                handles,
-                handles.structure().morphTargetParamNewParameterGuid().invoke(entry));
+                handles, handles.structure().morphTargetParamNewParameterGuid().invoke(entry));
         final Optional<String> oldKeyValue =
                 formatFloat(handles.structure().morphTargetParamOldValue().invoke(entry));
         final Optional<String> newKeyValue =
@@ -287,8 +285,8 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
         if (rawGuid == null) {
             return Optional.empty();
         }
-        final String uuid = ModelTargetProjection.semanticString(
-                handles.core().guidValue().invoke(rawGuid));
+        final String uuid =
+                ModelTargetProjection.semanticString(handles.core().guidValue().invoke(rawGuid));
         return uuid.isEmpty() ? Optional.empty() : Optional.of(uuid);
     }
 

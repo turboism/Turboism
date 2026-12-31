@@ -189,8 +189,8 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(Optional.of("0.75"), bothDetail.changes().get(1).after());
 
         // Bind from null GUID
-        final ChangeMorphTargetParamUndoDouble bindFromNull = new ChangeMorphTargetParamUndoDouble(
-                morphTarget, null, new HostGuid("param-guid-2"), 1.0f, 1.0f);
+        final ChangeMorphTargetParamUndoDouble bindFromNull =
+                new ChangeMorphTargetParamUndoDouble(morphTarget, null, new HostGuid("param-guid-2"), 1.0f, 1.0f);
         final NativeHistoryDecodeResult bindResult =
                 registry.decode(resolver, bindFromNull, "Bind blend shape parameter");
         assertDecodedOperation(bindResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
@@ -203,8 +203,8 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(Optional.of("param-guid-2"), bindDetail.changes().get(0).after());
 
         // Unbind to null GUID
-        final ChangeMorphTargetParamUndoDouble unbindToNull = new ChangeMorphTargetParamUndoDouble(
-                morphTarget, new HostGuid("param-guid-1"), null, 1.0f, 1.0f);
+        final ChangeMorphTargetParamUndoDouble unbindToNull =
+                new ChangeMorphTargetParamUndoDouble(morphTarget, new HostGuid("param-guid-1"), null, 1.0f, 1.0f);
         final NativeHistoryDecodeResult unbindResult =
                 registry.decode(resolver, unbindToNull, "Unbind blend shape parameter");
         assertDecodedOperation(unbindResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
