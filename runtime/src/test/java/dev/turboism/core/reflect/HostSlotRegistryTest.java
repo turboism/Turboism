@@ -256,6 +256,85 @@ class HostSlotRegistryTest {
         }
     }
 
+    @Test
+    void lazyInitializerRunsOnceOnFirstSlotCellResolutionBeforeReadingPublishedValue() throws Throwable {
+        final Predicate<Object> probe = defineHiddenPredicateProbe("LazyInitOnceProbe", KEY_A);
+        final java.util.concurrent.atomic.AtomicInteger initCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<HostSlotRegistry.Lease> publishedLease =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        final AutoCloseable registration = HostSlotRegistry.registerLazyInitializer(KEY_A, () -> {
+            if (initCalls.incrementAndGet() == 1) {
+                publishedLease.set(HostSlotRegistry.publish(KEY_A, (Predicate<Object>) "ok"::equals));
+            }
+        });
+        try {
+            assertEquals(0, initCalls.get(), "registering a lazy initializer must not invoke it eagerly");
+            assertTrue(probe.test("ok"), "first slot invocation must materialize and observe published callback");
+            assertFalse(probe.test("no"));
+            assertEquals(1, initCalls.get(), "subsequent invocations must use cached condy cell");
+        } finally {
+            registration.close();
+            final HostSlotRegistry.Lease lease = publishedLease.get();
+            if (lease != null) {
+                lease.close();
+            }
+        }
+    }
+
+    @Test
+    void closedLazyInitializerDoesNotRunOnSlotResolution() throws Throwable {
+        final Predicate<Object> probe = defineHiddenPredicateProbe("LazyInitClosedProbe", KEY_A);
+        final java.util.concurrent.atomic.AtomicInteger initCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final AutoCloseable registration = HostSlotRegistry.registerLazyInitializer(KEY_A, initCalls::incrementAndGet);
+        registration.close();
+
+        assertFalse(probe.test("ok"));
+        assertEquals(0, initCalls.get(), "closed lazy initializer must not execute");
+    }
+
+    @Test
+    void concurrentFirstSlotResolutionWithLazyInitializerDoesNotDeadlock() throws Throwable {
+        final Predicate<Object> probeA = defineHiddenPredicateProbe("LazyConcurrentProbeA", KEY_A);
+        final Predicate<Object> probeB = defineHiddenPredicateProbe("LazyConcurrentProbeB", KEY_A);
+        final java.util.concurrent.atomic.AtomicInteger initCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final Object initLock = new Object();
+        final java.util.concurrent.atomic.AtomicReference<HostSlotRegistry.Lease> publishedLease =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        final AutoCloseable registration = HostSlotRegistry.registerLazyInitializer(KEY_A, () -> {
+            synchronized (initLock) {
+                if (publishedLease.get() == null) {
+                    initCalls.incrementAndGet();
+                    publishedLease.set(HostSlotRegistry.publish(KEY_A, (Predicate<Object>) "ok"::equals));
+                }
+            }
+        });
+        final CountDownLatch start = new CountDownLatch(1);
+        final ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            final Future<Boolean> f1 = pool.submit(() -> {
+                awaitLatch(start);
+                return probeA.test("ok");
+            });
+            final Future<Boolean> f2 = pool.submit(() -> {
+                awaitLatch(start);
+                return probeB.test("ok");
+            });
+            start.countDown();
+            assertTrue(f1.get(10, TimeUnit.SECONDS));
+            assertTrue(f2.get(10, TimeUnit.SECONDS));
+            assertEquals(1, initCalls.get());
+        } finally {
+            pool.shutdownNow();
+            registration.close();
+            final HostSlotRegistry.Lease lease = publishedLease.get();
+            if (lease != null) {
+                lease.close();
+            }
+        }
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     void doesNotDependOnJavaUtilLoggingDuringPremainInitialization() {
