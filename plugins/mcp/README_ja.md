@@ -667,6 +667,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
+### 0.68.59
+
+- `ModelingTempSnapshotLifecycleEvent` および `ModelingSoloLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 96 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+
 ### 0.68.58
 
 - `turboism.ow.model_settings` に `extend_texture_edge_color` アクション（Cubism 5.0.03–5.3.05、デフォルト 8 px）を追加し、アトミックな PNG 書き戻しと同期 GPU テクスチャ再読み込みに対応。また `update_texture_settings` での相対パス保存と同期 GPU テクスチャ再読み込みを修正。

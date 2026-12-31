@@ -675,16 +675,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 textureAtlasEditorSession(),
                 textureAtlasAlgorithms(),
                 textureAtlasAutoLayoutDispatch(),
-                modelObjectLifecycleEvents(),
-                meshEditLifecycleEvents(),
-                animationParameterBookmarkLifecycleEvents(),
-                mirrorRelationLifecycleEvents(),
-                deformBrushLifecycleEvents(),
-                modelingGuideLifecycleEvents(),
-                artMeshMirrorLifecycleEvents(),
-                modelingTempSnapshotLifecycleEvents(),
-                modelingSoloLifecycleEvents(),
-                coordinators::attachEventBroker);
+                coordinators);
     }
 
     @Override

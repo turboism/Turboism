@@ -496,18 +496,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms;
     private final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch;
-    private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents;
-    private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents;
-    private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
-            animationParameterBookmarkLifecycleEvents;
-    private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents;
-    private final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents;
-    private final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents;
-    private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents;
-    private final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
-            modelingTempSnapshotLifecycleEvents;
-    private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents;
-    private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
+    private final HostSessionCoordinators coordinators;
 
     SessionRuntimeHostAdapterAccess(
             final RuntimeHostAdapters adapters,
@@ -572,18 +561,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
                     textureAtlasAlgorithms,
             final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch,
-            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents,
-            final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents,
-            final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
-                    animationParameterBookmarkLifecycleEvents,
-            final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents,
-            final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents,
-            final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents,
-            final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents,
-            final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
-                    modelingTempSnapshotLifecycleEvents,
-            final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents,
-            final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
+            final HostSessionCoordinators coordinators) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
         this.admittedCubismCapabilities =
@@ -657,30 +635,12 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
         this.textureAtlasAutoLayoutDispatch =
                 java.util.Objects.requireNonNull(textureAtlasAutoLayoutDispatch, "textureAtlasAutoLayoutDispatch");
-        this.modelObjectLifecycleEvents =
-                java.util.Objects.requireNonNull(modelObjectLifecycleEvents, "modelObjectLifecycleEvents");
-        this.meshEditLifecycleEvents =
-                java.util.Objects.requireNonNull(meshEditLifecycleEvents, "meshEditLifecycleEvents");
-        this.animationParameterBookmarkLifecycleEvents = java.util.Objects.requireNonNull(
-                animationParameterBookmarkLifecycleEvents, "animationParameterBookmarkLifecycleEvents");
-        this.mirrorRelationLifecycleEvents =
-                java.util.Objects.requireNonNull(mirrorRelationLifecycleEvents, "mirrorRelationLifecycleEvents");
-        this.deformBrushLifecycleEvents =
-                java.util.Objects.requireNonNull(deformBrushLifecycleEvents, "deformBrushLifecycleEvents");
-        this.modelingGuideLifecycleEvents =
-                java.util.Objects.requireNonNull(modelingGuideLifecycleEvents, "modelingGuideLifecycleEvents");
-        this.artMeshMirrorLifecycleEvents =
-                java.util.Objects.requireNonNull(artMeshMirrorLifecycleEvents, "artMeshMirrorLifecycleEvents");
-        this.modelingTempSnapshotLifecycleEvents = java.util.Objects.requireNonNull(
-                modelingTempSnapshotLifecycleEvents, "modelingTempSnapshotLifecycleEvents");
-        this.modelingSoloLifecycleEvents =
-                java.util.Objects.requireNonNull(modelingSoloLifecycleEvents, "modelingSoloLifecycleEvents");
-        this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
+        this.coordinators = java.util.Objects.requireNonNull(coordinators, "coordinators");
     }
 
     @Override
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
-        attachEventBroker.accept(broker);
+        coordinators.attachEventBroker(broker);
     }
 
     @Override
@@ -973,48 +933,48 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
 
     @Override
     public dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
-        return modelObjectLifecycleEvents;
+        return coordinators.modelObjectLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
-        return meshEditLifecycleEvents;
+        return coordinators.meshEditLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents() {
-        return animationParameterBookmarkLifecycleEvents;
+        return coordinators.animationParameterBookmarkLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
-        return mirrorRelationLifecycleEvents;
+        return coordinators.mirrorRelationLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
-        return deformBrushLifecycleEvents;
+        return coordinators.deformBrushLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
-        return modelingGuideLifecycleEvents;
+        return coordinators.modelingGuideLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
-        return artMeshMirrorLifecycleEvents;
+        return coordinators.artMeshMirrorLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
             modelingTempSnapshotLifecycleEvents() {
-        return modelingTempSnapshotLifecycleEvents;
+        return coordinators.modelingTempSnapshotLifecycleEvents();
     }
 
     @Override
     public dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
-        return modelingSoloLifecycleEvents;
+        return coordinators.modelingSoloLifecycleEvents();
     }
 }

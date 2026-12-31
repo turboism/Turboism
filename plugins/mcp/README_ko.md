@@ -630,6 +630,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
+### 0.68.59
+
+- `ModelingTempSnapshotLifecycleEvent` 및 `ModelingSoloLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 96개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+
 ### 0.68.58
 
 - `turboism.ow.model_settings`에 `extend_texture_edge_color` 액션(Cubism 5.0.03–5.3.05, 기본 8 px)을 추가하여 원자적 PNG 다시 쓰기 및 동기 GPU 텍스처 재로드를 지원하고, `update_texture_settings`의 상대 경로 저장 및 동기 GPU 텍스처 재로드를 수정했습니다.
