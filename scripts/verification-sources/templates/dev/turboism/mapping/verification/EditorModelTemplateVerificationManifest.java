@@ -6,15 +6,37 @@ import java.util.Set;
 /**
  * Runtime trust root for the reviewed native Model Template integration.
  *
- * <p>Cubism's native Model Template chooser and merge packages
- * ({@code com/live2d/cubism/doc/modeling/ui/template/*}) were introduced in Cubism 5.1.00.
- * Hosts prior to 5.1.00 fail closed for this slice without affecting other modeling slices.</p>
+ * <p>Cubism's native Model Template engine ({@code com/live2d/cubism/doc/modeling/ui/template/*})
+ * is present across all reviewed Cubism 5.0.00-5.3.05 releases. Template library chooser
+ * ({@code chooser/*}) and merge configuration ({@code merge/*}) subpackages were added in
+ * Cubism 5.1.00; 5.0.x hosts admit the legacy template apply engine surface.</p>
  *
  * <p>Each reviewed Cubism version is declared as its own {@link ReviewedSliceRecord}; every
  * other artifact fails closed.</p>
  */
 public final class EditorModelTemplateVerificationManifest {
 
+    /** Cubism version reported for the reviewed 5.0.00 artifact. */
+    public static final String CUBISM_VERSION_5_0_00 =
+            "${record:cubism-5.0.00-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.01 artifact. */
+    public static final String CUBISM_VERSION_5_0_01 =
+            "${record:cubism-5.0.01-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.02 artifact. */
+    public static final String CUBISM_VERSION_5_0_02 =
+            "${record:cubism-5.0.02-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.03 artifact. */
+    public static final String CUBISM_VERSION_5_0_03 =
+            "${record:cubism-5.0.03-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.04 artifact. */
+    public static final String CUBISM_VERSION_5_0_04 =
+            "${record:cubism-5.0.04-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.05 artifact. */
+    public static final String CUBISM_VERSION_5_0_05 =
+            "${record:cubism-5.0.05-editor-model-template.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.06 artifact. */
+    public static final String CUBISM_VERSION_5_0_06 =
+            "${record:cubism-5.0.06-editor-model-template.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.00 artifact. */
     public static final String CUBISM_VERSION_5_1_00 =
             "${record:cubism-5.1.00-editor-model-template.json:cubismVersion}";
@@ -58,6 +80,48 @@ public final class EditorModelTemplateVerificationManifest {
     public static final String CUBISM_VERSION_5_3_05 =
             "${record:cubism-5.3.05-editor-model-template.json:cubismVersion}";
 
+    /** Reviewed record admitted for exact Cubism 5.0.00. */
+    public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_00,
+            "${record:cubism-5.0.00-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_00,
+            "${record:cubism-5.0.00-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.01. */
+    public static final ReviewedSliceRecord RECORD_5_0_01 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_01,
+            "${record:cubism-5.0.01-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_01,
+            "${record:cubism-5.0.01-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.02. */
+    public static final ReviewedSliceRecord RECORD_5_0_02 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_02,
+            "${record:cubism-5.0.02-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_02,
+            "${record:cubism-5.0.02-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.03. */
+    public static final ReviewedSliceRecord RECORD_5_0_03 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_03,
+            "${record:cubism-5.0.03-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_03,
+            "${record:cubism-5.0.03-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.04. */
+    public static final ReviewedSliceRecord RECORD_5_0_04 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_04,
+            "${record:cubism-5.0.04-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_04,
+            "${record:cubism-5.0.04-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.05. */
+    public static final ReviewedSliceRecord RECORD_5_0_05 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_05,
+            "${record:cubism-5.0.05-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_05,
+            "${record:cubism-5.0.05-editor-model-template.json:profileId}");
+    /** Reviewed record admitted for exact Cubism 5.0.06. */
+    public static final ReviewedSliceRecord RECORD_5_0_06 = new ReviewedSliceRecord(
+            ReviewedHostArtifacts.CUBISM_5_0_06,
+            "${record:cubism-5.0.06-editor-model-template.json:verificationId}",
+            CUBISM_VERSION_5_0_06,
+            "${record:cubism-5.0.06-editor-model-template.json:profileId}");
     /** Reviewed record admitted for exact Cubism 5.1.00. */
     public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_1_00,
@@ -144,6 +208,13 @@ public final class EditorModelTemplateVerificationManifest {
             "${record:cubism-5.3.05-editor-model-template.json:profileId}");
 
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
+            RECORD_5_0_00,
+            RECORD_5_0_01,
+            RECORD_5_0_02,
+            RECORD_5_0_03,
+            RECORD_5_0_04,
+            RECORD_5_0_05,
+            RECORD_5_0_06,
             RECORD_5_1_00,
             RECORD_5_1_01,
             RECORD_5_1_02,
@@ -159,6 +230,10 @@ public final class EditorModelTemplateVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** The 5.0.x records carrying the legacy template engine alias surface. */
+    private static final List<ReviewedSliceRecord> LEGACY_RECORDS = List.of(
+            RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02, RECORD_5_0_03, RECORD_5_0_04, RECORD_5_0_05, RECORD_5_0_06);
+
     /** Adapter slice identifier for the native Model Template integration. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model-template.json:adapterSliceId}";
 
@@ -171,8 +246,10 @@ public final class EditorModelTemplateVerificationManifest {
     /** Capability identifiers governed by this verification manifest. */
     public static final Set<String> CAPABILITY_IDS = Set.of(READ_CAPABILITY_ID, WRITE_CAPABILITY_ID);
 
-    /** Selector aliases required for an artifact to be admitted for this slice. */
+    /** Selector aliases required for Cubism 5.1.00+ artifacts admitted for this slice. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.template.apply-engine.apply",
+            "cubism.editor-model.template.apply-engine.singleton",
             "cubism.editor-model.template.chooser-loader.class",
             "cubism.editor-model.template.chooser-loader.init",
             "cubism.editor-model.template.chooser-view.companion",
@@ -185,12 +262,34 @@ public final class EditorModelTemplateVerificationManifest {
             "cubism.editor-model.template.label-setting.init",
             "cubism.editor-model.template.merge-config.companion",
             "cubism.editor-model.template.merge-config.default",
-            "cubism.editor-model.template.merge-config.init");
+            "cubism.editor-model.template.merge-config.init",
+            "cubism.editor-model.template.session.class");
+
+    /** Selector aliases required for Cubism 5.0.00-5.0.06 artifacts admitted for this slice. */
+    public static final Set<String> LEGACY_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.template.apply-engine.apply",
+            "cubism.editor-model.template.apply-engine.singleton",
+            "cubism.editor-model.template.legacy-model.class",
+            "cubism.editor-model.template.legacy-model.companion",
+            "cubism.editor-model.template.legacy-model.init",
+            "cubism.editor-model.template.legacy-model.load",
+            "cubism.editor-model.template.legacy-model.source",
+            "cubism.editor-model.template.legacy-session.init",
+            "cubism.editor-model.template.legacy-session.init-pairing",
+            "cubism.editor-model.template.legacy-session.pair-add",
+            "cubism.editor-model.template.legacy-session.pair-clear",
+            "cubism.editor-model.template.legacy-session.pair-map",
+            "cubism.editor-model.template.legacy-session.set-dst",
+            "cubism.editor-model.template.legacy-session.set-file",
+            "cubism.editor-model.template.legacy-session.set-src",
+            "cubism.editor-model.template.legacy-session.undo-group",
+            "cubism.editor-model.template.session.class");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "editor-model-template");
-        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final Set<String> aliases = LEGACY_RECORDS.contains(record) ? LEGACY_REQUIRED_ALIASES : REQUIRED_ALIASES;
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, aliases);
     }
 
     /**

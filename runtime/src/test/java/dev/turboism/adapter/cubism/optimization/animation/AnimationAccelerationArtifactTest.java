@@ -67,8 +67,6 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies bytecode rewriting across reviewed Cubism releases, formatting/context pooling parity,
  * and Graph Editor horizontal viewport culling pixel parity.
  */
-@HostAppLibArtifactTest(
-        reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
 class AnimationAccelerationArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
@@ -115,6 +113,8 @@ class AnimationAccelerationArtifactTest {
     private static final String VIEW_CONTEXT_OWNER = "com/live2d/cubism/view/context/CEViewContext";
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
     void everyConfiguredReviewedArtifactRewritesAnimationClasses(@TempDir final Path tempDir) throws Exception {
         final Path root = referenceRoot();
         final Path extraLibsDir = findThirdPartyLibsDir(root);
@@ -170,6 +170,8 @@ class AnimationAccelerationArtifactTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
     void formattingCachesAndContextPoolingMatchHostAndAllocateZeroSteadyState() throws Throwable {
         final Path root = referenceRoot();
         final Path extraLibsDir = findThirdPartyLibsDir(root);
@@ -185,6 +187,8 @@ class AnimationAccelerationArtifactTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
     void graphEditorDrawCurveCullingMatchesUnmodifiedPixels() throws Exception {
         final String prevHeadless = System.getProperty(AWT_HEADLESS_PROPERTY);
         System.setProperty(AWT_HEADLESS_PROPERTY, Boolean.TRUE.toString());
