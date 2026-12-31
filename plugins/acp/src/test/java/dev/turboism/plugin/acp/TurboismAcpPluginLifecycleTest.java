@@ -753,6 +753,202 @@ final class TurboismAcpPluginLifecycleTest {
         }
     }
 
+    @Test
+    void closedWindowSkipsSelectionCapabilityReadsOnSelectionAndLifecycleEvents() throws Exception {
+        final ScopeAwareConfig config = new ScopeAwareConfig();
+        final DisposableScope scope = new DisposableScope();
+        final AtomicInteger selectionReads = new AtomicInteger();
+        final var base = context(config, scope, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+        final var activeDoc = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-1", "sample.cmo3", "sample.cmo3", Optional.empty(), Optional.empty());
+        final var readService = (dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "isAvailable" -> true;
+                            case "selection" -> {
+                                selectionReads.incrementAndGet();
+                                yield new dev.turboism.sdk.cubism.SelectionSnapshot(
+                                        List.of("FromHost"), Optional.of("FromHost"), Optional.empty(), Optional.empty());
+                            }
+                            default -> Optional.empty();
+                        });
+        final PluginContext context = withSelectionReadService(base, null, Optional.of(activeDoc), readService);
+        final TurboismAcpPlugin plugin = new TurboismAcpPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            final var emptySummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(), List.of());
+            final var selectionSummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    List.of(new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshHair")),
+                    List.of(),
+                    List.of(new dev.turboism.sdk.cubism.id.ModelObjectId("ArtMeshHair")));
+
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
+            assertEquals(List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(0, selectionReads.get());
+
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(selectionSummary, emptySummary));
+            assertEquals(dev.turboism.plugin.acp.support.AcpSelectionContext.EMPTY, plugin.currentSelectionForTest());
+            assertEquals(0, selectionReads.get());
+
+            plugin.onModelObjectLifecycle(new dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.RENAME,
+                    dev.turboism.sdk.cubism.model.ModelObjectKind.ART_MESH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            plugin.onParameterStructureLifecycle(
+                    new dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After(
+                            dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                            "model-1",
+                            List.of(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true));
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 2, 1));
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.of("sample.cmo3"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            final var now = java.time.Instant.now();
+            plugin.onCubismActivityChanged(new dev.turboism.sdk.cubism.event.CubismActivityChangedEvent(
+                    dev.turboism.sdk.cubism.CubismActivitySnapshot.inactive(now),
+                    new dev.turboism.sdk.cubism.CubismActivitySnapshot(true, Optional.empty(), now)));
+
+            assertEquals(0, selectionReads.get(), "Closed ACP window must never invoke readService.selection()");
+        } finally {
+            plugin.shutdown();
+            scope.close();
+        }
+    }
+
+    @Test
+    void openWindowConsumesSelectionEventDirectlyAndRefreshesOnLifecycleEvents() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var scheduler = new TestUiScheduler();
+        scheduler.queueOpens = true;
+        final var scope = new DisposableScope();
+        final AtomicInteger selectionReads = new AtomicInteger();
+        final var hostSelection = new AtomicReference<>(new dev.turboism.sdk.cubism.SelectionSnapshot(
+                List.of("InitialMesh"), Optional.of("InitialMesh"), Optional.empty(), Optional.empty()));
+        final var activeDoc = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-1", "sample.cmo3", "sample.cmo3", Optional.empty(), Optional.empty());
+        final var readService = (dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "isAvailable" -> true;
+                            case "selection" -> {
+                                selectionReads.incrementAndGet();
+                                yield hostSelection.get();
+                            }
+                            default -> Optional.empty();
+                        });
+        final var base =
+                context(new ScopeAwareConfig(), scope, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+        final PluginContext testContext = withSelectionReadService(base, scheduler, Optional.of(activeDoc), readService);
+        final var plugin = new TurboismAcpPlugin();
+        plugin.init(testContext);
+        plugin.enable();
+        try {
+            final var open = TurboismAcpPlugin.class.getDeclaredMethod("openAgentWindow");
+            open.setAccessible(true);
+            open.invoke(plugin);
+            drainQueuedUi(scheduler);
+
+            assertEquals(1, selectionReads.get(), "Opening window reads initial selection once");
+            assertEquals(List.of("InitialMesh"), plugin.currentSelectionForTest().selectedObjectIds());
+
+            final var emptySummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(), List.of());
+            final var selectionSummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    List.of(new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshHair")),
+                    List.of(),
+                    List.of(new dev.turboism.sdk.cubism.id.ModelObjectId("ArtMeshHair")));
+
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
+            drainQueuedUi(scheduler);
+            assertEquals(List.of("ArtMeshHair"), plugin.currentSelectionForTest().selectedObjectIds());
+            assertEquals(1, selectionReads.get(), "onSelectionChanged must consume event payload without readSafely");
+
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(selectionSummary, emptySummary));
+            drainQueuedUi(scheduler);
+            assertEquals(dev.turboism.plugin.acp.support.AcpSelectionContext.EMPTY, plugin.currentSelectionForTest());
+            assertEquals(1, selectionReads.get(), "Empty selection event must not fall back to readSafely");
+
+            hostSelection.set(new dev.turboism.sdk.cubism.SelectionSnapshot(
+                    List.of("AfterUndoMesh"), Optional.of("AfterUndoMesh"), Optional.empty(), Optional.empty()));
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 2, 1));
+            drainQueuedUi(scheduler);
+            assertEquals(2, selectionReads.get(), "Open window refreshes selection via readSafely on UNDO");
+            assertEquals(List.of("AfterUndoMesh"), plugin.currentSelectionForTest().selectedObjectIds());
+        } finally {
+            onEdt(plugin::shutdown);
+            plugin.disable();
+            scope.close();
+        }
+    }
+
+    private static PluginContext withSelectionReadService(
+            final PluginContext base,
+            final TestUiScheduler scheduler,
+            final Optional<dev.turboism.sdk.cubism.DocumentSnapshot> activeModelDocument,
+            final dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService readService) {
+        final dev.turboism.sdk.cubism.CubismFacade cubismFacade =
+                (dev.turboism.sdk.cubism.CubismFacade) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.CubismFacade.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.CubismFacade.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "model" -> dev.turboism.sdk.cubism.model.CubismModelAccess.unavailable();
+                            case "activeModelDocument" -> activeModelDocument;
+                            case "activeDocument" -> activeModelDocument;
+                            case "activeProject" -> Optional.empty();
+                            default -> null;
+                        });
+        return (PluginContext) java.lang.reflect.Proxy.newProxyInstance(
+                PluginContext.class.getClassLoader(),
+                new Class<?>[] {PluginContext.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "uiScheduler" -> scheduler != null ? scheduler : base.uiScheduler();
+                    case "cubism" -> cubismFacade;
+                    case "services" ->
+                        dev.turboism.sdk.plugin.PluginServices.builder()
+                                .install(
+                                        dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class,
+                                        readService)
+                                .fallback(base.services())
+                                .build();
+                    default -> {
+                        try {
+                            yield method.invoke(base, args);
+                        } catch (java.lang.reflect.InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    }
+                });
+    }
+
     private static void drainQueuedUi(final TestUiScheduler scheduler) {
         while (!scheduler.opens.isEmpty()) {
             onEdt(scheduler.opens.remove(0));
