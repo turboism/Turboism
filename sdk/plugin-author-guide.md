@@ -193,7 +193,7 @@ filesystem access. [SettingsBinding](src/main/java/dev/turboism/sdk/ui/settings/
 also defines `defaultValue()` (returning `Optional.empty()` when no default is
 declared); construct bindings with `SettingsBinding.of(reader, writer, defaultValue)`
 to expose a declared default for reset-to-default actions. See the working
-[external PSD settings contribution](../plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSettings.java)
+[external PSD settings contribution](../plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ui/ExternalPsdEditSettings.java)
 for `FilePath`, `SettingsBinding`, localization and mediated file selection.
 
 Use [PluginStorage](src/main/java/dev/turboism/sdk/storage/PluginStorage.java)
