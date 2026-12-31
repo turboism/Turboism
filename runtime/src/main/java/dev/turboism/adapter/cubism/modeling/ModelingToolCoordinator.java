@@ -92,8 +92,10 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
             if (SelectorAdmission.authorizesModelingSelection(resolver)) {
                 sessions = new NativeModelingToolSessionResolver(resolver);
                 if (SelectorAdmission.authorizesModelingViewListeners(resolver)) {
-                    final Object app = resolver.invokeStatic(APP);
-                    final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
+                    final Object app = NativeModelingToolSessionResolver.CALL_SITES.callStatic(
+                            resolver, GeneratedModelingToolCallSites::appControllerInstance);
+                    final Object callbacks = NativeModelingToolSessionResolver.CALL_SITES.call(
+                            resolver, GeneratedModelingToolCallSites::appControllerViewChangeListeners, app);
                     if (!(callbacks instanceof java.util.List<?> list)) {
                         sessions = null;
                         throw new IllegalStateException("native view-change notifications are unavailable");
@@ -160,13 +162,31 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                     .map(id -> {
                         final var resolver = sessions.resolver();
                         for (Object source :
-                                NativeModelingPointProjector.list(resolver.invoke(SELECTED_OBJECTS, id.selector()))) {
-                            if (!Boolean.TRUE.equals(resolver.invoke(SOURCE_EDITABLE, source))) continue;
-                            final Object object =
-                                    resolver.invoke(MODEL_OBJECT, id.model(), resolver.invoke(SOURCE_ID, source));
-                            if ((resolver.isInstance(MESH_CLASS, object) || resolver.isInstance(WARP_CLASS, object))
-                                    && Boolean.TRUE.equals(resolver.invoke(VIEW_EDITABLE, id.view(), object)))
-                                return true;
+                                NativeModelingPointProjector.list(NativeModelingToolSessionResolver.CALL_SITES.call(
+                                        resolver,
+                                        GeneratedModelingToolCallSites::modelingSelectorSelectedObjects,
+                                        id.selector()))) {
+                            if (!Boolean.TRUE.equals(NativeModelingToolSessionResolver.CALL_SITES.call(
+                                    resolver,
+                                    GeneratedModelingToolCallSites::parameterControllableSourceEditableInHierarchy,
+                                    source))) continue;
+                            final Object object = NativeModelingToolSessionResolver.CALL_SITES.call(
+                                    resolver,
+                                    GeneratedModelingToolCallSites::modelGetObject,
+                                    id.model(),
+                                    NativeModelingToolSessionResolver.CALL_SITES.call(
+                                            resolver,
+                                            GeneratedModelingToolCallSites::parameterControllableSourceId,
+                                            source));
+                            if ((NativeModelingToolSessionResolver.CALL_SITES.matchesType(
+                                                    resolver, GeneratedModelingToolCallSites::artMeshClass, object)
+                                            || NativeModelingToolSessionResolver.CALL_SITES.matchesType(
+                                                    resolver, GeneratedModelingToolCallSites::warpClass, object))
+                                    && Boolean.TRUE.equals(NativeModelingToolSessionResolver.CALL_SITES.call(
+                                            resolver,
+                                            GeneratedModelingToolCallSites::modelingViewEditableObject,
+                                            id.view(),
+                                            object))) return true;
                         }
                         return false;
                     })
@@ -233,13 +253,14 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
             deactivateOnEdt();
             // Put native canvas navigation into the ordinary arrow mode before intercepting primary
             // brush input. Its lifecycle callback runs while no custom activation is published.
-            sessions.resolver()
-                    .invoke(
-                            SETUP_TOOL,
-                            identity.app(),
-                            null,
-                            sessions.resolver().readStaticField(ARROW_TOOL),
-                            false);
+            NativeModelingToolSessionResolver.CALL_SITES.call(
+                    sessions.resolver(),
+                    GeneratedModelingToolCallSites::appControllerSetupTool,
+                    identity.app(),
+                    null,
+                    NativeModelingToolSessionResolver.CALL_SITES.getStaticField(
+                            sessions.resolver(), GeneratedModelingToolCallSites::arrowToolInstance),
+                    false);
             if (!sessions.isCurrent(identity))
                 throw new IllegalStateException("modeling target changed during activation");
             final Active candidate = new Active(key, entry, identity, ++activationGeneration);
@@ -547,8 +568,15 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         edtEventually(() -> {
             if (sessions == null || active != null) return;
             final var resolver = sessions.resolver();
-            final Object app = resolver.invokeStatic(APP);
-            resolver.invoke(UPDATE_TOOL_BUTTONS, resolver.invoke(MAIN_FRAME, app), resolver.invoke(TOOL_GROUP, app));
+            final Object app = NativeModelingToolSessionResolver.CALL_SITES.callStatic(
+                    resolver, GeneratedModelingToolCallSites::appControllerInstance);
+            NativeModelingToolSessionResolver.CALL_SITES.call(
+                    resolver,
+                    GeneratedModelingToolCallSites::mainFrameUpdateToolButtons,
+                    NativeModelingToolSessionResolver.CALL_SITES.call(
+                            resolver, GeneratedModelingToolCallSites::appControllerMainFrame, app),
+                    NativeModelingToolSessionResolver.CALL_SITES.call(
+                            resolver, GeneratedModelingToolCallSites::appControllerToolGroup, app));
         });
     }
 

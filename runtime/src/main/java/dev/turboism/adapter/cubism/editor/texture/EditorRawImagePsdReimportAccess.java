@@ -333,7 +333,7 @@ public final class EditorRawImagePsdReimportAccess {
         if (resolver.hasAlias("cubism.editor-model.model-source.guid")
                 && resolver.hasAlias(EditorRawImagePsdSelectorContract.GUID_VALUE_ALIAS)) {
             try {
-                final Object value = EditorTextureCallSites.withHandles(resolver, handles -> {
+                final Object value = EditorTextureAccessSupport.withHandles(resolver, handles -> {
                     final Object guid = handles.modelSourceGuid().invoke(modelSource);
                     return guid == null ? null : handles.guidValue().invoke(guid);
                 });
@@ -357,7 +357,7 @@ public final class EditorRawImagePsdReimportAccess {
             final String fileName,
             final String commandId,
             final long maxStageBytes) {
-        try (EditorTextureCallSites handles = EditorTextureCallSites.open(editorModelResolver)) {
+        try (GeneratedEditorTextureCallSites handles = GeneratedEditorTextureCallSites.bind(editorModelResolver)) {
             final EditorCurrentGuard currentGuard = (identity, model) -> {
                 if (editorModelResolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
                     final Object currentDoc =
@@ -453,7 +453,7 @@ public final class EditorRawImagePsdReimportAccess {
 
     private static PreCheck preCheckOnHostThread(
             final VerifiedMemberResolver resolver,
-            final EditorTextureCallSites handles,
+            final GeneratedEditorTextureCallSites handles,
             final Object appController,
             final Object document,
             final Object modelSource,
@@ -489,7 +489,7 @@ public final class EditorRawImagePsdReimportAccess {
 
     private static ExecutionOutcome applyOnHostThread(
             final VerifiedMemberResolver resolver,
-            final EditorTextureCallSites handles,
+            final GeneratedEditorTextureCallSites handles,
             final EditorCurrentGuard currentGuard,
             final EditorRawImagePsdSourceBinding sourceBinding,
             final Object appController,
@@ -566,7 +566,7 @@ public final class EditorRawImagePsdReimportAccess {
         };
     }
 
-    private static RawImageId readRawImageId(final EditorTextureCallSites handles, final Object layeredImage) {
+    private static RawImageId readRawImageId(final GeneratedEditorTextureCallSites handles, final Object layeredImage) {
         try {
             final Object guid = handles.layeredImageGuid().invoke(layeredImage);
             final Object value = guid == null ? null : handles.guidValue().invoke(guid);
@@ -603,7 +603,7 @@ public final class EditorRawImagePsdReimportAccess {
     }
 
     private static EditorCommandResult checkNotEditing(
-            final EditorTextureCallSites handles, final Object document, final String commandId) {
+            final GeneratedEditorTextureCallSites handles, final Object document, final String commandId) {
         final Object editMode;
         final Object editingValue;
         try {

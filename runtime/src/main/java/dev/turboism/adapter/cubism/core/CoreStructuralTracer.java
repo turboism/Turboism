@@ -15,14 +15,15 @@ final class CoreStructuralTracer implements AutoCloseable {
 
     private final String providerId;
     private final String artifactProfile;
-    private final CoreCallSiteTable callSites;
+    private final CoreStructuralProjector projector;
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
 
-    CoreStructuralTracer(final String providerId, final String artifactProfile, final CoreCallSiteTable callSites) {
+    CoreStructuralTracer(
+            final String providerId, final String artifactProfile, final CoreStructuralProjector projector) {
         this.providerId = Requirements.text(providerId, "providerId");
         this.artifactProfile = Requirements.text(artifactProfile, "artifactProfile");
-        this.callSites = Objects.requireNonNull(callSites, "callSites");
+        this.projector = Objects.requireNonNull(projector, "projector");
     }
 
     CoreProviderResult<CoreStructuralSnapshot> trace(final CoreModelLease lease) {
@@ -38,7 +39,7 @@ final class CoreStructuralTracer implements AutoCloseable {
                         "Core model lease does not match the admitted provider profile.");
             }
             try {
-                final CoreStructuralSnapshot snapshot = lease.readForProvider(rawModel -> callSites.project(
+                final CoreStructuralSnapshot snapshot = lease.readForProvider(rawModel -> projector.project(
                         rawModel, lease.generation(), lease.modelIdentity(), providerId, artifactProfile));
                 return CoreProviderResult.success(snapshot);
             } catch (CoreModelLeaseException exception) {
@@ -75,7 +76,7 @@ final class CoreStructuralTracer implements AutoCloseable {
     boolean acceptsCoreModel(final Object model) {
         lifecycle.readLock().lock();
         try {
-            return !closed && callSites.acceptsModel(model);
+            return !closed && projector.acceptsModel(model);
         } finally {
             lifecycle.readLock().unlock();
         }
@@ -89,7 +90,7 @@ final class CoreStructuralTracer implements AutoCloseable {
                 return;
             }
             closed = true;
-            callSites.close();
+            projector.close();
         } finally {
             lifecycle.writeLock().unlock();
         }

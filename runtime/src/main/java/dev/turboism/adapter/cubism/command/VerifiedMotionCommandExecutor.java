@@ -151,10 +151,13 @@ final class VerifiedMotionCommandExecutor implements AutoCloseable {
         final Object rawTracks =
                 ops.callSites(ops.resolver).fileSceneAllTracks().invoke(scene);
         if (!(rawTracks instanceof List<?> tracks)) return null;
+        final GeneratedCommandCallSites sites = ops.callSites(ops.resolver);
+        final var trackClassCheck = TRACK_MOTION_EXPORTABLE.equals(trackClassAlias)
+                ? sites.fileTrackMotionExportableClass()
+                : sites.fileTrackLive2dModelClass();
         final List<Object> modelTracks = new ArrayList<>();
         for (Object track : tracks) {
-            if (track != null
-                    && ops.callSites(ops.resolver).classByAlias(trackClassAlias).isInstance(track)) {
+            if (track != null && trackClassCheck.isInstance(track)) {
                 modelTracks.add(track);
             }
         }

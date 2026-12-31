@@ -650,7 +650,7 @@ abstract class EditorObjectReadProjectionSupport extends EditorObjectReadSnapsho
      * @return the composition read helper
      */
     public EditorCompositionReadSupport compositionReads() {
-        return handles().composition;
+        return composition();
     }
 
     /**

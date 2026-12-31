@@ -104,7 +104,9 @@ public final class EditorMorphGridSupport {
     }
 
     private static Object invoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        return EditorObjectCallSites.withHandles(
-                resolver, handles -> handles.methodByAlias(alias).invoke(Objects.requireNonNull(receiver, alias)));
+        return EditorObjectCallSiteScope.withHandles(
+                resolver,
+                handles -> EditorObjectCallSiteRouting.method(handles, alias)
+                        .invoke(Objects.requireNonNull(receiver, alias)));
     }
 }

@@ -592,7 +592,8 @@ final class ProjectedAttributeKeyframeSupport {
 
     private String fadeOptionKey(final String keyFieldAlias) {
         return core.text(
-                core.handles().fadeOptionKeyHandle(keyFieldAlias).readStatic(),
+                TimelineCallSiteRouting.fadeOptionKeyHandle(core.handles(), keyFieldAlias)
+                        .readStatic(),
                 "Editor animation attribute fade option key");
     }
 

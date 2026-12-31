@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess
 import dev.turboism.adapter.cubism.editor.object.EditorObjectWriteAccess;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
-import dev.turboism.adapter.cubism.editor.timeline.EditorTimelineCallSites;
+import dev.turboism.adapter.cubism.editor.timeline.GeneratedEditorTimelineCallSites;
 import dev.turboism.adapter.cubism.editor.timeline.TimelineCloseTestBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -100,7 +100,7 @@ final class EditorAdapterLifecycleCloseTest {
         final EditorAnimationTimelineAccess timelineAccess = TimelineCloseTestBridge.newTimelineAccess(
                 emptyResolver(), (id, model) -> {}, "model-1", new Object(), () -> {
                     try {
-                        return (EditorTimelineCallSites) timelineHandles.invoke(documentAccess);
+                        return (GeneratedEditorTimelineCallSites) timelineHandles.invoke(documentAccess);
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof RuntimeException runtime) {
                             throw runtime;

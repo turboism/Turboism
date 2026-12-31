@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.DeformerRef;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.DeformerEvaluationMetadata;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
@@ -112,11 +112,10 @@ final class EditorWarpEvaluationAccess {
                 BooleanSupplier restored);
     }
 
-    private static final EditorCallSiteScope<GeneratedEditorWarpEvaluationCallSites> CALL_SITES_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedEditorWarpEvaluationCallSites::bind,
-                    GeneratedEditorWarpEvaluationCallSites::isClosed,
-                    GeneratedEditorWarpEvaluationCallSites::close);
+    private static final CallSiteScope<GeneratedEditorWarpEvaluationCallSites> CALL_SITES_SCOPE = new CallSiteScope<>(
+            GeneratedEditorWarpEvaluationCallSites::bind,
+            GeneratedEditorWarpEvaluationCallSites::isClosed,
+            GeneratedEditorWarpEvaluationCallSites::close);
 
     private final VerifiedMemberResolver resolver;
     private final GeneratedEditorWarpEvaluationCallSites preboundCallSites;

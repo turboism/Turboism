@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Serial Editor transaction for atomic multi-target binding inversion and GUID transfer. */
 public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations, AutoCloseable {
@@ -70,7 +71,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final String identity;
     private final Object modelSource;
@@ -180,9 +181,10 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
-            final EditorParameterCallSites sharedCallSites) {
+            final GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");
@@ -1072,20 +1074,16 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         callSites.modelSourceUpdateInstances().invoke(modelSource);
         final Object pack = callSites.appControllerCompletePack().invoke(app);
         callSites.completePackUpdateParameter().invoke(pack, Boolean.TRUE);
-        if (targets.stream()
-                .anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH
+        final Predicate<ParameterBindingTarget> isPartPalette =
+                target -> target.type() == ParameterBindingTargetType.ART_MESH
                         || target.type() == ParameterBindingTargetType.ART_PATH
                         || target.type() == ParameterBindingTargetType.GLUE
                         || target.type() == ParameterBindingTargetType.PART
-                        || target.type() == ParameterBindingTargetType.ALIAS)) {
+                        || target.type() == ParameterBindingTargetType.ALIAS;
+        if (targets.stream().anyMatch(isPartPalette)) {
             callSites.completePackUpdatePartPalette().invoke(pack, Boolean.TRUE);
         }
-        if (targets.stream()
-                .anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH
-                        && target.type() != ParameterBindingTargetType.ART_PATH
-                        && target.type() != ParameterBindingTargetType.GLUE
-                        && target.type() != ParameterBindingTargetType.PART
-                        && target.type() != ParameterBindingTargetType.ALIAS)) {
+        if (targets.stream().anyMatch(isPartPalette.negate())) {
             callSites.completePackUpdateDeformerPalette().invoke(pack, Boolean.TRUE);
         }
         callSites.completePackRepaintCanvas().invoke(pack, Boolean.TRUE);

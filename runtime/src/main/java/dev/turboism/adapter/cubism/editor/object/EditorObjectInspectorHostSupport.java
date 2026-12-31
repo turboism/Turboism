@@ -45,18 +45,18 @@ abstract class EditorObjectInspectorHostSupport {
             EditorRefreshRequirement.INSPECTOR, EditorRefreshRequirement.CANVAS, EditorRefreshRequirement.MARK_DIRTY);
 
     VerifiedMemberResolver resolver;
-    volatile EditorObjectCallSites callSites;
+    volatile GeneratedEditorObjectCallSites callSites;
     boolean ownsCallSites = true;
 
-    EditorObjectCallSites handles() {
-        EditorObjectCallSites current = callSites;
+    GeneratedEditorObjectCallSites handles() {
+        GeneratedEditorObjectCallSites current = callSites;
         if (current != null && !current.isClosed()) {
             return current;
         }
         synchronized (this) {
             current = callSites;
             if (current == null || current.isClosed()) {
-                current = EditorObjectCallSites.open(resolver);
+                current = GeneratedEditorObjectCallSites.bind(resolver);
                 callSites = current;
                 ownsCallSites = true;
             }
@@ -65,7 +65,7 @@ abstract class EditorObjectInspectorHostSupport {
     }
 
     void closeCallSites() {
-        final EditorObjectCallSites current = callSites;
+        final GeneratedEditorObjectCallSites current = callSites;
         callSites = null;
         if (ownsCallSites && current != null) {
             current.close();
@@ -286,7 +286,8 @@ abstract class EditorObjectInspectorHostSupport {
     }
 
     Object hostEnumValue(final String valuesAlias, final String label, final String name) {
-        final Object values = handles().staticMethodByAlias(valuesAlias).invokeStatic();
+        final Object values =
+                EditorObjectCallSiteRouting.staticMethod(handles(), valuesAlias).invokeStatic();
         if (!(values instanceof Object[] hostValues)) {
             throw unavailable("Editor " + label + " host values are unavailable.");
         }
@@ -444,7 +445,9 @@ abstract class EditorObjectInspectorHostSupport {
         }
         for (String collectionAlias : collections) {
             final List<?> values = list(
-                    handles().methodByAlias(collectionAlias).invoke(modelSource), "Editor object source collection");
+                    EditorObjectCallSiteRouting.method(handles(), collectionAlias)
+                            .invoke(modelSource),
+                    "Editor object source collection");
             for (Object value : values) {
                 final Object idObject =
                         handles().parameterControllableSourceId().invoke(value);

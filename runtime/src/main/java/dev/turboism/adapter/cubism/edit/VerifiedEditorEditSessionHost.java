@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.edit;
 import dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
+import dev.turboism.mapping.callsite.CallSiteScope;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -31,6 +33,10 @@ import java.util.function.Supplier;
  * manager refuses the session before a mutating member is reached.</p>
  */
 public final class VerifiedEditorEditSessionHost implements EditorEditSessionHost {
+    private static final CallSiteScope<GeneratedEditSessionCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedEditSessionCallSites::bind,
+            GeneratedEditSessionCallSites::isClosed,
+            GeneratedEditSessionCallSites::close);
 
     /** Bounded synchronous wait for host-thread dispatch. */
     public static final long DEFAULT_DISPATCH_TIMEOUT_MS = 30_000;
@@ -149,8 +155,10 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", active.document());
-        final Object edit = resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, label);
+        final Object editMode = CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::modelingDocumentEditMode, active.document());
+        final Object edit =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeBegin, editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor edit session did not begin");
         }
@@ -172,7 +180,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
         if (editMode == null) {
             throw new IllegalArgumentException("Editor edit session token is invalid or closed");
         }
-        resolver.invoke("cubism.editor-model.edit-mode.end", editMode, cancel, null);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeEnd, editMode, cancel, null);
         // The token is evicted only after the native close succeeded — a failed endEdit keeps
         // it valid so the recovery path can retry the bracket close.
         synchronized (editLock) {
@@ -187,27 +195,31 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                 throw new IllegalArgumentException("Editor edit session token is invalid or closed");
             }
         }
-        resolver.invoke("cubism.editor-model.undo.group-undo", edit);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::undoGroupUndo, edit);
     }
 
     @Override
     public Object currentEditGroup(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", active.document());
-        return resolver.invoke("cubism.editor-model.edit-mode.current-undo", editMode);
+        final Object editMode = CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::modelingDocumentEditMode, active.document());
+        return CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeCurrentUndo, editMode);
     }
 
     @Override
     public void undoGroup(final EditorAuthoringTransactionCoordinator.Binding binding, final Object group) {
         currentFor(binding);
-        resolver.invoke("cubism.editor-model.undo.group-undo", Objects.requireNonNull(group, "group"));
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::undoGroupUndo, Objects.requireNonNull(group, "group"));
     }
 
     @Override
     public void undoRedoTo(final EditorAuthoringTransactionCoordinator.Binding binding, final int position) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object manager = resolver.invoke(UNDO_MANAGER_ALIAS, active.document());
-        resolver.invoke("cubism.editor-history.manager.move-to", manager, Integer.valueOf(position));
+        final Object manager =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::documentUndoManager, active.document());
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::managerMoveTo, manager, Integer.valueOf(position));
     }
 
     @Override
@@ -226,18 +238,23 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public void revert(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object manager = resolver.invoke(UNDO_MANAGER_ALIAS, active.document());
-        resolver.invoke(UNDO_REVERT_ALIAS, manager);
+        final Object manager =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::documentUndoManager, active.document());
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::managerRevert, manager);
     }
 
     @Override
     public Optional<Object> mainWindow(final EditorAuthoringTransactionCoordinator.Binding binding) {
         Objects.requireNonNull(binding, "binding");
         try {
-            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-            final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-            final Object window = resolver.invoke("cubism.editor-model.main-frame.main-window", mainFrame);
-            final Object jframe = resolver.invoke("cubism.editor-model.main-frame.jframe", window);
+            final Object app =
+                    CALL_SITE_SCOPE.callStatic(resolver, GeneratedEditSessionCallSites::appControllerInstance);
+            final Object mainFrame =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::appControllerMainFrame, app);
+            final Object window =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::mainFrameMainWindow, mainFrame);
+            final Object jframe =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::mainFrameJframe, window);
             return Optional.ofNullable(jframe);
         } catch (RuntimeException unverified) {
             return Optional.empty();
@@ -247,16 +264,21 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public void refreshAfterSession(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        resolver.invoke("cubism.editor-model.model-source.update-instances", active.source());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::modelSourceUpdateInstances, active.source());
+        final Object app = CALL_SITE_SCOPE.callStatic(resolver, GeneratedEditSessionCallSites::appControllerInstance);
+        final Object completePack =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::appControllerCompletePack, app);
         // The official session refresh runs once at session end — palette updates post
         // deferred UI callbacks, so they must run after the native edit bracket closed;
         // mid-session they could open a host edit that displaces the session's group.
-        resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdateParameter, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdatePartPalette, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdateDeformerPalette, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackRepaintCanvas, completePack, Boolean.TRUE);
     }
 
     @Override
@@ -366,27 +388,430 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
 
         @Override
         public Object invoke(final String alias, final Object target, final Object... arguments) {
-            return resolver.invoke(alias, target, arguments);
+            return CALL_SITE_SCOPE.withHandles(
+                    resolver,
+                    h -> (switch (alias) {
+                                case "cubism.editor-history.document.undo-manager" -> h.documentUndoManager();
+                                case "cubism.editor-history.manager.move-to" -> h.managerMoveTo();
+                                case "cubism.editor-history.manager.revert" -> h.managerRevert();
+                                case "cubism.editor-model.app-controller.complete-pack" ->
+                                    h.appControllerCompletePack();
+                                case "cubism.editor-model.app-controller.main-frame" -> h.appControllerMainFrame();
+                                case "cubism.editor-model.app-controller.update-manager" ->
+                                    h.appControllerUpdateManager();
+                                case "cubism.editor-model.art-mesh-source.alpha-composition" ->
+                                    h.artMeshSourceAlphaComposition();
+                                case "cubism.editor-model.art-mesh-source.clip-guid-list" ->
+                                    h.artMeshSourceClipGuidList();
+                                case "cubism.editor-model.art-mesh-source.color-composition" ->
+                                    h.artMeshSourceColorComposition();
+                                case "cubism.editor-model.art-mesh-source.culling" -> h.artMeshSourceCulling();
+                                case "cubism.editor-model.art-mesh-source.guid" -> h.artMeshSourceGuid();
+                                case "cubism.editor-model.art-mesh-source.inverted-mask" ->
+                                    h.artMeshSourceInvertedMask();
+                                case "cubism.editor-model.art-mesh-source.positions" -> h.artMeshSourcePositions();
+                                case "cubism.editor-model.art-mesh-source.set-alpha-composition" ->
+                                    h.artMeshSourceSetAlphaComposition();
+                                case "cubism.editor-model.art-mesh-source.set-color-composition" ->
+                                    h.artMeshSourceSetColorComposition();
+                                case "cubism.editor-model.art-mesh-source.set-culling" -> h.artMeshSourceSetCulling();
+                                case "cubism.editor-model.art-mesh-source.set-invert-clipping-mask" ->
+                                    h.artMeshSourceSetInvertClippingMask();
+                                case "cubism.editor-model.art-mesh.current-keyform" -> h.artMeshCurrentKeyform();
+                                case "cubism.editor-model.art-mesh.source" -> h.artMeshSource();
+                                case "cubism.editor-model.art-path-form.positions" -> h.artPathFormPositions();
+                                case "cubism.editor-model.art-path-source.brush-guid" -> h.artPathSourceBrushGuid();
+                                case "cubism.editor-model.art-path-source.color-composition" ->
+                                    h.artPathSourceColorComposition();
+                                case "cubism.editor-model.art-path-source.default-key-form" ->
+                                    h.artPathSourceDefaultKeyForm();
+                                case "cubism.editor-model.art-path-source.div-num" -> h.artPathSourceDivNum();
+                                case "cubism.editor-model.art-path-source.line-algorithm" ->
+                                    h.artPathSourceLineAlgorithm();
+                                case "cubism.editor-model.art-path-source.line-alignment" ->
+                                    h.artPathSourceLineAlignment();
+                                case "cubism.editor-model.art-path-source.user-data" -> h.artPathSourceUserData();
+                                case "cubism.editor-model.art-path.current-keyform" -> h.artPathCurrentKeyform();
+                                case "cubism.editor-model.c-array-list.add" -> h.cArrayListAdd();
+                                case "cubism.editor-model.complete-pack.repaint-canvas" ->
+                                    h.completePackRepaintCanvas();
+                                case "cubism.editor-model.complete-pack.update-deformer-palette" ->
+                                    h.completePackUpdateDeformerPalette();
+                                case "cubism.editor-model.complete-pack.update-parameter" ->
+                                    h.completePackUpdateParameter();
+                                case "cubism.editor-model.complete-pack.update-part-palette" ->
+                                    h.completePackUpdatePartPalette();
+                                case "cubism.editor-model.deformer-form.multiply-color" ->
+                                    h.deformerFormMultiplyColor();
+                                case "cubism.editor-model.deformer-form.opacity" -> h.deformerFormOpacity();
+                                case "cubism.editor-model.deformer-form.screen-color" -> h.deformerFormScreenColor();
+                                case "cubism.editor-model.deformer-form.set-opacity" -> h.deformerFormSetOpacity();
+                                case "cubism.editor-model.deformer-source.guid" -> h.deformerSourceGuid();
+                                case "cubism.editor-model.deformer-source.set-id" -> h.deformerSourceSetId();
+                                case "cubism.editor-model.deformer.current-keyform" -> h.deformerCurrentKeyform();
+                                case "cubism.editor-model.deformer.source" -> h.deformerSource();
+                                case "cubism.editor-model.drawable-form.draw-order" -> h.drawableFormDrawOrder();
+                                case "cubism.editor-model.drawable-form.multiply-color" ->
+                                    h.drawableFormMultiplyColor();
+                                case "cubism.editor-model.drawable-form.opacity" -> h.drawableFormOpacity();
+                                case "cubism.editor-model.drawable-form.screen-color" -> h.drawableFormScreenColor();
+                                case "cubism.editor-model.drawable-form.set-draw-order" -> h.drawableFormSetDrawOrder();
+                                case "cubism.editor-model.drawable-form.set-opacity" -> h.drawableFormSetOpacity();
+                                case "cubism.editor-model.drawable-source.set-id" -> h.drawableSourceSetId();
+                                case "cubism.editor-model.edit-mode.begin" -> h.editModeBegin();
+                                case "cubism.editor-model.edit-mode.current-undo" -> h.editModeCurrentUndo();
+                                case "cubism.editor-model.edit-mode.end" -> h.editModeEnd();
+                                case "cubism.editor-model.float-color.alpha" -> h.floatColorAlpha();
+                                case "cubism.editor-model.float-color.blue" -> h.floatColorBlue();
+                                case "cubism.editor-model.float-color.green" -> h.floatColorGreen();
+                                case "cubism.editor-model.float-color.hex-rgb" -> h.floatColorHexRgb();
+                                case "cubism.editor-model.float-color.red" -> h.floatColorRed();
+                                case "cubism.editor-model.float-color.set-alpha" -> h.floatColorSetAlpha();
+                                case "cubism.editor-model.float-color.set-blue" -> h.floatColorSetBlue();
+                                case "cubism.editor-model.float-color.set-green" -> h.floatColorSetGreen();
+                                case "cubism.editor-model.float-color.set-red" -> h.floatColorSetRed();
+                                case "cubism.editor-model.form.set-guid" -> h.formSetGuid();
+                                case "cubism.editor-model.glue-form.intensity" -> h.glueFormIntensity();
+                                case "cubism.editor-model.glue-form.set-intensity" -> h.glueFormSetIntensity();
+                                case "cubism.editor-model.glue-source.local-name" -> h.glueSourceLocalName();
+                                case "cubism.editor-model.glue-source.set-id" -> h.glueSourceSetId();
+                                case "cubism.editor-model.glue-source.set-local-name" -> h.glueSourceSetLocalName();
+                                case "cubism.editor-model.glue.current-keyform" -> h.glueCurrentKeyform();
+                                case "cubism.editor-model.guid.value" -> h.guidValue();
+                                case "cubism.editor-model.id-list.add-all" -> h.idListAddAll();
+                                case "cubism.editor-model.id-list.clear" -> h.idListClear();
+                                case "cubism.editor-model.id-map.contains" -> h.idMapContains();
+                                case "cubism.editor-model.id.value" -> h.idValue();
+                                case "cubism.editor-model.keyform-binding.keys" -> h.keyformBindingKeys();
+                                case "cubism.editor-model.keyform-binding.parameter-guid" ->
+                                    h.keyformBindingParameterGuid();
+                                case "cubism.editor-model.keyform-binding.parameter-id" ->
+                                    h.keyformBindingParameterId();
+                                case "cubism.editor-model.keyform-grid-source.import-cubism21" ->
+                                    h.keyformGridSourceImportCubism21();
+                                case "cubism.editor-model.keyform-grid-source.set-initial-keyform" ->
+                                    h.keyformGridSourceSetInitialKeyform();
+                                case "cubism.editor-model.keyform-grid.add-key" -> h.keyformGridAddKey();
+                                case "cubism.editor-model.keyform-grid.bindings" -> h.keyformGridBindings();
+                                case "cubism.editor-model.keyform-grid.find-binding" -> h.keyformGridFindBinding();
+                                case "cubism.editor-model.keyform-grid.rearrange-keys" -> h.keyformGridRearrangeKeys();
+                                case "cubism.editor-model.keyform-grid.remove-all-key" -> h.keyformGridRemoveAllKey();
+                                case "cubism.editor-model.keyform-grid.remove-key" -> h.keyformGridRemoveKey();
+                                case "cubism.editor-model.label-color.color" -> h.labelColorColor();
+                                case "cubism.editor-model.label-color.customized-color" ->
+                                    h.labelColorCustomizedColor();
+                                case "cubism.editor-model.label-color.label-type" -> h.labelColorLabelType();
+                                case "cubism.editor-model.label-color.set-color" -> h.labelColorSetColor();
+                                case "cubism.editor-model.label-color.set-label-type" -> h.labelColorSetLabelType();
+                                case "cubism.editor-model.main-frame.jframe" -> h.mainFrameJframe();
+                                case "cubism.editor-model.main-frame.main-window" -> h.mainFrameMainWindow();
+                                case "cubism.editor-model.main-frame.parameter-palette" ->
+                                    h.mainFrameParameterPalette();
+                                case "cubism.editor-model.model-handler.add-source-undo" ->
+                                    h.modelHandlerAddSourceUndo();
+                                case "cubism.editor-model.model-handler.id-map" -> h.modelHandlerIdMap();
+                                case "cubism.editor-model.model-handler.move-parameter" ->
+                                    h.modelHandlerMoveParameter();
+                                case "cubism.editor-model.model-handler.remove-objects" ->
+                                    h.modelHandlerRemoveObjects();
+                                case "cubism.editor-model.model-handler.remove-parameter" ->
+                                    h.modelHandlerRemoveParameter();
+                                case "cubism.editor-model.model-source.all-art-meshes" -> h.modelSourceAllArtMeshes();
+                                case "cubism.editor-model.model-source.all-deformers" -> h.modelSourceAllDeformers();
+                                case "cubism.editor-model.model-source.all-glues" -> h.modelSourceAllGlues();
+                                case "cubism.editor-model.model-source.all-objects" -> h.modelSourceAllObjects();
+                                case "cubism.editor-model.model-source.handler" -> h.modelSourceHandler();
+                                case "cubism.editor-model.model-source.parts" -> h.modelSourceParts();
+                                case "cubism.editor-model.model-source.root-parameter-group" ->
+                                    h.modelSourceRootParameterGroup();
+                                case "cubism.editor-model.model-source.root-part" -> h.modelSourceRootPart();
+                                case "cubism.editor-model.model-source.update-instances" ->
+                                    h.modelSourceUpdateInstances();
+                                case "cubism.editor-model.model.all-art-meshes" -> h.modelAllArtMeshes();
+                                case "cubism.editor-model.model.all-deformers" -> h.modelAllDeformers();
+                                case "cubism.editor-model.model.get-object" -> h.modelGetObject();
+                                case "cubism.editor-model.model.parameter-set" -> h.modelParameterSet();
+                                case "cubism.editor-model.model.parts" -> h.modelParts();
+                                case "cubism.editor-model.modeling-document.edit-mode" -> h.modelingDocumentEditMode();
+                                case "cubism.editor-model.modeling-document.mark-dirty" ->
+                                    h.modelingDocumentMarkDirty();
+                                case "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid" ->
+                                    h.parameterControllableHandlerChangeTargetDeformerGuid();
+                                case "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit" ->
+                                    h.parameterControllableHandlerCreateUndoForAllEdit();
+                                case "cubism.editor-model.parameter-controllable-source.extensions" ->
+                                    h.parameterControllableSourceExtensions();
+                                case "cubism.editor-model.parameter-controllable-source.guid" ->
+                                    h.parameterControllableSourceGuid();
+                                case "cubism.editor-model.parameter-controllable-source.handler" ->
+                                    h.parameterControllableSourceHandler();
+                                case "cubism.editor-model.parameter-controllable-source.id" ->
+                                    h.parameterControllableSourceId();
+                                case "cubism.editor-model.parameter-controllable-source.label-color" ->
+                                    h.parameterControllableSourceLabelColor();
+                                case "cubism.editor-model.parameter-controllable-source.local-name" ->
+                                    h.parameterControllableSourceLocalName();
+                                case "cubism.editor-model.parameter-controllable-source.name-or-id-string" ->
+                                    h.parameterControllableSourceNameOrIdString();
+                                case "cubism.editor-model.parameter-controllable-source.set-keyform-grid-source" ->
+                                    h.parameterControllableSourceSetKeyformGridSource();
+                                case "cubism.editor-model.parameter-controllable-source.set-local-name" ->
+                                    h.parameterControllableSourceSetLocalName();
+                                case "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid" ->
+                                    h.parameterControllableSourceSetTargetDeformerGuid();
+                                case "cubism.editor-model.parameter-controllable-source.target-deformer-id" ->
+                                    h.parameterControllableSourceTargetDeformerId();
+                                case "cubism.editor-model.parameter-controllable-source.target-deformer-source" ->
+                                    h.parameterControllableSourceTargetDeformerSource();
+                                case "cubism.editor-model.parameter-controllable.interpolated-form" ->
+                                    h.parameterControllableInterpolatedForm();
+                                case "cubism.editor-model.parameter-controllable.keyform-grid" ->
+                                    h.parameterControllableKeyformGrid();
+                                case "cubism.editor-model.parameter-group-handler.add-group-child" ->
+                                    h.parameterGroupHandlerAddGroupChild();
+                                case "cubism.editor-model.parameter-group-handler.add-parameter-child" ->
+                                    h.parameterGroupHandlerAddParameterChild();
+                                case "cubism.editor-model.parameter-group-handler.remove-descendant" ->
+                                    h.parameterGroupHandlerRemoveDescendant();
+                                case "cubism.editor-model.parameter-group.children" -> h.parameterGroupChildren();
+                                case "cubism.editor-model.parameter-group.guid" -> h.parameterGroupGuid();
+                                case "cubism.editor-model.parameter-group.handler" -> h.parameterGroupHandler();
+                                case "cubism.editor-model.parameter-group.id" -> h.parameterGroupId();
+                                case "cubism.editor-model.parameter-group.label-color" -> h.parameterGroupLabelColor();
+                                case "cubism.editor-model.parameter-group.name" -> h.parameterGroupName();
+                                case "cubism.editor-model.parameter-group.parent" -> h.parameterGroupParent();
+                                case "cubism.editor-model.parameter-group.remove" -> h.parameterGroupRemove();
+                                case "cubism.editor-model.parameter-group.set-folder-opened" ->
+                                    h.parameterGroupSetFolderOpened();
+                                case "cubism.editor-model.parameter-group.set-id" -> h.parameterGroupSetId();
+                                case "cubism.editor-model.parameter-group.set-name" -> h.parameterGroupSetName();
+                                case "cubism.editor-model.parameter-operation.set-value" ->
+                                    h.parameterOperationSetValue();
+                                case "cubism.editor-model.parameter-palette-view.operation" ->
+                                    h.parameterPaletteViewOperation();
+                                case "cubism.editor-model.parameter-palette.view" -> h.parameterPaletteView();
+                                case "cubism.editor-model.parameter-set.parameters" -> h.parameterSetParameters();
+                                case "cubism.editor-model.parameter-source.default" -> h.parameterSourceDefault();
+                                case "cubism.editor-model.parameter-source.guid" -> h.parameterSourceGuid();
+                                case "cubism.editor-model.parameter-source.id" -> h.parameterSourceId();
+                                case "cubism.editor-model.parameter-source.maximum" -> h.parameterSourceMaximum();
+                                case "cubism.editor-model.parameter-source.minimum" -> h.parameterSourceMinimum();
+                                case "cubism.editor-model.parameter-source.morph-target" ->
+                                    h.parameterSourceMorphTarget();
+                                case "cubism.editor-model.parameter-source.name" -> h.parameterSourceName();
+                                case "cubism.editor-model.parameter-source.repeat" -> h.parameterSourceRepeat();
+                                case "cubism.editor-model.parameter-source.set-default" ->
+                                    h.parameterSourceSetDefault();
+                                case "cubism.editor-model.parameter-source.set-id" -> h.parameterSourceSetId();
+                                case "cubism.editor-model.parameter-source.set-maximum" ->
+                                    h.parameterSourceSetMaximum();
+                                case "cubism.editor-model.parameter-source.set-minimum" ->
+                                    h.parameterSourceSetMinimum();
+                                case "cubism.editor-model.parameter-source.set-name" -> h.parameterSourceSetName();
+                                case "cubism.editor-model.parameter-source.set-repeat" -> h.parameterSourceSetRepeat();
+                                case "cubism.editor-model.parameter-validator.allow-repeat" ->
+                                    h.parameterValidatorAllowRepeat();
+                                case "cubism.editor-model.parameter-validator.default-change-affects-morph-target" ->
+                                    h.parameterValidatorDefaultChangeAffectsMorphTarget();
+                                case "cubism.editor-model.parameter-validator.keys-outside-range" ->
+                                    h.parameterValidatorKeysOutsideRange();
+                                case "cubism.editor-model.parameter-validator.valid-id" ->
+                                    h.parameterValidatorValidId();
+                                case "cubism.editor-model.parameter.source" -> h.parameterSource();
+                                case "cubism.editor-model.parameter.value" -> h.parameterValue();
+                                case "cubism.editor-model.part-form.draw-order" -> h.partFormDrawOrder();
+                                case "cubism.editor-model.part-form.multiply-color" -> h.partFormMultiplyColor();
+                                case "cubism.editor-model.part-form.opacity" -> h.partFormOpacity();
+                                case "cubism.editor-model.part-form.screen-color" -> h.partFormScreenColor();
+                                case "cubism.editor-model.part-form.set-opacity" -> h.partFormSetOpacity();
+                                case "cubism.editor-model.part-handler.add-part-child" -> h.partHandlerAddPartChild();
+                                case "cubism.editor-model.part-id.value" -> h.partIdValue();
+                                case "cubism.editor-model.part-source.alpha-composition" ->
+                                    h.partSourceAlphaComposition();
+                                case "cubism.editor-model.part-source.children" -> h.partSourceChildren();
+                                case "cubism.editor-model.part-source.clip-guid-list" -> h.partSourceClipGuidList();
+                                case "cubism.editor-model.part-source.color-composition" ->
+                                    h.partSourceColorComposition();
+                                case "cubism.editor-model.part-source.enable-draw-order-group" ->
+                                    h.partSourceEnableDrawOrderGroup();
+                                case "cubism.editor-model.part-source.handler" -> h.partSourceHandler();
+                                case "cubism.editor-model.part-source.id" -> h.partSourceId();
+                                case "cubism.editor-model.part-source.invert-clipping-mask" ->
+                                    h.partSourceInvertClippingMask();
+                                case "cubism.editor-model.part-source.keyforms" -> h.partSourceKeyforms();
+                                case "cubism.editor-model.part-source.parent" -> h.partSourceParent();
+                                case "cubism.editor-model.part-source.set-alpha-composition" ->
+                                    h.partSourceSetAlphaComposition();
+                                case "cubism.editor-model.part-source.set-color-composition" ->
+                                    h.partSourceSetColorComposition();
+                                case "cubism.editor-model.part-source.set-default-order" ->
+                                    h.partSourceSetDefaultOrder();
+                                case "cubism.editor-model.part-source.set-enable-draw-order-group" ->
+                                    h.partSourceSetEnableDrawOrderGroup();
+                                case "cubism.editor-model.part-source.set-guid" -> h.partSourceSetGuid();
+                                case "cubism.editor-model.part-source.set-id" -> h.partSourceSetId();
+                                case "cubism.editor-model.part-source.set-invert-clipping-mask" ->
+                                    h.partSourceSetInvertClippingMask();
+                                case "cubism.editor-model.part-source.set-local-name" -> h.partSourceSetLocalName();
+                                case "cubism.editor-model.part-source.set-sketch" -> h.partSourceSetSketch();
+                                case "cubism.editor-model.part-source.set-use-offscreen" ->
+                                    h.partSourceSetUseOffscreen();
+                                case "cubism.editor-model.part-source.sketch" -> h.partSourceSketch();
+                                case "cubism.editor-model.part-source.use-offscreen" -> h.partSourceUseOffscreen();
+                                case "cubism.editor-model.part.current-keyform" -> h.partCurrentKeyform();
+                                case "cubism.editor-model.part.source" -> h.partSource();
+                                case "cubism.editor-model.rotation-form.angle" -> h.rotationFormAngle();
+                                case "cubism.editor-model.rotation-form.origin-x" -> h.rotationFormOriginX();
+                                case "cubism.editor-model.rotation-form.origin-y" -> h.rotationFormOriginY();
+                                case "cubism.editor-model.rotation-form.scale" -> h.rotationFormScale();
+                                case "cubism.editor-model.rotation-form.set-angle" -> h.rotationFormSetAngle();
+                                case "cubism.editor-model.rotation-form.set-origin-x" -> h.rotationFormSetOriginX();
+                                case "cubism.editor-model.rotation-form.set-origin-y" -> h.rotationFormSetOriginY();
+                                case "cubism.editor-model.rotation-form.set-reflect-x" -> h.rotationFormSetReflectX();
+                                case "cubism.editor-model.rotation-form.set-reflect-y" -> h.rotationFormSetReflectY();
+                                case "cubism.editor-model.rotation-form.set-scale" -> h.rotationFormSetScale();
+                                case "cubism.editor-model.rotation-source.base-angle" -> h.rotationSourceBaseAngle();
+                                case "cubism.editor-model.rotation-source.set-base-angle" ->
+                                    h.rotationSourceSetBaseAngle();
+                                case "cubism.editor-model.undo.add" -> h.undoAdd();
+                                case "cubism.editor-model.undo.group-undo" -> h.undoGroupUndo();
+                                case "cubism.editor-model.update-manager.selection-guid-list" ->
+                                    h.updateManagerSelectionGuidList();
+                                case "cubism.editor-model.update-manager.set-selection" ->
+                                    h.updateManagerSetSelection();
+                                case "cubism.editor-model.warp-bezier-extension.bezier-col" ->
+                                    h.warpBezierExtensionBezierCol();
+                                case "cubism.editor-model.warp-bezier-extension.bezier-row" ->
+                                    h.warpBezierExtensionBezierRow();
+                                case "cubism.editor-model.warp-bezier-extension.edit-level" ->
+                                    h.warpBezierExtensionEditLevel();
+                                case "cubism.editor-model.warp-bezier-extension.set-bezier-col" ->
+                                    h.warpBezierExtensionSetBezierCol();
+                                case "cubism.editor-model.warp-bezier-extension.set-bezier-row" ->
+                                    h.warpBezierExtensionSetBezierRow();
+                                case "cubism.editor-model.warp-form.positions" -> h.warpFormPositions();
+                                case "cubism.editor-model.warp-form.set-positions" -> h.warpFormSetPositions();
+                                case "cubism.editor-model.warp-source.col" -> h.warpSourceCol();
+                                case "cubism.editor-model.warp-source.row" -> h.warpSourceRow();
+                                case "cubism.editor-model.warp-source.set-col" -> h.warpSourceSetCol();
+                                case "cubism.editor-model.warp-source.set-quad-transform" ->
+                                    h.warpSourceSetQuadTransform();
+                                case "cubism.editor-model.warp-source.set-row" -> h.warpSourceSetRow();
+                                default ->
+                                    throw new VerifiedAccessException(
+                                            alias,
+                                            VerifiedAccessException.FailureKind.RESOLUTION,
+                                            "Unregistered edit-session method alias: " + alias,
+                                            null);
+                            })
+                            .invoke(target, arguments));
         }
 
         @Override
         public Object invokeStatic(final String alias, final Object... arguments) {
-            return resolver.invokeStatic(alias, arguments);
+            return CALL_SITE_SCOPE.withHandles(
+                    resolver,
+                    h -> (switch (alias) {
+                                case "cubism.editor-model.app-controller.instance" -> h.appControllerInstance();
+                                case "cubism.editor-model.coord-type.canvas" -> h.coordTypeCanvas();
+                                case "cubism.editor-model.model-handler.create-free-id-default" ->
+                                    h.modelHandlerCreateFreeIdDefault();
+                                case "cubism.editor-model.model-source.verify" -> h.modelSourceVerify();
+                                case "cubism.editor-model.parameter-operation.validator" ->
+                                    h.parameterOperationValidator();
+                                default ->
+                                    throw new VerifiedAccessException(
+                                            alias,
+                                            VerifiedAccessException.FailureKind.RESOLUTION,
+                                            "Unregistered edit-session static method alias: " + alias,
+                                            null);
+                            })
+                            .invokeStatic(arguments));
         }
 
         @Override
         public Object construct(final String alias, final Object... arguments) {
-            return resolver.construct(alias, arguments);
+            return CALL_SITE_SCOPE.withHandles(
+                    resolver,
+                    h -> (switch (alias) {
+                                case "cubism.editor-model.color.create" -> h.colorCreate();
+                                case "cubism.editor-model.deformer-id.create" -> h.deformerIdCreate();
+                                case "cubism.editor-model.drawable-id.create" -> h.drawableIdCreate();
+                                case "cubism.editor-model.form-guid.create" -> h.formGuidCreate();
+                                case "cubism.editor-model.glue-id.create" -> h.glueIdCreate();
+                                case "cubism.editor-model.keyform-grid-source.create" -> h.keyformGridSourceCreate();
+                                case "cubism.editor-model.parameter-group-guid.create" -> h.parameterGroupGuidCreate();
+                                case "cubism.editor-model.parameter-group-id.create" -> h.parameterGroupIdCreate();
+                                case "cubism.editor-model.parameter-group.create" -> h.parameterGroupCreate();
+                                case "cubism.editor-model.parameter-id.create" -> h.parameterIdCreate();
+                                case "cubism.editor-model.parameter-source.create" -> h.parameterSourceCreate();
+                                case "cubism.editor-model.part-form.create" -> h.partFormCreate();
+                                case "cubism.editor-model.part-guid.create" -> h.partGuidCreate();
+                                case "cubism.editor-model.part-id.create" -> h.partIdCreate();
+                                case "cubism.editor-model.part-source.create" -> h.partSourceCreate();
+                                case "cubism.editor-model.rotation-form.create" -> h.rotationFormCreate();
+                                case "cubism.editor-model.rotation-source.create" -> h.rotationSourceCreate();
+                                case "cubism.editor-model.simple-undo.create" -> h.simpleUndoCreate();
+                                case "cubism.editor-model.warp-form.create" -> h.warpFormCreate();
+                                case "cubism.editor-model.warp-source.create" -> h.warpSourceCreate();
+                                default ->
+                                    throw new VerifiedAccessException(
+                                            alias,
+                                            VerifiedAccessException.FailureKind.RESOLUTION,
+                                            "Unregistered edit-session constructor alias: " + alias,
+                                            null);
+                            })
+                            .construct(arguments));
         }
 
         @Override
         public Object readStaticField(final String alias) {
-            return resolver.readStaticField(alias);
+            return CALL_SITE_SCOPE.withHandles(
+                    resolver,
+                    h -> (switch (alias) {
+                                case "cubism.editor-model.label-color-type.custom" -> h.labelColorTypeCustom();
+                                default ->
+                                    throw new VerifiedAccessException(
+                                            alias,
+                                            VerifiedAccessException.FailureKind.RESOLUTION,
+                                            "Unregistered edit-session static field alias: " + alias,
+                                            null);
+                            })
+                            .readStatic());
         }
 
         @Override
         public boolean isInstance(final String alias, final Object value) {
-            return resolver.isInstance(alias, value);
+            return CALL_SITE_SCOPE.withHandles(
+                    resolver,
+                    h -> (switch (alias) {
+                                case "cubism.editor-model.art-mesh-source.class" -> h.artMeshSourceClass();
+                                case "cubism.editor-model.art-path-form.class" -> h.artPathFormClass();
+                                case "cubism.editor-model.art-path-point.class" -> h.artPathPointClass();
+                                case "cubism.editor-model.art-path-source.class" -> h.artPathSourceClass();
+                                case "cubism.editor-model.art-path.class" -> h.artPathClass();
+                                case "cubism.editor-model.deformer-source.class" -> h.deformerSourceClass();
+                                case "cubism.editor-model.glue-source.class" -> h.glueSourceClass();
+                                case "cubism.editor-model.label-color.class" -> h.labelColorClass();
+                                case "cubism.editor-model.parameter-controllable-handler.class" ->
+                                    h.parameterControllableHandlerClass();
+                                case "cubism.editor-model.parameter-group-handler.class" ->
+                                    h.parameterGroupHandlerClass();
+                                case "cubism.editor-model.parameter-group.class" -> h.parameterGroupClass();
+                                case "cubism.editor-model.parameter-source.class" -> h.parameterSourceClass();
+                                case "cubism.editor-model.part-handler.class" -> h.partHandlerClass();
+                                case "cubism.editor-model.part-source.class" -> h.partSourceClass();
+                                case "cubism.editor-model.rotation-source.class" -> h.rotationSourceClass();
+                                case "cubism.editor-model.warp-bezier-extension.class" -> h.warpBezierExtensionClass();
+                                case "cubism.editor-model.warp-source.class" -> h.warpSourceClass();
+                                default ->
+                                    throw new VerifiedAccessException(
+                                            alias,
+                                            VerifiedAccessException.FailureKind.RESOLUTION,
+                                            "Unregistered edit-session class alias: " + alias,
+                                            null);
+                            })
+                            .isInstance(value));
         }
     }
 }

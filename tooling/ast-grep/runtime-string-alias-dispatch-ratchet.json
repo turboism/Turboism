@@ -1,29 +1,5 @@
 {
   "schemaVersion": 1,
   "description": "Monotonic package-level upper-bound ratchet for remaining per-call string-alias dispatches (direct VerifiedMemberResolver of any variable name, *resolver() chains, lazy-map *CallSites wrappers, and *ByAlias dynamic lookups) in runtime/src/main/java. Migrate packages to declarative JSON call-site bundles and tighten or remove entries as counts drop.",
-  "packages": {
-    "dev.turboism.adapter.cubism.command": 8,
-    "dev.turboism.adapter.cubism.core": 17,
-    "dev.turboism.adapter.cubism.edit": 27,
-    "dev.turboism.adapter.cubism.editor": 5,
-    "dev.turboism.adapter.cubism.editor.artpath": 53,
-    "dev.turboism.adapter.cubism.editor.object": 17,
-    "dev.turboism.adapter.cubism.editor.parameter": 1,
-    "dev.turboism.adapter.cubism.editor.texture": 5,
-    "dev.turboism.adapter.cubism.editor.timeline": 4,
-    "dev.turboism.adapter.cubism.externalapp": 72,
-    "dev.turboism.adapter.cubism.integration": 12,
-    "dev.turboism.adapter.cubism.modeling": 30,
-    "dev.turboism.adapter.cubism.shapecopypaste": 31,
-    "dev.turboism.adapter.cubism.workspace": 59,
-    "dev.turboism.adapter.host": 65,
-    "dev.turboism.adapter.ui": 25,
-    "dev.turboism.ui.context": 32,
-    "dev.turboism.ui.filter": 10,
-    "dev.turboism.ui.menu": 19,
-    "dev.turboism.ui.mesh": 55,
-    "dev.turboism.ui.overlay": 18,
-    "dev.turboism.ui.workspace": 13,
-    "dev.turboism.ui.workspace.layout": 9
-  }
+  "packages": { }
 }

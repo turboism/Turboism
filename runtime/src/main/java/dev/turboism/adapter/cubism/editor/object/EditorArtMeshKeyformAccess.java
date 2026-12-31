@@ -77,7 +77,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             Optional<Color> screenColor) {}
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final ArtMeshId id;
     private final Supplier<Object> currentSource;
     private final Object modelSource;
@@ -657,7 +657,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final Runnable requireTransaction,
             final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
         this.modelSource = modelSource;
@@ -684,7 +684,7 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final Runnable requireTransaction,
             final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
         this.modelSource = modelSource;

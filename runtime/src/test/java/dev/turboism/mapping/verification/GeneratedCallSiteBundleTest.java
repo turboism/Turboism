@@ -50,13 +50,22 @@ final class GeneratedCallSiteBundleTest {
             assertTrue(Modifier.isStatic(bindMethod.getModifiers()), "bind() must be static");
             assertEquals(bundleClass, bindMethod.getReturnType(), "bind() must return the bundle class");
 
-            assertFalse(bundle.entries().isEmpty(), bundle.resourceName() + " must declare at least one entry");
+            assertFalse(
+                    bundle.entries().isEmpty() && bundle.subTables().isEmpty(),
+                    bundle.resourceName() + " must declare at least one entry or sub-table");
             for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : bundle.entries()) {
                 final Method getter = bundleClass.getMethod(entry.name());
                 assertEquals(
                         expectedJavaType(entry.kind()),
                         getter.getReturnType(),
                         bundle.className() + "." + entry.name() + "() return type mismatch");
+            }
+            for (final GeneratedCallSiteBundleRegistry.SubTableDescriptor subTable : bundle.subTables()) {
+                final Method getter = bundleClass.getMethod(subTable.name());
+                assertEquals(
+                        Class.forName(subTable.qualifiedClassName()),
+                        getter.getReturnType(),
+                        bundle.className() + "." + subTable.name() + "() sub-table return type mismatch");
             }
         }
     }

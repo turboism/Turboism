@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * Live verified projection of a host {@code CMvParameter_Group} entry owned by a
  * {@code CMvEffect_Live2DParameter} effect.
  *
- * <p>All reads and writes run on the host EDT through prebound {@link TimelineParameterGroupCallSites}.
+ * <p>All reads and writes run on the host EDT through prebound {@link GeneratedTimelineParameterGroupCallSites}.
  * Property mutations use {@code SimpleUndo} on the host group; native frame-step mutations
  * construct and register host {@code UndoAddOrRemove_StepFrame} undo entries inside the owning
  * scene's {@code ACEditMode} transaction.</p>
@@ -82,7 +82,8 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
                 boolean succeeded = false;
                 try {
                     final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    final GeneratedTimelineParameterGroupCallSites tc =
+                            core.handles().parameterGroup();
                     core.write(
                             sceneDocument,
                             hostGroup,
@@ -135,7 +136,8 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
                 boolean succeeded = false;
                 try {
                     final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    final GeneratedTimelineParameterGroupCallSites tc =
+                            core.handles().parameterGroup();
                     core.write(
                             sceneDocument,
                             hostGroup,
@@ -190,7 +192,8 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
                 boolean succeeded = false;
                 try {
                     final Object sceneDocument = core.sceneDocument(track.fileContent, track.sceneSource);
-                    final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+                    final GeneratedTimelineParameterGroupCallSites tc =
+                            core.handles().parameterGroup();
                     core.write(
                             sceneDocument,
                             hostGroup,
@@ -233,7 +236,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
         return EditorHostThread.dispatch("Cubism animation parameter group frame-step create", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing != null) {
                 return ProjectedTrackParameterGroupSupport.projectFrameStepAttribute(core, existing, effectId, track);
@@ -291,7 +294,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
             core.requireWriteAuthorization();
             core.requireCurrent();
             final Object replacement = ProjectedTrackParameterGroupSupport.unwrapIntegerAttribute(core, attribute);
-            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing == replacement) {
                 return null;
@@ -342,7 +345,7 @@ final class ProjectedParameterGroup implements AnimationParameterGroup, Deferred
         return EditorHostThread.dispatch("Cubism animation parameter group frame-step delete", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final TimelineParameterGroupCallSites tc = core.handles().parameterGroup();
+            final GeneratedTimelineParameterGroupCallSites tc = core.handles().parameterGroup();
             final Object existing = tc.mvParameterGroupAttrFrameStep().invoke(hostGroup);
             if (existing == null) {
                 return Boolean.FALSE;

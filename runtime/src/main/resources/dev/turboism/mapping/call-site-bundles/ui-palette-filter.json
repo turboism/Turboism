@@ -1,0 +1,60 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.filter",
+  "className": "GeneratedPaletteFilterCallSites",
+  "description": "Prebound call-site handles for palette filter attachment and parameter rows.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.main-frame",
+      "optional": true
+    },
+    "idValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.id.value",
+      "optional": true
+    },
+    "mainFrameParameterPalette": {
+      "kind": "method",
+      "alias": "cubism.editor-model.main-frame.parameter-palette",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "optional": true
+    },
+    "parameterControllableSourceLocalName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.local-name",
+      "optional": true
+    },
+    "parameterOperationRows": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-operation.rows",
+      "optional": true
+    },
+    "parameterPaletteView": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-palette.view",
+      "optional": true
+    },
+    "parameterPaletteViewOperation": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-palette-view.operation",
+      "optional": true
+    },
+    "partNodeSource": {
+      "kind": "method",
+      "alias": "cubism.ui-control-appearance.part.node-source",
+      "optional": true
+    }
+  }
+}

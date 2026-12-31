@@ -49,9 +49,12 @@ final class RecentMenuChain {
 
     /** Verified window root of the main frame; null when the chain is unavailable. */
     static Object resolveWindow(final VerifiedMemberResolver panelResolver) {
-        final Object app = panelResolver.invokeStatic(RecentPreviewAliases.UI_PANEL_APP_CONTROLLER_INSTANCE);
-        final Object mainFrame = panelResolver.invoke(RecentPreviewAliases.UI_PANEL_APP_CONTROLLER_MAIN_FRAME, app);
-        return panelResolver.invoke(RecentPreviewAliases.UI_PANEL_MAIN_FRAME_WINDOW, mainFrame);
+        final Object app = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.callStatic(
+                panelResolver, GeneratedWorkspacePanelCallSites::appControllerInstance);
+        final Object mainFrame = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.call(
+                panelResolver, GeneratedWorkspacePanelCallSites::appControllerMainFrame, app);
+        return VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.call(
+                panelResolver, GeneratedWorkspacePanelCallSites::mainFrameWindow, mainFrame);
     }
 
     /**
@@ -65,14 +68,19 @@ final class RecentMenuChain {
      * fail-closed: an empty history or an unresolvable document still yields null.</p>
      */
     static Path currentProjectPath(final VerifiedMemberResolver projectResolver) {
-        final Object app = projectResolver.invokeStatic(RecentPreviewAliases.APP_CONTROLLER_INSTANCE);
-        Object document =
-                app == null ? null : projectResolver.invoke(RecentPreviewAliases.APP_CONTROLLER_CURRENT_DOCUMENT, app);
+        final Object app = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                projectResolver, GeneratedProjectWorkspaceCallSites::instance);
+        Object document = app == null
+                ? null
+                : VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                        projectResolver, GeneratedProjectWorkspaceCallSites::currentDocument, app);
         if (document == null) document = lastActiveDocument(projectResolver, app);
         if (document == null) return null;
-        final Object content = projectResolver.invoke(RecentPreviewAliases.DOCUMENT_FILE_CONTENT, document);
+        final Object content = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                projectResolver, GeneratedProjectWorkspaceCallSites::fileContent, document);
         if (content == null) return null;
-        final Object raw = projectResolver.invoke(RecentPreviewAliases.FILE_CONTENT_FILE, content);
+        final Object raw = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                projectResolver, GeneratedProjectWorkspaceCallSites::file, content);
         if (!(raw instanceof File file)) return null;
         return normalizeExistingProject(file.toPath());
     }
@@ -86,10 +94,14 @@ final class RecentMenuChain {
      */
     private static Object lastActiveDocument(final VerifiedMemberResolver projectResolver, final Object app) {
         if (app == null) return null;
-        final Object history = projectResolver.readField(RecentPreviewAliases.APP_CONTROLLER_VIEW_CONTEXT_HISTORY, app);
+        final Object history = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.readField(
+                projectResolver, GeneratedProjectWorkspaceCallSites::viewContextHistory, app);
         if (!(history instanceof List<?> contexts) || contexts.isEmpty()) return null;
         final Object context = contexts.get(contexts.size() - 1);
-        return context == null ? null : projectResolver.invoke(RecentPreviewAliases.VIEW_CONTEXT_DOCUMENT, context);
+        return context == null
+                ? null
+                : VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                        projectResolver, GeneratedProjectWorkspaceCallSites::document, context);
     }
 
     /** Paths of the existing files listed in the Recent menu, in menu order. */
@@ -100,11 +112,14 @@ final class RecentMenuChain {
 
     /** The Recent submenu (Swing peer) of the host File menu, or null. */
     static JMenu recentMenu(final VerifiedMemberResolver panelResolver, final Object window) {
-        final Object menuBar = panelResolver.invoke(RecentPreviewAliases.UI_PANEL_WINDOW_MENU_BAR, window);
-        final Object rawMenus = panelResolver.invoke(RecentPreviewAliases.UI_PANEL_MENU_BAR_MENUS, menuBar);
+        final Object menuBar = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.call(
+                panelResolver, GeneratedWorkspacePanelCallSites::windowMenuBar, window);
+        final Object rawMenus = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.call(
+                panelResolver, GeneratedWorkspacePanelCallSites::menuBarMenus, menuBar);
         if (!(rawMenus instanceof Iterable<?> menus)) return null;
         for (Object menu : menus) {
-            final Object peer = panelResolver.invoke(RecentPreviewAliases.UI_PANEL_MENU_SWING, menu);
+            final Object peer = VerifiedProjectWorkspaceHostOperations.PANEL_CALL_SITES.call(
+                    panelResolver, GeneratedWorkspacePanelCallSites::menuSwing, menu);
             if (peer instanceof JMenu swing && isFileLabel(swing.getText())) {
                 final JMenu recent = findRecentMenu(swing);
                 if (recent != null) return recent;

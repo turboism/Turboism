@@ -81,7 +81,7 @@ class EditorTextureAccessSupportTest {
     void guidValueOverloadsDistinguishNullGuidForResolverVsCallSites() {
         final FakeHost host = new FakeHost();
         final VerifiedMemberResolver resolver = resolver(host);
-        try (EditorTextureCallSites callSites = EditorTextureCallSites.open(resolver)) {
+        try (GeneratedEditorTextureCallSites callSites = GeneratedEditorTextureCallSites.bind(resolver)) {
             assertEquals("guid-1", EditorTextureAccessSupport.guidValue(resolver, new FakeGuid("guid-1"), "raw image"));
             assertEquals(
                     "guid-1", EditorTextureAccessSupport.guidValue(callSites, new FakeGuid("guid-1"), "raw image"));
@@ -107,7 +107,7 @@ class EditorTextureAccessSupportTest {
     void callSitesDimensionAndManagerAndHandlerValidateValues() {
         final FakeHost host = new FakeHost();
         final VerifiedMemberResolver resolver = resolver(host);
-        try (EditorTextureCallSites callSites = EditorTextureCallSites.open(resolver)) {
+        try (GeneratedEditorTextureCallSites callSites = GeneratedEditorTextureCallSites.bind(resolver)) {
             final FakeSource nullMgrSource = new FakeSource(null);
             assertEquals(
                     "Editor texture manager is unavailable.",
@@ -148,7 +148,7 @@ class EditorTextureAccessSupportTest {
         final FakeManager validManager = new FakeManager(new Object(), List.of(image1));
         final FakeSource validSource = new FakeSource(validManager);
 
-        try (EditorTextureCallSites callSites = EditorTextureCallSites.open(resolver)) {
+        try (GeneratedEditorTextureCallSites callSites = GeneratedEditorTextureCallSites.bind(resolver)) {
             assertSame(
                     image1,
                     EditorTextureAccessSupport.findModelImage(callSites, validSource, new ModelImageId("img-1")));
@@ -195,7 +195,7 @@ class EditorTextureAccessSupportTest {
     void registerAppliedUndoRevertsOnRejectionAndPrioritizesFatalError() {
         final FakeHost host = new FakeHost();
         final VerifiedMemberResolver resolver = resolver(host);
-        try (EditorTextureCallSites callSites = EditorTextureCallSites.open(resolver)) {
+        try (GeneratedEditorTextureCallSites callSites = GeneratedEditorTextureCallSites.bind(resolver)) {
             final FakeEdit edit = new FakeEdit();
             final FakeUndoable undoable = new FakeUndoable();
 
@@ -246,7 +246,7 @@ class EditorTextureAccessSupportTest {
         final FakeImage image = new FakeImage(new FakeGuid("img-1"), 128, host.events);
         final FakeUndoable undoable = new FakeUndoable();
 
-        try (EditorTextureCallSites callSites = EditorTextureCallSites.open(resolver)) {
+        try (GeneratedEditorTextureCallSites callSites = GeneratedEditorTextureCallSites.bind(resolver)) {
             EditorTextureAccessSupport.attachFullRefreshListener(resolver, callSites, undoable, source, app);
             undoable.fireListeners();
             assertEquals(
