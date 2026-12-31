@@ -50,7 +50,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-This official plugin is bundled with Turboism and is available through **Plugin Market**. Enable, disable or uninstall the installed plugin in **Plugin Management**.
+This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages or the official Plugin Marketplace. Build and load it from this repository's development runtime, then enable **Animation Curve Tools** in **Turboism -> Plugin Management**.
 
 ## How to use
 
@@ -92,7 +92,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Status and limitations
 
-- **Status:** Preview.
+- **Status:** Development.
 - Batch refinement operations are bounded by `AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS` (4096 operations per commit).
 - Frame-step baking is destructive for intermediate Bezier curves and warns before commit.
 - If a host contract does not support an animation write operation, the workbench degrades gracefully and keeps **Apply** disabled.

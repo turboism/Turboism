@@ -136,13 +136,17 @@ final class TextureAtlasFilteredImagePreloader {
 
     private boolean isEligibleForOffEdtFilter(final FilteredImageHost filterHost, final Object modelImage) {
         try {
-            // Skip already-cached images (already O(1) on EDT) and skip images whose transform is uncached
-            // because TAE_DataModel calls getModelImageLocalToCanvasTransform() on EDT which shares inputFilterEnv.
+            // Skip already-cached images (already O(1) on EDT).
             if (filterHost.rawFilteredImage(modelImage) != null) {
                 return false;
             }
+            // Warm _materialLocalToCanvasTransform on EDT before submitting off-EDT filter evaluation
+            // so TAE_DataModel's subsequent EDT transform reads hit the cached field instead of sharing inputFilterEnv.
             if (filterHost.rawLocalToCanvasTransform(modelImage) == null) {
-                return false;
+                if (!filterHost.warmLocalToCanvasTransformOnEdt(modelImage)
+                        || filterHost.rawLocalToCanvasTransform(modelImage) == null) {
+                    return false;
+                }
             }
             return filterHost.inputFilter(modelImage) != null && filterHost.inputFilterEnv(modelImage) != null;
         } catch (Throwable failure) {
@@ -285,6 +289,7 @@ final class TextureAtlasFilteredImagePreloader {
             MethodHandle getFilteredImageHandle,
             MethodHandle rawFilteredImageGetter,
             MethodHandle rawLocalToCanvasTransformGetter,
+            MethodHandle getLocalToCanvasTransformHandle,
             MethodHandle setFilteredImageHandle,
             MethodHandle getInputFilterHandle,
             MethodHandle getInputFilterEnvHandle,
@@ -308,6 +313,7 @@ final class TextureAtlasFilteredImagePreloader {
 
                 MethodHandle rawFiltered = null;
                 MethodHandle rawTransform = null;
+                MethodHandle getTransform = null;
                 MethodHandle setFiltered = null;
                 MethodHandle getInputFilter = null;
                 MethodHandle getInputFilterEnv = null;
@@ -324,11 +330,22 @@ final class TextureAtlasFilteredImagePreloader {
                     final MethodHandle outputKeyGetter =
                             binder.getter("modelImageFilterEnvOutputImageResource", ZERO_TO_OBJ);
                     outputKey = outputKeyGetter.invokeExact();
+                    try {
+                        getTransform =
+                                binder.virtual(modelImageClass, "modelImageGetLocalToCanvasTransform", OBJ_TO_OBJ);
+                    } catch (HostHandles.HostMemberRefused
+                            | LinkageError
+                            | SecurityException
+                            | WrongMethodTypeException unavailable) {
+                        // Optional transform warmup unavailable; uncached transforms will fall back to EDT.
+                        getTransform = null;
+                    }
                 } catch (Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
                     // Read-only off-EDT filter path unavailable; fall back safely to getFilteredImage() on EDT.
                     rawFiltered = null;
                     rawTransform = null;
+                    getTransform = null;
                     setFiltered = null;
                     getInputFilter = null;
                     getInputFilterEnv = null;
@@ -341,6 +358,7 @@ final class TextureAtlasFilteredImagePreloader {
                         getFiltered,
                         rawFiltered,
                         rawTransform,
+                        getTransform,
                         setFiltered,
                         getInputFilter,
                         getInputFilterEnv,
@@ -374,6 +392,14 @@ final class TextureAtlasFilteredImagePreloader {
 
         Object rawLocalToCanvasTransform(final Object modelImage) throws Throwable {
             return rawLocalToCanvasTransformGetter.invokeExact(modelImage);
+        }
+
+        boolean warmLocalToCanvasTransformOnEdt(final Object modelImage) throws Throwable {
+            if (getLocalToCanvasTransformHandle == null) {
+                return false;
+            }
+            final Object transform = getLocalToCanvasTransformHandle.invokeExact(modelImage);
+            return transform != null;
         }
 
         Object inputFilter(final Object modelImage) throws Throwable {

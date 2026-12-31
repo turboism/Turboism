@@ -203,6 +203,7 @@ val generatePythonSdkBindings by
             fileTree(rootProject.file("scripts/python_sdk_gen")) { include("**/*.py") },
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
             rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
+            rootProject.file("scripts/python-sdk-thread-affinity-manifest.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -214,6 +215,9 @@ val generatePythonSdkBindings by
             rootProject.file(
                 "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt"
             ),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+            rootProject.file("scripts/python_sdk_template/publish-contract.json"),
+            rootProject.file("scripts/python_sdk_template/python-ast-rules.json"),
             sdkClasses,
         )
         inputs.property("sdkVersion", sdkVersion)
@@ -238,6 +242,8 @@ val generatePythonSdkBindings by
                 sdkSourceDir.absolutePath,
                 "--read-only-manifest",
                 rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath,
+                "--thread-affinity-manifest",
+                rootProject.file("scripts/python-sdk-thread-affinity-manifest.json").absolutePath,
                 "--static-permission-manifest",
                 rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath,
                 "--static-permission-manifest-output",

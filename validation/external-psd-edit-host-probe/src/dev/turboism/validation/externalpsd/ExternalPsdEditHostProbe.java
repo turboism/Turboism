@@ -82,15 +82,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import javax.swing.JButton;
 import javax.swing.JMenuItem;
@@ -98,7 +100,6 @@ import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 /**
  * Test-only 025 external PSD edit pipeline probe.
@@ -127,6 +128,8 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
     private static final long TASK_WINDOW_BIND_POLL_MILLIS = 250L;
     private PluginContext context;
     private volatile boolean stopped;
+    private final CountDownLatch stopLatch = new CountDownLatch(1);
+    private final BlockingQueue<Boolean> revisionSignal = new LinkedBlockingQueue<>();
     private volatile PsdValidationContent.Profile contentProfile = PsdValidationContent.Profile.SEVEN_LAYER_CONTROL;
     private volatile List<String> stableSharedModelImageUsers = List.of();
     private Thread worker;
@@ -164,11 +167,23 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
     @Override
     public void disable() {
         stopped = true;
+        stopLatch.countDown();
+        revisionSignal.offer(Boolean.TRUE);
         final GuiReadinessDiagnostics.GuiWaitDiagnostics diagnostics = guiWaitDiagnostics;
         if (diagnostics != null) diagnostics.close("disabled");
         final ExternalPsdPerformanceSampler sampler = performanceSampler;
         if (sampler != null) sampler.close();
         if (worker != null) worker.interrupt();
+    }
+
+    private void awaitMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L || stopped) return;
+        stopLatch.await(millis, TimeUnit.MILLISECONDS);
+    }
+
+    private void awaitNanos(final long nanos) throws InterruptedException {
+        if (nanos <= 0L || stopped) return;
+        stopLatch.await(nanos, TimeUnit.NANOSECONDS);
     }
 
     @Override
@@ -387,7 +402,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                 final var file = exported.file().orElseThrow();
                 try {
                     recorder.stage("idle-" + cycle);
-                    Thread.sleep(3000L);
+                    awaitMillis(3000L);
                 } finally {
                     file.stop().toCompletableFuture().get();
                 }
@@ -827,7 +842,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
         while (System.nanoTime() < until) {
             final Boolean clear = structuralEdt(deadline, () -> Boolean.valueOf(!host.hasDialog()));
             if (clear) return;
-            Thread.sleep(200L);
+            awaitMillis(200L);
         }
         throw new IllegalStateException("official dialog still showing after undo/redo");
     }
@@ -913,6 +928,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                         revisions.add(new SessionFileReadiness.RevisionEvent(revision, System.nanoTime()));
                         revisions.notifyAll();
                     }
+                    revisionSignal.offer(Boolean.TRUE);
                 });
                 try {
                     SessionFileReadiness.assertNoRevision(revisions, 500L, "structural baseline revision replayed");
@@ -1102,7 +1118,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                 previous = null;
                 stable = 0;
             }
-            Thread.sleep(Math.min(200L, remainingStructuralMillis(deadline)));
+            awaitMillis(Math.min(200L, remainingStructuralMillis(deadline)));
         }
         throw new IllegalStateException("structural native history/graph observation timed out");
     }
@@ -1248,6 +1264,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                     revisions.add(new SessionFileReadiness.RevisionEvent(revision, System.nanoTime()));
                     revisions.notifyAll();
                 }
+                revisionSignal.offer(Boolean.TRUE);
             });
             try {
                 SessionFileReadiness.assertNoRevision(
@@ -1593,7 +1610,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                 ready = true;
                 break;
             }
-            Thread.sleep(1000);
+            awaitMillis(1000L);
         }
         if (stopped) throw new IllegalStateException("Probe stopped before readiness");
         if (!ready) throw new IllegalStateException("Active fixture/model readiness timed out");
@@ -1773,8 +1790,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             }
             final long remaining = deadline - System.nanoTime();
             if (remaining <= 0) break;
-            Thread.sleep(
-                    Math.min(TASK_WINDOW_BIND_POLL_MILLIS, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remaining))));
+            awaitMillis(Math.min(TASK_WINDOW_BIND_POLL_MILLIS, Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remaining))));
         }
         result.setProperty("exit.targetWindow.bindingStatus", stopped ? "STOPPED" : "BLOCKED");
         final String terminal = stopped
@@ -2694,7 +2710,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                         if (attempt >= maxMoveAttempts || !(failure instanceof java.nio.file.AccessDeniedException)) {
                             throw failure;
                         }
-                        Thread.sleep(400L);
+                        awaitMillis(400L);
                     }
                 }
             } else if (i == 3) {
@@ -2888,7 +2904,13 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                                 },
                                 DiagnosticObservationRecorder.BOUNDED_SETTLE_MAX_ATTEMPTS,
                                 DiagnosticObservationRecorder.BOUNDED_SETTLE_MAX_DURATION_MILLIS,
-                                nanos -> LockSupport.parkNanos(nanos),
+                                nanos -> {
+                                    try {
+                                        awaitNanos(nanos);
+                                    } catch (InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                },
                                 observation -> {
                                     final String attemptPrefix = settleAttemptPrefix.get();
                                     if (attemptPrefix != null) {
@@ -2914,7 +2936,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             result.setProperty(
                     "applied.currentGeneration",
                     Long.toString(currentTarget.identity().generation()));
-            Thread.sleep(1500);
+            awaitMillis(1500L);
             synchronized (revisions) {
                 result.setProperty(prefix + "extraRevisions", Integer.toString(revisions.size()));
                 revisions.clear();
@@ -3077,7 +3099,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             revisions.clear();
         }
         Files.write(tempFile, "post-stop-write".getBytes(StandardCharsets.UTF_8));
-        Thread.sleep(4000);
+        awaitMillis(4000L);
         synchronized (revisions) {
             result.setProperty("stop.postWriteRevisions", Integer.toString(revisions.size()));
             if (!revisions.isEmpty()) {
@@ -3158,16 +3180,23 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
 
     private SessionFileReadiness.RevisionEvent awaitRevision(
             final Deque<SessionFileReadiness.RevisionEvent> revisions, final int timeoutSeconds) throws Exception {
-        synchronized (revisions) {
-            final long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-            while (revisions.isEmpty() && System.currentTimeMillis() < deadline && !stopped) {
-                revisions.wait(250);
+        final long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        while (!stopped) {
+            synchronized (revisions) {
+                if (!revisions.isEmpty()) {
+                    return revisions.poll();
+                }
             }
-            if (revisions.isEmpty()) {
-                throw new IllegalStateException("Stable save revision not delivered within " + timeoutSeconds + "s");
-            }
-            return revisions.poll();
+            final long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0L) break;
+            revisionSignal.poll(Math.min(250L, remaining), TimeUnit.MILLISECONDS);
         }
+        synchronized (revisions) {
+            if (!revisions.isEmpty()) {
+                return revisions.poll();
+            }
+        }
+        throw new IllegalStateException("Stable save revision not delivered within " + timeoutSeconds + "s");
     }
 
     /**
@@ -3360,7 +3389,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
         while (System.nanoTime() < deadline) {
             if (stopped) throw new IllegalStateException("stopped while waiting for SAVE After");
             if (saves.stream().anyMatch(event -> event != null && event.sequence() > executeBeforeSequence)) return;
-            Thread.sleep(100L);
+            awaitMillis(100L);
         }
         if (saves.stream().noneMatch(event -> event != null && event.sequence() > executeBeforeSequence)) {
             throw new IllegalStateException(
@@ -3807,7 +3836,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
         private final Set<Window> observed = Collections.newSetFromMap(new IdentityHashMap<>());
         final List<String> actions = new CopyOnWriteArrayList<>();
         private final AtomicBoolean closed = new AtomicBoolean();
-        private final Timer timer;
+        private final java.awt.event.AWTEventListener windowListener;
         private volatile String diagnostic = "";
 
         DialogAnswerWatcher(
@@ -3819,14 +3848,21 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             this.target = Objects.requireNonNull(target, "target");
             this.dialogProof = Objects.requireNonNull(dialogProof, "dialogProof");
             this.taskActive = Objects.requireNonNull(taskActive, "taskActive");
-            timer = new Timer(250, ignored -> inspectOnEdt());
-            timer.setRepeats(true);
+            this.windowListener = ignored -> {
+                if (!closed.get() && !stopped) {
+                    SwingUtilities.invokeLater(this::inspectOnEdt);
+                }
+            };
         }
 
         void start() throws Exception {
             GuiRowDispatch.runOnEdt(() -> {
                 baseline.addAll(Arrays.asList(Window.getWindows()));
-                timer.start();
+                java.awt.Toolkit.getDefaultToolkit()
+                        .addAWTEventListener(
+                                windowListener,
+                                java.awt.AWTEvent.WINDOW_EVENT_MASK | java.awt.AWTEvent.CONTAINER_EVENT_MASK);
+                SwingUtilities.invokeLater(this::inspectOnEdt);
             });
         }
 
@@ -3991,7 +4027,8 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
         public void close() {
             if (!closed.compareAndSet(false, true)) return;
             try {
-                GuiRowDispatch.runOnEdt(timer::stop);
+                GuiRowDispatch.runOnEdt(
+                        () -> java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(windowListener));
             } catch (Exception failure) {
                 diagnostic = "save dialog watcher close dispatch failed: " + failure;
             }
@@ -4063,7 +4100,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
                 result.setProperty("gui.exactTarget.windowBinding", boundWindowIdentity);
                 result.setProperty("gui.exactTarget.windowBindingStatus", "WAITING");
                 result.setProperty("gui.exactTarget.windowBindingDiagnostic", diagnostic);
-                Thread.sleep(250);
+                awaitMillis(250L);
                 continue;
             }
             if (!reviewed.proven()) {
@@ -4074,7 +4111,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             final List<ExactHostRowDispatch.ExactTableRef> tables = reviewed.tables();
             if (tables.isEmpty()) {
                 diagnostic = reviewed.diagnostic();
-                Thread.sleep(1000);
+                awaitMillis(1000L);
                 continue;
             }
             final ExactHostRowDispatch.ExactCapture capture =
@@ -4098,7 +4135,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             }
             if (capture.rows().isEmpty()) {
                 diagnostic = capture.diagnostic();
-                Thread.sleep(1000);
+                awaitMillis(1000L);
                 continue;
             }
             final TargetResolution.GuiWindowBindingDecision targetWindow = TargetResolution.decideGuiWindowBinding(
@@ -4174,7 +4211,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             diagnostic = "exact ArtMesh entrances exhausted without the item; popups seen "
                     + popups + " menuTexts=" + menuTexts + " rowDiagnostics="
                     + String.join(" || ", rowDiagnostics);
-            Thread.sleep(1000);
+            awaitMillis(1000L);
         }
         diagnostic = "exact ArtMesh row exhausted without the item; popups seen " + popups
                 + " menuTexts=" + menuTexts
@@ -4452,7 +4489,7 @@ public final class ExternalPsdEditHostProbe implements TurboismPlugin {
             }
             final long remaining = deadline - System.currentTimeMillis();
             if (remaining <= 0L) break;
-            Thread.sleep(Math.min(500L, remaining));
+            awaitMillis(Math.min(500L, remaining));
         }
         final String diagnostic = stopped
                 ? "GUI current-raw RGB wait stopped"

@@ -3387,6 +3387,221 @@ public interface ParamService {
             self.assertFalse(surface_members["setPointerListener"].forbids_ui_thread)
             self.assertFalse(surface_members["setPointerListener"].is_read_only)
 
+    def test_thread_affinity_manifest_loading_and_validation(self) -> None:
+        default_manifest = gen.load_thread_affinity_manifest(
+            gen.DEFAULT_THREAD_AFFINITY_MANIFEST_PATH
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/cubism/model/CubismModel", "bakeMotionSync")[
+                0
+            ],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/cubism/model/CubismModel", "bakePhysics")[0],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "analyzeAudioHeadless"
+            )[0],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "analyzeAudioHeadlessAsync"
+            )[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "headlessEngineInfo"
+            )[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/ui/CanvasOverlaySurface", "setScene")[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/ui/CanvasOverlaySurface", "clearScene")[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_ver = Path(tmp) / "bad_ver.json"
+            bad_ver.write_text(
+                json.dumps({"schemaVersion": 2, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                ValueError, "Unsupported thread-affinity manifest schemaVersion"
+            ):
+                gen.load_thread_affinity_manifest(bad_ver)
+
+            bool_ver = Path(tmp) / "bool_ver.json"
+            bool_ver.write_text(
+                json.dumps({"schemaVersion": True, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                ValueError, "Unsupported thread-affinity manifest schemaVersion"
+            ):
+                gen.load_thread_affinity_manifest(bool_ver)
+
+            bad_affinity = Path(tmp) / "bad_affinity.json"
+            bad_affinity.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "REQUIRES_UI_THREAD",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "invalid 'affinity'"):
+                gen.load_thread_affinity_manifest(bad_affinity)
+
+            bad_dup = Path(tmp) / "bad_dup.json"
+            bad_dup.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Duplicate thread-affinity manifest entry"):
+                gen.load_thread_affinity_manifest(bad_dup)
+
+            bad_mix = Path(tmp) / "bad_mix.json"
+            bad_mix.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "descriptor": "()V",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Ambiguous thread-affinity manifest entries"):
+                gen.load_thread_affinity_manifest(bad_mix)
+
+            stale_path = Path(tmp) / "stale.json"
+            stale_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "removedHeadlessMethod",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            stale_manifest = gen.load_thread_affinity_manifest(stale_path)
+            present_member = _make_member(
+                0,
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "analyzeAudioHeadless",
+                "()V",
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                r"(?s)Stale entries in thread-affinity manifest \(1\).*removedHeadlessMethod",
+            ):
+                gen.validate_thread_affinity_manifest([present_member], stale_manifest)
+
+    def test_motion_sync_headless_thread_affinity_classification(self) -> None:
+        ms_owner = "dev/turboism/sdk/cubism/motionsync/MotionSyncService"
+
+        # Synchronous headless analysis forbids Swing EDT; async and capability probe are UI-thread exempt.
+        self.assertTrue(
+            gen.method_forbids_ui_thread(ms_owner, "analyzeAudioHeadless", False, False)
+        )
+        self.assertFalse(
+            gen.method_requires_ui_thread(ms_owner, "analyzeAudioHeadless", False, False)
+        )
+        for exempt_method in ("analyzeAudioHeadlessAsync", "headlessEngineInfo"):
+            self.assertFalse(gen.method_forbids_ui_thread(ms_owner, exempt_method, False, False))
+            self.assertFalse(gen.method_requires_ui_thread(ms_owner, exempt_method, False, False))
+
+        # Host/OWViewer-backed MotionSyncService methods must remain UI-thread-bound.
+        for ui_bound_method in (
+            "loadOwAudio",
+            "controlOwAudio",
+            "owAudioState",
+            "owAnalyzedResult",
+            "listPresets",
+            "createPreset",
+            "renamePreset",
+            "deletePresets",
+        ):
+            self.assertFalse(gen.method_forbids_ui_thread(ms_owner, ui_bound_method, False, False))
+            self.assertTrue(gen.method_requires_ui_thread(ms_owner, ui_bound_method, False, False))
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(
+                sdk_dir, validate_manifest=True
+            )
+            ms_members = [m for m in sdk_members if m.owner_internal == ms_owner]
+            by_name_map = {m.name: m for m in ms_members if not m.is_static}
+            self.assertIn("analyzeAudioHeadless", by_name_map)
+            self.assertFalse(by_name_map["analyzeAudioHeadless"].requires_ui_thread)
+            self.assertTrue(by_name_map["analyzeAudioHeadless"].forbids_ui_thread)
+            self.assertTrue(by_name_map["analyzeAudioHeadless"].is_read_only)
+
+            for exempt_method in ("analyzeAudioHeadlessAsync", "headlessEngineInfo"):
+                self.assertIn(exempt_method, by_name_map)
+                self.assertFalse(by_name_map[exempt_method].requires_ui_thread)
+                self.assertFalse(by_name_map[exempt_method].forbids_ui_thread)
+                self.assertTrue(by_name_map[exempt_method].is_read_only)
+
+            for ui_bound_method in ("listPresets", "createPreset", "controlOwAudio"):
+                self.assertIn(ui_bound_method, by_name_map)
+                self.assertTrue(by_name_map[ui_bound_method].requires_ui_thread)
+                self.assertFalse(by_name_map[ui_bound_method].forbids_ui_thread)
+
 
 class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
     """The generated dispatch surface must stay spread over bounded constant-pool companions."""
@@ -4521,6 +4736,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     "asyncioNetworkAttrs",
                     "sysDynamicAttrs",
                     "operatorDynamicAttrs",
+                    "sensitiveFrameAttrs",
                 ):
                     missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                     del missing_key_doc["rules"][required_rule_key]
@@ -7758,6 +7974,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         pyi_doc = ast.get_docstring(pyi_tree) or ""
         self.assertEqual(py_doc, pyi_doc)
         self.assertIn("Python SDK", py_doc)
+        self.assertIn("ScriptCancelledError", py_doc)
         self.assertNotIn("dev.turboism.sdk.", py_doc)
         self.assertNotIn("sdk/plugin-author-guide.md", py_doc)
 
@@ -7770,6 +7987,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         expected_public_symbols = {
             "ClosableSdkObject",
             "DeferredAuthoringTransaction",
+            "ScriptCancelledError",
             "SdkEnum",
             "SdkEnumValue",
             "SdkException",
@@ -7812,6 +8030,14 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
         self.assertEqual(set(py_all), expected_public_symbols | {"plugin", "ui"})
         self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
         self.assertNotIn("DemoPlugin", py_all)
+
+        # Root __init__.py must actually import every public runtime/base symbol from turboism._runtime.
+        imported_from_runtime: set[str] = set()
+        for node in py_tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module == "turboism._runtime":
+                imported_from_runtime.update(alias.name for alias in node.names)
+        self.assertTrue(expected_public_symbols.issubset(imported_from_runtime))
+        self.assertIn("ScriptCancelledError", imported_from_runtime)
 
         # Root __init__.pyi must explicitly re-export all public symbols with `X as X`.
         for symbol in sorted(expected_public_symbols):
@@ -9432,6 +9658,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 ("filesystemModules", "lzma", ("_lzma",)),
                 ("filesystemModules", "dbm", ("_dbm", "_gdbm")),
                 ("filesystemModules", "sqlite3", ("_sqlite3",)),
+                ("filesystemModules", "xml.etree.ElementTree.parse", ("_elementtree.parse",)),
                 ("dynamicModules", "pickle", ("_pickle",)),
                 (
                     "dynamicModules",
@@ -9439,6 +9666,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                     ("_imp", "_frozen_importlib", "_frozen_importlib_external", "zipimport"),
                 ),
                 ("dynamicModules", "operator.attrgetter", ("_operator.attrgetter",)),
+                ("dynamicModules", "operator.methodcaller", ("_operator.methodcaller",)),
                 ("sensitiveWildcardExtraModules", "operator", ("_operator",)),
                 ("partialSensitiveModules", "operator", ("_operator",)),
             )
@@ -9461,6 +9689,204 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 "def compute(x: float) -> str:\n"
                 "    val = _operator.add(math.floor(x), 1)\n"
                 "    return json.dumps({'ok': bool(re.match(r'^\\d+$', str(val)))})\n"
+            )
+            benign_issues, benign_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": benign_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertEqual(benign_issues, [])
+            self.assertEqual(benign_report["findings"], [])
+            self.assertEqual(benign_report["undeclaredCapabilities"], [])
+            self.assertEqual(benign_report["riskLevel"], "low")
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_ast_audit_catches_frame_attrs_asyncio_loop_and_stdlib_io_bypasses(
+        self,
+    ) -> None:
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_frame_bypasses", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            manifest = {
+                "format": "turboism.plugin.meta",
+                "schemaVersion": 3,
+                "id": "dev.example.frame-audit",
+                "name": "Frame Audit Test",
+                "version": "1.0.0",
+                "language": "python",
+                "entry": "main:register",
+                "permissions": [],
+            }
+            bypass_cases: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+                (
+                    "exception_traceback_tb_frame",
+                    "def run(e):\n    return e.__traceback__.tb_frame\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "generator_gi_frame_f_builtins",
+                    "def run(gen):\n    return gen.gi_frame.f_builtins\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "sys_getframe",
+                    "import sys\ndef run():\n    return sys._getframe(0)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "inspect_currentframe",
+                    "import inspect\ndef run():\n    return inspect.currentframe()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "gc_get_objects",
+                    "import gc\ndef run():\n    return gc.get_objects()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "types_function_type",
+                    "import types\ndef run(c, g):\n    return types.FunctionType(c, g)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "operator_methodcaller",
+                    "import operator\ndef run(x):\n    return operator.methodcaller('pop')(x)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "asyncio_loop_subprocess_exec",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.subprocess_exec(asyncio.SubprocessProtocol, 'echo')\n",
+                    "process_execution",
+                    ("turboism.process.run",),
+                ),
+                (
+                    "asyncio_loop_subprocess_shell",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.subprocess_shell(asyncio.SubprocessProtocol, 'echo hi')\n",
+                    "process_execution",
+                    ("turboism.process.run",),
+                ),
+                (
+                    "asyncio_loop_create_server",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.create_server(asyncio.Protocol, '127.0.0.1', 0)\n",
+                    "network_io",
+                    ("turboism.network.fetch",),
+                ),
+                (
+                    "glob_glob",
+                    "import glob\ndef run():\n    return glob.glob('*.py')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "configparser_read",
+                    "import configparser\ndef run():\n    cp = configparser.ConfigParser()\n    return cp.read('app.ini')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "logging_file_handler",
+                    "import logging\ndef run():\n    return logging.FileHandler('out.log')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "logging_handlers_http_handler",
+                    "import logging.handlers\ndef run():\n    return logging.handlers.HTTPHandler('example.com', '/log')\n",
+                    "network_io",
+                    ("turboism.network.fetch",),
+                ),
+                (
+                    "elementtree_parse",
+                    "import xml.etree.ElementTree as ET\ndef run():\n    return ET.parse('data.xml')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "builtin_breakpoint",
+                    "def run():\n    breakpoint()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "getattr_frame_attr",
+                    "def run(gen):\n    return getattr(gen, 'gi_frame')\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+            )
+            for label, src, expected_cat, expected_perms in bypass_cases:
+                with self.subTest(case=label):
+                    issues, report = cli._audit_python_sources(
+                        manifest,
+                        {"main.py": src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertGreater(len(issues), 0, f"{label} should produce preflight issues")
+                    self.assertGreater(
+                        len(report["findings"]), 0, f"{label} should produce findings"
+                    )
+                    self.assertIn(expected_cat, report["undeclaredCapabilities"])
+                    matching = [f for f in report["findings"] if f["category"] == expected_cat]
+                    self.assertGreater(
+                        len(matching),
+                        0,
+                        f"{label}: expected category {expected_cat}, got {report['findings']}",
+                    )
+                    self.assertTrue(
+                        all(not f["declaredPermissionMatched"] for f in matching),
+                        f"{label}: expected undeclared findings when no permissions declared",
+                    )
+
+                    # Declaring the exact required permissions must satisfy the finding.
+                    declared_manifest = {**manifest, "permissions": list(expected_perms)}
+                    declared_issues, declared_report = cli._audit_python_sources(
+                        declared_manifest,
+                        {"main.py": src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertEqual(
+                        declared_issues,
+                        [],
+                        f"{label}: expected 0 issues with permissions {expected_perms}, got {declared_issues}",
+                    )
+                    self.assertEqual(declared_report["undeclaredCapabilities"], [])
+                    declared_matching = [
+                        f for f in declared_report["findings"] if f["category"] == expected_cat
+                    ]
+                    self.assertGreater(len(declared_matching), 0)
+                    self.assertTrue(
+                        all(f["declaredPermissionMatched"] for f in declared_matching),
+                        f"{label}: expected findings matched with {expected_perms}",
+                    )
+
+            # Top-level logging / xml.etree.ElementTree must not be broadly flagged.
+            rules = cli._PYTHON_AST_RULES["rules"]
+            self.assertNotIn("logging", rules["filesystemModules"])
+            self.assertNotIn("logging", rules["networkModules"])
+            self.assertNotIn("xml.etree.ElementTree", rules["filesystemModules"])
+            self.assertNotIn("xml.etree.ElementTree", rules["networkModules"])
+
+            benign_src = (
+                "import logging\n"
+                "import operator\n"
+                "import xml.etree.ElementTree as ET\n"
+                "logger = logging.getLogger(__name__)\n"
+                "def handle(payload: str) -> int:\n"
+                "    logger.info('handling payload')\n"
+                "    root = ET.fromstring(payload)\n"
+                "    return operator.add(len(list(root)), 1)\n"
             )
             benign_issues, benign_report = cli._audit_python_sources(
                 manifest,

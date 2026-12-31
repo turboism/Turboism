@@ -1,5 +1,6 @@
 package dev.turboism.validation.externalpsd;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.IOException;
@@ -45,18 +46,26 @@ public final class ExactHostRowTarget {
     public static final String ART_MESH_SOURCE_CLASS_NAME =
             "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
 
-    private static final String TABLE_MODEL_CLASS_NAME = "com.live2d.ui.treeTable.j";
-    private static final String TREE_MODEL_BASE_CLASS_NAME = "com.live2d.ui.treeTable.a";
-    private static final String NODE_CLASS_NAME = "com.live2d.ui.treeTable.c";
+    private static final ProbeHostMappingResolver HOST_MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    private static final String TABLE_MODEL_CLASS_NAME = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.treeTable");
+    private static final String TREE_MODEL_BASE_CLASS_NAME =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.treeTableNodeA");
+    private static final String NODE_CLASS_NAME = HOST_MAPPINGS.resolveClassOrThrow("externalPsd.treeTableNodeC");
     private static final String SOURCE_OWNER_CLASS_NAME = "com.live2d.cubism.doc.model.ACParameterControllableSource";
     private static final String SOURCE_ID_CLASS_NAME = "com.live2d.cubism.doc.model.id.CParameterControllableId";
     private static final String ID_CLASS_NAME = "com.live2d.core.id.Id";
 
-    private static final String PARTS_MODEL_CLASS_NAME = "com.live2d.cubism.view.palette.parts.CPartsTreeTable.a";
-    private static final String PARTS_NODE_CLASS_NAME = "com.live2d.cubism.view.palette.parts.CPartsTreeTable.b";
-    private static final String DEFORMER_MODEL_CLASS_NAME = "com.live2d.ui.treeTable.b";
+    private static final String PARTS_MODEL_CLASS_NAME =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.partsTreeTableNodeA");
+    private static final String PARTS_NODE_CLASS_NAME =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.partsTreeTableNodeB");
+    private static final String DEFORMER_MODEL_CLASS_NAME =
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.treeTableNodeB");
     private static final String DEFORMER_NODE_CLASS_NAME =
-            "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable.a";
+            HOST_MAPPINGS.resolveClassOrThrow("externalPsd.deformerTreeTableNodeA");
+    private static final String TREE_MODEL_FIELD_NAME =
+            HOST_MAPPINGS.resolveFieldOrThrow("externalPsd.treeTable", "treeModel");
+    private static final String TREE_FIELD_NAME = HOST_MAPPINGS.resolveFieldOrThrow("externalPsd.treeTable", "tree");
 
     private static final String NOT_INITIALIZED_ID = "Not Initialized";
     private static final String NOT_INITIALIZED_TYPED_ID = "__NotInitialized__";
@@ -609,14 +618,14 @@ public final class ExactHostRowTarget {
         if (modelClass.getSuperclass() != DefaultTableModel.class) {
             throw new IllegalArgumentException("treeTable.j does not extend DefaultTableModel");
         }
-        final Field treeModelField = modelClass.getDeclaredField("a");
+        final Field treeModelField = modelClass.getDeclaredField(TREE_MODEL_FIELD_NAME);
         if (treeModelField.getType() != treeModelBase
                 || !Modifier.isPrivate(treeModelField.getModifiers())
                 || Modifier.isStatic(treeModelField.getModifiers())
                 || !treeModelField.trySetAccessible()) {
             throw new IllegalArgumentException("treeTable.j.a field shape is not exact");
         }
-        final Field treeField = modelClass.getDeclaredField("b");
+        final Field treeField = modelClass.getDeclaredField(TREE_FIELD_NAME);
         if (treeField.getType() != JTree.class
                 || !Modifier.isPrivate(treeField.getModifiers())
                 || Modifier.isStatic(treeField.getModifiers())
