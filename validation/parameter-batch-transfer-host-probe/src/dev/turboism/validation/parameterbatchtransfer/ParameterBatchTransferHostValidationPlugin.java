@@ -165,7 +165,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
                 + " " + assertions.counts()
                 + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
         try {
-            Thread.sleep(3_000L);
+            awaitDelayMillis(3_000L);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -938,7 +938,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final long deadline = System.currentTimeMillis() + VALUE_AWAIT_MAX_MILLIS;
         ParameterBinding actual = morphBinding(model, parameterId, target);
         while ((actual == null || !bindingValues(actual).equals(expected)) && System.currentTimeMillis() < deadline) {
-            Thread.sleep(100L);
+            awaitDelayMillis(100L);
             actual = morphBinding(model, parameterId, target);
         }
         return actual;
@@ -959,7 +959,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             if (sourceActual.equals(sourceExpected) && destinationActual.equals(destinationExpected)) {
                 return true;
             }
-            Thread.sleep(100L);
+            awaitDelayMillis(100L);
         }
         return false;
     }
@@ -1217,7 +1217,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             if (reached) {
                 return true;
             }
-            Thread.sleep(200L);
+            awaitDelayMillis(200L);
         }
         return false;
     }
@@ -3167,7 +3167,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
         final long deadline = System.currentTimeMillis() + VALUE_AWAIT_MAX_MILLIS;
         List<Float> actual = bindingValues(model, parameterId, target);
         while (!actual.equals(expected) && System.currentTimeMillis() < deadline) {
-            Thread.sleep(100L);
+            awaitDelayMillis(100L);
             actual = bindingValues(model, parameterId, target);
         }
         return actual;
@@ -3426,7 +3426,7 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
 
     private static void pressShortcut(final Robot robot, final int key) throws Exception {
         if (invokeMenuShortcut(key)) {
-            Thread.sleep(250L);
+            awaitDelayMillis(250L);
             return;
         }
         final AtomicReference<java.awt.Frame> hostFrame = new AtomicReference<>();
@@ -3459,12 +3459,12 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
             robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
         }
-        Thread.sleep(400L);
+        awaitDelayMillis(400L);
         robot.keyPress(KeyEvent.VK_CONTROL);
         robot.keyPress(key);
         robot.keyRelease(key);
         robot.keyRelease(KeyEvent.VK_CONTROL);
-        Thread.sleep(250L);
+        awaitDelayMillis(250L);
     }
 
     private static boolean invokeMenuShortcut(final int key) throws Exception {
@@ -3581,10 +3581,17 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             } catch (Exception exception) {
                 lastFailure = exception;
             }
-            Thread.sleep(1_000L);
+            awaitDelayMillis(1_000L);
         }
         throw new IllegalStateException(
                 "No active model with drawables was observed within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) {
+            return;
+        }
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     // ------------------------------------------------------------------

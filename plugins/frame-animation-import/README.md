@@ -106,7 +106,7 @@ Plugin lifecycle and diagnostic records appear in Turboism's local session log w
 
 ## Status and limitations
 
-- **Status:** Development.
+- **Status:** Preview.
 - Requires an active Cubism model document.
 - Single-frame image resolution exceeding the 4MB RGBA budget is smoothly downscaled to fit memory constraints.
 - The modal Swing dialog is unavailable in a headless JVM.

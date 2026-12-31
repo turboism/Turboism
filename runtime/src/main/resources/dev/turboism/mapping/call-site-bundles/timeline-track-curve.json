@@ -1148,6 +1148,26 @@
       "alias": "cubism.editor-model.mutable-sequence.double-value",
       "kind": "method",
       "optional": true
+    },
+    "attrFSetValueData": {
+      "alias": "cubism.editor-model.attr-f.set-value-data",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceCompanion": {
+      "alias": "cubism.editor-model.mutable-sequence.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mutableSequenceOptimizeCurve": {
+      "alias": "cubism.editor-model.mutable-sequence.optimize-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSimplifyCurve": {
+      "alias": "cubism.editor-model.mutable-sequence.simplify-curve",
+      "kind": "method",
+      "optional": true
     }
   }
 }
