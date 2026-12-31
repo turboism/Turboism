@@ -265,7 +265,7 @@ final class HostConnectionBinding {
             return;
         }
         final var service = new dev.turboism.adapter.cubism.tempsnapshot.RuntimeModelingTempSnapshotService(
-                tempSnapshotResolverOpt.orElseThrow());
+                tempSnapshotResolverOpt.orElseThrow(), coordinators.modelingTempSnapshotLifecycleEvents());
         coordinators.dynamicTempSnapshots().connect(service);
     }
 

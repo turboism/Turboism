@@ -188,6 +188,13 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.ART_MESH_MIRROR_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.TEMP_SNAPSHOT_INTERCEPT),
+                requiredPermissions(
+                        dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.MODELING_SOLO_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.WORKSPACE_INTERCEPT),
                 requiredPermissions(WorkspaceLifecycleEvent.BeforeVeto.class));
 
@@ -256,7 +263,15 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.class,
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.After.class)) {
+                dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -317,6 +332,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class,
                 WorkspaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
@@ -832,6 +849,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT;
         private static final String ART_MESH_MIRROR_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT;
+        private static final String TEMP_SNAPSHOT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT;
+        private static final String MODELING_SOLO_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

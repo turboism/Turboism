@@ -554,8 +554,9 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.modelingSolo.update");
                 final dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest checked =
                         Objects.requireNonNull(request, "request");
-                return facade.runSemanticWithOutcome(
-                        CubismOperation.UPDATE_EDITOR_UI_STATE,
+                return facade.runVetoGuardedSemantic(
+                        service,
+                        CubismOperation.UPDATE_MODELING_SOLO,
                         delegate.id().value(),
                         () -> service.update(checked),
                         Objects::nonNull);
