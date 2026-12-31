@@ -59,7 +59,6 @@ final class PsdWatchHub implements AutoCloseable {
     private final long quietNanos;
     private final ExecutorService verificationPool;
     private final boolean ownsVerificationPool;
-    private final DigestChecker digestChecker;
     private final SnapshotCapturer snapshotCapturer;
 
     private final Object lifecycleLock = new Object();
@@ -84,8 +83,7 @@ final class PsdWatchHub implements AutoCloseable {
                         DEFAULT_QUEUE_CAPACITY,
                         new PsdVerifyThreadFactory(Requirements.text(pluginId, "pluginId"))),
                 true,
-                PsdStableSnapshot::digestIfMetadataChanged,
-                PsdStableSnapshot::capture);
+                PsdStableSnapshot::captureIfMetadataChanged);
     }
 
     /** Test-only composition seam for deterministic fake WatchService and clock injection. */
@@ -97,7 +95,6 @@ final class PsdWatchHub implements AutoCloseable {
             final Duration quietWindow,
             final ExecutorService verificationPool,
             final boolean ownsVerificationPool,
-            final DigestChecker digestChecker,
             final SnapshotCapturer snapshotCapturer) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.watchServiceFactory = Objects.requireNonNull(watchServiceFactory, "watchServiceFactory");
@@ -109,7 +106,6 @@ final class PsdWatchHub implements AutoCloseable {
         }
         this.verificationPool = Objects.requireNonNull(verificationPool, "verificationPool");
         this.ownsVerificationPool = ownsVerificationPool;
-        this.digestChecker = Objects.requireNonNull(digestChecker, "digestChecker");
         this.snapshotCapturer = Objects.requireNonNull(snapshotCapturer, "snapshotCapturer");
     }
 
@@ -489,45 +485,27 @@ final class PsdWatchHub implements AutoCloseable {
         }
 
         private void verifyOnce() {
-            final Optional<PsdStableSnapshot.VerifiedDigest> changed;
+            final Optional<PsdStableSnapshot.Snapshot> captured;
             try {
-                changed = digestChecker.check(allocation, lastVerifiedMetadata);
-            } catch (IOException transientObservationFailure) {
-                // External PSD editors on Windows can hold an exclusive file lock past the quiet
-                // window and close without another OS modify event; retry with bounded backoff.
-                scheduleTransientRetry();
-                return;
-            } catch (RuntimeException observationFailure) {
-                // Non-I/O observation failures keep last verified state unchanged until a later event.
-                return;
-            }
-            if (changed.isEmpty() || isClosed()) {
-                resetTransientRetries();
-                return;
-            }
-            final PsdStableSnapshot.VerifiedDigest verified = changed.get();
-            if (lastNotifiedDigest.equals(verified.sha256())) {
-                // Content matches the last published digest (e.g. touch or identical re-save):
-                // update metadata gate so repeated unchanged notifications skip SHA-256.
-                lastVerifiedMetadata = verified.metadata();
-                resetTransientRetries();
-                return;
-            }
-            final PsdStableSnapshot.Snapshot snapshot;
-            try {
-                snapshot = snapshotCapturer.capture(allocation);
+                captured = snapshotCapturer.captureIfMetadataChanged(allocation, lastVerifiedMetadata);
             } catch (IOException transientStagingFailure) {
-                // File moved or stayed locked while staging; retry with bounded backoff.
+                // External PSD editors on Windows can hold an exclusive file lock past the quiet
+                // window and close without another OS modify event, or modify the file mid-stage;
+                // retry with bounded backoff.
                 scheduleTransientRetry();
                 return;
             } catch (RuntimeException stagingFailure) {
+                // Non-I/O observation or staging failures keep last verified state unchanged until a later event.
                 return;
             }
-            if (isClosed()) {
+            if (captured.isEmpty() || isClosed()) {
                 resetTransientRetries();
                 return;
             }
+            final PsdStableSnapshot.Snapshot snapshot = captured.get();
             if (lastNotifiedDigest.equals(snapshot.sha256())) {
+                // Content matches the last published digest (e.g. touch or identical re-save):
+                // update metadata gate so repeated unchanged notifications skip staging and SHA-256.
                 lastVerifiedMetadata = snapshot.sourceMetadata();
                 resetTransientRetries();
                 return;
@@ -569,17 +547,11 @@ final class PsdWatchHub implements AutoCloseable {
         WatchKey register(Path directory, WatchService watchService) throws IOException;
     }
 
-    /** Metadata-gated digest check seam; injectable in tests. */
-    @FunctionalInterface
-    interface DigestChecker {
-        Optional<PsdStableSnapshot.VerifiedDigest> check(
-                PsdTemporaryFile allocation, PsdStableSnapshot.FileMetadata lastVerified) throws IOException;
-    }
-
-    /** Bounded snapshot staging seam; injectable in tests. */
+    /** Metadata-gated single-pass snapshot staging seam; injectable in tests. */
     @FunctionalInterface
     interface SnapshotCapturer {
-        PsdStableSnapshot.Snapshot capture(PsdTemporaryFile allocation) throws IOException;
+        Optional<PsdStableSnapshot.Snapshot> captureIfMetadataChanged(
+                PsdTemporaryFile allocation, PsdStableSnapshot.FileMetadata lastVerified) throws IOException;
     }
 
     private static final class PsdWatchThreadFactory implements ThreadFactory {
