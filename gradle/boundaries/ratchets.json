@@ -376,10 +376,10 @@
         "HostVerificationEvidence.java": 1076,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1036,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1059,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1385,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1368,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1283,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -395,7 +395,7 @@
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
-        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
+        "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1134,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
@@ -412,7 +412,7 @@
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1587,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1581,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1018,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
@@ -432,7 +432,7 @@
         "cubism/optimization/FastPngEncoder.java": 1388,
         "cubism/optimization/RuntimeExportScope.java": 1041,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
-        "cubism/optimization/animation/AnimationMethodEmitters.java": 1146,
+        "cubism/optimization/animation/AnimationMethodEmitters.java": 1139,
         "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1227,
         "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1446,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
@@ -656,12 +656,7 @@
     ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
-    ":plugins:history-panel": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/historypanel/service/HistoryPanelService.java": 1273
-      }
-    },
+    ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
     ":plugins:mcp": {
       "maxFileLines": 1000,

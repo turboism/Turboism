@@ -127,7 +127,7 @@
       "dev/turboism/adapter/cubism/partstree/PartsTreeCustomObjectAdapter": 3,
       "dev/turboism/adapter/cubism/performance/ClipMaskProbeBridge": 6,
       "dev/turboism/adapter/cubism/physics/PhysicsEditorCoordinator": 4,
-      "dev/turboism/adapter/cubism/preview/PreviewFramebufferCapture": 12,
+      "dev/turboism/adapter/cubism/preview/PreviewFramebufferCapture": 8,
       "dev/turboism/adapter/cubism/temporarydeform/NativeArtMeshTargetAdapter": 3,
       "dev/turboism/adapter/cubism/temporarydeform/NativeRotationDeformerTargetAdapter": 6,
       "dev/turboism/adapter/cubism/temporarydeform/NativeTargetHostSupport": 5,

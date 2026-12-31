@@ -409,7 +409,7 @@
   }, {
     "type": "MORPH_RELOCATOR",
     "category": "SWING_TIER2",
-    "operations": [ "ADD" ],
+    "operations": [ "SET", "REMOVE" ],
     "i18nKey": "history.target.morph-relocator"
   }, {
     "type": "MORPH_TAB",
@@ -1268,9 +1268,14 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-order"
   }, {
+    "name": "sourceRegion",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.source-region"
+  }, {
     "name": "relocatorIndex",
     "category": "SWING_TIER2",
-    "operations": [ "ADD" ],
+    "operations": [ "REMOVE" ],
     "i18nKey": "history.property.relocator-index"
   }, {
     "name": "morphEditorState",

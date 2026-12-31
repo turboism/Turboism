@@ -1,5 +1,6 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
@@ -436,7 +437,7 @@ final class GatewaySyncCallbackCoordinator {
         session.components().invocationPermissions.clearCapabilityScope();
         session.components().callbackLifecycle.clearContext();
         try {
-            rpcTask.run();
+            DeferredSemanticLifecycleScope.runWithSnapshot(DeferredSemanticLifecycleScope.emptySnapshot(), rpcTask);
         } finally {
             if (Boolean.TRUE.equals(previousUiTurn)) {
                 activeUiTurn.set(Boolean.TRUE);
@@ -610,7 +611,8 @@ final class GatewaySyncCallbackCoordinator {
                         new TimeoutException("Callback deadline exceeded"));
             }
             if (Thread.currentThread() == ownerThread) {
-                return task.call();
+                return DeferredSemanticLifecycleScope.callWithSnapshot(
+                        DeferredSemanticLifecycleScope.emptySnapshot(), task);
             }
             final PumpedTask pumped = new PumpedTask(task);
             final boolean accepted;
@@ -731,7 +733,8 @@ final class GatewaySyncCallbackCoordinator {
             @Override
             public void run() {
                 try {
-                    result.complete(task.call());
+                    result.complete(DeferredSemanticLifecycleScope.callWithSnapshot(
+                            DeferredSemanticLifecycleScope.emptySnapshot(), task));
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     result.completeExceptionally(failure);
