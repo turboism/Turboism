@@ -2470,6 +2470,131 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void exportEmbeddedModelNizimaCoordinatesDeferredLifecycleAndVetoWithoutLeakage(@TempDir final Path tempDir)
+            throws IOException {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
+
+        final List<String> trace = new CopyOnWriteArrayList<>();
+        final AtomicBoolean vetoExport = new AtomicBoolean(false);
+        final AtomicBoolean throwArchiveVeto = new AtomicBoolean(false);
+
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("nizima.export.veto");
+        broker.subscribe(vetoOwner.key(), ExportLifecycleEvent.BeforeVeto.class, event -> {
+            trace.add("EXPORT_BEFORE_VETO");
+            if (vetoExport.get()) {
+                event.cancel("nizima-export-veto");
+            }
+        });
+        vetoOwner.activate();
+
+        final RuntimeEventBroker.Owner observer = broker.admit("nizima.export.observe");
+        broker.subscribe(observer.key(), ExportLifecycleEvent.Before.class, e -> trace.add("EXPORT_BEFORE"));
+        broker.subscribe(observer.key(), ExportLifecycleEvent.On.class, e -> trace.add("EXPORT_ON"));
+        broker.subscribe(
+                observer.key(), ExportLifecycleEvent.After.class, e -> trace.add("EXPORT_AFTER:" + e.succeeded()));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.Before.class, e -> trace.add("SEM_BEFORE"));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.On.class, e -> trace.add("SEM_ON"));
+        broker.subscribe(
+                observer.key(),
+                CubismOperationLifecycleEvent.After.class,
+                e -> trace.add("SEM_AFTER:" + e.confirmed()));
+        observer.activate();
+
+        final Path bundleDir = Files.createDirectory(tempDir.resolve("nizima-lifecycle"));
+        final Path moc3Target = bundleDir.resolve("model.moc3");
+        final Path exportZip = bundleDir.resolve("export.zip");
+        final Path previewZip = bundleDir.resolve("preview.zip");
+        final Path originalZip = bundleDir.resolve("original.zip");
+        final AtomicInteger adapterCalls = new AtomicInteger();
+
+        final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
+                resolved -> {
+                    adapterCalls.incrementAndGet();
+                    return VerifiedSnapshotCommandExecutor.writeNizimaThreeBundleZips(
+                            resolved,
+                            bundleDir,
+                            exportZip,
+                            previewZip,
+                            originalZip,
+                            Map.of("model.moc3", new byte[] {1, 2, 3}),
+                            Map.of("model.moc3", new byte[] {1, 2, 3}),
+                            Map.of("model.cmo3", new byte[] {4, 5, 6}),
+                            path -> EditorFileUsePointGuard.admitBundleWrite(
+                                            bundleDir, path, resolved.overwritePolicy())
+                                    .allowed(),
+                            (source, target) -> {
+                                if (throwArchiveVeto.get()) {
+                                    throw new dev.turboism.core.event.DocumentArchiveExportVetoedException(
+                                            "nizima-archive-veto");
+                                }
+                                Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            });
+                },
+                req -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, req.commandId()));
+
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                vetoGuardedAdapter,
+                fullFileAndModelGate(),
+                req -> new ResolvedEditorFileCommand(req.command(), moc3Target, req.overwritePolicy(), true),
+                () -> true,
+                semanticCoordinator,
+                exportCoordinator,
+                () -> new RuntimeEditorCommandService.ExportIdentity(
+                        Optional.of("doc-nizima"), Optional.of("model-1")));
+        final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                handle(UserFileMode.WRITE, "model.moc3", true),
+                EditorOverwritePolicy.REPLACE_EXISTING);
+
+        // 1. Outer ExportLifecycleEvent.BeforeVeto cancels: immediate REJECTED, zero adapter calls, zero files
+        vetoExport.set(true);
+        assertEquals(
+                EditorCommandResult.Status.REJECTED, service.execute(request).status());
+        assertEquals(0, adapterCalls.get());
+        assertEquals(List.of("EXPORT_BEFORE_VETO"), List.copyOf(trace));
+        assertFalse(Files.exists(exportZip));
+        assertFalse(Files.exists(previewZip));
+        assertFalse(Files.exists(originalZip));
+
+        // 2. DocumentArchiveExportVetoedException maps to REJECTED with zero files or temp leaks
+        trace.clear();
+        vetoExport.set(false);
+        throwArchiveVeto.set(true);
+        assertEquals(
+                EditorCommandResult.Status.REJECTED, service.execute(request).status());
+        assertEquals(1, adapterCalls.get());
+        assertFalse(Files.exists(exportZip));
+        assertFalse(Files.exists(previewZip));
+        assertFalse(Files.exists(originalZip));
+        try (var stream = Files.list(bundleDir)) {
+            assertEquals(0L, stream.count(), "vetoed NIZIMA export must leave zero temp files");
+        }
+
+        // 3. Allowed execution emits full deferred Export + Semantic lifecycle and writes all 3 ZIPs
+        trace.clear();
+        throwArchiveVeto.set(false);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED, service.execute(request).status());
+        assertEquals(
+                List.of(
+                        "EXPORT_BEFORE_VETO",
+                        "EXPORT_BEFORE",
+                        "SEM_BEFORE",
+                        "SEM_ON",
+                        "SEM_AFTER:true",
+                        "EXPORT_ON",
+                        "EXPORT_AFTER:true"),
+                List.copyOf(trace));
+        assertTrue(Files.isRegularFile(exportZip));
+        assertTrue(Files.isRegularFile(previewZip));
+        assertTrue(Files.isRegularFile(originalZip));
+        assertFalse(Files.exists(moc3Target));
+    }
+
+    @Test
     void deferredParameterizedCommandsSuppressSemanticEventsOnDomainVetoAndEmitWhenAdmitted() {
         final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
         final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();

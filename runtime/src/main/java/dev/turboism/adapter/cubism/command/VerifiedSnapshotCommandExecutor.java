@@ -11,7 +11,10 @@ import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplaceme
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.DocumentArchiveExportVetoedException;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -28,11 +31,17 @@ import dev.turboism.sdk.cubism.command.EditorSceneImportOptions;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocExportType;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -47,8 +56,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
+import java.util.zip.CRC32;
+import java.util.zip.Deflater;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Package-private executor for CSV ID/parameter snapshots, scene imports, templates, physics, and
@@ -58,6 +73,24 @@ final class VerifiedSnapshotCommandExecutor {
 
     private static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
+    private static final int NIZIMA_ZIP_BUFFER_BYTES = 64 * 1024;
+    private static final String NIZIMA_TEMP_ZIP_PREFIX = ".turboism-nizima-";
+    private static final String NIZIMA_TEMP_ZIP_SUFFIX = ".zip";
+    private static final FileTime DETERMINISTIC_ZIP_TIME = FileTime.fromMillis(0L);
+    private static final Set<String> PRECOMPRESSED_ZIP_EXTENSIONS = Set.of(".cmo3", ".png", ".zip");
+
+    @FunctionalInterface
+    interface AtomicFileMover {
+        void move(Path source, Path target) throws IOException;
+    }
+
+    private static final AtomicFileMover DEFAULT_ATOMIC_MOVER = (source, target) -> {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    };
 
     private final VerifiedEditorFileCommandOperations ops;
     private volatile VerifiedSceneImportCallSites sceneImportHandles;
@@ -1165,9 +1198,12 @@ final class VerifiedSnapshotCommandExecutor {
                                 Optional.empty(),
                                 includeModelJson,
                                 includePhysicsJson);
+        final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
+        if (settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
+            return exportEmbeddedModelNizima(command, bundleRoot, baseName, source, currentModel, settings, access);
+        }
         final Path effectiveMocPath = RuntimeModelExportHooks.resolveEffectivePath(command.file());
         final String effectiveMocFileName = RuntimeModelExportHooks.effectiveFileName(effectiveMocPath, mocFileName);
-        final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
         final CubismMocExport export = access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
         final EditorMocExportBundleLayout layout =
                 EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
@@ -1185,7 +1221,7 @@ final class VerifiedSnapshotCommandExecutor {
         layout.companionJsonFiles(export)
                 .forEach((rel, json) -> companionOutputs.put(
                         EditorMocExportBundleLayout.resolve(bundleRoot, rel), json.getBytes(StandardCharsets.UTF_8)));
-        final java.util.function.Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
+        final Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
                         bundleRoot, outputPath, command.overwritePolicy())
                 .allowed();
         if (!RuntimeModelExportHooks.allAdmitted(effectiveMocPath, companionOutputs.keySet(), writeAdmitter)) {
@@ -1201,12 +1237,208 @@ final class VerifiedSnapshotCommandExecutor {
                     documentId, command.file(), effectiveMocPath, export.moc3(), companionOutputs, writeAdmitter)) {
                 return rejected(command);
             }
-        } catch (dev.turboism.core.event.DocumentArchiveExportVetoedException vetoed) {
+        } catch (DocumentArchiveExportVetoedException vetoed) {
             return rejected(command);
         } catch (IOException failure) {
             return failed(command);
         }
         return executed(command);
+    }
+
+    private EditorCommandResult exportEmbeddedModelNizima(
+            final ResolvedEditorFileCommand command,
+            final Path bundleRoot,
+            final String baseName,
+            final Object source,
+            final Object currentModel,
+            final CubismMocExportSettings settings,
+            final EditorMocExportAccess access) {
+        final CubismMocExport export;
+        try {
+            export = access.exportMoc(baseName, null, source, currentModel, settings);
+        } catch (IllegalStateException invalidState) {
+            return invalidState(command);
+        } catch (UncheckedIOException | IllegalArgumentException failure) {
+            return failed(command);
+        }
+        final CubismMocExport.NizimaBundle bundle = export.nizimaBundle().orElse(null);
+        if (bundle == null) {
+            return failed(command);
+        }
+        final EditorMocExportBundleLayout.NizimaThreeBundleLayout threeLayout;
+        try {
+            threeLayout = EditorMocExportBundleLayout.forNizima(export);
+        } catch (IllegalArgumentException invalidLayout) {
+            return failed(command);
+        }
+        final Path exportZipTarget = EditorMocExportBundleLayout.resolve(bundleRoot, threeLayout.exportZipName());
+        final Path previewZipTarget = EditorMocExportBundleLayout.resolve(bundleRoot, threeLayout.previewZipName());
+        final Path originalZipTarget = EditorMocExportBundleLayout.resolve(bundleRoot, threeLayout.originalZipName());
+        final Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
+                        bundleRoot, outputPath, command.overwritePolicy())
+                .allowed();
+        if (!allNizimaTargetsAdmitted(exportZipTarget, previewZipTarget, originalZipTarget, writeAdmitter)) {
+            return rejected(command);
+        }
+        final byte[][] mainEncodedTextures;
+        final byte[][] previewEncodedTextures;
+        try {
+            mainEncodedTextures = encodeTexturesPng(export.textures());
+            previewEncodedTextures = bundle.previewTextures() == export.textures()
+                    ? mainEncodedTextures
+                    : encodeTexturesPng(bundle.previewTextures());
+        } catch (IOException failure) {
+            return failed(command);
+        }
+        final Map<String, byte[]> exportZipEntries = buildNizimaInnerZipEntries(
+                threeLayout.mainLayout(),
+                export.moc3(),
+                mainEncodedTextures,
+                threeLayout.mainLayout().companionJsonFiles(export));
+        final Map<String, byte[]> previewZipEntries = buildNizimaInnerZipEntries(
+                threeLayout.previewLayout(),
+                export.moc3(),
+                previewEncodedTextures,
+                threeLayout.companionJsonFilesForPreview(export));
+        final Map<String, byte[]> originalZipEntries =
+                Map.of(normalizeZipEntryName(threeLayout.originalCmo3EntryName()), bundle.sourceCmo3Bytes());
+        return writeNizimaThreeBundleZips(
+                command,
+                bundleRoot,
+                exportZipTarget,
+                previewZipTarget,
+                originalZipTarget,
+                exportZipEntries,
+                previewZipEntries,
+                originalZipEntries,
+                writeAdmitter,
+                DEFAULT_ATOMIC_MOVER);
+    }
+
+    static EditorCommandResult writeNizimaThreeBundleZips(
+            final ResolvedEditorFileCommand command,
+            final Path bundleRoot,
+            final Path exportZipTarget,
+            final Path previewZipTarget,
+            final Path originalZipTarget,
+            final Map<String, byte[]> exportZipEntries,
+            final Map<String, byte[]> previewZipEntries,
+            final Map<String, byte[]> originalZipEntries,
+            final Predicate<Path> writeAdmitter,
+            final AtomicFileMover mover) {
+        if (!allNizimaTargetsAdmitted(exportZipTarget, previewZipTarget, originalZipTarget, writeAdmitter)) {
+            return rejected(command);
+        }
+        try (TempFiles.Handle exportTemp =
+                        TempFiles.createIn(bundleRoot, NIZIMA_TEMP_ZIP_PREFIX, NIZIMA_TEMP_ZIP_SUFFIX);
+                TempFiles.Handle previewTemp =
+                        TempFiles.createIn(bundleRoot, NIZIMA_TEMP_ZIP_PREFIX, NIZIMA_TEMP_ZIP_SUFFIX);
+                TempFiles.Handle originalTemp =
+                        TempFiles.createIn(bundleRoot, NIZIMA_TEMP_ZIP_PREFIX, NIZIMA_TEMP_ZIP_SUFFIX)) {
+            writeDeterministicZip(exportTemp.path(), exportZipEntries);
+            writeDeterministicZip(previewTemp.path(), previewZipEntries);
+            writeDeterministicZip(originalTemp.path(), originalZipEntries);
+            if (!allNizimaTargetsAdmitted(exportZipTarget, previewZipTarget, originalZipTarget, writeAdmitter)) {
+                return rejected(command);
+            }
+            final AtomicReference<IOException> ioFailure = new AtomicReference<>();
+            final boolean moved = DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        try {
+                            mover.move(exportTemp.path(), exportZipTarget);
+                            exportTemp.retain();
+                            mover.move(previewTemp.path(), previewZipTarget);
+                            previewTemp.retain();
+                            mover.move(originalTemp.path(), originalZipTarget);
+                            originalTemp.retain();
+                            return Boolean.TRUE;
+                        } catch (IOException error) {
+                            ioFailure.set(error);
+                            return Boolean.FALSE;
+                        }
+                    },
+                    Boolean::booleanValue);
+            if (ioFailure.get() != null) {
+                throw ioFailure.get();
+            }
+            if (!moved) {
+                return rejected(command);
+            }
+        } catch (DocumentArchiveExportVetoedException vetoed) {
+            return rejected(command);
+        } catch (IOException failure) {
+            return failed(command);
+        }
+        return executed(command);
+    }
+
+    private static boolean allNizimaTargetsAdmitted(
+            final Path exportZipTarget,
+            final Path previewZipTarget,
+            final Path originalZipTarget,
+            final Predicate<Path> writeAdmitter) {
+        return writeAdmitter.test(exportZipTarget)
+                && writeAdmitter.test(previewZipTarget)
+                && writeAdmitter.test(originalZipTarget);
+    }
+
+    private static Map<String, byte[]> buildNizimaInnerZipEntries(
+            final EditorMocExportBundleLayout layout,
+            final byte[] moc3Bytes,
+            final byte[][] encodedTextures,
+            final Map<String, String> companionJsonFiles) {
+        final Map<String, byte[]> entries = new TreeMap<>();
+        entries.put(normalizeZipEntryName(layout.mocFileName()), moc3Bytes);
+        final List<String> texturePaths = layout.texturePaths();
+        for (int i = 0; i < texturePaths.size(); i++) {
+            entries.put(normalizeZipEntryName(texturePaths.get(i)), encodedTextures[i]);
+        }
+        companionJsonFiles.forEach(
+                (rel, json) -> entries.put(normalizeZipEntryName(rel), json.getBytes(StandardCharsets.UTF_8)));
+        return entries;
+    }
+
+    private static String normalizeZipEntryName(final String entryName) {
+        return entryName.replace('\\', '/');
+    }
+
+    private static void writeDeterministicZip(final Path targetZip, final Map<String, byte[]> entries)
+            throws IOException {
+        final Map<String, byte[]> sortedEntries = entries instanceof TreeMap ? entries : new TreeMap<>(entries);
+        try (OutputStream fileOut = Files.newOutputStream(targetZip);
+                BufferedOutputStream bufferedOut = new BufferedOutputStream(fileOut, NIZIMA_ZIP_BUFFER_BYTES);
+                ZipOutputStream zipOut = new ZipOutputStream(bufferedOut, StandardCharsets.UTF_8)) {
+            zipOut.setLevel(Deflater.BEST_SPEED);
+            for (Map.Entry<String, byte[]> item : sortedEntries.entrySet()) {
+                final String entryName = normalizeZipEntryName(item.getKey());
+                final byte[] payload = item.getValue();
+                final ZipEntry entry = new ZipEntry(entryName);
+                entry.setLastModifiedTime(DETERMINISTIC_ZIP_TIME);
+                if (isPrecompressedExtension(entryName)) {
+                    final CRC32 crc = new CRC32();
+                    crc.update(payload);
+                    entry.setMethod(ZipEntry.STORED);
+                    entry.setSize(payload.length);
+                    entry.setCompressedSize(payload.length);
+                    entry.setCrc(crc.getValue());
+                } else {
+                    entry.setMethod(ZipEntry.DEFLATED);
+                }
+                zipOut.putNextEntry(entry);
+                zipOut.write(payload);
+                zipOut.closeEntry();
+            }
+        }
+    }
+
+    private static boolean isPrecompressedExtension(final String entryName) {
+        final int lastDot = entryName.lastIndexOf('.');
+        final int lastSlash = entryName.lastIndexOf('/');
+        if (lastDot <= lastSlash) {
+            return false;
+        }
+        final String ext = entryName.substring(lastDot).toLowerCase(Locale.ROOT);
+        return PRECOMPRESSED_ZIP_EXTENSIONS.contains(ext);
     }
 
     EditorCommandResult exportPhysicsSettings(final ResolvedEditorFileCommand command) {
