@@ -5,10 +5,16 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.preview.PreviewRawFrame;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.image.BufferedImage;
+import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
+import java.awt.image.Raster;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -16,6 +22,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.imageio.ImageIO;
 
 /**
  * Reads the preview framebuffer on its own JOGL context; never captures the desktop.
@@ -208,6 +215,84 @@ final class PreviewFramebufferCapture implements RuntimePreviewSurfaceRegistry.C
             }
         }
         return new PreviewRawFrame(width, height, format, out);
+    }
+
+    static byte[] encodePng(final BufferedImage image) throws IOException {
+        final int width = image.getWidth();
+        final int height = image.getHeight();
+        final Raster raster = image.getRaster();
+        final boolean packedOrigin = width > 0
+                && height > 0
+                && raster.getMinX() == 0
+                && raster.getMinY() == 0
+                && raster.getSampleModelTranslateX() == 0
+                && raster.getSampleModelTranslateY() == 0
+                && raster.getWidth() == width
+                && raster.getHeight() == height;
+        if (packedOrigin
+                && raster.getDataBuffer() instanceof DataBufferInt intBuf
+                && intBuf.getNumBanks() == 1
+                && intBuf.getOffset() == 0
+                && raster.getSampleModel() instanceof SinglePixelPackedSampleModel sp
+                && sp.getScanlineStride() == width
+                && (long) width * height <= intBuf.getData().length) {
+            final int[] masks = sp.getBitMasks();
+            if (image.getType() == BufferedImage.TYPE_INT_ARGB
+                    && masks.length == 4
+                    && masks[0] == 0x00FF0000
+                    && masks[1] == 0x0000FF00
+                    && masks[2] == 0x000000FF
+                    && masks[3] == 0xFF000000) {
+                return LosslessPngEncoder.encodeArgb(intBuf.getData(), width, height);
+            }
+            if (image.getType() == BufferedImage.TYPE_INT_RGB
+                    && masks.length == 3
+                    && masks[0] == 0x00FF0000
+                    && masks[1] == 0x0000FF00
+                    && masks[2] == 0x000000FF) {
+                final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                LosslessPngEncoder.writeRgb(intBuf.getData(), width, height, encoded);
+                return encoded.toByteArray();
+            }
+        }
+        if (packedOrigin
+                && raster.getDataBuffer() instanceof DataBufferByte byteBuf
+                && byteBuf.getNumBanks() == 1
+                && byteBuf.getOffset() == 0
+                && raster.getSampleModel() instanceof ComponentSampleModel cm) {
+            final int pixelCount = width * height;
+            final byte[] src = byteBuf.getData();
+            if (image.getType() == BufferedImage.TYPE_4BYTE_ABGR
+                    && cm.getPixelStride() == 4
+                    && cm.getScanlineStride() == width * 4
+                    && src.length >= pixelCount * 4) {
+                final int[] argb = new int[pixelCount];
+                for (int i = 0, s = 0; i < pixelCount; i++, s += 4) {
+                    argb[i] = ((src[s] & 0xFF) << 24)
+                            | ((src[s + 3] & 0xFF) << 16)
+                            | ((src[s + 2] & 0xFF) << 8)
+                            | (src[s + 1] & 0xFF);
+                }
+                return LosslessPngEncoder.encodeArgb(argb, width, height);
+            }
+            if (image.getType() == BufferedImage.TYPE_3BYTE_BGR
+                    && cm.getPixelStride() == 3
+                    && cm.getScanlineStride() == width * 3
+                    && src.length >= pixelCount * 3) {
+                final int[] rgb = new int[pixelCount];
+                for (int i = 0, s = 0; i < pixelCount; i++, s += 3) {
+                    rgb[i] = ((src[s + 2] & 0xFF) << 16) | ((src[s + 1] & 0xFF) << 8) | (src[s] & 0xFF);
+                }
+                final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                LosslessPngEncoder.writeRgb(rgb, width, height, encoded);
+                return encoded.toByteArray();
+            }
+        }
+        final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", encoded)) {
+            throw new IllegalStateException("PNG encoder unavailable");
+        }
+        return encoded.toByteArray();
     }
 
     static Object resolveViewPanel(final Object panel) throws Exception {

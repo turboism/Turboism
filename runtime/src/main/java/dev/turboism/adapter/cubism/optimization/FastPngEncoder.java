@@ -4,15 +4,19 @@ import static dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncod
 
 import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.ArraySink;
 import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.ChunkedByteBuffer;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.CompressedStrip;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.Crc32CombineScratch;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.EncoderScratch;
 import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.PngByteSink;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.RawDeflaterScratch;
 import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.StreamSink;
+import dev.turboism.adapter.cubism.optimization.FastExportTexturePngEncoder.StripChecksums;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
 import java.time.Duration;
-import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -62,16 +66,16 @@ public final class FastPngEncoder {
     static final int ARGB_ALPHA_MASK = 0xFF000000;
     private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
     private static final boolean DEFLATE_RAW = true;
-    private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
+    static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
     static final int INITIAL_IDAT_BYTES = 256 * 1024;
     static final int MAX_RETAINED_IDAT_BYTES = 1024 * 1024;
     static final int MAX_RETAINED_ROW_BUFFER_BYTES = SCRATCH_BUFFER_BYTES;
-    private static final int IDAT_OVERFLOW_CHUNK_BYTES = INITIAL_IDAT_BYTES;
+    static final int IDAT_OVERFLOW_CHUNK_BYTES = INITIAL_IDAT_BYTES;
     static final byte[] EMPTY_BYTES = new byte[0];
     private static final int INITIAL_STRIP_BYTES = 64 * 1024;
     private static final int STRIP_OVERFLOW_CHUNK_BYTES = INITIAL_STRIP_BYTES;
     private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
-    private static final int MAX_STRIP_WORKERS = 8;
+    static final int MAX_STRIP_WORKERS = 8;
 
     // Strips outnumber lane workers, so a slow strip cannot idle a worker.
     // The layout depends only on image height, so every host writes the same bytes.
@@ -79,7 +83,7 @@ public final class FastPngEncoder {
     private static final int TARGET_STRIP_COUNT = STRIPS_PER_WORKER * MAX_STRIP_WORKERS;
     private static final int MIN_STRIP_ROWS = 32;
     private static final int MIN_PARALLEL_STRIPS = 2;
-    private static final int MIN_STRIP_WORKERS = 1;
+    static final int MIN_STRIP_WORKERS = 1;
     private static final int STRIP_QUEUE_CAPACITY = 1024;
     private static final Duration STRIP_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
     private static final int INTERRUPT_CHECK_ROW_MASK = 63;
@@ -470,26 +474,6 @@ public final class FastPngEncoder {
                 (y, row) -> fillSubFilteredRow(pixels, offset + y * scanlineStride, width, row),
                 allowParallelStrips,
                 checkInterrupt);
-    }
-
-    private static void validateArgbRegion(
-            final int[] pixels, final int offset, final int scanlineStride, final int width, final int height) {
-        Objects.requireNonNull(pixels, "pixels");
-        if (width <= 0 || height <= 0) {
-            throw new IllegalArgumentException("width and height must be positive: " + width + "x" + height);
-        }
-        if (offset < 0) {
-            throw new IllegalArgumentException("offset must be non-negative: " + offset);
-        }
-        if (scanlineStride < width) {
-            throw new IllegalArgumentException(
-                    "scanlineStride (" + scanlineStride + ") must be >= width (" + width + ")");
-        }
-        final long requiredLength = (long) offset + (long) (height - 1) * scanlineStride + width;
-        if (requiredLength > pixels.length) {
-            throw new IllegalArgumentException(
-                    "pixel buffer too small: length=" + pixels.length + ", required=" + requiredLength);
-        }
     }
 
     /**
@@ -1350,22 +1334,12 @@ public final class FastPngEncoder {
         return scratch != null ? scratch.rowBuffer.length : -1;
     }
 
-    private static int stripWorkerCount() {
-        return Math.max(
-                MIN_STRIP_WORKERS,
-                Math.min(MAX_STRIP_WORKERS, Runtime.getRuntime().availableProcessors()));
-    }
-
     private static ThreadPoolExecutor createStripLane() {
         return RuntimeThreads.boundedElasticLane(
                 DEFLATER_POOL_CAPACITY,
                 STRIP_QUEUE_CAPACITY,
                 STRIP_IDLE_KEEP_ALIVE,
                 RuntimeThreads.daemonThreads(STRIP_WORKER_PREFIX, () -> ON_STRIP_WORKER.set(Boolean.TRUE)));
-    }
-
-    private static int scanlineBytes(final int width, final int bytesPerPixel) {
-        return 1 + width * bytesPerPixel;
     }
 
     /**
@@ -1377,81 +1351,6 @@ public final class FastPngEncoder {
      */
     public static int[] extractIntArgbData(final BufferedImage image) {
         return extractIntArgbDataImpl(image);
-    }
-
-    private static final class EncoderScratch {
-        private final CRC32 crc = new CRC32();
-        private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private final ChunkedByteBuffer idatBuffer =
-                new ChunkedByteBuffer(INITIAL_IDAT_BYTES, IDAT_OVERFLOW_CHUNK_BYTES);
-        private byte[] rowBuffer = EMPTY_BYTES;
-
-        byte[] ensureRowBuffer(final int size) {
-            if (rowBuffer.length < size) {
-                rowBuffer = new byte[size];
-            }
-            return rowBuffer;
-        }
-
-        void trimAfterEncode() {
-            idatBuffer.resetAndTrim();
-            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
-                rowBuffer = EMPTY_BYTES;
-            }
-        }
-    }
-
-    private static final class RawDeflaterScratch {
-        private final Adler32 adler = new Adler32();
-        private final CRC32 crc = new CRC32();
-        private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private byte[] rowBuffer = EMPTY_BYTES;
-
-        byte[] ensureRowBuffer(final int size) {
-            if (rowBuffer.length < size) {
-                rowBuffer = new byte[size];
-            }
-            return rowBuffer;
-        }
-
-        void trimRowBuffer() {
-            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
-                rowBuffer = EMPTY_BYTES;
-            }
-        }
-    }
-
-    private static final class Crc32CombineScratch {
-        private final long[] odd = new long[GF2_DIM];
-        private final long[] even = new long[GF2_DIM];
-    }
-
-    record StripChecksums(int idatLength, long adler32, long crc32) {}
-
-    static final class CompressedStrip {
-        private final ChunkedByteBuffer payload;
-        private final int length;
-        private final long adler32;
-        private final long crc32;
-        private final long uncompressedLength;
-
-        CompressedStrip(
-                final ChunkedByteBuffer payload,
-                final int length,
-                final long adler32,
-                final long crc32,
-                final long uncompressedLength) {
-            this.payload = payload;
-            this.length = length;
-            this.adler32 = adler32;
-            this.crc32 = crc32;
-            this.uncompressedLength = uncompressedLength;
-        }
-
-        void writeToAndRelease(final PngByteSink sink) throws IOException {
-            payload.writeToAndRelease(sink);
-            payload.releaseAll();
-        }
     }
 
     /** Encodes a single PNG scanline into the provided filtered row buffer. */

@@ -1,14 +1,17 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.awt.image.Raster;
+import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -637,10 +640,8 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         try {
             tempFile = Files.createTempFile(parent, ".turboism-edge-color-", ".png");
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempFile))) {
-                if (!FastPngEncoder.writeLosslessIfSupported(image, out)) {
-                    if (!ImageIO.write(image, "png", out)) {
-                        throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
-                    }
+                if (!writeFastPngIfPacked(image, out) && !ImageIO.write(image, "png", out)) {
+                    throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
                 }
             }
             AtomicMoves.move(
@@ -660,6 +661,41 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                 }
             }
         }
+    }
+
+    private static boolean writeFastPngIfPacked(final BufferedImage image, final OutputStream out) throws IOException {
+        final int w = image.getWidth();
+        final int h = image.getHeight();
+        final Raster r = image.getRaster();
+        if (w <= 0 || h <= 0 || r.getMinX() != 0 || r.getMinY() != 0 || r.getWidth() != w || r.getHeight() != h) {
+            return false;
+        }
+        if (r.getSampleModelTranslateX() != 0 || r.getSampleModelTranslateY() != 0) {
+            return false;
+        }
+        if (!(r.getDataBuffer() instanceof DataBufferInt buf) || buf.getNumBanks() != 1 || buf.getOffset() != 0) {
+            return false;
+        }
+        if (!(r.getSampleModel() instanceof SinglePixelPackedSampleModel sp) || sp.getScanlineStride() != w) {
+            return false;
+        }
+        final int[] pixels = buf.getData();
+        final int[] masks = sp.getBitMasks();
+        if ((long) w * h > pixels.length || masks.length < 3) {
+            return false;
+        }
+        if (masks[0] != 0x00FF0000 || masks[1] != 0x0000FF00 || masks[2] != 0x000000FF) {
+            return false;
+        }
+        if (image.getType() == BufferedImage.TYPE_INT_ARGB && masks.length == 4 && masks[3] == 0xFF000000) {
+            LosslessPngEncoder.writeArgb(pixels, w, h, out);
+            return true;
+        }
+        if (image.getType() == BufferedImage.TYPE_INT_RGB && masks.length == 3) {
+            LosslessPngEncoder.writeRgb(pixels, w, h, out);
+            return true;
+        }
+        return false;
     }
 
     private Object resolveV2PhysicsEntry(final Object project) {

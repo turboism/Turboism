@@ -2,9 +2,8 @@ package dev.turboism.adapter.cubism.optimization;
 
 import static dev.turboism.adapter.cubism.optimization.FastPngEncoder.*;
 
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder.CompressedStrip;
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder.StripChecksums;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
 import java.awt.image.DataBuffer;
@@ -18,21 +17,43 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
 /**
- * Runtime {@link CubismExportTexture.PngEncoder} SPI implementation backed by
- * {@link FastPngEncoder}.
+ * Runtime {@link CubismExportTexture.PngEncoder} and {@link LosslessPngEncoder.Provider} SPI
+ * implementation backed by {@link FastPngEncoder}.
  *
  * <p>Registered via {@code META-INF/services} on the runtime classpath so both runtime command
  * exports and plugins (such as MCP) running inside the Turboism host automatically encode
- * {@link CubismExportTexture} instances without copying or exposing the backing pixel array.</p>
+ * lossless PNGs without copying or exposing implementation-internal classes.</p>
  */
-public final class FastExportTexturePngEncoder implements CubismExportTexture.PngEncoder {
+public final class FastExportTexturePngEncoder implements CubismExportTexture.PngEncoder, LosslessPngEncoder.Provider {
 
     /** Public no-arg constructor required by {@link java.util.ServiceLoader}. */
     public FastExportTexturePngEncoder() {}
+
+    @Override
+    public byte[] encodeArgb(
+            final int[] argb, final int offset, final int scanlineStride, final int width, final int height)
+            throws IOException {
+        return FastPngEncoder.encodeArgbToBytes(argb, offset, scanlineStride, width, height);
+    }
+
+    @Override
+    public boolean writeArgb(final int[] argb, final int width, final int height, final OutputStream output)
+            throws IOException {
+        FastPngEncoder.encodeArgbToStream(argb, width, height, output);
+        return true;
+    }
+
+    @Override
+    public boolean writeRgb(final int[] rgb, final int width, final int height, final OutputStream output)
+            throws IOException {
+        FastPngEncoder.encodeIntRgbToStream(rgb, width, height, output);
+        return true;
+    }
 
     @Override
     public byte[] encodeArgbToBytes(
@@ -550,5 +571,109 @@ public final class FastExportTexturePngEncoder implements CubismExportTexture.Pn
             System.arraycopy(next, 0, result, 0, GF2_DIM);
         }
         return result;
+    }
+
+    static int stripWorkerCount() {
+        return Math.max(
+                MIN_STRIP_WORKERS,
+                Math.min(MAX_STRIP_WORKERS, Runtime.getRuntime().availableProcessors()));
+    }
+
+    static int scanlineBytes(final int width, final int bytesPerPixel) {
+        return 1 + width * bytesPerPixel;
+    }
+
+    static void validateArgbRegion(
+            final int[] pixels, final int offset, final int scanlineStride, final int width, final int height) {
+        Objects.requireNonNull(pixels, "pixels");
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("width and height must be positive: " + width + "x" + height);
+        }
+        if (offset < 0) {
+            throw new IllegalArgumentException("offset must be non-negative: " + offset);
+        }
+        if (scanlineStride < width) {
+            throw new IllegalArgumentException(
+                    "scanlineStride (" + scanlineStride + ") must be >= width (" + width + ")");
+        }
+        final long requiredLength = (long) offset + (long) (height - 1) * scanlineStride + width;
+        if (requiredLength > pixels.length) {
+            throw new IllegalArgumentException(
+                    "pixel buffer too small: length=" + pixels.length + ", required=" + requiredLength);
+        }
+    }
+
+    static final class EncoderScratch {
+        final CRC32 crc = new CRC32();
+        final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
+        final ChunkedByteBuffer idatBuffer = new ChunkedByteBuffer(INITIAL_IDAT_BYTES, IDAT_OVERFLOW_CHUNK_BYTES);
+        byte[] rowBuffer = EMPTY_BYTES;
+
+        byte[] ensureRowBuffer(final int size) {
+            if (rowBuffer.length < size) {
+                rowBuffer = new byte[size];
+            }
+            return rowBuffer;
+        }
+
+        void trimAfterEncode() {
+            idatBuffer.resetAndTrim();
+            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                rowBuffer = EMPTY_BYTES;
+            }
+        }
+    }
+
+    static final class RawDeflaterScratch {
+        final Adler32 adler = new Adler32();
+        final CRC32 crc = new CRC32();
+        final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
+        byte[] rowBuffer = EMPTY_BYTES;
+
+        byte[] ensureRowBuffer(final int size) {
+            if (rowBuffer.length < size) {
+                rowBuffer = new byte[size];
+            }
+            return rowBuffer;
+        }
+
+        void trimRowBuffer() {
+            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                rowBuffer = EMPTY_BYTES;
+            }
+        }
+    }
+
+    static final class Crc32CombineScratch {
+        final long[] odd = new long[GF2_DIM];
+        final long[] even = new long[GF2_DIM];
+    }
+
+    record StripChecksums(int idatLength, long adler32, long crc32) {}
+
+    static final class CompressedStrip {
+        final ChunkedByteBuffer payload;
+        final int length;
+        final long adler32;
+        final long crc32;
+        final long uncompressedLength;
+
+        CompressedStrip(
+                final ChunkedByteBuffer payload,
+                final int length,
+                final long adler32,
+                final long crc32,
+                final long uncompressedLength) {
+            this.payload = payload;
+            this.length = length;
+            this.adler32 = adler32;
+            this.crc32 = crc32;
+            this.uncompressedLength = uncompressedLength;
+        }
+
+        void writeToAndRelease(final PngByteSink sink) throws IOException {
+            payload.writeToAndRelease(sink);
+            payload.releaseAll();
+        }
     }
 }
