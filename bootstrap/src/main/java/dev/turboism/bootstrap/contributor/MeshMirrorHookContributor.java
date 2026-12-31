@@ -171,7 +171,8 @@ public final class MeshMirrorHookContributor implements HookContributor {
             throw new IllegalStateException("Mesh mirror bind refused: capability-admitted consumer absent");
         }
         try {
-            current.defineLazyTargets(environment.host().orElseThrow().classLoader());
+            final var host = environment.host().orElseThrow();
+            current.defineLazyTargets(host.classLoader(), host.artifact());
             current.bind(
                     runtime.hostAccess().meshMirrorAxisService(),
                     runtime.hostAccess().meshEditUiService());

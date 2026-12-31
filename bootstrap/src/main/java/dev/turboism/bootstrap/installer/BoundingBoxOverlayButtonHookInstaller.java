@@ -2,13 +2,17 @@ package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.ui.BoundingBoxOverlayButtonUpdateTransformer;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.bootstrap.HookInstrumentation;
-import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
+import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
@@ -70,6 +74,29 @@ public final class BoundingBoxOverlayButtonHookInstaller {
             final StaticSelector setupButtonSelector,
             final StaticSelector vectorTimesSelector,
             final StaticSelector vectorPlusSelector) {
+        return install(
+                hostClassLoader, null, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector);
+    }
+
+    /**
+     * Installs the exact verified update transformer, statically verifying an unloaded target
+     * against {@code hostArtifact} when supplied, and returns reversible cleanup.
+     *
+     * @param hostClassLoader loader that owns the host classes
+     * @param hostArtifact optional Cubism JAR path for static verification of an unloaded target
+     * @param updateSelector verified bounding-box update selector
+     * @param setupButtonSelector verified private static setup-helper selector
+     * @param vectorTimesSelector verified offset-scaling selector
+     * @param vectorPlusSelector verified offset-addition selector
+     * @return registration that deactivates callbacks, removes the transformer, and restores the owner
+     */
+    public Registration install(
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact,
+            final StaticSelector updateSelector,
+            final StaticSelector setupButtonSelector,
+            final StaticSelector vectorTimesSelector,
+            final StaticSelector vectorPlusSelector) {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("class retransformation is unavailable");
         }
@@ -79,6 +106,10 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         Objects.requireNonNull(vectorTimesSelector, "vectorTimesSelector");
         Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
         final AtomicBoolean emittedForOwner = new AtomicBoolean();
+        final AtomicBoolean lazyPending = new AtomicBoolean();
+        final AtomicReference<Runnable> lazyFailureCallback = new AtomicReference<>();
+        final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
+        final AtomicReference<ClassFileTransformer> transformerRef = new AtomicReference<>();
         final ClassFileTransformer transformer =
                 new BoundingBoxOverlayButtonUpdateTransformer(
                         hostClassLoader, updateSelector, setupButtonSelector, vectorTimesSelector, vectorPlusSelector) {
@@ -90,16 +121,33 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                             final Class<?> classBeingRedefined,
                             final ProtectionDomain protectionDomain,
                             final byte[] classfileBuffer) {
-                        final byte[] candidate = super.transform(
-                                module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                        final boolean checkLazy = classBeingRedefined == null
+                                && loader == hostClassLoader
+                                && updateSelector.ownerInternalName().equals(className)
+                                && lazyPending.get();
+                        final byte[] candidate;
+                        try {
+                            candidate = super.transform(
+                                    module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                        } catch (final Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            if (checkLazy) {
+                                handleLazyFailure(
+                                        transformerRef.get(), stableSlotsRef, lazyPending, lazyFailureCallback);
+                            }
+                            throw failure;
+                        }
                         if (candidate != null
                                 && updateSelector.ownerInternalName().equals(className)) {
                             emittedForOwner.set(true);
+                            lazyPending.set(false);
+                        } else if (checkLazy) {
+                            handleLazyFailure(transformerRef.get(), stableSlotsRef, lazyPending, lazyFailureCallback);
                         }
                         return candidate;
                     }
                 };
-        final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
+        transformerRef.set(transformer);
         final BatchRetransform.Participant participant = new BatchRetransform.Participant() {
             @Override
             public Instrumentation instrumentation() {
@@ -108,7 +156,14 @@ public final class BoundingBoxOverlayButtonHookInstaller {
 
             @Override
             public List<Class<?>> prepareAndRegister() {
-                final Class<?> target = exactClass(hostClassLoader, updateSelector.ownerInternalName());
+                final LoadedClassIndex loaded = LoadedClassIndex.snapshot(instrumentation);
+                final Class<?> target = findLoadedOwner(loaded, hostClassLoader, updateSelector.ownerInternalName());
+                if (target == null) {
+                    verifyStaticTarget(hostArtifact, updateSelector.ownerInternalName());
+                    lazyPending.set(true);
+                } else {
+                    lazyPending.set(false);
+                }
                 stableSlotsRef.set(NativeBoundingBoxOverlayButtonBridge.installStableSlots());
                 HookInstrumentation.addTargetedTransformer(
                         instrumentation, transformer, true, Set.of(updateSelector.ownerInternalName()));
@@ -143,6 +198,12 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                     slots.close();
                 }
                 emittedForOwner.set(false);
+                lazyPending.set(false);
+            }
+
+            @Override
+            public void setLazyFailureCallback(final Runnable callback) {
+                lazyFailureCallback.set(callback);
             }
         };
         try {
@@ -190,7 +251,8 @@ public final class BoundingBoxOverlayButtonHookInstaller {
             closeSlots.run();
             return;
         }
-        final Class<?> owner = exactClass(hostClassLoader, ownerInternalName);
+        final Class<?> owner =
+                findLoadedOwner(LoadedClassIndex.captureFresh(instrumentation), hostClassLoader, ownerInternalName);
         if (owner == null) {
             throw new IllegalStateException(
                     "bounding-box overlay owner was transformed but can no longer be discovered; "
@@ -211,15 +273,62 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         }
     }
 
-    private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {
-        try {
-            final Class<?> target = HostClassCache.load(hostClassLoader, ownerInternalName.replace('/', '.'), false);
-            if (target.getClassLoader() != hostClassLoader) {
+    private void handleLazyFailure(
+            final ClassFileTransformer transformer,
+            final AtomicReference<Registration> stableSlotsRef,
+            final AtomicBoolean lazyPending,
+            final AtomicReference<Runnable> lazyFailureCallback) {
+        lazyPending.set(false);
+        NativeBoundingBoxOverlayButtonBridge.deactivateCallbacks();
+        if (transformer != null) {
+            try {
+                instrumentation.removeTransformer(transformer);
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+            }
+        }
+        final Registration slots = stableSlotsRef.getAndSet(null);
+        if (slots != null) {
+            try {
+                slots.close();
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+            }
+        }
+        final Runnable callback = lazyFailureCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private static void verifyStaticTarget(final Path hostArtifact, final String ownerInternalName) {
+        if (hostArtifact == null) {
+            return;
+        }
+        final String entryName = ownerInternalName + ".class";
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
+            if (handle.jar().getJarEntry(entryName) == null) {
+                throw new IllegalStateException(
+                        "bounding-box overlay target class is absent from host artifact: " + ownerInternalName);
+            }
+        } catch (final IOException failure) {
+            throw new IllegalStateException(
+                    "bounding-box overlay static artifact verification failed for " + ownerInternalName, failure);
+        }
+    }
+
+    private static Class<?> findLoadedOwner(
+            final LoadedClassIndex loadedIndex, final ClassLoader hostClassLoader, final String ownerInternalName) {
+        final String binaryName = ownerInternalName.replace('/', '.');
+        final List<Class<?>> onHostLoader = loadedIndex.select(List.of(binaryName), hostClassLoader);
+        if (!onHostLoader.isEmpty()) {
+            return onHostLoader.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.all()) {
+            if (candidate != null && binaryName.equals(candidate.getName())) {
                 throw new IllegalStateException("bounding-box classloader identity is stale");
             }
-            return target;
-        } catch (ClassNotFoundException ignored) {
-            return null;
         }
+        return null;
     }
 }
