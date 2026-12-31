@@ -1,13 +1,13 @@
 package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -356,14 +356,14 @@ public final class ProcessMemorySampler {
         }
 
         private static OsKind detectOs() {
-            final String name = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            if (name.contains("linux")) {
+            final String name = HostOperatingSystem.osName();
+            if (HostOperatingSystem.isLinux(name)) {
                 return OsKind.LINUX;
             }
-            if (name.contains("mac") || name.contains("darwin")) {
+            if (HostOperatingSystem.isMac(name)) {
                 return OsKind.MAC;
             }
-            if (name.contains("win")) {
+            if (HostOperatingSystem.isWindows(name)) {
                 return OsKind.WINDOWS;
             }
             return OsKind.OTHER;

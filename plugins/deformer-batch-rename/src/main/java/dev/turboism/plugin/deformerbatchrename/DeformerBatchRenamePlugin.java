@@ -1,5 +1,10 @@
 package dev.turboism.plugin.deformerbatchrename;
 
+import dev.turboism.plugin.deformerbatchrename.domain.RenamePlanner;
+import dev.turboism.plugin.deformerbatchrename.service.RenameReadProgress;
+import dev.turboism.plugin.deformerbatchrename.service.RenameReadRunner;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameApplyResult;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -29,7 +34,6 @@ import java.awt.GraphicsEnvironment;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -47,42 +51,6 @@ import java.util.function.Consumer;
 public final class DeformerBatchRenamePlugin implements CubismPlugin {
     /** Action identifier that opens the batch-rename workbench dialog. */
     public static final String ACTION_ID = "deformer.rename.preview";
-
-    /** Structured outcome status of a batch-rename commit attempt. */
-    enum ApplyStatus {
-        COMMITTED,
-        STALE,
-        NO_MODEL,
-        FAILED
-    }
-
-    /** Structured commit result returned to the workbench dialog so it can keep alive on failure. */
-    record ApplyResult(ApplyStatus status, String detail) {
-        ApplyResult {
-            Objects.requireNonNull(status, "status");
-            detail = detail == null ? "" : detail;
-        }
-
-        static ApplyResult committed() {
-            return new ApplyResult(ApplyStatus.COMMITTED, "");
-        }
-
-        static ApplyResult stale() {
-            return new ApplyResult(ApplyStatus.STALE, "");
-        }
-
-        static ApplyResult noModel() {
-            return new ApplyResult(ApplyStatus.NO_MODEL, "");
-        }
-
-        static ApplyResult failed(final String detail) {
-            return new ApplyResult(ApplyStatus.FAILED, detail);
-        }
-
-        boolean isCommitted() {
-            return status == ApplyStatus.COMMITTED;
-        }
-    }
 
     private final Object subscriptionLock = new Object();
     private final List<Registration> dialogSubscriptions = new ArrayList<>();
@@ -251,22 +219,22 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
                     lastRequest,
                     new RenameDialog.Callback() {
                         @Override
-                        public ApplyResult onConfirm(
+                        public RenameApplyResult onConfirm(
                                 final RenamePlanner.PlanRequest finalRequest,
                                 final List<RenamePlanner.UnifiedRow> selectedRows) {
                             if (!enabled || expectedGeneration != generation) {
-                                return ApplyResult.failed("");
+                                return RenameApplyResult.failed("");
                             }
                             lastRequest = finalRequest;
                             if (selectedRows.isEmpty()) {
-                                return ApplyResult.committed();
+                                return RenameApplyResult.committed();
                             }
                             final ModelId modelId = activeModelId;
                             final ModelNamingIndex index = activeSnapshotIndex;
                             if (modelId == null || index == null) {
-                                return ApplyResult.noModel();
+                                return RenameApplyResult.noModel();
                             }
-                            final ApplyResult result = apply(modelId, index, selectedRows);
+                            final RenameApplyResult result = apply(modelId, index, selectedRows);
                             if (result.isCommitted()) {
                                 clearActiveDialog(dialogRef.get());
                             }
@@ -423,11 +391,11 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
         dialog.showRefreshError();
     }
 
-    ApplyResult apply(
+    RenameApplyResult apply(
             final ModelId modelId,
             final ModelNamingIndex snapshotIndex,
             final List<RenamePlanner.UnifiedRow> selectedRows) {
-        final AtomicReference<ApplyStatus> failureStatus = new AtomicReference<>();
+        final AtomicReference<RenameApplyResult.Status> failureStatus = new AtomicReference<>();
         final AtomicReference<String> failureDetail = new AtomicReference<>();
         applyingDepth.incrementAndGet();
         try {
@@ -438,17 +406,17 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
                         try {
                             active = context.cubism().model().active();
                         } catch (IllegalStateException missing) {
-                            failureStatus.set(ApplyStatus.NO_MODEL);
+                            failureStatus.set(RenameApplyResult.Status.NO_MODEL);
                             throw missing;
                         }
                         if (!active.id().equals(modelId)) {
-                            failureStatus.set(ApplyStatus.STALE);
+                            failureStatus.set(RenameApplyResult.Status.STALE);
                             throw new IllegalStateException("Rename preview is stale");
                         }
                         // Fail-closed: verify the model's naming state has not drifted since preview.
                         final ModelNamingIndex current = active.namingIndex();
                         if (!current.equals(snapshotIndex)) {
-                            failureStatus.set(ApplyStatus.STALE);
+                            failureStatus.set(RenameApplyResult.Status.STALE);
                             throw new IllegalStateException("Rename preview is stale");
                         }
                         final List<ObjectRename> batch = selectedRows.stream()
@@ -480,29 +448,29 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
                     || result.outcome() == AuthoringTransactionOutcome.NO_CHANGE;
             if (success) {
                 notifyStatus("status.done", "INFO");
-                return ApplyResult.committed();
+                return RenameApplyResult.committed();
             }
-            if (failureStatus.get() == ApplyStatus.STALE) {
-                return ApplyResult.stale();
+            if (failureStatus.get() == RenameApplyResult.Status.STALE) {
+                return RenameApplyResult.stale();
             }
-            if (failureStatus.get() == ApplyStatus.NO_MODEL) {
-                return ApplyResult.noModel();
+            if (failureStatus.get() == RenameApplyResult.Status.NO_MODEL) {
+                return RenameApplyResult.noModel();
             }
             context.logger().warn("Batch rename: " + result.outcome() + " " + result.diagnosticId());
             final String detail =
                     failureDetail.get() != null && !failureDetail.get().isBlank()
                             ? failureDetail.get()
                             : result.diagnosticId().orElse("");
-            return ApplyResult.failed(detail);
+            return RenameApplyResult.failed(detail);
         } catch (RuntimeException failure) {
-            if (failureStatus.get() == ApplyStatus.STALE) {
-                return ApplyResult.stale();
+            if (failureStatus.get() == RenameApplyResult.Status.STALE) {
+                return RenameApplyResult.stale();
             }
-            if (failureStatus.get() == ApplyStatus.NO_MODEL) {
-                return ApplyResult.noModel();
+            if (failureStatus.get() == RenameApplyResult.Status.NO_MODEL) {
+                return RenameApplyResult.noModel();
             }
             context.logger().warn("Batch rename failed: " + failure);
-            return ApplyResult.failed(failure.getMessage());
+            return RenameApplyResult.failed(failure.getMessage());
         } finally {
             applyingDepth.decrementAndGet();
         }

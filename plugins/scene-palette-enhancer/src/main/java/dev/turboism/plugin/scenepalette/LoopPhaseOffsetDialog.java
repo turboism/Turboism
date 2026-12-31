@@ -1,5 +1,6 @@
 package dev.turboism.plugin.scenepalette;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
@@ -23,8 +24,6 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.text.MessageFormat;
@@ -39,13 +38,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -55,7 +52,6 @@ import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
@@ -449,15 +445,7 @@ final class LoopPhaseOffsetDialog extends JDialog {
     }
 
     private void bindEscapeKey() {
-        getRootPane()
-                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
-        getRootPane().getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
-            @Override
-            public void actionPerformed(final ActionEvent e) {
-                dispose();
-            }
-        });
+        SwingDialogShortcuts.installEscapeToDispose(this, ESCAPE_ACTION_KEY, this::dispose);
     }
 
     private void onFilterChanged() {

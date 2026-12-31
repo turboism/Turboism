@@ -1,7 +1,7 @@
 package dev.turboism.update;
 
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.nio.file.Path;
-import java.util.Locale;
 
 /**
  * Resolves the self-update cache area and the JVM launcher of the running platform.
@@ -22,9 +22,6 @@ final class FrameworkUpdatePaths {
 
     /** System property naming the running JVM installation. */
     private static final String JAVA_HOME_PROPERTY = "java.home";
-
-    /** System property naming the running operating system. */
-    private static final String OS_NAME_PROPERTY = "os.name";
 
     /** Environment variable holding the XDG cache directory. */
     private static final String XDG_CACHE_HOME_ENV = "XDG_CACHE_HOME";
@@ -52,12 +49,6 @@ final class FrameworkUpdatePaths {
 
     /** Launcher file name on every other platform. */
     private static final String POSIX_LAUNCHER = "java";
-
-    /** Lower-case OS name fragment that marks Windows. */
-    private static final String WINDOWS_MARKER = "win";
-
-    /** Lower-case OS name fragment that marks macOS. */
-    private static final String MAC_MARKER = "mac";
 
     /** Value a missing system property or environment variable reads as. */
     private static final String ABSENT = "";
@@ -87,7 +78,7 @@ final class FrameworkUpdatePaths {
      */
     static Path selfUpdateArea() {
         return selfUpdateArea(
-                System.getProperty(OS_NAME_PROPERTY, ABSENT),
+                HostOperatingSystem.osName(),
                 System.getProperty(HOME_PROPERTY, ABSENT),
                 System.getenv(XDG_CACHE_HOME_ENV));
     }
@@ -127,7 +118,7 @@ final class FrameworkUpdatePaths {
 
     /** @return the launcher of the running JVM installation */
     static Path launcher() {
-        return launcher(System.getProperty(OS_NAME_PROPERTY, ABSENT), System.getProperty(JAVA_HOME_PROPERTY, ABSENT));
+        return launcher(HostOperatingSystem.osName(), System.getProperty(JAVA_HOME_PROPERTY, ABSENT));
     }
 
     /**
@@ -171,14 +162,10 @@ final class FrameworkUpdatePaths {
     }
 
     private static boolean isWindows(final String osName) {
-        return platformOf(osName).contains(WINDOWS_MARKER);
+        return HostOperatingSystem.isWindows(osName);
     }
 
     private static boolean isMac(final String osName) {
-        return platformOf(osName).contains(MAC_MARKER);
-    }
-
-    private static String platformOf(final String osName) {
-        return osName == null ? ABSENT : osName.toLowerCase(Locale.ROOT);
+        return HostOperatingSystem.isMac(osName);
     }
 }

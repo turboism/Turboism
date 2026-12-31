@@ -1,10 +1,10 @@
 package dev.turboism.ui.host;
 
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -16,9 +16,6 @@ import java.util.Objects;
  */
 public final class SystemDirectoryOpener {
 
-    private static final String OS_NAME_PROPERTY = "os.name";
-    private static final String WINDOWS_MARKER = "win";
-    private static final String MACOS_MARKER = "mac";
     private static final String WINDOWS_EXPLORER = "explorer.exe";
     private static final String MACOS_OPEN = "open";
     private static final String LINUX_OPEN = "xdg-open";
@@ -39,11 +36,11 @@ public final class SystemDirectoryOpener {
             Desktop.getDesktop().open(directory.toFile());
             return;
         }
-        final String os = System.getProperty(OS_NAME_PROPERTY, "").toLowerCase(Locale.ROOT);
+        final String os = HostOperatingSystem.osName();
         final ProcessBuilder builder;
-        if (os.contains(WINDOWS_MARKER)) {
+        if (HostOperatingSystem.isWindows(os)) {
             builder = new ProcessBuilder(WINDOWS_EXPLORER, directory.toString());
-        } else if (os.contains(MACOS_MARKER)) {
+        } else if (HostOperatingSystem.isMac(os)) {
             builder = new ProcessBuilder(MACOS_OPEN, directory.toString());
         } else {
             builder = new ProcessBuilder(LINUX_OPEN, directory.toString());

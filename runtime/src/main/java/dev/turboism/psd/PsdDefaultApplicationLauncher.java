@@ -1,11 +1,11 @@
 package dev.turboism.psd;
 
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -62,17 +62,17 @@ interface PsdDefaultApplicationLauncher {
 
     private static void openWithSystem(final Path file) throws IOException {
         final Path target = Objects.requireNonNull(file, "file");
-        final String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        final String os = HostOperatingSystem.osName();
         if (!GraphicsEnvironment.isHeadless()
                 && Desktop.isDesktopSupported()
                 && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-            openWithDesktop(target, os.contains("win"));
+            openWithDesktop(target, HostOperatingSystem.isWindows(os));
             return;
         }
         final ProcessBuilder builder;
-        if (os.contains("win")) {
+        if (HostOperatingSystem.isWindows(os)) {
             builder = new ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", target.toString());
-        } else if (os.contains("mac")) {
+        } else if (HostOperatingSystem.isMac(os)) {
             builder = new ProcessBuilder("open", target.toString());
         } else {
             builder = new ProcessBuilder("xdg-open", target.toString());

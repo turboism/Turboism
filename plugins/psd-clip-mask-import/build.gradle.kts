@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     pluginShared(project(":plugins:shared:psd"))
+    pluginShared(project(":plugins:shared:swing-utils"))
 }

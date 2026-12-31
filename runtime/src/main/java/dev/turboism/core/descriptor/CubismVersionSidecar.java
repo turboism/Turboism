@@ -2,6 +2,7 @@ package dev.turboism.core.descriptor;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +13,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -146,7 +146,7 @@ public final class CubismVersionSidecar {
             return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
                     .isOther();
         } catch (UnsupportedOperationException | IllegalArgumentException | IOException unavailable) {
-            return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+            return HostOperatingSystem.isWindows();
         }
     }
 

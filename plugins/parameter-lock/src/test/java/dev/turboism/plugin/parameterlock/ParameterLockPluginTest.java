@@ -2,6 +2,8 @@ package dev.turboism.plugin.parameterlock;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.parameterlock.model.ParameterLockData;
+import dev.turboism.plugin.parameterlock.storage.ParameterLockStorage;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;

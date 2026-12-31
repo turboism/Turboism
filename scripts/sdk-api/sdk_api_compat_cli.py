@@ -52,12 +52,14 @@ from sdk_api_compat_java import (
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
+    find_unhit_compat_policy_exceptions,
     format_violations,
     load_compat_policy,
     load_retirement_manifest,
     load_reviewed_cubism_versions,
     parse_java_surface,
     validate_compat_policy,
+    validate_compat_policy_ratchet,
     validate_retirement_manifest,
 )
 from sdk_api_compat_python import (
@@ -501,10 +503,14 @@ def _run_java_compat_checks(
         (label, parse_java_surface(raw_text), baseline_version)
         for label, raw_text, baseline_version in java_baselines
     ]
+    plugins_dir = repo_root / "plugins"
+    resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
     manifest_violations = validate_retirement_manifest(
         retirements,
         [(surface, version) for _lbl, surface, version in parsed_java_baselines],
+        current=current_java,
         current_version=current_version,
+        plugins_dir=resolved_plugins_dir,
     )
     if manifest_violations:
         all_failures.append(("Java SDK retirement manifest", manifest_violations))
@@ -517,8 +523,6 @@ def _run_java_compat_checks(
     if policy_violations:
         all_failures.append(("Java SDK compatibility policy", policy_violations))
 
-    plugins_dir = repo_root / "plugins"
-    resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
     for label, baseline_java, baseline_version in parsed_java_baselines:
         checked_baselines.append(f"java:{label}")
         violations = check_java_compatibility(
@@ -666,30 +670,50 @@ def cmd_check(args: argparse.Namespace) -> int:
     checked_baselines: list[str] = []
 
     compat_policy = _load_check_compat_policy(args, repo_root, use_git, all_failures)
+    ratchet_violations = validate_compat_policy_ratchet(compat_policy)
+    if ratchet_violations:
+        all_failures.append(("SDK compatibility policy ratchet", ratchet_violations))
 
-    if args.java_current is not None and not _run_java_compat_checks(
-        args,
-        repo_root,
-        base_ref,
-        use_git,
-        current_version,
-        compat_policy,
-        all_failures,
-        checked_baselines,
-    ):
-        return 1
+    tracked_policy, policy_hits = compat_policy.with_hit_tracking()
+    checked_policy_categories: list[str] = []
 
-    if args.python_sdk_dir is not None and not _run_python_compat_checks(
-        args,
-        repo_root,
-        base_ref,
-        use_git,
-        current_version,
-        compat_policy,
-        all_failures,
-        checked_baselines,
-    ):
-        return 1
+    if args.java_current is not None:
+        if not _run_java_compat_checks(
+            args,
+            repo_root,
+            base_ref,
+            use_git,
+            current_version,
+            tracked_policy,
+            all_failures,
+            checked_baselines,
+        ):
+            return 1
+        checked_policy_categories.extend(
+            ("java_narrowing_exceptions", "cubism_narrowing_exceptions")
+        )
+
+    if args.python_sdk_dir is not None:
+        if not _run_python_compat_checks(
+            args,
+            repo_root,
+            base_ref,
+            use_git,
+            current_version,
+            tracked_policy,
+            all_failures,
+            checked_baselines,
+        ):
+            return 1
+        checked_policy_categories.extend(
+            (
+                "python_property_promotion_exceptions",
+                "python_narrowing_exceptions",
+                "python_param_narrowing_exceptions",
+                "python_constant_exceptions",
+                "python_stub_exceptions",
+            )
+        )
 
     _run_bridge_compat_checks(args, repo_root, base_ref, use_git, all_failures, checked_baselines)
 
@@ -719,6 +743,27 @@ def cmd_check(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+
+    if checked_policy_categories:
+        unhit_exceptions = find_unhit_compat_policy_exceptions(
+            compat_policy,
+            policy_hits,
+            categories=checked_policy_categories,
+        )
+        if unhit_exceptions:
+            by_cat: dict[str, list[str]] = {}
+            for category, symbol in unhit_exceptions:
+                by_cat.setdefault(category, []).append(symbol)
+            summary_parts = [f"{cat}={len(syms)}" for cat, syms in sorted(by_cat.items())]
+            print(
+                f"Note: {len(unhit_exceptions)} compat-policy.json exception(s) were not hit by "
+                f"any resolved baseline and may be eligible for cleanup ({', '.join(summary_parts)})."
+            )
+            for category, symbols in sorted(by_cat.items()):
+                preview = ", ".join(symbols[:3])
+                if len(symbols) > 3:
+                    preview += f" (+{len(symbols) - 3} more)"
+                print(f"  - {category}: {preview}")
 
     print(
         f"SDK API compatibility check passed ({len(checked_baselines)} baseline(s) verified: "

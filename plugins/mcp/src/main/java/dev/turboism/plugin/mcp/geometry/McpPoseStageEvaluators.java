@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator.*;
 
+import dev.turboism.plugin.mcp.geometry.eval.McpPoseFormBlender;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
@@ -91,43 +92,11 @@ final class McpPoseStageEvaluators {
             final List<McpSoftwareInterpolation.WeightedForm<PartAuthoringSnapshot.Form>> weighted =
                     McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
             if (!weighted.isEmpty()) {
-                double accOp = 0.0;
-                double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
-                double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
-                for (var wf : weighted) {
-                    final double w = wf.weight();
-                    final PartAuthoringSnapshot.Form f = wf.form();
-                    accOp += w * f.opacity();
-                    if (f.multiplyColor().isPresent()) {
-                        final Color c = f.multiplyColor().get();
-                        mulR += w * c.red();
-                        mulG += w * c.green();
-                        mulB += w * c.blue();
-                        mulW += w;
-                    }
-                    if (f.screenColor().isPresent()) {
-                        final Color c = f.screenColor().get();
-                        scrR += w * c.red();
-                        scrG += w * c.green();
-                        scrB += w * c.blue();
-                        scrW += w;
-                    }
-                }
-                opacity = accOp;
-                if (Math.abs(mulW) > 1.0e-9) {
-                    multiply = new Color(
-                            clamp01((float) (mulR / mulW)),
-                            clamp01((float) (mulG / mulW)),
-                            clamp01((float) (mulB / mulW)),
-                            1.0F);
-                }
-                if (Math.abs(scrW) > 1.0e-9) {
-                    screen = new Color(
-                            clamp01((float) (scrR / scrW)),
-                            clamp01((float) (scrG / scrW)),
-                            clamp01((float) (scrB / scrW)),
-                            1.0F);
-                }
+                final McpPoseFormBlender.BlendedPart blended =
+                        McpPoseFormBlender.blendPartForms(weighted, multiply, screen);
+                opacity = blended.opacity();
+                multiply = blended.multiplyColor();
+                screen = blended.screenColor();
             }
         }
 
@@ -144,24 +113,11 @@ final class McpPoseStageEvaluators {
             }
             final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
                     entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            final double[] mulDelta = new double[3];
-            final double[] scrDelta = new double[3];
-            for (var c : contribs) {
-                final double baseOp = c.baseForm() != null ? c.baseForm().opacity() : 0.0;
-                opacity += c.weight() * (c.form().opacity() - baseOp);
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().multiplyColor(),
-                        c.baseForm() != null ? c.baseForm().multiplyColor() : Optional.empty(),
-                        c.weight(),
-                        mulDelta);
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().screenColor(),
-                        c.baseForm() != null ? c.baseForm().screenColor() : Optional.empty(),
-                        c.weight(),
-                        scrDelta);
-            }
-            multiply = McpPoseHierarchyVisuals.applyColorDelta(multiply, mulDelta, 1.0F);
-            screen = McpPoseHierarchyVisuals.applyColorDelta(screen, scrDelta, 0.0F);
+            final McpPoseFormBlender.BlendedPart morphed =
+                    McpPoseFormBlender.applyPartMorphs(opacity, multiply, screen, contribs);
+            opacity = morphed.opacity();
+            multiply = morphed.multiplyColor();
+            screen = morphed.screenColor();
         }
 
         return new EvaluatedPart(
@@ -216,74 +172,17 @@ final class McpPoseStageEvaluators {
             if (weighted.isEmpty()) {
                 positions = node.baselinePositions().clone();
             } else {
-                final boolean hasEllipse = grid.hasEllipse();
-                final float[] ellipsePts = hasEllipse
+                final float[] ellipsePts = grid.hasEllipse()
                         ? McpSoftwareInterpolation.interpolateCompiledPointGrid(
                                 grid, ArtMeshAuthoringSnapshot.Form::positions, params)
                         : null;
-                final int vertCount = weighted.get(0).form().positions().size();
-                final double[] accPts = ellipsePts == null ? new double[vertCount * 2] : null;
-                double accDrawOrder = 0.0;
-                double accOpacity = 0.0, opacityWeight = 0.0;
-                double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
-                double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
-                for (var wf : weighted) {
-                    final double w = wf.weight();
-                    final ArtMeshAuthoringSnapshot.Form f = wf.form();
-                    if (accPts != null) {
-                        final List<Point2> pts = f.positions();
-                        for (int i = 0; i < vertCount; i++) {
-                            final Point2 p = pts.get(i);
-                            accPts[i * 2] += w * p.x();
-                            accPts[i * 2 + 1] += w * p.y();
-                        }
-                    }
-                    accDrawOrder += w * f.drawOrder();
-                    if (f.opacity().isPresent()) {
-                        accOpacity += w * f.opacity().get();
-                        opacityWeight += w;
-                    }
-                    if (f.multiplyColor().isPresent()) {
-                        final Color c = f.multiplyColor().get();
-                        mulR += w * c.red();
-                        mulG += w * c.green();
-                        mulB += w * c.blue();
-                        mulW += w;
-                    }
-                    if (f.screenColor().isPresent()) {
-                        final Color c = f.screenColor().get();
-                        scrR += w * c.red();
-                        scrG += w * c.green();
-                        scrB += w * c.blue();
-                        scrW += w;
-                    }
-                }
-                if (ellipsePts != null) {
-                    positions = ellipsePts;
-                } else {
-                    positions = new float[accPts.length];
-                    for (int i = 0; i < accPts.length; i++) {
-                        positions[i] = (float) accPts[i];
-                    }
-                }
-                drawOrder = (int) Math.round(accDrawOrder);
-                if (Math.abs(opacityWeight) > 1.0e-9) {
-                    opacity = accOpacity / opacityWeight;
-                }
-                if (Math.abs(mulW) > 1.0e-9) {
-                    multiply = new Color(
-                            clamp01((float) (mulR / mulW)),
-                            clamp01((float) (mulG / mulW)),
-                            clamp01((float) (mulB / mulW)),
-                            1.0F);
-                }
-                if (Math.abs(scrW) > 1.0e-9) {
-                    screen = new Color(
-                            clamp01((float) (scrR / scrW)),
-                            clamp01((float) (scrG / scrW)),
-                            clamp01((float) (scrB / scrW)),
-                            1.0F);
-                }
+                final McpPoseFormBlender.BlendedDrawable blended =
+                        McpPoseFormBlender.blendDrawableForms(weighted, ellipsePts, opacity, multiply, screen);
+                positions = blended.positions();
+                drawOrder = blended.drawOrder();
+                opacity = blended.opacity();
+                multiply = blended.multiplyColor();
+                screen = blended.screenColor();
             }
         }
 
@@ -300,43 +199,11 @@ final class McpPoseStageEvaluators {
             }
             final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
                     entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            final double[] mulDelta = new double[3];
-            final double[] scrDelta = new double[3];
-            for (var c : contribs) {
-                final double w = c.weight();
-                final List<Point2> formPts = c.form().positions();
-                final List<Point2> basePts = c.baseForm() != null ? c.baseForm().positions() : null;
-                final int vCount = Math.min(positions.length / 2, formPts.size());
-                for (int v = 0; v < vCount; v++) {
-                    final Point2 fp = formPts.get(v);
-                    final float bx = (basePts != null && v < basePts.size())
-                            ? basePts.get(v).x()
-                            : 0.0F;
-                    final float by = (basePts != null && v < basePts.size())
-                            ? basePts.get(v).y()
-                            : 0.0F;
-                    positions[v * 2] += (float) (w * (fp.x() - bx));
-                    positions[v * 2 + 1] += (float) (w * (fp.y() - by));
-                }
-                if (c.form().opacity().isPresent()) {
-                    final double baseOp = c.baseForm() != null
-                            ? c.baseForm().opacity().map(Float::doubleValue).orElse(0.0)
-                            : 0.0;
-                    opacity += w * (c.form().opacity().get() - baseOp);
-                }
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().multiplyColor(),
-                        c.baseForm() != null ? c.baseForm().multiplyColor() : Optional.empty(),
-                        w,
-                        mulDelta);
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().screenColor(),
-                        c.baseForm() != null ? c.baseForm().screenColor() : Optional.empty(),
-                        w,
-                        scrDelta);
-            }
-            multiply = McpPoseHierarchyVisuals.applyColorDelta(multiply, mulDelta, 1.0F);
-            screen = McpPoseHierarchyVisuals.applyColorDelta(screen, scrDelta, 0.0F);
+            final McpPoseFormBlender.BlendedDrawable morphed =
+                    McpPoseFormBlender.applyDrawableMorphs(positions, drawOrder, opacity, multiply, screen, contribs);
+            opacity = morphed.opacity();
+            multiply = morphed.multiplyColor();
+            screen = morphed.screenColor();
         }
 
         return new EvaluatedDrawable(positions, drawOrder, clamp01((float) opacity), multiply, screen);
@@ -370,21 +237,7 @@ final class McpPoseStageEvaluators {
                 positions = McpSoftwareInterpolation.interpolateCompiledPointGrid(
                         grid, ArtMeshAuthoringSnapshot.Form::positions, params);
             } else {
-                final int vertCount = weighted.get(0).form().positions().size();
-                final double[] accPts = new double[vertCount * 2];
-                for (var wf : weighted) {
-                    final double w = wf.weight();
-                    final List<Point2> pts = wf.form().positions();
-                    for (int i = 0; i < vertCount; i++) {
-                        final Point2 p = pts.get(i);
-                        accPts[i * 2] += w * p.x();
-                        accPts[i * 2 + 1] += w * p.y();
-                    }
-                }
-                positions = new float[accPts.length];
-                for (int i = 0; i < accPts.length; i++) {
-                    positions[i] = (float) accPts[i];
-                }
+                positions = McpPoseFormBlender.blendDrawablePositions(weighted);
             }
         }
 
@@ -401,23 +254,7 @@ final class McpPoseStageEvaluators {
             }
             final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
                     entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            for (var c : contribs) {
-                final double w = c.weight();
-                final List<Point2> formPts = c.form().positions();
-                final List<Point2> basePts = c.baseForm() != null ? c.baseForm().positions() : null;
-                final int vCount = Math.min(positions.length / 2, formPts.size());
-                for (int v = 0; v < vCount; v++) {
-                    final Point2 fp = formPts.get(v);
-                    final float bx = (basePts != null && v < basePts.size())
-                            ? basePts.get(v).x()
-                            : 0.0F;
-                    final float by = (basePts != null && v < basePts.size())
-                            ? basePts.get(v).y()
-                            : 0.0F;
-                    positions[v * 2] += (float) (w * (fp.x() - bx));
-                    positions[v * 2 + 1] += (float) (w * (fp.y() - by));
-                }
-            }
+            McpPoseFormBlender.applyDrawablePositionMorphs(positions, contribs);
         }
 
         return positions;
@@ -647,68 +484,12 @@ final class McpPoseStageEvaluators {
                 if (weighted.isEmpty()) {
                     baseForm = snap.forms().get(0).value();
                 } else {
-                    double angle = 0.0, originX = 0.0, originY = 0.0, scale = 0.0;
-                    double accOpacity = 0.0, opacityWeight = 0.0;
-                    double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
-                    double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
-                    double dominantWeight = -1.0;
-                    boolean reflectedX = false, reflectedY = false;
-                    for (var wf : weighted) {
-                        final double w = wf.weight();
-                        final RotationAuthoringSnapshot.Form f = wf.form();
-                        final RotationDeformerForm val = f.value();
-                        angle += w * val.angle();
-                        originX += w * val.originX();
-                        originY += w * val.originY();
-                        scale += w * val.scale();
-                        if (w > dominantWeight) {
-                            dominantWeight = w;
-                            reflectedX = val.reflectedX();
-                            reflectedY = val.reflectedY();
-                        }
-                        if (f.opacity().isPresent()) {
-                            accOpacity += w * f.opacity().get();
-                            opacityWeight += w;
-                        }
-                        if (f.multiplyColor().isPresent()) {
-                            final Color c = f.multiplyColor().get();
-                            mulR += w * c.red();
-                            mulG += w * c.green();
-                            mulB += w * c.blue();
-                            mulW += w;
-                        }
-                        if (f.screenColor().isPresent()) {
-                            final Color c = f.screenColor().get();
-                            scrR += w * c.red();
-                            scrG += w * c.green();
-                            scrB += w * c.blue();
-                            scrW += w;
-                        }
-                    }
-                    baseForm = new RotationDeformerForm(
-                            (float) angle,
-                            (float) originX,
-                            (float) originY,
-                            (float) Math.max(1.0e-5, scale),
-                            reflectedX,
-                            reflectedY);
-                    if (Math.abs(opacityWeight) > 1.0e-9) {
-                        opacity = accOpacity / opacityWeight;
-                    }
-                    if (Math.abs(mulW) > 1.0e-9) {
-                        multiply = new Color(
-                                clamp01((float) (mulR / mulW)),
-                                clamp01((float) (mulG / mulW)),
-                                clamp01((float) (mulB / mulW)),
-                                1.0F);
-                    }
-                    if (Math.abs(scrW) > 1.0e-9) {
-                        screen = new Color(
-                                clamp01((float) (scrR / scrW)),
-                                clamp01((float) (scrG / scrW)),
-                                clamp01((float) (scrB / scrW)),
-                                1.0F);
-                    }
+                    final McpPoseFormBlender.BlendedRotationDeformer blended =
+                            McpPoseFormBlender.blendRotationDeformerForms(weighted, opacity, multiply, screen);
+                    baseForm = blended.form();
+                    opacity = blended.opacity();
+                    multiply = blended.multiplyColor();
+                    screen = blended.screenColor();
                 }
             }
         }
@@ -875,95 +656,13 @@ final class McpPoseStageEvaluators {
                                         .toList(),
                                 params)
                         : null;
-                final ArtPathAuthoringSnapshot.Form templateForm =
-                        weighted.get(0).form();
-                final int ptCount = templateForm.controlPoints().size();
-                final double[] xs = ellipseCoords == null ? new double[ptCount] : null;
-                final double[] ys = ellipseCoords == null ? new double[ptCount] : null;
-                final double[] widths = new double[ptCount];
-                final double[] ptOpacities = new double[ptCount];
-                final double[] ptR = new double[ptCount];
-                final double[] ptG = new double[ptCount];
-                final double[] ptB = new double[ptCount];
-                final double[] ptA = new double[ptCount];
-                double accDrawOrder = 0.0;
-                double accOpacity = 0.0, opacityWeight = 0.0;
-                double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
-                double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
-                for (var wf : weighted) {
-                    final double w = wf.weight();
-                    final ArtPathAuthoringSnapshot.Form f = wf.form();
-                    accDrawOrder += w * f.drawOrder();
-                    final int n = Math.min(ptCount, f.controlPoints().size());
-                    for (int i = 0; i < n; i++) {
-                        final ArtPathPoint p = f.controlPoints().get(i);
-                        if (xs != null) {
-                            xs[i] += w * p.position().x();
-                            ys[i] += w * p.position().y();
-                        }
-                        widths[i] += w * p.width();
-                        ptOpacities[i] += w * p.opacity();
-                        ptR[i] += w * p.color().red();
-                        ptG[i] += w * p.color().green();
-                        ptB[i] += w * p.color().blue();
-                        ptA[i] += w * p.color().alpha();
-                    }
-                    if (f.opacity().isPresent()) {
-                        accOpacity += w * f.opacity().get();
-                        opacityWeight += w;
-                    }
-                    if (f.multiplyColor().isPresent()) {
-                        final Color c = f.multiplyColor().get();
-                        mulR += w * c.red();
-                        mulG += w * c.green();
-                        mulB += w * c.blue();
-                        mulW += w;
-                    }
-                    if (f.screenColor().isPresent()) {
-                        final Color c = f.screenColor().get();
-                        scrR += w * c.red();
-                        scrG += w * c.green();
-                        scrB += w * c.blue();
-                        scrW += w;
-                    }
-                }
-                final List<ArtPathPoint> pts = new ArrayList<>(ptCount);
-                for (int i = 0; i < ptCount; i++) {
-                    final ArtPathPoint tpl = templateForm.controlPoints().get(i);
-                    final Point2 pos = ellipseCoords != null
-                            ? new Point2(ellipseCoords[i * 2], ellipseCoords[i * 2 + 1])
-                            : new Point2((float) xs[i], (float) ys[i]);
-                    pts.add(new ArtPathPoint(
-                            tpl.pointId(),
-                            pos,
-                            Math.max(0.0F, (float) widths[i]),
-                            clamp01((float) ptOpacities[i]),
-                            new Color(
-                                    clamp01((float) ptR[i]),
-                                    clamp01((float) ptG[i]),
-                                    clamp01((float) ptB[i]),
-                                    clamp01((float) ptA[i])),
-                            tpl.corner()));
-                }
-                basePoints = pts;
-                drawOrder = (int) Math.round(accDrawOrder);
-                if (Math.abs(opacityWeight) > 1.0e-9) {
-                    opacity = accOpacity / opacityWeight;
-                }
-                if (Math.abs(mulW) > 1.0e-9) {
-                    multiply = new Color(
-                            clamp01((float) (mulR / mulW)),
-                            clamp01((float) (mulG / mulW)),
-                            clamp01((float) (mulB / mulW)),
-                            1.0F);
-                }
-                if (Math.abs(scrW) > 1.0e-9) {
-                    screen = new Color(
-                            clamp01((float) (scrR / scrW)),
-                            clamp01((float) (scrG / scrW)),
-                            clamp01((float) (scrB / scrW)),
-                            1.0F);
-                }
+                final McpPoseFormBlender.BlendedArtPath blended =
+                        McpPoseFormBlender.blendArtPathForms(weighted, ellipseCoords, opacity, multiply, screen);
+                basePoints = blended.points();
+                drawOrder = blended.drawOrder();
+                opacity = blended.opacity();
+                multiply = blended.multiplyColor();
+                screen = blended.screenColor();
             }
         }
 
@@ -980,71 +679,12 @@ final class McpPoseStageEvaluators {
             }
             final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
                     entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            if (!contribs.isEmpty()) {
-                final int n = basePoints.size();
-                final double[] xs = new double[n];
-                final double[] ys = new double[n];
-                final double[] ws = new double[n];
-                final double[] ops = new double[n];
-                for (int i = 0; i < n; i++) {
-                    final ArtPathPoint p = basePoints.get(i);
-                    xs[i] = p.position().x();
-                    ys[i] = p.position().y();
-                    ws[i] = p.width();
-                    ops[i] = p.opacity();
-                }
-                final double[] mulDelta = new double[3];
-                final double[] scrDelta = new double[3];
-                for (var c : contribs) {
-                    final double w = c.weight();
-                    final List<ArtPathPoint> fp = c.form().controlPoints();
-                    final List<ArtPathPoint> bp =
-                            c.baseForm() != null ? c.baseForm().controlPoints() : null;
-                    final int count = Math.min(n, fp.size());
-                    for (int i = 0; i < count; i++) {
-                        final ArtPathPoint fpt = fp.get(i);
-                        final ArtPathPoint bpt = (bp != null && i < bp.size()) ? bp.get(i) : null;
-                        xs[i] += w
-                                * (fpt.position().x()
-                                        - (bpt != null ? bpt.position().x() : 0.0));
-                        ys[i] += w
-                                * (fpt.position().y()
-                                        - (bpt != null ? bpt.position().y() : 0.0));
-                        ws[i] += w * (fpt.width() - (bpt != null ? bpt.width() : 0.0));
-                        ops[i] += w * (fpt.opacity() - (bpt != null ? bpt.opacity() : 0.0));
-                    }
-                    if (c.form().opacity().isPresent()) {
-                        final double baseOp = c.baseForm() != null
-                                ? c.baseForm().opacity().map(Float::doubleValue).orElse(0.0)
-                                : 0.0;
-                        opacity += w * (c.form().opacity().get() - baseOp);
-                    }
-                    McpSoftwareInterpolation.accumulateColorDelta(
-                            c.form().multiplyColor(),
-                            c.baseForm() != null ? c.baseForm().multiplyColor() : Optional.empty(),
-                            w,
-                            mulDelta);
-                    McpSoftwareInterpolation.accumulateColorDelta(
-                            c.form().screenColor(),
-                            c.baseForm() != null ? c.baseForm().screenColor() : Optional.empty(),
-                            w,
-                            scrDelta);
-                }
-                final List<ArtPathPoint> morphed = new ArrayList<>(n);
-                for (int i = 0; i < n; i++) {
-                    final ArtPathPoint orig = basePoints.get(i);
-                    morphed.add(new ArtPathPoint(
-                            orig.pointId(),
-                            new Point2((float) xs[i], (float) ys[i]),
-                            Math.max(0.0F, (float) ws[i]),
-                            clamp01((float) ops[i]),
-                            orig.color(),
-                            orig.corner()));
-                }
-                basePoints = morphed;
-                multiply = McpPoseHierarchyVisuals.applyColorDelta(multiply, mulDelta, 1.0F);
-                screen = McpPoseHierarchyVisuals.applyColorDelta(screen, scrDelta, 0.0F);
-            }
+            final McpPoseFormBlender.BlendedArtPath morphed =
+                    McpPoseFormBlender.applyArtPathMorphs(basePoints, drawOrder, opacity, multiply, screen, contribs);
+            basePoints = morphed.points();
+            opacity = morphed.opacity();
+            multiply = morphed.multiplyColor();
+            screen = morphed.screenColor();
         }
 
         return new EvaluatedArtPath(basePoints, drawOrder, clamp01((float) opacity), multiply, screen);
@@ -1212,51 +852,12 @@ final class McpPoseStageEvaluators {
         } else {
             final var weighted = McpSoftwareInterpolation.interpolateCompiledGridWeights(grid, params);
             if (!weighted.isEmpty()) {
-                double accOp = 0.0;
-                double accDraw = 0.0, drawW = 0.0;
-                double mulR = 0.0, mulG = 0.0, mulB = 0.0, mulW = 0.0;
-                double scrR = 0.0, scrG = 0.0, scrB = 0.0, scrW = 0.0;
-                for (var wf : weighted) {
-                    final double w = wf.weight();
-                    final AliasAuthoringSnapshot.Form f = wf.form();
-                    accOp += w * f.opacity();
-                    if (f.drawOrder().isPresent()) {
-                        accDraw += w * f.drawOrder().get();
-                        drawW += w;
-                    }
-                    if (f.multiplyColor().isPresent()) {
-                        final Color c = f.multiplyColor().get();
-                        mulR += w * c.red();
-                        mulG += w * c.green();
-                        mulB += w * c.blue();
-                        mulW += w;
-                    }
-                    if (f.screenColor().isPresent()) {
-                        final Color c = f.screenColor().get();
-                        scrR += w * c.red();
-                        scrG += w * c.green();
-                        scrB += w * c.blue();
-                        scrW += w;
-                    }
-                }
-                opacity = accOp;
-                if (Math.abs(drawW) > 1.0e-9) {
-                    drawOrder = (int) Math.round(accDraw / drawW);
-                }
-                if (Math.abs(mulW) > 1.0e-9) {
-                    multiply = new Color(
-                            clamp01((float) (mulR / mulW)),
-                            clamp01((float) (mulG / mulW)),
-                            clamp01((float) (mulB / mulW)),
-                            1.0F);
-                }
-                if (Math.abs(scrW) > 1.0e-9) {
-                    screen = new Color(
-                            clamp01((float) (scrR / scrW)),
-                            clamp01((float) (scrG / scrW)),
-                            clamp01((float) (scrB / scrW)),
-                            1.0F);
-                }
+                final McpPoseFormBlender.BlendedAlias blended =
+                        McpPoseFormBlender.blendAliasForms(weighted, drawOrder, multiply, screen);
+                opacity = blended.opacity();
+                drawOrder = blended.drawOrder();
+                multiply = blended.multiplyColor();
+                screen = blended.screenColor();
             }
         }
 
@@ -1272,24 +873,11 @@ final class McpPoseStageEvaluators {
             }
             final var contribs = McpSoftwareInterpolation.evaluateMorphContributions(
                     entries, null, snapshot.parametersById(), snapshot.parameterGuidToId(), params);
-            final double[] mulDelta = new double[3];
-            final double[] scrDelta = new double[3];
-            for (var c : contribs) {
-                final double baseOp = c.baseForm() != null ? c.baseForm().opacity() : 0.0;
-                opacity += c.weight() * (c.form().opacity() - baseOp);
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().multiplyColor(),
-                        c.baseForm() != null ? c.baseForm().multiplyColor() : Optional.empty(),
-                        c.weight(),
-                        mulDelta);
-                McpSoftwareInterpolation.accumulateColorDelta(
-                        c.form().screenColor(),
-                        c.baseForm() != null ? c.baseForm().screenColor() : Optional.empty(),
-                        c.weight(),
-                        scrDelta);
-            }
-            multiply = McpPoseHierarchyVisuals.applyColorDelta(multiply, mulDelta, 1.0F);
-            screen = McpPoseHierarchyVisuals.applyColorDelta(screen, scrDelta, 0.0F);
+            final McpPoseFormBlender.BlendedAlias morphed =
+                    McpPoseFormBlender.applyAliasMorphs(drawOrder, opacity, multiply, screen, contribs);
+            opacity = morphed.opacity();
+            multiply = morphed.multiplyColor();
+            screen = morphed.screenColor();
         }
         return new EvaluatedAlias(drawOrder, clamp01((float) opacity), multiply, screen);
     }
