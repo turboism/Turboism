@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.parameter-sync` |
 | 类别 | `modeling` |
 | 标签 | parameter, sync, link, workflow |
@@ -37,7 +37,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.67.0,)`。
+- **SDK API 范围：** `[0.70.19,)`。
 - **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `swing`。
 - **插件依赖项：** 未声明。
@@ -118,6 +118,11 @@ interface: swing
 | 同步已暂停 | 通过右键菜单的“切换参数同步”或弹窗顶部的复选框恢复启用。 |
 
 ## 更新日志
+
+### 0.68.9
+
+- 加固 `ParameterSyncDialog`，新增主题化危险操作确认与分组命名弹窗、失焦与关闭窗口时自动提交表格编辑、事件驱动的内联数值校验横幅、本地化禁用分组状态标签以及 `Escape` 键处理。
+- 因使用 `TurboismThemeTokens`，将最低 SDK API 范围提升至 `[0.70.19,)`。
 
 ### 0.68.8
 

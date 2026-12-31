@@ -10,7 +10,6 @@ import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -32,7 +31,6 @@ import java.util.Objects;
 import java.util.Optional;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultCellEditor;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
@@ -51,7 +49,6 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellEditor;
 
 /**
@@ -110,12 +107,8 @@ public class ParameterSyncDialog extends JDialog {
     private final JButton deleteGroupButton;
     /** Parameter search filter field. */
     private final JTextField searchField;
-    /** Inline validation error banner panel (hidden until a validation error occurs). */
-    private final JPanel validationBannerPanel;
-    /** Inline validation error message label. */
-    private final JLabel validationMessageLabel;
-    /** Dismiss button for the inline validation error banner. */
-    private final JButton dismissValidationButton;
+    /** Inline validation error banner (hidden until a validation error occurs). */
+    private final ParameterSyncValidationBanner validationBanner;
 
     /** Table model backing the parameter table. */
     private final ParameterSyncTableModel tableModel;
@@ -350,34 +343,17 @@ public class ParameterSyncDialog extends JDialog {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
         table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
-        configureTableColumns();
+        ParameterSyncTableConfigurator.configure(table, i18n);
 
         final JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setPreferredSize(new Dimension(780, 300));
         content.add(tableScroll, BorderLayout.CENTER);
 
-        final TurboismThemeTokens.BannerColors errorColors = TurboismThemeTokens.errorBanner();
-        validationBannerPanel = new JPanel(new BorderLayout(8, 0));
-        validationBannerPanel.setOpaque(true);
-        validationBannerPanel.setBackground(errorColors.background());
-        validationBannerPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(errorColors.border()), BorderFactory.createEmptyBorder(6, 10, 6, 8)));
-
-        validationMessageLabel = new JLabel();
-        validationMessageLabel.putClientProperty("html.disable", Boolean.TRUE);
-        validationMessageLabel.setForeground(errorColors.foreground());
-        validationBannerPanel.add(validationMessageLabel, BorderLayout.CENTER);
-
-        dismissValidationButton = new JButton(i18n.text("dialog.validation.dismiss"));
-        dismissValidationButton.setOpaque(true);
-        dismissValidationButton.setBackground(errorColors.background());
-        dismissValidationButton.setForeground(errorColors.foreground());
-        dismissValidationButton.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(errorColors.border()), BorderFactory.createEmptyBorder(2, 8, 2, 8)));
-        dismissValidationButton.addActionListener(e -> clearValidationError());
-        validationBannerPanel.add(dismissValidationButton, BorderLayout.EAST);
-        validationBannerPanel.setVisible(false);
-        content.add(validationBannerPanel, BorderLayout.SOUTH);
+        validationBanner = new ParameterSyncValidationBanner(i18n.text("dialog.validation.dismiss"), () -> {
+            content.revalidate();
+            content.repaint();
+        });
+        content.add(validationBanner.panel(), BorderLayout.SOUTH);
 
         refreshGroupCombo();
         updateGroupControls();
@@ -402,45 +378,6 @@ public class ParameterSyncDialog extends JDialog {
             @Override
             public void windowClosed(final java.awt.event.WindowEvent e) {
                 closeSubscription();
-            }
-        });
-    }
-
-    private void configureTableColumns() {
-        table.getColumnModel().getColumn(COL_SYNC).setMaxWidth(60);
-        table.getColumnModel().getColumn(COL_SYNC).setPreferredWidth(52);
-        table.getColumnModel().getColumn(COL_PARAMETER).setPreferredWidth(210);
-        table.getColumnModel().getColumn(COL_RANGE).setMaxWidth(120);
-        table.getColumnModel().getColumn(COL_RANGE).setPreferredWidth(105);
-        table.getColumnModel().getColumn(COL_CURRENT).setMaxWidth(90);
-        table.getColumnModel().getColumn(COL_CURRENT).setPreferredWidth(75);
-        table.getColumnModel().getColumn(COL_MODE).setPreferredWidth(135);
-        table.getColumnModel().getColumn(COL_RATIO).setMaxWidth(90);
-        table.getColumnModel().getColumn(COL_RATIO).setPreferredWidth(75);
-        table.getColumnModel().getColumn(COL_OFFSET).setMaxWidth(90);
-        table.getColumnModel().getColumn(COL_OFFSET).setPreferredWidth(75);
-
-        final JComboBox<SyncMode> modeCombo = new JComboBox<>(SyncMode.values());
-        modeCombo.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(
-                    final JList<?> list,
-                    final Object value,
-                    final int index,
-                    final boolean isSelected,
-                    final boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                if (value instanceof SyncMode mode) {
-                    setText(modeLabel(mode));
-                }
-                return this;
-            }
-        });
-        table.getColumnModel().getColumn(COL_MODE).setCellEditor(new DefaultCellEditor(modeCombo));
-        table.getColumnModel().getColumn(COL_MODE).setCellRenderer(new DefaultTableCellRenderer() {
-            @Override
-            protected void setValue(final Object value) {
-                setText(value instanceof SyncMode mode ? modeLabel(mode) : ParameterSyncTableModel.UNSET_MARKER);
             }
         });
     }
@@ -640,25 +577,13 @@ public class ParameterSyncDialog extends JDialog {
         final String columnName = tableModel.getColumnName(columnIndex);
         final String paramName = row != null ? row.displayName() : "";
         final String message = formatLocalized("dialog.validation.invalid.number", columnName, paramName);
-        final TurboismThemeTokens.BannerColors colors = TurboismThemeTokens.errorBanner();
-        validationBannerPanel.setBackground(colors.background());
-        validationBannerPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(colors.border()), BorderFactory.createEmptyBorder(6, 10, 6, 8)));
-        validationMessageLabel.setForeground(colors.foreground());
-        validationMessageLabel.setText(message);
-        dismissValidationButton.setBackground(colors.background());
-        dismissValidationButton.setForeground(colors.foreground());
-        dismissValidationButton.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(colors.border()), BorderFactory.createEmptyBorder(2, 8, 2, 8)));
-        validationBannerPanel.setVisible(true);
+        validationBanner.show(message);
         content.revalidate();
         content.repaint();
     }
 
     private void clearValidationError() {
-        if (validationBannerPanel != null && validationBannerPanel.isVisible()) {
-            validationMessageLabel.setText("");
-            validationBannerPanel.setVisible(false);
+        if (validationBanner != null && validationBanner.clear()) {
             content.revalidate();
             content.repaint();
         }
@@ -897,15 +822,6 @@ public class ParameterSyncDialog extends JDialog {
         }
     }
 
-    private String modeLabel(final SyncMode mode) {
-        return switch (mode) {
-            case NORMALIZED_RANGE -> i18n.text("dialog.mode.normalized_range");
-            case NORMALIZED_INVERTED -> i18n.text("dialog.mode.normalized_inverted");
-            case DIRECT -> i18n.text("dialog.mode.direct");
-            case RATIO -> i18n.text("dialog.mode.ratio");
-        };
-    }
-
     /**
      * Returns the parameter selection table.
      *
@@ -1002,7 +918,7 @@ public class ParameterSyncDialog extends JDialog {
      * @return the validation banner panel
      */
     public JPanel validationBanner() {
-        return validationBannerPanel;
+        return validationBanner.panel();
     }
 
     /**
@@ -1011,7 +927,7 @@ public class ParameterSyncDialog extends JDialog {
      * @return the validation message label
      */
     public JLabel validationMessageLabel() {
-        return validationMessageLabel;
+        return validationBanner.messageLabel();
     }
 
     /**
@@ -1020,7 +936,7 @@ public class ParameterSyncDialog extends JDialog {
      * @return the dismiss validation button
      */
     public JButton dismissValidationButton() {
-        return dismissValidationButton;
+        return validationBanner.dismissButton();
     }
 
     private record GroupOption(String id, String name, int memberCount, boolean enabled) {
