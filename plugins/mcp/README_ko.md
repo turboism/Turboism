@@ -628,7 +628,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ### 0.68.51
 
-- 타입화된 `texture_atlas` Editor 명령 계약(`turboism.editor.commands.execute`)에 선택적 `autoInsertType`(`VISIBLE`, `ALL`, `NONE`) 및 `autoLayout`(`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) 파라미터를 추가하여 최초 텍스처 아틀라스 생성 시 네이티브 자동 배치를 동기 실행할 수 있도록 했습니다.
+- 타입화된 `texture_atlas` Editor 명령 계약(`turboism.editor_commands.execute`)에 선택적 `autoInsertType`(`VISIBLE`, `ALL`, `NONE`) 및 `autoLayout`(`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) 파라미터를 추가하여 최초 텍스처 아틀라스 생성 시 네이티브 자동 배치를 동기 실행할 수 있도록 했습니다.
 
 ### 0.68.50
 

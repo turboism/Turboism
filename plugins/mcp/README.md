@@ -712,7 +712,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.51
 
-- Extend the typed `texture_atlas` Editor command contract (`turboism.editor.commands.execute`) with optional `autoInsertType` (`VISIBLE`, `ALL`, `NONE`) and optional `autoLayout` (`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) parameters for native synchronous first-atlas auto-layout.
+- Extend the typed `texture_atlas` Editor command contract (`turboism.editor_commands.execute`) with optional `autoInsertType` (`VISIBLE`, `ALL`, `NONE`) and optional `autoLayout` (`enabled`, `margin`, `allowRotation`, `useModelImageBounds`, `scale`) parameters for native synchronous first-atlas auto-layout.
 
 ### 0.68.50
 

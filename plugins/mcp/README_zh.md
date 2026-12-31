@@ -665,7 +665,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ### 0.68.51
 
-- 扩展类型化 `texture_atlas` Editor 命令契约（`turboism.editor.commands.execute`），新增可选的 `autoInsertType`（`VISIBLE`、`ALL`、`NONE`）与 `autoLayout`（`enabled`、`margin`、`allowRotation`、`useModelImageBounds`、`scale`）参数，支持首次创建纹理图集时同步执行原生自动排布。
+- 扩展类型化 `texture_atlas` Editor 命令契约（`turboism.editor_commands.execute`），新增可选的 `autoInsertType`（`VISIBLE`、`ALL`、`NONE`）与 `autoLayout`（`enabled`、`margin`、`allowRotation`、`useModelImageBounds`、`scale`）参数，支持首次创建纹理图集时同步执行原生自动排布。
 
 ### 0.68.50
 

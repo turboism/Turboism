@@ -665,7 +665,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ### 0.68.51
 
-- 型付き `texture_atlas` Editor コマンド契約（`turboism.editor.commands.execute`）にオプションの `autoInsertType`（`VISIBLE`・`ALL`・`NONE`）および `autoLayout`（`enabled`・`margin`・`allowRotation`・`useModelImageBounds`・`scale`）パラメーターを追加し、初回テクスチャアトラス作成時のネイティブ自動配置を同期実行できるようにしました。
+- 型付き `texture_atlas` Editor コマンド契約（`turboism.editor_commands.execute`）にオプションの `autoInsertType`（`VISIBLE`・`ALL`・`NONE`）および `autoLayout`（`enabled`・`margin`・`allowRotation`・`useModelImageBounds`・`scale`）パラメーターを追加し、初回テクスチャアトラス作成時のネイティブ自動配置を同期実行できるようにしました。
 
 ### 0.68.50
 
