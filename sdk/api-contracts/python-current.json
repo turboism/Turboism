@@ -108016,6 +108016,22 @@
                 "return_annotation": "int"
               }
             ],
+            "estimated_rgba_vram_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "estimated_rgba_vram_megabytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
             "occupancy_ratio": [
               {
                 "is_async": false,
