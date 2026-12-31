@@ -3128,6 +3128,24 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.relocator-draw-layer.ddc": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.relocator-source-layer.source-region": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.relocator-source-layer.src-tex-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.source-image.combo-box-text": [
       {
         "versions": "5.0.00-5.3.05",
@@ -3147,6 +3165,18 @@
       }
     ],
     "cubism.editor-swing-history.summary.source-region-psd-layer.to-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region.region-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region.source-image": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

@@ -17995,6 +17995,156 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_layer_ref_transform"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.relocator-draw-layer.ddc",
+        "kind": "method",
+        "ownerInternalName": "jp/live2d/cubism/ui/morphTextureRelocator3/impl/_TR3_EditLayer_DrawData",
+        "memberName": "getDdc",
+        "descriptor": "()Ljp/noids/model3Dp/parts/draw/creator/DrawDataCreator;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_relocator_draw_layer_ddc"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.relocator-source-layer.source-region",
+        "kind": "method",
+        "ownerInternalName": "jp/live2d/cubism/ui/morphTextureRelocator3/impl/_TR3_EditLayer_SourceRegion",
+        "memberName": "getSourceRegion",
+        "descriptor": "()Ljp/live2d/cubism/ui/morphEditor/source/ISourceRegion;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_relocator_source_layer_source_region"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.relocator-source-layer.src-tex-image",
+        "kind": "field",
+        "ownerInternalName": "jp/live2d/cubism/ui/morphTextureRelocator3/impl/_TR3_EditLayer_SourceRegion",
+        "memberName": "srcTexImage",
+        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/TextureImage;",
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.summary_relocator_source_layer_src_tex_image"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.source-region.source-image",
+        "kind": "method",
+        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/source/ISourceRegion",
+        "memberName": "getSourceImage",
+        "descriptor": "()Ljp/live2d/cubism/ui/morphEditor/source/ISourceImage;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_source_region_source_image"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.source-region.region-image",
+        "kind": "method",
+        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/source/ISourceRegion",
+        "memberName": "getSourceRegionImage",
+        "descriptor": "()Ljp/live2d/type_editor/image/LDImage;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_source_region_region_image"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -18538,7 +18688,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -19081,7 +19236,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -19625,7 +19785,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -20169,7 +20334,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -20713,7 +20883,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -21257,7 +21432,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     },
     {
@@ -21805,7 +21985,12 @@
         595,
         596,
         597,
-        598
+        598,
+        599,
+        600,
+        601,
+        602,
+        603
       ]
     }
   ],

@@ -1504,9 +1504,12 @@ class CubismVersionCoverageTests(unittest.TestCase):
             ),
             "jp/noids/model3Dp/parts/draw/creator/DrawDataCreator.java": (
                 "package jp.noids.model3Dp.parts.draw.creator;\n"
+                "import jp.live2d.cubism.ui.morphEditor.source.ISourceRegion;\n"
                 "import jp.noids.model3Dp.IDa;\n"
                 "public class DrawDataCreator {\n"
                 "    public IDa.BaseData getTargetBaseDataID() { return null; }\n"
+                "    public ISourceRegion getSourceRegion() { return null; }\n"
+                "    public void setSourceRegion(ISourceRegion r) {}\n"
                 "}\n"
             ),
             "jp/noids/model3Dp/parts/b.java": (
@@ -1601,6 +1604,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "    public void undo() { this.a(this.b, this.a); }\n"
                 "}\n"
             ),
+            "jp/noids/design/layer/core/ILayer.java": (
+                "package jp.noids.design.layer.core;\npublic interface ILayer {}\n"
+            ),
             "jp/noids/design/layer/core/LayerRef.java": (
                 "package jp.noids.design.layer.core;\npublic class LayerRef {}\n"
             ),
@@ -1608,7 +1614,59 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "package jp.noids.design.layer.core;\n"
                 "public class ContainerLayer {\n"
                 "    public void removeChild(int index) {}\n"
+                "    public void removeChild(ILayer layer) {}\n"
+                "    public int getChildPos(ILayer layer) { return 0; }\n"
+                "    public LayerRef addChild(ILayer layer, int index) { return null; }\n"
                 "    public void addChildRef(LayerRef ref, int index) {}\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/morphEditor/source/ISourceRegion.java": (
+                "package jp.live2d.cubism.ui.morphEditor.source;\n"
+                "public interface ISourceRegion {}\n"
+            ),
+            "jp/live2d/cubism/ui/morphTextureRelocator3/impl/_TR3_EditLayer_DrawData.java": (
+                "package jp.live2d.cubism.ui.morphTextureRelocator3.impl;\n"
+                "import jp.noids.design.layer.core.ContainerLayer;\n"
+                "import jp.noids.design.layer.core.ILayer;\n"
+                "import jp.noids.model3Dp.parts.draw.creator.DrawDataCreator;\n"
+                "public class _TR3_EditLayer_DrawData implements ILayer {\n"
+                "    public DrawDataCreator getDdc() { return null; }\n"
+                "    public ContainerLayer getParentLayer() { return null; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/morphTextureRelocator3/impl/_TR3_EditLayer_SourceRegion.java": (
+                "package jp.live2d.cubism.ui.morphTextureRelocator3.impl;\n"
+                "import jp.live2d.cubism.ui.morphEditor.source.ISourceRegion;\n"
+                "public class _TR3_EditLayer_SourceRegion {\n"
+                "    public ISourceRegion getSourceRegion() { return null; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/morphTextureRelocator3/impl/a/a.java": (
+                "package jp.live2d.cubism.ui.morphTextureRelocator3.impl.a;\n"
+                "import jp.live2d.cubism.ui.morphEditor.source.ISourceRegion;\n"
+                "import jp.live2d.cubism.ui.morphTextureRelocator3.impl._TR3_EditLayer_DrawData;\n"
+                "import jp.live2d.cubism.ui.morphTextureRelocator3.impl._TR3_EditLayer_SourceRegion;\n"
+                "import jp.noids.design.layer.core.ContainerLayer;\n"
+                "import jp.noids.model3Dp.parts.draw.creator.DrawDataCreator;\n"
+                "public class a {\n"
+                "    _TR3_EditLayer_DrawData a;\n"
+                "    _TR3_EditLayer_SourceRegion b;\n"
+                "    ISourceRegion c;\n"
+                "    int d = -1;\n"
+                "    ContainerLayer e;\n"
+                "    public void redo() {\n"
+                "        DrawDataCreator ddc = this.a.getDdc();\n"
+                "        this.c = ddc.getSourceRegion();\n"
+                "        ddc.setSourceRegion(this.b.getSourceRegion());\n"
+                "        this.e = this.a.getParentLayer();\n"
+                "        this.d = this.e.getChildPos(this.a);\n"
+                "        this.e.removeChild(this.a);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        DrawDataCreator ddc = this.a.getDdc();\n"
+                "        ddc.setSourceRegion(this.c);\n"
+                "        this.e.addChild(this.a, this.d);\n"
+                "    }\n"
                 "}\n"
             ),
             "jp/noids/movie/track/MvTrack_Group.java": (
@@ -1690,6 +1748,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
             fade_map: dict[str, str] | None = None,
             legacy_overrides: dict[str, str] | None = None,
             reorder_map: dict[str, tuple[str, str]] | None = None,
+            relocator_fields: tuple[str, str] = ("c", "d"),
         ) -> list[dict[str, object]]:
             bm = bounds_map or {
                 "before-start": "b",
@@ -1870,6 +1929,37 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         },
                     ]
                 )
+            relocator_owner = "jp/live2d/cubism/ui/morphTextureRelocator3/impl/a/a"
+            relocator_region_field, relocator_index_field = relocator_fields
+            sels.extend(
+                [
+                    {
+                        "alias": (
+                            "cubism.editor-swing-history.domain.morph-editor."
+                            "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.class"
+                        ),
+                        "ownerInternalName": relocator_owner,
+                    },
+                    {
+                        "alias": (
+                            "cubism.editor-swing-history.domain.morph-editor."
+                            "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-region"
+                        ),
+                        "ownerInternalName": relocator_owner,
+                        "memberName": relocator_region_field,
+                        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/source/ISourceRegion;",
+                    },
+                    {
+                        "alias": (
+                            "cubism.editor-swing-history.domain.morph-editor."
+                            "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.index"
+                        ),
+                        "ownerInternalName": relocator_owner,
+                        "memberName": relocator_index_field,
+                        "descriptor": "I",
+                    },
+                ]
+            )
             return sels
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -2049,6 +2139,42 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         any("undo()" in f for f in label_failures),
                         f"expected undo() failure for {expected_label}, got: {swapped_reorder_failures}",
                     )
+
+                # 7) Misbound morph relocator source-region / index fields fail redo() and undo() checks
+                relocator_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(relocator_fields=("wrongRegion", "wrongIndex")),
+                )
+                self.assertTrue(
+                    any(
+                        "morph-editor.relocator" in f and "getSourceRegion()" in f
+                        for f in relocator_failures
+                    ),
+                    f"expected getSourceRegion() failure, got: {relocator_failures}",
+                )
+                self.assertTrue(
+                    any(
+                        "morph-editor.relocator" in f and "getChildPos(ILayer)" in f
+                        for f in relocator_failures
+                    ),
+                    f"expected getChildPos(ILayer) failure, got: {relocator_failures}",
+                )
+                self.assertTrue(
+                    any(
+                        "morph-editor.relocator" in f and "setSourceRegion(ISourceRegion)" in f
+                        for f in relocator_failures
+                    ),
+                    f"expected setSourceRegion(ISourceRegion) failure, got: {relocator_failures}",
+                )
+                self.assertTrue(
+                    any(
+                        "morph-editor.relocator" in f and "addChild(ILayer, I)" in f
+                        for f in relocator_failures
+                    ),
+                    f"expected addChild(ILayer, I) failure, got: {relocator_failures}",
+                )
             finally:
                 jar_index.zf.close()
 

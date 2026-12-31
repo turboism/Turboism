@@ -14,6 +14,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -54,6 +55,8 @@ final class SwingMorphEditorUndoDecoder {
             "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.draw-layer";
     private static final String RELOCATOR_SOURCE =
             "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-layer";
+    private static final String RELOCATOR_SOURCE_REGION =
+            "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-region";
     private static final String RELOCATOR_INDEX =
             "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.index";
 
@@ -71,7 +74,7 @@ final class SwingMorphEditorUndoDecoder {
     private static final Set<String> TEX_REORDER_ALIASES =
             Set.of(TEX_REORDER_CLASS, TEX_REORDER_TEXTURE, TEX_REORDER_BEFORE, TEX_REORDER_AFTER);
     private static final Set<String> RELOCATOR_ALIASES =
-            Set.of(RELOCATOR_CLASS, RELOCATOR_DRAW, RELOCATOR_SOURCE, RELOCATOR_INDEX);
+            Set.of(RELOCATOR_CLASS, RELOCATOR_DRAW, RELOCATOR_SOURCE, RELOCATOR_SOURCE_REGION, RELOCATOR_INDEX);
     private static final Set<String> TAB_ALIASES = Set.of(TAB_CLASS, TAB_BEFORE, TAB_AFTER);
 
     static Set<String> declaredTargetTypes() {
@@ -79,7 +82,8 @@ final class SwingMorphEditorUndoDecoder {
     }
 
     static Set<String> declaredProperties() {
-        return Set.of("textureIndex", "textureOrder", "relocatorIndex", "tabIndex", "morphEditorState");
+        return Set.of(
+                "textureIndex", "textureOrder", "sourceRegion", "relocatorIndex", "tabIndex", "morphEditorState");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -200,22 +204,28 @@ final class SwingMorphEditorUndoDecoder {
             return Optional.empty();
         }
         final Optional<String> draw =
-                readField(resolver, RELOCATOR_DRAW, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, RELOCATOR_DRAW, edit).flatMap(v -> formatValue(resolver, v));
         final Optional<String> source =
-                readField(resolver, RELOCATOR_SOURCE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, RELOCATOR_SOURCE, edit).flatMap(v -> formatValue(resolver, v));
+        final Optional<String> beforeRegion =
+                readField(resolver, RELOCATOR_SOURCE_REGION, edit).flatMap(v -> formatValue(resolver, v));
         final Optional<Object> index = readField(resolver, RELOCATOR_INDEX, edit);
         final HistoryTarget target = new HistoryTarget("MORPH_RELOCATOR", draw.or(() -> source), Optional.empty());
-        if (index.isPresent()) {
-            return Optional.of(fullDetail(
-                    label,
-                    target,
-                    List.of(new HistoryChange(
-                            HistoryChange.Operation.ADD,
-                            Optional.of(0),
-                            Optional.of("relocatorIndex"),
-                            Optional.empty(),
-                            Optional.of(String.valueOf(index.orElseThrow())),
-                            OBJECT_CONTEXT))));
+        final List<HistoryChange> changes = new ArrayList<>(2);
+        if (beforeRegion.isPresent() && source.isPresent()) {
+            changes.add(HistoryChange.set(0, "sourceRegion", beforeRegion.orElseThrow(), source.orElseThrow()));
+        }
+        if (index.isPresent() && index.orElseThrow() instanceof Number indexNumber && indexNumber.intValue() >= 0) {
+            changes.add(new HistoryChange(
+                    HistoryChange.Operation.REMOVE,
+                    Optional.of(0),
+                    Optional.of("relocatorIndex"),
+                    Optional.of(String.valueOf(indexNumber.intValue())),
+                    Optional.empty(),
+                    OBJECT_CONTEXT));
+        }
+        if (!changes.isEmpty()) {
+            return Optional.of(fullDetail(label, target, List.copyOf(changes)));
         }
         return Optional.of(
                 partialDetail(label, target, "morphEditorState", "history.swing.morph-editor.relocator-partial"));

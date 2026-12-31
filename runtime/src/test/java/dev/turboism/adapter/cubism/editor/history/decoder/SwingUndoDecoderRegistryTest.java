@@ -3895,6 +3895,242 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(Optional.empty(), SwingUndoDecoderSupport.optionalHostId(resolver, null, 256));
     }
 
+    @Test
+    void morphRelocatorDecoderResolvesNonScalarTargetsSourceRegionMigrationAndRemoveIndex() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector relocatorClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.class");
+        final StaticSelector relocatorDrawSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.draw-layer");
+        final StaticSelector relocatorSourceSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-layer");
+        final StaticSelector relocatorSourceRegionSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-region");
+        final StaticSelector relocatorIndexSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.index");
+
+        final StaticSelector drawLayerDdcSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.relocator-draw-layer.ddc");
+        final StaticSelector drawDataCreatorNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data-creator.local-name");
+        final StaticSelector sourceLayerRegionSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.relocator-source-layer.source-region");
+        final StaticSelector sourceLayerTexSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.relocator-source-layer.src-tex-image");
+        final StaticSelector sourceRegionImgSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-region.source-image");
+        final StaticSelector sourceRegionLdImgSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-region.region-image");
+        final StaticSelector sourceImageTextSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-image.combo-box-text");
+        final StaticSelector ldImageWidthSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-image.width");
+        final StaticSelector ldImageHeightSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-image.height");
+        final StaticSelector texNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.name");
+        final StaticSelector texWidthSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.width");
+        final StaticSelector texHeightSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.height");
+
+        final Class<?> drawDataCreatorType = defineThrowingToStringBeanWithGetters(
+                loader,
+                drawDataCreatorNameSel.ownerInternalName(),
+                Map.of(drawDataCreatorNameSel.memberName(), returnDescriptor(drawDataCreatorNameSel.descriptor())));
+        final Class<?> sourceImageType = defineThrowingToStringBeanWithGetters(
+                loader,
+                sourceImageTextSel.ownerInternalName(),
+                Map.of(sourceImageTextSel.memberName(), returnDescriptor(sourceImageTextSel.descriptor())));
+        final ClassWriter ldImgCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        ldImgCw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                ldImageWidthSel.ownerInternalName(),
+                null,
+                "java/lang/Object",
+                null);
+        emitDefaultCtor(ldImgCw, "java/lang/Object");
+        emitThrowingToString(ldImgCw);
+        for (final StaticSelector dimSel : List.of(ldImageWidthSel, ldImageHeightSel)) {
+            final String fieldName = "f_" + dimSel.memberName();
+            ldImgCw.visitField(Opcodes.ACC_PUBLIC, fieldName, "I", null, null).visitEnd();
+            final MethodVisitor mv =
+                    ldImgCw.visitMethod(Opcodes.ACC_PUBLIC, dimSel.memberName(), "()I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, ldImageWidthSel.ownerInternalName(), fieldName, "I");
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        ldImgCw.visitEnd();
+        final Class<?> ldImageType =
+                loader.define(ldImageWidthSel.ownerInternalName().replace('/', '.'), ldImgCw.toByteArray());
+        final Class<?> texImageType = defineThrowingToStringTextureImageBean(
+                loader,
+                texNameSel.ownerInternalName(),
+                texNameSel.memberName(),
+                texWidthSel.memberName(),
+                texHeightSel.memberName());
+        final Class<?> sourceRegionType = defineThrowingToStringBeanWithGetters(
+                loader,
+                sourceRegionImgSel.ownerInternalName(),
+                Map.of(
+                        sourceRegionImgSel.memberName(),
+                        returnDescriptor(sourceRegionImgSel.descriptor()),
+                        sourceRegionLdImgSel.memberName(),
+                        returnDescriptor(sourceRegionLdImgSel.descriptor())));
+        final Class<?> drawLayerType = defineThrowingToStringBeanWithGetters(
+                loader,
+                drawLayerDdcSel.ownerInternalName(),
+                Map.of(drawLayerDdcSel.memberName(), returnDescriptor(drawLayerDdcSel.descriptor())));
+
+        // Define _TR3_EditLayer_SourceRegion with both getSourceRegion() method and srcTexImage field
+        final ClassWriter srcLayerCw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        srcLayerCw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                sourceLayerRegionSel.ownerInternalName(),
+                null,
+                "java/lang/Object",
+                null);
+        emitDefaultCtor(srcLayerCw, "java/lang/Object");
+        emitThrowingToString(srcLayerCw);
+        final String regionFieldName = "f_" + sourceLayerRegionSel.memberName();
+        final String regionDesc = returnDescriptor(sourceLayerRegionSel.descriptor());
+        srcLayerCw.visitField(Opcodes.ACC_PUBLIC, regionFieldName, regionDesc, null, null).visitEnd();
+        srcLayerCw
+                .visitField(
+                        Opcodes.ACC_PUBLIC,
+                        sourceLayerTexSel.memberName(),
+                        sourceLayerTexSel.descriptor(),
+                        null,
+                        null)
+                .visitEnd();
+        final MethodVisitor regionGetter = srcLayerCw.visitMethod(
+                Opcodes.ACC_PUBLIC, sourceLayerRegionSel.memberName(), sourceLayerRegionSel.descriptor(), null, null);
+        regionGetter.visitCode();
+        regionGetter.visitVarInsn(Opcodes.ALOAD, 0);
+        regionGetter.visitFieldInsn(
+                Opcodes.GETFIELD, sourceLayerRegionSel.ownerInternalName(), regionFieldName, regionDesc);
+        regionGetter.visitInsn(Opcodes.ARETURN);
+        regionGetter.visitMaxs(0, 0);
+        regionGetter.visitEnd();
+        srcLayerCw.visitEnd();
+        final Class<?> sourceLayerType = loader.define(
+                sourceLayerRegionSel.ownerInternalName().replace('/', '.'), srcLayerCw.toByteArray());
+
+        final Class<?> relocatorEditClass = defineUndoEditWithFields(
+                loader,
+                relocatorClassSel.ownerInternalName(),
+                "Raw Morph Relocator",
+                List.of(relocatorDrawSel, relocatorSourceSel, relocatorSourceRegionSel, relocatorIndexSel));
+
+        // 1) Full path: draw-layer -> DrawDataCreator, source-layer -> ISourceRegion -> ISourceImage, old source-region -> ISourceImage, index = 3
+        final Object ddc = drawDataCreatorType.getDeclaredConstructor().newInstance();
+        setField(ddc, "f_" + drawDataCreatorNameSel.memberName(), "ArtMesh_EyeL");
+        final Object drawLayer = drawLayerType.getDeclaredConstructor().newInstance();
+        setField(drawLayer, "f_" + drawLayerDdcSel.memberName(), ddc);
+
+        final Object oldSourceImage = sourceImageType.getDeclaredConstructor().newInstance();
+        setField(oldSourceImage, "f_" + sourceImageTextSel.memberName(), "Old_PSD_Layer");
+        final Object oldSourceRegion = sourceRegionType.getDeclaredConstructor().newInstance();
+        setField(oldSourceRegion, "f_" + sourceRegionImgSel.memberName(), oldSourceImage);
+
+        final Object newSourceImage = sourceImageType.getDeclaredConstructor().newInstance();
+        setField(newSourceImage, "f_" + sourceImageTextSel.memberName(), "Target_PSD_Layer");
+        final Object newSourceRegion = sourceRegionType.getDeclaredConstructor().newInstance();
+        setField(newSourceRegion, "f_" + sourceRegionImgSel.memberName(), newSourceImage);
+        final Object sourceLayer = sourceLayerType.getDeclaredConstructor().newInstance();
+        setField(sourceLayer, regionFieldName, newSourceRegion);
+
+        final Object fullEdit = relocatorEditClass.getDeclaredConstructor().newInstance();
+        setField(fullEdit, relocatorDrawSel.memberName(), drawLayer);
+        setField(fullEdit, relocatorSourceSel.memberName(), sourceLayer);
+        setField(fullEdit, relocatorSourceRegionSel.memberName(), oldSourceRegion);
+        setField(fullEdit, relocatorIndexSel.memberName(), 3);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fullResult = registry.decode(resolver, fullEdit);
+        assertTrue(fullResult.tier2());
+        assertEquals("SWING.MORPH_EDITOR", fullResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, fullResult.detail().detailLevel());
+        assertEquals("MORPH_RELOCATOR", fullResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh_EyeL"), fullResult.detail().targets().get(0).id());
+        assertTrue(fullResult.detail().degradationCode().isEmpty());
+        assertEquals(2, fullResult.detail().changes().size());
+        final HistoryChange regionChange = fullResult.detail().changes().get(0);
+        assertEquals(HistoryChange.Operation.SET, regionChange.operation());
+        assertEquals(Optional.of("sourceRegion"), regionChange.property());
+        assertEquals(Optional.of("Old_PSD_Layer"), regionChange.before());
+        assertEquals(Optional.of("Target_PSD_Layer"), regionChange.after());
+        final HistoryChange indexChange = fullResult.detail().changes().get(1);
+        assertEquals(HistoryChange.Operation.REMOVE, indexChange.operation());
+        assertEquals(Optional.of("relocatorIndex"), indexChange.property());
+        assertEquals(Optional.of("3"), indexChange.before());
+        assertEquals(Optional.empty(), indexChange.after());
+
+        // 2) Fallback path: null draw-layer falls back target.id to source-layer.srcTexImage;
+        //    old source-region falls back to LDImage dimensions; d = -1 skips relocatorIndex
+        final Object fallbackTex = texImageType.getDeclaredConstructor().newInstance();
+        setField(fallbackTex, "name", "Atlas_01");
+        setField(fallbackTex, "width", 2048);
+        setField(fallbackTex, "height", 2048);
+        final Object fallbackSourceLayer = sourceLayerType.getDeclaredConstructor().newInstance();
+        setField(fallbackSourceLayer, sourceLayerTexSel.memberName(), fallbackTex);
+
+        final Object fallbackLdImg = ldImageType.getDeclaredConstructor().newInstance();
+        setField(fallbackLdImg, "f_" + ldImageWidthSel.memberName(), 512);
+        setField(fallbackLdImg, "f_" + ldImageHeightSel.memberName(), 256);
+        final Object fallbackOldRegion = sourceRegionType.getDeclaredConstructor().newInstance();
+        setField(fallbackOldRegion, "f_" + sourceRegionLdImgSel.memberName(), fallbackLdImg);
+
+        final Object uninitIndexEdit = relocatorEditClass.getDeclaredConstructor().newInstance();
+        setField(uninitIndexEdit, relocatorSourceSel.memberName(), fallbackSourceLayer);
+        setField(uninitIndexEdit, relocatorSourceRegionSel.memberName(), fallbackOldRegion);
+        setField(uninitIndexEdit, relocatorIndexSel.memberName(), -1);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fallbackResult = registry.decode(resolver, uninitIndexEdit);
+        assertTrue(fallbackResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fallbackResult.detail().detailLevel());
+        assertEquals("MORPH_RELOCATOR", fallbackResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Atlas_01 (2048x2048)"),
+                fallbackResult.detail().targets().get(0).id());
+        assertEquals(1, fallbackResult.detail().changes().size());
+        assertEquals(HistoryChange.Operation.SET, fallbackResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("sourceRegion"), fallbackResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "512", "256")),
+                fallbackResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("Atlas_01 (2048x2048)"),
+                fallbackResult.detail().changes().get(0).after());
+
+        // 3) Partial degradation path: empty/unresolvable non-scalar draw/source layers and d = -1
+        final Object emptyDrawLayer = drawLayerType.getDeclaredConstructor().newInstance();
+        final Object emptySourceLayer = sourceLayerType.getDeclaredConstructor().newInstance();
+        final Object partialEdit = relocatorEditClass.getDeclaredConstructor().newInstance();
+        setField(partialEdit, relocatorDrawSel.memberName(), emptyDrawLayer);
+        setField(partialEdit, relocatorSourceSel.memberName(), emptySourceLayer);
+        setField(partialEdit, relocatorIndexSel.memberName(), -1);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult partialResult = registry.decode(resolver, partialEdit);
+        assertTrue(partialResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, partialResult.detail().detailLevel());
+        assertEquals("MORPH_RELOCATOR", partialResult.detail().targets().get(0).type());
+        assertEquals(Optional.empty(), partialResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("history.swing.morph-editor.relocator-partial"),
+                partialResult.detail().degradationCode());
+        assertEquals(1, partialResult.detail().changes().size());
+        assertEquals(Optional.of("morphEditorState"), partialResult.detail().changes().get(0).property());
+    }
+
     private static Class<?> defineThrowingToStringHostGuidSubclass(
             final DynamicClassLoader loader, final VerifiedMemberResolver resolver, final String subclassInternalName) {
         final StaticSelector guidUuidSel =
