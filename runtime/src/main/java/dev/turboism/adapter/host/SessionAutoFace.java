@@ -4,8 +4,6 @@ import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import java.util.Objects;
 
 final class SessionAutoFace implements AutoFace {
@@ -38,12 +36,12 @@ final class SessionAutoFace implements AutoFace {
     }
 
     @Override
-    public AutoFaceMotionSliderState motionSliders() {
+    public AutoFace.MotionSliderState motionSliders() {
         return host.guarded(generation, delegate::motionSliders);
     }
 
     @Override
-    public AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
+    public AutoFace.MotionSliderState adjustMotionSliders(final AutoFace.MotionSliderAdjustmentRequest request) {
         Objects.requireNonNull(request, "request");
         return host.guarded(generation, () -> delegate.adjustMotionSliders(request));
     }

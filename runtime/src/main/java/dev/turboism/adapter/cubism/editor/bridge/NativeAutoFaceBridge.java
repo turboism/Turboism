@@ -10,14 +10,10 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.AutoFaceDeformerDivisions;
+import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionRegion;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderRange;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.lang.reflect.Array;
@@ -70,8 +66,8 @@ public final class NativeAutoFaceBridge {
 
     private static final String ALIAS_MOTION_SLOT_CLASS = "cubism.editor-model.auto-face-motion-slot.class";
 
-    private static final AutoFaceMotionSliderRange DEFAULT_SLIDER_RANGE = new AutoFaceMotionSliderRange(
-            AutoFaceMotionSliderAdjustmentRequest.MIN_INTENSITY, AutoFaceMotionSliderAdjustmentRequest.MAX_INTENSITY);
+    private static final AutoFace.MotionSliderRange DEFAULT_SLIDER_RANGE = new AutoFace.MotionSliderRange(
+            AutoFace.MotionSliderAdjustmentRequest.MIN_INTENSITY, AutoFace.MotionSliderAdjustmentRequest.MAX_INTENSITY);
     private static final int DEFAULT_INTENSITY = 10;
     private static final int DEFAULT_NOSE_Y_INTENSITY = 0;
 
@@ -185,7 +181,7 @@ public final class NativeAutoFaceBridge {
                     throw new IllegalStateException(
                             "Native AutoFace deformer divisions object is unavailable: " + slot);
                 }
-                final AutoFaceDeformerDivisions override =
+                final AutoFaceDeformerRequest.Divisions override =
                         request.divisionOverrides().get(slot);
                 if (override != null) {
                     applyDivisionOverride(resolver, divisionsHolder, override);
@@ -354,7 +350,7 @@ public final class NativeAutoFaceBridge {
      * @param model model
      * @return current 7-region XY motion slider state
      */
-    public static AutoFaceMotionSliderState motionSliders(
+    public static AutoFace.MotionSliderState motionSliders(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final String identity,
@@ -362,7 +358,7 @@ public final class NativeAutoFaceBridge {
         return EditorHostThread.dispatch(SLIDER_READ_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final MotionSliderSession session = activeSessionFor(identity, model);
-            final AutoFaceMotionSliderState state =
+            final AutoFace.MotionSliderState state =
                     session != null ? readLiveSliderState(resolver, session) : readStaticSliderState(resolver);
             modelGuard.requireCurrent(identity, model);
             return state;
@@ -383,14 +379,14 @@ public final class NativeAutoFaceBridge {
      * @param request slider adjustment request
      * @return updated 7-region XY motion slider state
      */
-    public static AutoFaceMotionSliderState adjustMotionSliders(
+    public static AutoFace.MotionSliderState adjustMotionSliders(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
             final Object model,
-            final AutoFaceMotionSliderAdjustmentRequest request) {
+            final AutoFace.MotionSliderAdjustmentRequest request) {
         Objects.requireNonNull(request, "request");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -452,7 +448,7 @@ public final class NativeAutoFaceBridge {
     private static void applyDivisionOverride(
             final VerifiedMemberResolver resolver,
             final Object divisionsHolder,
-            final AutoFaceDeformerDivisions override) {
+            final AutoFaceDeformerRequest.Divisions override) {
         NativeExtensionBridgeSupport.withHandles(resolver, h -> {
             setSlidableInt(
                     h, h.autoFaceDeformerDivisionsBezierX().invoke(divisionsHolder), override.bezierX(), "bezierX");
@@ -569,19 +565,19 @@ public final class NativeAutoFaceBridge {
         return raw instanceof Map<?, ?> map ? map : null;
     }
 
-    private static AutoFaceMotionSliderState readLiveSliderState(
+    private static AutoFace.MotionSliderState readLiveSliderState(
             final VerifiedMemberResolver resolver, final MotionSliderSession session) {
         final Map<?, ?> slidersMap = readGeneratorSlidersMap(resolver, session.generator());
         if (slidersMap == null || slidersMap.isEmpty()) {
             return readStaticSliderState(resolver);
         }
-        final EnumMap<AutoFaceMotionRegion, Integer> xValues = new EnumMap<>(AutoFaceMotionRegion.class);
-        final EnumMap<AutoFaceMotionRegion, Integer> yValues = new EnumMap<>(AutoFaceMotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
         int min = DEFAULT_SLIDER_RANGE.min();
         int max = DEFAULT_SLIDER_RANGE.max();
         boolean rangeCaptured = false;
 
-        for (final AutoFaceMotionRegion region : AutoFaceMotionRegion.values()) {
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
             final Object nativeRegion = resolveNativeRegion(resolver, region);
             final Object pair = slidersMap.get(nativeRegion);
             if (pair == null) {
@@ -625,10 +621,10 @@ public final class NativeAutoFaceBridge {
                                             resolver, h -> h.sliderGetValue().invoke(yControl)),
                                     defaultYIntensity(region)));
         }
-        return new AutoFaceMotionSliderState(true, new AutoFaceMotionSliderRange(min, max), xValues, yValues);
+        return new AutoFace.MotionSliderState(true, new AutoFace.MotionSliderRange(min, max), xValues, yValues);
     }
 
-    private static AutoFaceMotionSliderState readStaticSliderState(final VerifiedMemberResolver resolver) {
+    private static AutoFace.MotionSliderState readStaticSliderState(final VerifiedMemberResolver resolver) {
         final Object rawX = NativeExtensionBridgeSupport.withHandles(
                 resolver, h -> h.autoFaceMotionGeneratorXIntensitiesXy().readStatic());
         final Object rawY = NativeExtensionBridgeSupport.withHandles(
@@ -636,24 +632,24 @@ public final class NativeAutoFaceBridge {
         final Map<?, ?> xMap = rawX instanceof Map<?, ?> m ? m : Map.of();
         final Map<?, ?> yMap = rawY instanceof Map<?, ?> m ? m : Map.of();
 
-        final EnumMap<AutoFaceMotionRegion, Integer> xValues = new EnumMap<>(AutoFaceMotionRegion.class);
-        final EnumMap<AutoFaceMotionRegion, Integer> yValues = new EnumMap<>(AutoFaceMotionRegion.class);
-        for (final AutoFaceMotionRegion region : AutoFaceMotionRegion.values()) {
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
             final Object nativeRegion = resolveNativeRegion(resolver, region);
             xValues.put(region, readInt(xMap.get(nativeRegion), DEFAULT_INTENSITY));
             yValues.put(region, readInt(yMap.get(nativeRegion), defaultYIntensity(region)));
         }
-        return new AutoFaceMotionSliderState(false, DEFAULT_SLIDER_RANGE, xValues, yValues);
+        return new AutoFace.MotionSliderState(false, DEFAULT_SLIDER_RANGE, xValues, yValues);
     }
 
     private static void planAxisAdjustments(
             final VerifiedMemberResolver resolver,
             final Map<?, ?> slidersMap,
-            final Map<AutoFaceMotionRegion, Integer> requested,
+            final Map<AutoFace.MotionRegion, Integer> requested,
             final boolean isX,
             final List<PlannedSliderAdjustment> out) {
-        for (final Map.Entry<AutoFaceMotionRegion, Integer> entry : requested.entrySet()) {
-            final AutoFaceMotionRegion region = entry.getKey();
+        for (final Map.Entry<AutoFace.MotionRegion, Integer> entry : requested.entrySet()) {
+            final AutoFace.MotionRegion region = entry.getKey();
             final int value = entry.getValue();
             final Object nativeRegion = resolveNativeRegion(resolver, region);
             final Object pair = slidersMap.get(nativeRegion);
@@ -709,7 +705,7 @@ public final class NativeAutoFaceBridge {
     }
 
     private static Object resolveNativeRegion(
-            final VerifiedMemberResolver resolver, final AutoFaceMotionRegion region) {
+            final VerifiedMemberResolver resolver, final AutoFace.MotionRegion region) {
         final Object nativeRegion = NativeExtensionBridgeSupport.withHandles(
                 resolver, h -> h.autoFaceMotionRegionValueOf().invokeStatic(region.name()));
         if (nativeRegion == null
@@ -720,8 +716,8 @@ public final class NativeAutoFaceBridge {
         return nativeRegion;
     }
 
-    private static int defaultYIntensity(final AutoFaceMotionRegion region) {
-        return region == AutoFaceMotionRegion.NOSE_MINUS || region == AutoFaceMotionRegion.NOSE_PLUS
+    private static int defaultYIntensity(final AutoFace.MotionRegion region) {
+        return region == AutoFace.MotionRegion.NOSE_MINUS || region == AutoFace.MotionRegion.NOSE_PLUS
                 ? DEFAULT_NOSE_Y_INTENSITY
                 : DEFAULT_INTENSITY;
     }

@@ -35,8 +35,6 @@ import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
@@ -578,7 +576,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            public AutoFaceMotionSliderState motionSliders() {
+            public AutoFace.MotionSliderState motionSliders() {
                 requireAuthorization(
                         EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
                         EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
@@ -588,7 +586,8 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            public AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
+            public AutoFace.MotionSliderState adjustMotionSliders(
+                    final AutoFace.MotionSliderAdjustmentRequest request) {
                 requireAuthorization(
                         EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
                         EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,

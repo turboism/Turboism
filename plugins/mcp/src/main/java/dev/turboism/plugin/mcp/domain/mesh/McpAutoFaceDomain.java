@@ -20,14 +20,9 @@ import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFace;
-import dev.turboism.sdk.cubism.model.AutoFaceDeformerDivisions;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionRegion;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderRange;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.Arrays;
@@ -64,7 +59,7 @@ public final class McpAutoFaceDomain {
     private static final List<String> PART_SLOTS =
             Arrays.stream(AutoFacePartSlot.values()).map(Enum::name).toList();
     private static final List<String> MOTION_REGIONS =
-            Arrays.stream(AutoFaceMotionRegion.values()).map(Enum::name).toList();
+            Arrays.stream(AutoFace.MotionRegion.values()).map(Enum::name).toList();
     private static final Set<String> DIVISION_KEYS = Set.of("bezierX", "bezierY", "conversionX", "conversionY");
 
     private static final int MAX_ID_LENGTH = 256;
@@ -183,7 +178,7 @@ public final class McpAutoFaceDomain {
 
             final AutoFaceDeformerRequest deformerRequest;
             final AutoFaceMotionRequest motionRequest;
-            final AutoFaceMotionSliderAdjustmentRequest sliderRequest;
+            final AutoFace.MotionSliderAdjustmentRequest sliderRequest;
 
             if (OP_GENERATE_DEFORMERS.equals(operation)) {
                 if (hasNonNull(args, "deformerAssignments")
@@ -197,7 +192,7 @@ public final class McpAutoFaceDomain {
                 }
                 final Map<AutoFacePartSlot, PartId> partAssignments =
                         parseSlotAssignments(args.get("partAssignments"), "partAssignments", "partId", PartId::new);
-                final Map<AutoFacePartSlot, AutoFaceDeformerDivisions> divisionOverrides =
+                final Map<AutoFacePartSlot, AutoFaceDeformerRequest.Divisions> divisionOverrides =
                         parseDivisionOverrides(args.get("divisionOverrides"));
                 deformerRequest = new AutoFaceDeformerRequest(partAssignments, divisionOverrides);
                 motionRequest = null;
@@ -229,13 +224,13 @@ public final class McpAutoFaceDomain {
                     throw new IllegalArgumentException("Only expectedState, operation, xIntensities, and yIntensities "
                             + "are allowed for adjust_motion_sliders");
                 }
-                final Map<AutoFaceMotionRegion, Integer> xIntensities =
+                final Map<AutoFace.MotionRegion, Integer> xIntensities =
                         parseRegionIntensities(args.get("xIntensities"), "xIntensities");
-                final Map<AutoFaceMotionRegion, Integer> yIntensities =
+                final Map<AutoFace.MotionRegion, Integer> yIntensities =
                         parseRegionIntensities(args.get("yIntensities"), "yIntensities");
                 deformerRequest = null;
                 motionRequest = null;
-                sliderRequest = new AutoFaceMotionSliderAdjustmentRequest(xIntensities, yIntensities);
+                sliderRequest = new AutoFace.MotionSliderAdjustmentRequest(xIntensities, yIntensities);
             }
 
             return McpExtensionToolSupport.executeStrictApply(
@@ -274,25 +269,25 @@ public final class McpAutoFaceDomain {
         target.put("motionSliders", encodeMotionSliderState(readMotionSliderState(autoFace)));
     }
 
-    private static AutoFaceMotionSliderState readMotionSliderState(final AutoFace autoFace) {
+    private static AutoFace.MotionSliderState readMotionSliderState(final AutoFace autoFace) {
         try {
-            final AutoFaceMotionSliderState state = autoFace.motionSliders();
+            final AutoFace.MotionSliderState state = autoFace.motionSliders();
             if (state != null) {
                 return state;
             }
         } catch (UnsupportedOperationException ignored) {
             // Fall back to inactive snapshot when a minimal test or host lacks slider support.
         }
-        return new AutoFaceMotionSliderState(
+        return new AutoFace.MotionSliderState(
                 false,
-                new AutoFaceMotionSliderRange(
-                        AutoFaceMotionSliderAdjustmentRequest.MIN_INTENSITY,
-                        AutoFaceMotionSliderAdjustmentRequest.MAX_INTENSITY),
+                new AutoFace.MotionSliderRange(
+                        AutoFace.MotionSliderAdjustmentRequest.MIN_INTENSITY,
+                        AutoFace.MotionSliderAdjustmentRequest.MAX_INTENSITY),
                 Map.of(),
                 Map.of());
     }
 
-    private static Map<String, Object> encodeMotionSliderState(final AutoFaceMotionSliderState state) {
+    private static Map<String, Object> encodeMotionSliderState(final AutoFace.MotionSliderState state) {
         final Map<String, Object> range = new LinkedHashMap<>();
         range.put("min", state.range().min());
         range.put("max", state.range().max());
@@ -305,9 +300,9 @@ public final class McpAutoFaceDomain {
         return out;
     }
 
-    private static Map<String, Object> encodeRegionIntensities(final Map<AutoFaceMotionRegion, Integer> intensities) {
+    private static Map<String, Object> encodeRegionIntensities(final Map<AutoFace.MotionRegion, Integer> intensities) {
         final Map<String, Object> out = new LinkedHashMap<>();
-        for (final AutoFaceMotionRegion region : AutoFaceMotionRegion.values()) {
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
             final Integer value = intensities.get(region);
             if (value != null) {
                 out.put(region.name(), value);
@@ -333,7 +328,7 @@ public final class McpAutoFaceDomain {
         return result;
     }
 
-    private static Map<AutoFacePartSlot, AutoFaceDeformerDivisions> parseDivisionOverrides(final Object raw) {
+    private static Map<AutoFacePartSlot, AutoFaceDeformerRequest.Divisions> parseDivisionOverrides(final Object raw) {
         if (raw == null) {
             return Map.of();
         }
@@ -343,7 +338,8 @@ public final class McpAutoFaceDomain {
         if (rawMap.isEmpty()) {
             return Map.of();
         }
-        final EnumMap<AutoFacePartSlot, AutoFaceDeformerDivisions> result = new EnumMap<>(AutoFacePartSlot.class);
+        final EnumMap<AutoFacePartSlot, AutoFaceDeformerRequest.Divisions> result =
+                new EnumMap<>(AutoFacePartSlot.class);
         for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
             final AutoFacePartSlot slot = parseSlot(entry.getKey(), "divisionOverrides");
             final String path = "divisionOverrides." + slot.name();
@@ -360,12 +356,12 @@ public final class McpAutoFaceDomain {
             final int bezierY = requiredExactInt(rawDiv, "bezierY", path);
             final int conversionX = requiredExactInt(rawDiv, "conversionX", path);
             final int conversionY = requiredExactInt(rawDiv, "conversionY", path);
-            result.put(slot, new AutoFaceDeformerDivisions(bezierX, bezierY, conversionX, conversionY));
+            result.put(slot, new AutoFaceDeformerRequest.Divisions(bezierX, bezierY, conversionX, conversionY));
         }
         return result;
     }
 
-    private static Map<AutoFaceMotionRegion, Integer> parseRegionIntensities(final Object raw, final String owner) {
+    private static Map<AutoFace.MotionRegion, Integer> parseRegionIntensities(final Object raw, final String owner) {
         if (raw == null) {
             return Map.of();
         }
@@ -375,9 +371,9 @@ public final class McpAutoFaceDomain {
         if (rawMap.isEmpty()) {
             return Map.of();
         }
-        final EnumMap<AutoFaceMotionRegion, Integer> result = new EnumMap<>(AutoFaceMotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> result = new EnumMap<>(AutoFace.MotionRegion.class);
         for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            final AutoFaceMotionRegion region = parseRegion(entry.getKey(), owner);
+            final AutoFace.MotionRegion region = parseRegion(entry.getKey(), owner);
             final int value = parseExactInt(entry.getValue(), owner + "." + region.name());
             result.put(region, value);
         }
@@ -415,12 +411,12 @@ public final class McpAutoFaceDomain {
         return AutoFacePartSlot.valueOf(name);
     }
 
-    private static AutoFaceMotionRegion parseRegion(final Object key, final String owner) {
+    private static AutoFace.MotionRegion parseRegion(final Object key, final String owner) {
         if (!(key instanceof String name) || !MOTION_REGIONS.contains(name)) {
             throw new IllegalArgumentException(owner + " contains unknown motion region '" + key + "'; expected one of "
                     + String.join(", ", MOTION_REGIONS));
         }
-        return AutoFaceMotionRegion.valueOf(name);
+        return AutoFace.MotionRegion.valueOf(name);
     }
 
     private static Map<String, Object> error(final RuntimeException failure) {
@@ -451,14 +447,26 @@ public final class McpAutoFaceDomain {
 
     private static Map<String, Object> divisionOverridesSchema() {
         final Map<String, Object> divisionObject = object(linked(
-                entry("bezierX", integer(AutoFaceDeformerDivisions.MIN_BEZIER, AutoFaceDeformerDivisions.MAX_BEZIER)),
-                entry("bezierY", integer(AutoFaceDeformerDivisions.MIN_BEZIER, AutoFaceDeformerDivisions.MAX_BEZIER)),
+                entry(
+                        "bezierX",
+                        integer(
+                                AutoFaceDeformerRequest.Divisions.MIN_BEZIER,
+                                AutoFaceDeformerRequest.Divisions.MAX_BEZIER)),
+                entry(
+                        "bezierY",
+                        integer(
+                                AutoFaceDeformerRequest.Divisions.MIN_BEZIER,
+                                AutoFaceDeformerRequest.Divisions.MAX_BEZIER)),
                 entry(
                         "conversionX",
-                        integer(AutoFaceDeformerDivisions.MIN_CONVERSION, AutoFaceDeformerDivisions.MAX_CONVERSION)),
+                        integer(
+                                AutoFaceDeformerRequest.Divisions.MIN_CONVERSION,
+                                AutoFaceDeformerRequest.Divisions.MAX_CONVERSION)),
                 entry(
                         "conversionY",
-                        integer(AutoFaceDeformerDivisions.MIN_CONVERSION, AutoFaceDeformerDivisions.MAX_CONVERSION))));
+                        integer(
+                                AutoFaceDeformerRequest.Divisions.MIN_CONVERSION,
+                                AutoFaceDeformerRequest.Divisions.MAX_CONVERSION))));
         final Map<String, Object> properties = new LinkedHashMap<>();
         for (final String slot : PART_SLOTS) {
             properties.put(slot, divisionObject);
@@ -468,8 +476,8 @@ public final class McpAutoFaceDomain {
 
     private static Map<String, Object> regionIntensityMapSchema() {
         final Map<String, Object> sliderInt = integer(
-                AutoFaceMotionSliderAdjustmentRequest.MIN_INTENSITY,
-                AutoFaceMotionSliderAdjustmentRequest.MAX_INTENSITY);
+                AutoFace.MotionSliderAdjustmentRequest.MIN_INTENSITY,
+                AutoFace.MotionSliderAdjustmentRequest.MAX_INTENSITY);
         final Map<String, Object> properties = new LinkedHashMap<>();
         for (final String region : MOTION_REGIONS) {
             properties.put(region, sliderInt);

@@ -11,14 +11,9 @@ import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.model.AutoFace;
-import dev.turboism.sdk.cubism.model.AutoFaceDeformerDivisions;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionRegion;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderRange;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.json.Json;
@@ -216,9 +211,9 @@ final class McpAutoFaceDomainTest {
         final AtomicLong revision = new AtomicLong(1L);
         final AtomicBoolean sessionActive = new AtomicBoolean(false);
         final AtomicReference<AutoFaceDeformerRequest> lastDeformerReq = new AtomicReference<>();
-        final EnumMap<AutoFaceMotionRegion, Integer> xValues = new EnumMap<>(AutoFaceMotionRegion.class);
-        final EnumMap<AutoFaceMotionRegion, Integer> yValues = new EnumMap<>(AutoFaceMotionRegion.class);
-        for (final AutoFaceMotionRegion region : AutoFaceMotionRegion.values()) {
+        final EnumMap<AutoFace.MotionRegion, Integer> xValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        final EnumMap<AutoFace.MotionRegion, Integer> yValues = new EnumMap<>(AutoFace.MotionRegion.class);
+        for (final AutoFace.MotionRegion region : AutoFace.MotionRegion.values()) {
             xValues.put(region, 10);
             yValues.put(region, 10);
         }
@@ -242,16 +237,17 @@ final class McpAutoFaceDomainTest {
             }
 
             @Override
-            public AutoFaceMotionSliderState motionSliders() {
-                return new AutoFaceMotionSliderState(
+            public AutoFace.MotionSliderState motionSliders() {
+                return new AutoFace.MotionSliderState(
                         sessionActive.get(),
-                        new AutoFaceMotionSliderRange(0, 25),
+                        new AutoFace.MotionSliderRange(0, 25),
                         Map.copyOf(xValues),
                         Map.copyOf(yValues));
             }
 
             @Override
-            public AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
+            public AutoFace.MotionSliderState adjustMotionSliders(
+                    final AutoFace.MotionSliderAdjustmentRequest request) {
                 if (!sessionActive.get()) {
                     throw new IllegalStateException("No active Auto Facial Motion slider session");
                 }
@@ -301,7 +297,7 @@ final class McpAutoFaceDomainTest {
                         Map.of("FACE", Map.of("bezierX", 4, "bezierY", 5, "conversionX", 6, "conversionY", 7)))));
         assertEquals(Boolean.TRUE, defResp.get("ok"));
         assertEquals(
-                new AutoFaceDeformerDivisions(4, 5, 6, 7),
+                new AutoFaceDeformerRequest.Divisions(4, 5, 6, 7),
                 lastDeformerReq.get().divisionOverrides().get(AutoFacePartSlot.FACE));
         final Map<String, Object> state2 = (Map<String, Object>) defResp.get("state");
 

@@ -18,13 +18,9 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFace;
-import dev.turboism.sdk.cubism.model.AutoFaceDeformerDivisions;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionRegion;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
-import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.nio.file.Files;
@@ -385,9 +381,9 @@ final class NativeAutoFaceBridgeTest {
         assertDivisions(state.lastDivisionsMap.get(FakeSlot.LEFT_EYE_BALL), 2, 2, 2, 2);
 
         // 2. With partial divisionOverrides: overridden slots apply custom values, others keep per-part defaults.
-        final Map<AutoFacePartSlot, AutoFaceDeformerDivisions> overrides = Map.of(
-                AutoFacePartSlot.FACE, new AutoFaceDeformerDivisions(4, 5, 6, 7),
-                AutoFacePartSlot.MOUTH, new AutoFaceDeformerDivisions(2, 3, 1, 100));
+        final Map<AutoFacePartSlot, AutoFaceDeformerRequest.Divisions> overrides = Map.of(
+                AutoFacePartSlot.FACE, new AutoFaceDeformerRequest.Divisions(4, 5, 6, 7),
+                AutoFacePartSlot.MOUTH, new AutoFaceDeformerRequest.Divisions(2, 3, 1, 100));
         NativeAutoFaceBridge.generateDeformers(
                 resolver,
                 (id, m) -> {},
@@ -405,27 +401,28 @@ final class NativeAutoFaceBridgeTest {
 
     @Test
     void validationRejectsOutOfRangeDivisionsAndSliderRequests() {
-        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerDivisions(1, 2, 2, 2));
-        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerDivisions(2, 101, 2, 2));
-        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerDivisions(2, 2, 0, 2));
-        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerDivisions(2, 2, 2, 101));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(1, 2, 2, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 101, 2, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 2, 0, 2));
+        assertThrows(IllegalArgumentException.class, () -> new AutoFaceDeformerRequest.Divisions(2, 2, 2, 101));
 
         // Division override for unassigned slot must be rejected
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new AutoFaceDeformerRequest(
                         Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")),
-                        Map.of(AutoFacePartSlot.MOUTH, new AutoFaceDeformerDivisions(2, 2, 3, 2))));
+                        Map.of(AutoFacePartSlot.MOUTH, new AutoFaceDeformerRequest.Divisions(2, 2, 3, 2))));
 
         // Slider adjustment requires at least one entry and values in 0..25
         assertThrows(
-                IllegalArgumentException.class, () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(), Map.of()));
+                IllegalArgumentException.class, () -> new AutoFace.MotionSliderAdjustmentRequest(Map.of(), Map.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(AutoFaceMotionRegion.FACE, -1), Map.of()));
+                () -> new AutoFace.MotionSliderAdjustmentRequest(Map.of(AutoFace.MotionRegion.FACE, -1), Map.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(), Map.of(AutoFaceMotionRegion.NOSE_PLUS, 26)));
+                () -> new AutoFace.MotionSliderAdjustmentRequest(
+                        Map.of(), Map.of(AutoFace.MotionRegion.NOSE_PLUS, 26)));
     }
 
     @Test
@@ -451,12 +448,12 @@ final class NativeAutoFaceBridgeTest {
             final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
 
             // Before generateMotion: sessionActive == false, adjustMotionSliders fails closed
-            final AutoFaceMotionSliderState initial =
+            final AutoFace.MotionSliderState initial =
                     NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model);
             assertFalse(initial.sessionActive());
             assertEquals(0, initial.range().min());
             assertEquals(25, initial.range().max());
-            assertEquals(10, initial.xIntensities().get(AutoFaceMotionRegion.FACE));
+            assertEquals(10, initial.xIntensities().get(AutoFace.MotionRegion.FACE));
             assertThrows(
                     IllegalStateException.class,
                     () -> NativeAutoFaceBridge.adjustMotionSliders(
@@ -466,8 +463,8 @@ final class NativeAutoFaceBridgeTest {
                             "model-1",
                             source,
                             model,
-                            new AutoFaceMotionSliderAdjustmentRequest(
-                                    Map.of(AutoFaceMotionRegion.FACE, 15), Map.of())));
+                            new AutoFace.MotionSliderAdjustmentRequest(
+                                    Map.of(AutoFace.MotionRegion.FACE, 15), Map.of())));
 
             // Run generateMotion -> initializes sliders & evaluators once, activates session
             NativeAutoFaceBridge.generateMotion(
@@ -485,25 +482,25 @@ final class NativeAutoFaceBridgeTest {
             assertEquals(1, state.evaluatorFactoryCreateCount, "ONNX evaluators must be built once");
             assertEquals(1, state.motionApplyCount, "generateMotion must apply initial motion");
 
-            final AutoFaceMotionSliderState active =
+            final AutoFace.MotionSliderState active =
                     NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model);
             assertTrue(active.sessionActive());
-            assertEquals(10, active.xIntensities().get(AutoFaceMotionRegion.FACE));
-            assertEquals(10, active.yIntensities().get(AutoFaceMotionRegion.EYE));
+            assertEquals(10, active.xIntensities().get(AutoFace.MotionRegion.FACE));
+            assertEquals(10, active.yIntensities().get(AutoFace.MotionRegion.EYE));
 
             // Adjust sliders -> must NOT re-run ONNX, must emit native AutoFaceDeformerSliderUndo
-            final AutoFaceMotionSliderState adjusted = NativeAutoFaceBridge.adjustMotionSliders(
+            final AutoFace.MotionSliderState adjusted = NativeAutoFaceBridge.adjustMotionSliders(
                     resolver,
                     (id, m) -> {},
                     runtime,
                     "model-1",
                     source,
                     model,
-                    new AutoFaceMotionSliderAdjustmentRequest(
-                            Map.of(AutoFaceMotionRegion.FACE, 18), Map.of(AutoFaceMotionRegion.EYE, 5)));
+                    new AutoFace.MotionSliderAdjustmentRequest(
+                            Map.of(AutoFace.MotionRegion.FACE, 18), Map.of(AutoFace.MotionRegion.EYE, 5)));
             assertTrue(adjusted.sessionActive());
-            assertEquals(18, adjusted.xIntensities().get(AutoFaceMotionRegion.FACE));
-            assertEquals(5, adjusted.yIntensities().get(AutoFaceMotionRegion.EYE));
+            assertEquals(18, adjusted.xIntensities().get(AutoFace.MotionRegion.FACE));
+            assertEquals(5, adjusted.yIntensities().get(AutoFace.MotionRegion.EYE));
             assertEquals(1, state.evaluatorFactoryCreateCount, "slider adjustment must NOT re-run ONNX inference");
             assertEquals(3, state.motionApplyCount, "each slider adjustment reapplies affected slots");
             assertEquals(2, state.admittedSliderUndos.size(), "must admit one AutoFaceDeformerSliderUndo per slider");
@@ -528,13 +525,13 @@ final class NativeAutoFaceBridgeTest {
                     10,
                     NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
                             .xIntensities()
-                            .get(AutoFaceMotionRegion.FACE));
+                            .get(AutoFace.MotionRegion.FACE));
             faceXUndo.redo();
             assertEquals(
                     18,
                     NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
                             .xIntensities()
-                            .get(AutoFaceMotionRegion.FACE));
+                            .get(AutoFace.MotionRegion.FACE));
         } finally {
             NativeAutoFaceBridge.clearSessions();
             if (previous == null) {

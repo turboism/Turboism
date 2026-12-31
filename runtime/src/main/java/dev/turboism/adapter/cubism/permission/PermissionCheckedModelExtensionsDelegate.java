@@ -116,19 +116,19 @@ final class PermissionCheckedModelExtensionsDelegate {
             }
 
             @Override
-            public dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState motionSliders() {
+            public dev.turboism.sdk.cubism.model.AutoFace.MotionSliderState motionSliders() {
                 facade.requireModelRead("model.autoFace.motionSliders");
                 return autoFace.motionSliders();
             }
 
             @Override
-            public dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState adjustMotionSliders(
-                    final dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest request) {
+            public dev.turboism.sdk.cubism.model.AutoFace.MotionSliderState adjustMotionSliders(
+                    final dev.turboism.sdk.cubism.model.AutoFace.MotionSliderAdjustmentRequest request) {
                 facade.requireModelWrite("model.autoFace.adjustMotionSliders");
-                final dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest checked =
+                final dev.turboism.sdk.cubism.model.AutoFace.MotionSliderAdjustmentRequest checked =
                         java.util.Objects.requireNonNull(request, "request");
                 final java.util.concurrent.atomic.AtomicReference<
-                                dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState>
+                                dev.turboism.sdk.cubism.model.AutoFace.MotionSliderState>
                         updated = new java.util.concurrent.atomic.AtomicReference<>();
                 facade.runSemanticConfirmed(
                         CubismOperation.UPDATE_ANIMATION_SCENE,
