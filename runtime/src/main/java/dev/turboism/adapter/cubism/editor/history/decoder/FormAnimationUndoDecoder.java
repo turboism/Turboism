@@ -54,6 +54,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private record LiveSingleFrameSummary(int matchedCount, String summary) {}
 
+    private record SingleFrameSnapshotSummary(int keyframeCount, List<String> sampledKeys) {}
+
     private record FormScopeSummary(int targets, int keyframes, boolean truncated) {}
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
@@ -105,17 +107,21 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         final Collection<?> selectedGuids = asCollection(safeInvoke(resolver, FRAME_SELECTED_GUIDS, entry));
         final Boolean canRedo = readCanRedo(resolver, entry);
 
+        final SingleFrameSnapshotSummary prevSummary =
+                prevMap == null ? null : summarizeSingleFrameSnapshot(resolver, prevMap);
         final boolean postUncaptured = isSingleFramePostUncaptured(prevMap, postMap, selectedGuids, canRedo);
         if (postUncaptured) {
-            final Optional<String> before = prevMap == null
+            final Optional<String> before = prevSummary == null
                     ? Optional.empty()
-                    : Optional.of(formatSingleFrameSummary(resolver, framePos, isLocal, prevMap));
+                    : Optional.of(formatSingleFrameSummary(framePos, isLocal, prevSummary));
             if (context.mayReadLiveTarget(entry)) {
                 final Optional<LiveSingleFrameSummary> liveAfter =
                         reconstructLiveSingleFrame(resolver, entry, rawPos, rawLocal, framePos, isLocal, selectedGuids);
                 if (liveAfter.isPresent()) {
                     final LiveSingleFrameSummary reconstructed = liveAfter.orElseThrow();
-                    final boolean bothEmpty = prevMap != null && prevMap.isEmpty() && reconstructed.matchedCount() == 0;
+                    final boolean bothEmpty = prevSummary != null
+                            && prevSummary.keyframeCount() == 0
+                            && reconstructed.matchedCount() == 0;
                     final Optional<String> resolvedBefore = bothEmpty ? Optional.empty() : before;
                     final Optional<String> resolvedAfter =
                             bothEmpty ? Optional.empty() : Optional.of(reconstructed.summary());
@@ -132,13 +138,18 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return NativeHistoryDecodeResult.decoded(postStateUnavailable(boundedLabel, target, "frame", before));
         }
 
-        final boolean bothEmpty = prevMap != null && postMap != null && prevMap.isEmpty() && postMap.isEmpty();
-        final Optional<String> before = prevMap == null || bothEmpty
+        final SingleFrameSnapshotSummary postSummary =
+                postMap == null ? null : summarizeSingleFrameSnapshot(resolver, postMap);
+        final boolean bothEmpty = prevSummary != null
+                && postSummary != null
+                && prevSummary.keyframeCount() == 0
+                && postSummary.keyframeCount() == 0;
+        final Optional<String> before = prevSummary == null || bothEmpty
                 ? Optional.empty()
-                : Optional.of(formatSingleFrameSummary(resolver, framePos, isLocal, prevMap));
-        final Optional<String> after = postMap == null || bothEmpty
+                : Optional.of(formatSingleFrameSummary(framePos, isLocal, prevSummary));
+        final Optional<String> after = postSummary == null || bothEmpty
                 ? Optional.empty()
-                : Optional.of(formatSingleFrameSummary(resolver, framePos, isLocal, postMap));
+                : Optional.of(formatSingleFrameSummary(framePos, isLocal, postSummary));
 
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 boundedLabel,
@@ -409,11 +420,10 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String formatSingleFrameSummary(
-            final VerifiedMemberResolver resolver,
             final Optional<String> framePos,
             final Optional<Boolean> isLocal,
-            final Map<?, ?> snapshot) {
-        return formatSingleFrameCounts(framePos, isLocal, snapshot.size(), sampleKeys(resolver, snapshot));
+            final SingleFrameSnapshotSummary summary) {
+        return formatSingleFrameCounts(framePos, isLocal, summary.keyframeCount(), summary.sampledKeys());
     }
 
     private static String formatSingleFrameCounts(
@@ -473,23 +483,31 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         return (first == null ? 0 : first.size()) + (second == null ? 0 : second.size());
     }
 
-    private static List<String> sampleKeys(final VerifiedMemberResolver resolver, final Map<?, ?> map) {
-        if (map.isEmpty()) {
-            return List.of();
+    private static SingleFrameSnapshotSummary summarizeSingleFrameSnapshot(
+            final VerifiedMemberResolver resolver, final Map<?, ?> snapshot) {
+        if (snapshot.isEmpty()) {
+            return new SingleFrameSnapshotSummary(0, List.of());
         }
-        final List<String> keys = new ArrayList<>(Math.min(map.size(), MAX_KEY_SAMPLE));
-        int inspected = 0;
-        for (final Object key : map.keySet()) {
-            if (keys.size() >= MAX_KEY_SAMPLE || inspected >= MAX_MAP_SCAN) {
+        final List<String> keys = new ArrayList<>(Math.min(snapshot.size(), MAX_KEY_SAMPLE));
+        int keyframeCount = 0;
+        int scanned = 0;
+        for (final Map.Entry<?, ?> entry : snapshot.entrySet()) {
+            if (scanned >= MAX_MAP_SCAN) {
                 break;
             }
-            inspected++;
-            final String resolved = resolveKeyString(resolver, key);
-            if (!resolved.isEmpty()) {
-                keys.add(resolved);
+            scanned++;
+            if (entry.getValue() == null) {
+                continue;
+            }
+            keyframeCount++;
+            if (keys.size() < MAX_KEY_SAMPLE) {
+                final String resolved = resolveKeyString(resolver, entry.getKey());
+                if (!resolved.isEmpty()) {
+                    keys.add(resolved);
+                }
             }
         }
-        return keys;
+        return new SingleFrameSnapshotSummary(keyframeCount, keys);
     }
 
     private static String resolveKeyString(final VerifiedMemberResolver resolver, final Object key) {

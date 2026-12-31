@@ -4521,6 +4521,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     "asyncioNetworkAttrs",
                     "sysDynamicAttrs",
                     "operatorDynamicAttrs",
+                    "sensitiveFrameAttrs",
                 ):
                     missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                     del missing_key_doc["rules"][required_rule_key]
@@ -9432,6 +9433,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 ("filesystemModules", "lzma", ("_lzma",)),
                 ("filesystemModules", "dbm", ("_dbm", "_gdbm")),
                 ("filesystemModules", "sqlite3", ("_sqlite3",)),
+                ("filesystemModules", "xml.etree.ElementTree.parse", ("_elementtree.parse",)),
                 ("dynamicModules", "pickle", ("_pickle",)),
                 (
                     "dynamicModules",
@@ -9439,6 +9441,7 @@ class ClosableSdkObjectTest(unittest.TestCase):
                     ("_imp", "_frozen_importlib", "_frozen_importlib_external", "zipimport"),
                 ),
                 ("dynamicModules", "operator.attrgetter", ("_operator.attrgetter",)),
+                ("dynamicModules", "operator.methodcaller", ("_operator.methodcaller",)),
                 ("sensitiveWildcardExtraModules", "operator", ("_operator",)),
                 ("partialSensitiveModules", "operator", ("_operator",)),
             )
@@ -9461,6 +9464,204 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 "def compute(x: float) -> str:\n"
                 "    val = _operator.add(math.floor(x), 1)\n"
                 "    return json.dumps({'ok': bool(re.match(r'^\\d+$', str(val)))})\n"
+            )
+            benign_issues, benign_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": benign_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertEqual(benign_issues, [])
+            self.assertEqual(benign_report["findings"], [])
+            self.assertEqual(benign_report["undeclaredCapabilities"], [])
+            self.assertEqual(benign_report["riskLevel"], "low")
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_ast_audit_catches_frame_attrs_asyncio_loop_and_stdlib_io_bypasses(
+        self,
+    ) -> None:
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_frame_bypasses", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            manifest = {
+                "format": "turboism.plugin.meta",
+                "schemaVersion": 3,
+                "id": "dev.example.frame-audit",
+                "name": "Frame Audit Test",
+                "version": "1.0.0",
+                "language": "python",
+                "entry": "main:register",
+                "permissions": [],
+            }
+            bypass_cases: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+                (
+                    "exception_traceback_tb_frame",
+                    "def run(e):\n    return e.__traceback__.tb_frame\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "generator_gi_frame_f_builtins",
+                    "def run(gen):\n    return gen.gi_frame.f_builtins\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "sys_getframe",
+                    "import sys\ndef run():\n    return sys._getframe(0)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "inspect_currentframe",
+                    "import inspect\ndef run():\n    return inspect.currentframe()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "gc_get_objects",
+                    "import gc\ndef run():\n    return gc.get_objects()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "types_function_type",
+                    "import types\ndef run(c, g):\n    return types.FunctionType(c, g)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "operator_methodcaller",
+                    "import operator\ndef run(x):\n    return operator.methodcaller('pop')(x)\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "asyncio_loop_subprocess_exec",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.subprocess_exec(asyncio.SubprocessProtocol, 'echo')\n",
+                    "process_execution",
+                    ("turboism.process.run",),
+                ),
+                (
+                    "asyncio_loop_subprocess_shell",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.subprocess_shell(asyncio.SubprocessProtocol, 'echo hi')\n",
+                    "process_execution",
+                    ("turboism.process.run",),
+                ),
+                (
+                    "asyncio_loop_create_server",
+                    "import asyncio\nasync def run():\n    loop = asyncio.get_running_loop()\n    return await loop.create_server(asyncio.Protocol, '127.0.0.1', 0)\n",
+                    "network_io",
+                    ("turboism.network.fetch",),
+                ),
+                (
+                    "glob_glob",
+                    "import glob\ndef run():\n    return glob.glob('*.py')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "configparser_read",
+                    "import configparser\ndef run():\n    cp = configparser.ConfigParser()\n    return cp.read('app.ini')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "logging_file_handler",
+                    "import logging\ndef run():\n    return logging.FileHandler('out.log')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "logging_handlers_http_handler",
+                    "import logging.handlers\ndef run():\n    return logging.handlers.HTTPHandler('example.com', '/log')\n",
+                    "network_io",
+                    ("turboism.network.fetch",),
+                ),
+                (
+                    "elementtree_parse",
+                    "import xml.etree.ElementTree as ET\ndef run():\n    return ET.parse('data.xml')\n",
+                    "filesystem_io",
+                    ("turboism.file.read", "turboism.file.write"),
+                ),
+                (
+                    "builtin_breakpoint",
+                    "def run():\n    breakpoint()\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+                (
+                    "getattr_frame_attr",
+                    "def run(gen):\n    return getattr(gen, 'gi_frame')\n",
+                    "dynamic_loading_or_reflection",
+                    ("turboism.host.unsafe",),
+                ),
+            )
+            for label, src, expected_cat, expected_perms in bypass_cases:
+                with self.subTest(case=label):
+                    issues, report = cli._audit_python_sources(
+                        manifest,
+                        {"main.py": src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertGreater(len(issues), 0, f"{label} should produce preflight issues")
+                    self.assertGreater(
+                        len(report["findings"]), 0, f"{label} should produce findings"
+                    )
+                    self.assertIn(expected_cat, report["undeclaredCapabilities"])
+                    matching = [f for f in report["findings"] if f["category"] == expected_cat]
+                    self.assertGreater(
+                        len(matching),
+                        0,
+                        f"{label}: expected category {expected_cat}, got {report['findings']}",
+                    )
+                    self.assertTrue(
+                        all(not f["declaredPermissionMatched"] for f in matching),
+                        f"{label}: expected undeclared findings when no permissions declared",
+                    )
+
+                    # Declaring the exact required permissions must satisfy the finding.
+                    declared_manifest = {**manifest, "permissions": list(expected_perms)}
+                    declared_issues, declared_report = cli._audit_python_sources(
+                        declared_manifest,
+                        {"main.py": src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertEqual(
+                        declared_issues,
+                        [],
+                        f"{label}: expected 0 issues with permissions {expected_perms}, got {declared_issues}",
+                    )
+                    self.assertEqual(declared_report["undeclaredCapabilities"], [])
+                    declared_matching = [
+                        f for f in declared_report["findings"] if f["category"] == expected_cat
+                    ]
+                    self.assertGreater(len(declared_matching), 0)
+                    self.assertTrue(
+                        all(f["declaredPermissionMatched"] for f in declared_matching),
+                        f"{label}: expected findings matched with {expected_perms}",
+                    )
+
+            # Top-level logging / xml.etree.ElementTree must not be broadly flagged.
+            rules = cli._PYTHON_AST_RULES["rules"]
+            self.assertNotIn("logging", rules["filesystemModules"])
+            self.assertNotIn("logging", rules["networkModules"])
+            self.assertNotIn("xml.etree.ElementTree", rules["filesystemModules"])
+            self.assertNotIn("xml.etree.ElementTree", rules["networkModules"])
+
+            benign_src = (
+                "import logging\n"
+                "import operator\n"
+                "import xml.etree.ElementTree as ET\n"
+                "logger = logging.getLogger(__name__)\n"
+                "def handle(payload: str) -> int:\n"
+                "    logger.info('handling payload')\n"
+                "    root = ET.fromstring(payload)\n"
+                "    return operator.add(len(list(root)), 1)\n"
             )
             benign_issues, benign_report = cli._audit_python_sources(
                 manifest,

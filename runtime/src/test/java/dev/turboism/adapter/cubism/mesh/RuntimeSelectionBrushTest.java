@@ -501,6 +501,104 @@ class RuntimeSelectionBrushTest {
                 "a tool that does not declare a gesture policy must keep the framework default");
     }
 
+    @Test
+    void singleStrokeWithMultipleDragsProjectsOnceAndClearsSnapshotOnEnd() {
+        RecordingHost host = new RecordingHost(List.of(new Point2(10, 10), new Point2(50, 10), new Point2(90, 10)));
+        host.useFlatStrokeCache = true;
+        RuntimeSelectionBrush brush = new RuntimeSelectionBrush(host);
+        brush.install();
+        try {
+            JComponent overlay = brush.overlayForTests();
+            overlay.dispatchEvent(
+                    mouse(overlay, MouseEvent.MOUSE_PRESSED, 10, 10, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK));
+            overlay.dispatchEvent(mouse(
+                    overlay, MouseEvent.MOUSE_DRAGGED, 40, 10, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK));
+            overlay.dispatchEvent(mouse(
+                    overlay, MouseEvent.MOUSE_DRAGGED, 70, 10, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK));
+            overlay.dispatchEvent(mouse(
+                    overlay, MouseEvent.MOUSE_DRAGGED, 90, 10, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK));
+            overlay.dispatchEvent(mouse(overlay, MouseEvent.MOUSE_RELEASED, 90, 10, MouseEvent.BUTTON1, 0));
+
+            assertEquals(1, host.beginStrokes.get(), "beginStroke should run once per stroke");
+            assertEquals(1, host.projectionCount.get(), "projection should run once per stroke across multiple drags");
+            assertEquals(1, host.endStrokes.get(), "endStroke should clear snapshot on release");
+            assertNull(host.cachedFlatVertices, "stroke snapshot must be cleared after release");
+            assertEquals(List.of(new Commit(List.of(0, 1, 2), SelectionMode.ADD)), host.commits);
+        } finally {
+            brush.close();
+        }
+    }
+
+    @Test
+    void midStrokeLeaseInvalidationCancelsStrokeAndClearsSnapshotWithoutCommit() {
+        RecordingHost host = new RecordingHost(List.of(new Point2(10, 10), new Point2(50, 10)));
+        host.useFlatStrokeCache = true;
+        RuntimeSelectionBrush brush = new RuntimeSelectionBrush(host);
+        brush.install();
+        try {
+            JComponent overlay = brush.overlayForTests();
+            overlay.dispatchEvent(
+                    mouse(overlay, MouseEvent.MOUSE_PRESSED, 10, 10, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK));
+            assertEquals(1, host.projectionCount.get());
+            host.current = false;
+            overlay.dispatchEvent(mouse(
+                    overlay, MouseEvent.MOUSE_DRAGGED, 50, 10, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK));
+            assertFalse(brush.previewVisibleForTests(), "stale lease mid-stroke must clear preview");
+            assertNull(host.cachedFlatVertices, "stale lease mid-stroke must discard projection snapshot");
+            assertEquals(1, host.endStrokes.get(), "stale lease mid-stroke must invoke endStroke");
+            overlay.dispatchEvent(mouse(overlay, MouseEvent.MOUSE_RELEASED, 50, 10, MouseEvent.BUTTON1, 0));
+            assertTrue(host.commits.isEmpty(), "stale lease must never commit partial hits");
+        } finally {
+            brush.close();
+        }
+    }
+
+    @Test
+    void resizeMouseEnteredAndPressInvalidateNativeControlCacheAndForwardDynamicButtonClick() {
+        RecordingHost host = new RecordingHost(List.of(new Point2(275, 20)));
+        host.view.setSize(320, 200);
+        host.nativeControlBounds = new java.awt.Rectangle(250, 8, 50, 30);
+        AtomicInteger forwardedPresses = new AtomicInteger();
+        host.view.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                forwardedPresses.incrementAndGet();
+            }
+        });
+        RuntimeSelectionBrush brush = new RuntimeSelectionBrush(host);
+        brush.install();
+        try {
+            JComponent overlay = brush.overlayForTests();
+            int afterInstall = host.controlInvalidations.get();
+
+            host.view.setSize(640, 480);
+            host.view.dispatchEvent(
+                    new java.awt.event.ComponentEvent(host.view, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+            assertTrue(
+                    host.controlInvalidations.get() > afterInstall,
+                    "component resize must invalidate native control bounds cache");
+
+            int afterResize = host.controlInvalidations.get();
+            overlay.dispatchEvent(mouse(overlay, MouseEvent.MOUSE_ENTERED, 20, 20, MouseEvent.NOBUTTON, 0));
+            assertTrue(
+                    host.controlInvalidations.get() > afterResize,
+                    "mouseEntered must invalidate native control bounds cache");
+
+            // Simulate a button that became enabled at (275, 20) right before mousePressed
+            int beforePress = host.controlInvalidations.get();
+            overlay.dispatchEvent(mouse(
+                    overlay, MouseEvent.MOUSE_PRESSED, 275, 20, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK));
+            assertTrue(
+                    host.controlInvalidations.get() > beforePress,
+                    "mousePressed must refresh native control bounds before starting a stroke");
+            assertEquals(1, forwardedPresses.get(), "click on native control must be forwarded to host");
+            assertFalse(brush.previewVisibleForTests(), "forwarded native control click must not start brush preview");
+            assertTrue(host.commits.isEmpty());
+        } finally {
+            brush.close();
+        }
+    }
+
     private void stroke(JComponent overlay, int pressX, int modifiers) {
         overlay.dispatchEvent(mouse(
                 overlay,
@@ -592,9 +690,14 @@ class RuntimeSelectionBrushTest {
         final JPanel view = new JPanel(null);
         final List<Commit> commits = new ArrayList<>();
         final AtomicInteger deactivations = new AtomicInteger();
+        final AtomicInteger beginStrokes = new AtomicInteger();
         final AtomicInteger endStrokes = new AtomicInteger();
+        final AtomicInteger projectionCount = new AtomicInteger();
+        final AtomicInteger controlInvalidations = new AtomicInteger();
         MeshTool tool = legacyTool();
         List<Point2> vertices;
+        boolean useFlatStrokeCache;
+        float[] cachedFlatVertices;
         RuntimeException failure;
         RuntimeException controlFailure;
         java.awt.Rectangle nativeControlBounds;
@@ -616,8 +719,36 @@ class RuntimeSelectionBrushTest {
         }
 
         @Override
+        public void invalidateNativeControls() {
+            controlInvalidations.incrementAndGet();
+        }
+
+        @Override
+        public void beginStroke() {
+            beginStrokes.incrementAndGet();
+            if (useFlatStrokeCache) {
+                if (failure != null) throw failure;
+                projectionCount.incrementAndGet();
+                float[] flat = new float[vertices.size() * 2];
+                for (int i = 0; i < vertices.size(); i++) {
+                    flat[i * 2] = vertices.get(i).x();
+                    flat[i * 2 + 1] = vertices.get(i).y();
+                }
+                cachedFlatVertices = flat;
+            }
+        }
+
+        @Override
+        public float[] projectedVerticesFlat() {
+            if (!useFlatStrokeCache) return null;
+            if (failure != null) throw failure;
+            return cachedFlatVertices;
+        }
+
+        @Override
         public List<Point2> projectedVertices() {
             if (failure != null) throw failure;
+            projectionCount.incrementAndGet();
             return vertices;
         }
 
@@ -633,6 +764,7 @@ class RuntimeSelectionBrushTest {
 
         @Override
         public void endStroke() {
+            cachedFlatVertices = null;
             endStrokes.incrementAndGet();
         }
 

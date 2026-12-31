@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,6 +55,30 @@ class NativeMeshControlsTest {
         assertThrows(NullPointerException.class, () -> fixture.contains(275, 20));
         fixture.scene.root.entities = null;
         assertThrows(IllegalStateException.class, () -> fixture.contains(275, 20));
+    }
+
+    @Test
+    void capturedBoundsSnapshotReusesTraversalAndChecksLiveEnabledStateOnHit() {
+        final Fixture fixture = new Fixture();
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(fixture.resolver)) {
+            final NativeMeshControls.BoundsSnapshot snapshot = NativeMeshControls.capture(handles, fixture.view);
+            assertEquals(1, fixture.scene.root.traversals);
+            assertEquals(1, snapshot.size());
+            assertTrue(snapshot.contains(handles, 275, 20));
+            assertTrue(snapshot.contains(handles, 248, 20), "native default padding must be preserved");
+            assertFalse(snapshot.contains(handles, 240, 20));
+            assertEquals(1, fixture.scene.root.traversals, "snapshot queries must not re-traverse the scene graph");
+
+            fixture.button.enabled = false;
+            assertFalse(snapshot.contains(handles, 275, 20), "disabled button must not block brush input");
+
+            fixture.button.enabled = true;
+            fixture.button.bounds = new Bounds(10, 150, 60, 180);
+            final NativeMeshControls.BoundsSnapshot refreshed = NativeMeshControls.capture(handles, fixture.view);
+            assertEquals(2, fixture.scene.root.traversals);
+            assertFalse(refreshed.contains(handles, 275, 20));
+            assertTrue(refreshed.contains(handles, 35, 165));
+        }
     }
 
     private static final class Fixture {
@@ -135,12 +160,14 @@ class NativeMeshControlsTest {
 
     public static final class Root {
         Iterable<?> entities;
+        int traversals;
 
         Root(final Iterable<?> entities) {
             this.entities = entities;
         }
 
         public Iterable<?> all() {
+            traversals++;
             return entities;
         }
     }

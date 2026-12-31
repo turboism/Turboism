@@ -2,7 +2,7 @@ package dev.turboism.plugin.mcp.domain.animation;
 
 import static dev.turboism.plugin.mcp.domain.animation.McpAnimationExportDomain.*;
 
-import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;

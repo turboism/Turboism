@@ -1100,6 +1100,30 @@
     "cubism.doc.modeling.ui.template.a": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/a"
     },
+    "cubism.doc.modeling.ui.template.legacyApplyEngine": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/y",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.template.legacyModel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/c",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.template.legacyModelCompanion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/c$a",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
+    "cubism.doc.modeling.ui.template.legacySession": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/j",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
     "cubism.doc.modeling.ui.template.chooser.H": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/chooser/H",
       "overrides": {

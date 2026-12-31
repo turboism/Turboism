@@ -16650,6 +16650,18 @@
         "versions": "5.0.00-5.3.05",
         "template": 0
       }
+    ],
+    "cubism.editor-model.attr-f.set-value-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.mutable-sequence.simplify-curve": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
     ]
   },
   "envelopes": [
