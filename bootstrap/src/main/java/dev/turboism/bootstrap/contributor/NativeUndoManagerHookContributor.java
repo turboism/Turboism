@@ -54,7 +54,7 @@ public final class NativeUndoManagerHookContributor implements HookContributor {
         VerifiedNativeUndoManagerHookInstaller installer = null;
         try {
             installer = VerifiedNativeUndoManagerHookInstaller.fromVerifiedResolver(
-                    environment.instrumentation(), runtime.editorModelResolver(), host.classLoader());
+                    environment.instrumentation(), runtime.editorModelResolver(), host.classLoader(), host.artifact());
             installer.install(NativeUndoManagerBridge.vetoIngress(), NativeUndoManagerBridge.observeIngress());
             final VerifiedNativeUndoManagerHookInstaller installed = installer;
             WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
