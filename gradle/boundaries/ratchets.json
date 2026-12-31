@@ -45,7 +45,7 @@
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization",
     "scope": "directOnly",
-    "maxFiles": 38,
+    "maxFiles": 36,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "bootstrapRoot",
@@ -608,7 +608,6 @@
         "cubism/mirror/MirrorPoseAndParamSupport.java": 1035,
         "cubism/mirror/NativeMirrorSyncEngine.java": 1487,
         "cubism/optimization/EdgeCleanFastOp.java": 1480,
-        "cubism/optimization/FastPngEncoder.java": 1388,
         "cubism/optimization/RuntimeExportScope.java": 1023,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
         "cubism/optimization/animation/AnimationMethodEmitters.java": 1139,

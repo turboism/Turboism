@@ -693,6 +693,39 @@ class RuntimePreviewFrameServiceTest {
         }
     }
 
+    @Test
+    void encodePreviewFramePngUsesFastPathAndFallsBackForUnsupportedTypes() throws Exception {
+        final BufferedImage argb = new BufferedImage(8, 6, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < 8; x++) {
+                argb.setRGB(x, y, ((0x30 * (y + 1)) << 24) | (x * 25 << 16) | (y * 35 << 8) | 0xA5);
+            }
+        }
+        final byte[] previewBytes = RuntimePreviewSurfaceRegistry.encodePreviewFramePng(argb);
+        final byte[] fastBytes = dev.turboism.core.io.png.FastPngEncoder.encodeLosslessIfSupported(argb);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                fastBytes, previewBytes, "supported preview frames should encode via FastPngEncoder");
+
+        // Unsupported image type (TYPE_BYTE_GRAY) must fall back to ImageIO without losing pixels.
+        final BufferedImage gray = new BufferedImage(6, 5, BufferedImage.TYPE_BYTE_GRAY);
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 6; x++) {
+                final int v = (x * 30 + y * 20) & 0xFF;
+                gray.setRGB(x, y, (0xFF << 24) | (v << 16) | (v << 8) | v);
+            }
+        }
+        final byte[] fallbackBytes = RuntimePreviewSurfaceRegistry.encodePreviewFramePng(gray);
+        final BufferedImage decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(fallbackBytes));
+        assertNotNull(decoded);
+        assertEquals(6, decoded.getWidth());
+        assertEquals(5, decoded.getHeight());
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 6; x++) {
+                assertEquals(gray.getRGB(x, y), decoded.getRGB(x, y));
+            }
+        }
+    }
+
     /** The JOGL view wrapper; the registry stops at class resolution, which has no GL profile. */
     static final class View {
         public Object getRaw_glJPanel() {
