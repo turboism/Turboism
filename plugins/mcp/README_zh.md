@@ -196,8 +196,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.atlas.result` | 不访问宿主读取保留的图集任务结果。 |
 | `turboism.atlas.cancel` | 请求在原生准入前取消。 |
 | `turboism.atlas.window` | 检查实时纹理图集编辑器会话摘要、列出原生与第三方打包算法并选择活动自动布局算法。 |
-| `turboism.export.moc.plan` | 检查导出设置与源元数据（Cubism 5.0.00–5.3.05，支持可选 `settings.targetFormat`、`includePhysics`、`includeUserData`、`includeHitAreas`、`includePose`/`poseGroups`、`expressions` 与 `settings.includeArtMeshDisplayInfo`），并签发会话内不可变计划；不导出、不消费授权。 |
-| `turboism.export.moc.execute` | 启动官方 MOC/Core 校验、PNG 与规范化原生 `model3.json`（含可选 `.cdi3.json`、`.physics3.json`、`.userdata3.json`、`.pose3.json`、`expressions/*.exp3.json` 与 `HitAreas`）ZIP 编码及授权原子落盘。 |
+| `turboism.export.moc.plan` | 检查导出设置与源元数据（Cubism 5.0.00–5.3.05，支持可选 `settings.targetFormat`、`settings.exportType`（`SDK`/`NIZIMA`）、`settings.nizimaModelName`、`settings.nizimaPreviewTextureScale`、`includePhysics`、`includeUserData`、`includeHitAreas`、`includePose`/`poseGroups`、`expressions` 与 `settings.includeArtMeshDisplayInfo`），在 `NIZIMA` 模式下校验已保存 `.cmo3` 可用性与统一双分辨率像素预算，并签发会话内不可变计划；不导出、不消费授权。 |
+| `turboism.export.moc.execute` | 启动官方 MOC/Core 校验、ZIP 编码——默认 `SDK` 单包模式（`MOC_STATIC_PACKAGE`：PNG 与规范化原生 `model3.json`，含可选 `.cdi3.json`、`.physics3.json`、`.userdata3.json`、`.pose3.json`、`expressions/*.exp3.json` 与 `HitAreas`）或 `NIZIMA` 双分辨率三包模式（`MOC_NIZIMA_PACKAGE`：`export.zip`、`preview.zip`、`original.zip`、`export-fidelity-report.json` 与 `export-manifest.json`）——及授权原子落盘。 |
 | `turboism.export.moc.result` | 零宿主访问核对保留的导出/文件结果与资产哈希。 |
 | `turboism.export.moc.cancel` | 请求在文件写入准入前取消。 |
 | `turboism.history.read` | 读取不可变的原生撤销历史快照。 |
@@ -984,7 +984,7 @@ rows 保留 source/form/parameter GUID、完整 axes/cells、共享引用、轴�
 
 ## 授权 MOC 导出包
 
-`turboism.export.moc.plan` 接收 `documentId`/`modelId`、`operationId`、同会话 `WRITE` `grantId`（过滤器 `["zip"]`）、显式 `writePolicy=REPLACE_AUTHORIZED_FILE`、原生导出设置与预算，返回可原样提交 `turboism.export.moc.execute` 的不可变计划；不导出、不消费授权。`turboism.export.moc.execute` 在 Cubism 5.0.00–5.3.05 中执行官方 MOC/Core 校验、PNG 与规范化原生 `model3.json` ZIP 编码及授权原子落盘，并通过 `turboism.export.moc.result` 与 `turboism.export.moc.cancel` 管理。
+`turboism.export.moc.plan` 接收 `documentId`/`modelId`、`operationId`、同会话 `WRITE` `grantId`（过滤器 `["zip"]`）、显式 `writePolicy=REPLACE_AUTHORIZED_FILE`、原生导出设置（含可选 `settings.targetFormat`、`settings.textureScale`、`settings.exportType`（默认 `SDK` 或 `NIZIMA`）、`settings.nizimaModelName`（默认 `model`）与 `settings.nizimaPreviewTextureScale`）以及预算；在 `NIZIMA` 模式下校验已保存 `.cmo3` 可用性与统一双分辨率像素预算，并返回可原样提交 `turboism.export.moc.execute` 的不可变计划（不导出、不消费授权）。`turboism.export.moc.execute` 在 Cubism 5.0.00–5.3.05 中执行官方 MOC/Core 校验、ZIP 编码及授权原子落盘，并通过 `turboism.export.moc.result` 与 `turboism.export.moc.cancel` 管理：默认 `SDK` 单包模式保持不变（`export-manifest.json` 格式为 `MOC_STATIC_PACKAGE`，包含 `model.moc3`、`textures/texture_NN.png`、规范化原生 `model.model3.json`、可选附属文件、`export-fidelity-report.json` 与 `export-manifest.json`）；当 `settings.exportType` 为 `NIZIMA` 时，使用 `settings.nizimaModelName`（默认 `model`）生成确定性三包压缩包（`export-manifest.json` 格式为 `MOC_NIZIMA_PACKAGE`），包含 `export.zip`（主 `textureScale`）、`preview.zip`（`settings.nizimaPreviewTextureScale`）、`original.zip`（已保存 `.cmo3`）、`export-fidelity-report.json` 与 `export-manifest.json`。
 
 ### 参数结构读取
 
