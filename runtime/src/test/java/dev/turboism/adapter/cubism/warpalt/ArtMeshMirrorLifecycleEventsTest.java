@@ -12,7 +12,7 @@ import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
-import dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;

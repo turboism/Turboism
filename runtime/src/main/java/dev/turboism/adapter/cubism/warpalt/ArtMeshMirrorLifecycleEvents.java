@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;

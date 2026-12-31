@@ -153,15 +153,15 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `UPDATE_RELATION`, `SELECT_TARGETS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.mirror-relation.intercept`.
-- `sdk.cubism.event.modeling.DeformBrushLifecycleEvent` — deform brush writes
+- `sdk.cubism.modeling.DeformBrushLifecycleEvent` — deform brush writes
   (`UPDATE_SETTINGS`, `SET_SHAPE`, `SET_ROTATION`); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
   state requires `turboism.cubism.deform-brush.intercept`.
-- `sdk.cubism.event.modeling.ModelingGuideLifecycleEvent` — modeling guide writes
+- `sdk.cubism.modeling.ModelingGuideLifecycleEvent` — modeling guide writes
   (`SET_ANGLE`, `RESET_ANGLES`, `SET_DIRECTION_CONSTRAINT`); the observation
   phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires `turboism.cubism.modeling-guide.intercept`.
-- `sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent` — ArtMesh symmetry mirror
+- `sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent` — ArtMesh symmetry mirror
   writes (`SET_ENABLED`, `RESET_AXIS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.art-mesh-mirror.intercept`.

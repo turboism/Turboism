@@ -1,78 +1,81 @@
-package dev.turboism.sdk.cubism.event.modeling;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Typed lifecycle states of one ArtMesh mirror write operation.
+ * Typed lifecycle states of one Deform Brush write operation.
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before {@code ArtMeshMirrorService} enables/disables ArtMesh mirroring or resets the mirror
- * axis, so a subscriber holding {@code turboism.cubism.art-mesh-mirror.intercept} may call
- * {@link BeforeVeto#cancel(String)} to reject the write before any host mirror state change
- * occurs. {@link Before} is published synchronously once admitted, while {@link On} and
- * {@link After} are asynchronous observations. Only {@code BeforeVeto} can veto.</p>
+ * before {@code DeformBrushService} updates brush settings, changes the brush shape, or updates
+ * the brush rotation, so a subscriber holding {@code turboism.cubism.deform-brush.intercept} may
+ * call {@link BeforeVeto#cancel(String)} to reject the write before any host brush mutation occurs.
+ * {@link Before} is published synchronously once admitted, while {@link On} and {@link After} are
+ * asynchronous observations. Only {@code BeforeVeto} can veto.</p>
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
-public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
-        permits ArtMeshMirrorLifecycleEvent.Before,
-                ArtMeshMirrorLifecycleEvent.BeforeVeto,
-                ArtMeshMirrorLifecycleEvent.On,
-                ArtMeshMirrorLifecycleEvent.After {
+public sealed interface DeformBrushLifecycleEvent extends TurboismEvent
+        permits DeformBrushLifecycleEvent.Before,
+                DeformBrushLifecycleEvent.BeforeVeto,
+                DeformBrushLifecycleEvent.On,
+                DeformBrushLifecycleEvent.After {
 
     /**
-     * Returns the ArtMesh mirror write operation this state describes.
+     * Returns the deform brush write operation this state describes.
      *
      * @return the operation
      */
     Operation operation();
 
     /**
-     * Returns the target enabled state when enabling or disabling ArtMesh mirroring.
+     * Returns the target deform brush kind for this operation.
      *
-     * @return the target enabled state, empty when not applicable
+     * @return the deform brush kind
      */
-    Optional<Boolean> targetEnabled();
+    DeformBrushKind kind();
 
     /**
-     * Returns an optional human-readable detail describing the operation context.
+     * Returns an optional human-readable detail describing the brush update context.
      *
      * @return the operation detail, empty when not applicable
      */
     Optional<String> detail();
 
-    /** The ArtMesh mirror write operation identity. */
+    /** The deform brush write operation identity. */
     enum Operation {
-        /** Enabling or disabling ArtMesh symmetry mirroring. */
-        SET_ENABLED,
-        /** Resetting the ArtMesh symmetry mirror axis. */
-        RESET_AXIS
+        /** Applying a general settings update to a deform brush. */
+        UPDATE_SETTINGS,
+        /** Setting the brush shape of a deform brush. */
+        SET_SHAPE,
+        /** Setting the rotation angle (in degrees) of a deform brush. */
+        SET_ROTATION
     }
 
     /**
-     * State published synchronously when an admitted ArtMesh mirror write operation starts.
+     * State published synchronously when an admitted deform brush write operation starts.
      *
      * @param operation the operation that is starting
-     * @param targetEnabled optional target enabled state
+     * @param kind target deform brush kind
      * @param detail optional operation detail
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
-    record Before(Operation operation, Optional<Boolean> targetEnabled, Optional<String> detail)
-            implements ArtMeshMirrorLifecycleEvent {
+    record Before(Operation operation, DeformBrushKind kind, Optional<String> detail)
+            implements DeformBrushLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
          *
          * @param operation the operation
-         * @param targetEnabled optional target enabled state
+         * @param kind target deform brush kind
          * @param detail optional operation detail
          */
         public Before {
             operation = Objects.requireNonNull(operation, "operation");
-            targetEnabled = Objects.requireNonNull(targetEnabled, "targetEnabled");
+            kind = Objects.requireNonNull(kind, "kind");
             detail = requireNonBlankOptional(detail, "detail");
         }
     }
@@ -80,16 +83,16 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
     /**
      * Synchronous pre-operation veto state.
      *
-     * <p>A subscriber granted {@code turboism.cubism.art-mesh-mirror.intercept} may call
-     * {@link #cancel(String)} inside the callback scope to reject the ArtMesh mirror write before
-     * any host mirror state change begins. When vetoed, no {@link Before}, {@link On}, or
-     * {@link After} phase is published for that invocation.</p>
+     * <p>A subscriber granted {@code turboism.cubism.deform-brush.intercept} may call
+     * {@link #cancel(String)} inside the callback scope to reject the deform brush write before
+     * any host brush mutation begins. When vetoed, no {@link Before}, {@link On}, or {@link After}
+     * phase is published for that invocation.</p>
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
-    final class BeforeVeto implements ArtMeshMirrorLifecycleEvent, CancellableEvent {
+    final class BeforeVeto implements DeformBrushLifecycleEvent, CancellableEvent {
 
         private final Operation operation;
-        private final Optional<Boolean> targetEnabled;
+        private final DeformBrushKind kind;
         private final Optional<String> detail;
         private final CallbackScope callbackScope;
         private volatile String cancellationReason;
@@ -98,36 +101,35 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
          * Creates a new {@code BeforeVeto} instance.
          *
          * @param operation the operation that is about to run
-         * @param targetEnabled optional target enabled state
+         * @param kind target deform brush kind
          * @param detail optional operation detail
          */
-        public BeforeVeto(
-                final Operation operation, final Optional<Boolean> targetEnabled, final Optional<String> detail) {
-            this(operation, targetEnabled, detail, null);
+        public BeforeVeto(final Operation operation, final DeformBrushKind kind, final Optional<String> detail) {
+            this(operation, kind, detail, null);
         }
 
         private BeforeVeto(
                 final Operation operation,
-                final Optional<Boolean> targetEnabled,
+                final DeformBrushKind kind,
                 final Optional<String> detail,
                 final CallbackScope callbackScope) {
             this.operation = Objects.requireNonNull(operation, "operation");
-            this.targetEnabled = Objects.requireNonNull(targetEnabled, "targetEnabled");
+            this.kind = Objects.requireNonNull(kind, "kind");
             this.detail = requireNonBlankOptional(detail, "detail");
             this.callbackScope = callbackScope;
         }
 
         /**
-         * Opens one Runtime-controlled callback scope for a synchronous ArtMesh mirror veto.
+         * Opens one Runtime-controlled callback scope for a synchronous deform brush veto.
          *
          * @param operation the operation that is about to run
-         * @param targetEnabled optional target enabled state
+         * @param kind target deform brush kind
          * @param detail optional operation detail
          * @return the callback scope and its event
          */
         public static Callback openCallback(
-                final Operation operation, final Optional<Boolean> targetEnabled, final Optional<String> detail) {
-            return new Callback(operation, targetEnabled, detail);
+                final Operation operation, final DeformBrushKind kind, final Optional<String> detail) {
+            return new Callback(operation, kind, detail);
         }
 
         @Override
@@ -136,8 +138,8 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
         }
 
         @Override
-        public Optional<Boolean> targetEnabled() {
-            return targetEnabled;
+        public DeformBrushKind kind() {
+            return kind;
         }
 
         @Override
@@ -176,9 +178,8 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
             private final CallbackScope scope = new CallbackScope(Thread.currentThread());
             private final BeforeVeto event;
 
-            private Callback(
-                    final Operation operation, final Optional<Boolean> targetEnabled, final Optional<String> detail) {
-                event = new BeforeVeto(operation, targetEnabled, detail, scope);
+            private Callback(final Operation operation, final DeformBrushKind kind, final Optional<String> detail) {
+                event = new BeforeVeto(operation, kind, detail, scope);
             }
 
             /**
@@ -208,7 +209,7 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
             private void requireOpen() {
                 if (!open || Thread.currentThread() != ownerThread) {
                     throw new IllegalStateException(
-                            "ArtMesh mirror before-veto cancellation is outside its callback scope.");
+                            "Deform brush before-veto cancellation is outside its callback scope.");
                 }
             }
 
@@ -219,51 +220,50 @@ public sealed interface ArtMeshMirrorLifecycleEvent extends TurboismEvent
     }
 
     /**
-     * State published asynchronously once the ArtMesh mirror write has been applied by the host.
+     * State published asynchronously once the deform brush write has been applied by the host.
      *
      * @param operation the operation that ran
-     * @param targetEnabled optional target enabled state
+     * @param kind target deform brush kind
      * @param detail optional operation detail
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
-    record On(Operation operation, Optional<Boolean> targetEnabled, Optional<String> detail)
-            implements ArtMeshMirrorLifecycleEvent {
+    record On(Operation operation, DeformBrushKind kind, Optional<String> detail) implements DeformBrushLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
          *
          * @param operation the operation
-         * @param targetEnabled optional target enabled state
+         * @param kind target deform brush kind
          * @param detail optional operation detail
          */
         public On {
             operation = Objects.requireNonNull(operation, "operation");
-            targetEnabled = Objects.requireNonNull(targetEnabled, "targetEnabled");
+            kind = Objects.requireNonNull(kind, "kind");
             detail = requireNonBlankOptional(detail, "detail");
         }
     }
 
     /**
-     * Terminal state published asynchronously once the ArtMesh mirror write settles.
+     * Terminal state published asynchronously once the deform brush write settles.
      *
      * @param operation the operation that settled
-     * @param targetEnabled optional target enabled state
+     * @param kind target deform brush kind
      * @param detail optional operation detail
      * @param succeeded whether the write completed successfully
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
-    record After(Operation operation, Optional<Boolean> targetEnabled, Optional<String> detail, boolean succeeded)
-            implements ArtMeshMirrorLifecycleEvent {
+    record After(Operation operation, DeformBrushKind kind, Optional<String> detail, boolean succeeded)
+            implements DeformBrushLifecycleEvent {
         /**
          * Creates a new {@code After} instance.
          *
          * @param operation the operation
-         * @param targetEnabled optional target enabled state
+         * @param kind target deform brush kind
          * @param detail optional operation detail
          * @param succeeded whether the write completed successfully
          */
         public After {
             operation = Objects.requireNonNull(operation, "operation");
-            targetEnabled = Objects.requireNonNull(targetEnabled, "targetEnabled");
+            kind = Objects.requireNonNull(kind, "kind");
             detail = requireNonBlankOptional(detail, "detail");
         }
     }

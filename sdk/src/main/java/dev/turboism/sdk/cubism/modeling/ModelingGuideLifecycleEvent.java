@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event.modeling;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.guide.GuideId;
