@@ -14,6 +14,7 @@ import sys
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import turboism_dev
 from turboism_dev.class_pins import (
     ClassPinError,
     canonical,
@@ -30,6 +31,7 @@ from turboism_dev.hashing import (
     sha256_json,
     sha256_text,
 )
+from turboism_dev.java_source import mask_java_source
 from turboism_dev.json_io import atomic_write_json, dump_json, read_json, write_json
 from turboism_dev.paths import REPO_ROOT, repo_root, scripts_dir
 from turboism_dev.versions import (
@@ -115,6 +117,81 @@ class TestTurboismDevHashing(unittest.TestCase):
             sha256_json({"b": 2, "a": [1, "中文"]}),
             sha256_json({"a": [1, "中文"], "b": 2}),
         )
+
+
+class TestTurboismDevJavaSource(unittest.TestCase):
+    def _assert_offsets_and_comments(
+        self, source: str, masked: str, comments: list[tuple[int, int, str]]
+    ) -> None:
+        self.assertEqual(len(masked), len(source))
+        source_newlines = [idx for idx, ch in enumerate(source) if ch == "\n"]
+        masked_newlines = [idx for idx, ch in enumerate(masked) if ch == "\n"]
+        self.assertEqual(masked_newlines, source_newlines)
+        for start, end, raw in comments:
+            self.assertEqual(source[start:end], raw)
+            masked_slice = masked[start:end]
+            self.assertTrue(
+                all(ch in (" ", "\n") for ch in masked_slice),
+                f"expected masked comment slice to contain only spaces/newlines: {masked_slice!r}",
+            )
+
+    def test_mask_java_source_reexported_at_package_level(self) -> None:
+        self.assertIs(turboism_dev.mask_java_source, mask_java_source)
+        self.assertIn("mask_java_source", turboism_dev.__all__)
+
+    def test_mask_java_source_literals_text_blocks_and_comments(self) -> None:
+        source = (
+            "class Sample {\n"
+            '    String s = "escaped \\"quote\\" and // not comment";\n'
+            "    char c = '\\'';\n"
+            '    String tb = """\n'
+            '        line with \\""" escaped triple quote\n'
+            "        /* not a comment */\n"
+            '        """;\n'
+            "    // single-line rationale\n"
+            "    /* multi-line\n"
+            "       block comment */\n"
+            "    int ok = 1;\n"
+            "}"
+        )
+        masked, comments = mask_java_source(source)
+        self._assert_offsets_and_comments(source, masked, comments)
+
+        self.assertIn("class Sample {", masked)
+        self.assertIn("int ok = 1;", masked)
+        self.assertNotIn("escaped", masked)
+        self.assertNotIn("not a comment", masked)
+        self.assertNotIn("single-line rationale", masked)
+        self.assertNotIn("block comment", masked)
+
+        self.assertEqual(
+            [raw for _, _, raw in comments],
+            [
+                "// single-line rationale",
+                "/* multi-line\n       block comment */",
+            ],
+        )
+
+    def test_mask_java_source_line_comment_at_eof_without_newline(self) -> None:
+        source = "int x = 1; // trailing eof comment"
+        masked, comments = mask_java_source(source)
+        self._assert_offsets_and_comments(source, masked, comments)
+        self.assertEqual(masked[:11], "int x = 1; ")
+        self.assertEqual(masked[11:], " " * (len(source) - 11))
+        self.assertEqual(comments, [(11, len(source), "// trailing eof comment")])
+
+    def test_mask_java_source_unterminated_literals_and_block_comment(self) -> None:
+        cases = [
+            ('String s = "unterminated', []),
+            ("char c = 'u", []),
+            ('String tb = """\nunterminated\ntext block', []),
+            ("int x = 1; /* unterminated\ncomment", ["/* unterminated\ncomment"]),
+        ]
+        for source, expected_comments in cases:
+            with self.subTest(source=source):
+                masked, comments = mask_java_source(source)
+                self._assert_offsets_and_comments(source, masked, comments)
+                self.assertEqual([raw for _, _, raw in comments], expected_comments)
 
 
 class TestTurboismDevVersions(unittest.TestCase):
