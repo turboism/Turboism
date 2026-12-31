@@ -84,7 +84,8 @@ final class ViewportSoloBarControllerTest {
                     actions.get(ViewportSoloBarViewBuilder.ACTION_TOGGLE).defaultShortcut());
             assertEquals(
                     ActionScope.GLOBAL_COMMAND,
-                    actions.get(ViewportSoloBarViewBuilder.ACTION_UPDATE_TARGETS).scope());
+                    actions.get(ViewportSoloBarViewBuilder.ACTION_UPDATE_TARGETS)
+                            .scope());
             assertEquals(
                     ActionScope.GLOBAL_COMMAND,
                     actions.get(ViewportSoloBarViewBuilder.ACTION_MODE_DIM).scope());
@@ -98,7 +99,8 @@ final class ViewportSoloBarControllerTest {
             // Initial state is visible, inactive, and exposes 4 menu items on 5.3.00+
             assertEquals(1, published.size());
             assertTrue(published.get(0).visible());
-            final HorizontalStripView.MenuButton initialMenu = menuButton(published.get(0).content());
+            final HorizontalStripView.MenuButton initialMenu =
+                    menuButton(published.get(0).content());
             assertEquals(4, initialMenu.items().size());
 
             // Empty selection when inactive -> strict no-op without clearing existing targets
@@ -116,12 +118,12 @@ final class ViewportSoloBarControllerTest {
             final ModelingSoloUpdateRequest enterRequest = soloService.requests.get(0);
             assertEquals(Optional.of(true), enterRequest.active());
             assertEquals(Optional.of(List.of("M_EyeL", "D_Head")), enterRequest.targetObjectIds());
-            assertEquals(
-                    Optional.of(config.preset(SoloPresetMode.DIM).maskColorRgba()), enterRequest.maskColorRgba());
+            assertEquals(Optional.of(config.preset(SoloPresetMode.DIM).maskColorRgba()), enterRequest.maskColorRgba());
             assertEquals(Optional.of(true), enterRequest.applyOpacity());
             assertEquals(Optional.of(true), enterRequest.applyColor());
 
-            final HorizontalStripView.ChipButton activeChip = chipButton(lastPublished(published).content());
+            final HorizontalStripView.ChipButton activeChip =
+                    chipButton(lastPublished(published).content());
             assertTrue(activeChip.emphasized());
             assertEquals("Solo (2)", activeChip.label());
 
@@ -134,8 +136,10 @@ final class ViewportSoloBarControllerTest {
                     .accept(emptyActionContext());
             assertEquals(2, soloService.requests.size());
             assertEquals(Optional.empty(), soloService.requests.get(1).active());
-            assertEquals(Optional.of(List.of("M_Mouth")), soloService.requests.get(1).targetObjectIds());
-            assertEquals("Solo (1)", chipButton(lastPublished(published).content()).label());
+            assertEquals(
+                    Optional.of(List.of("M_Mouth")), soloService.requests.get(1).targetObjectIds());
+            assertEquals(
+                    "Solo (1)", chipButton(lastPublished(published).content()).label());
 
             // Preset menu toggles 5.3 display controls
             actions.get(ViewportSoloBarViewBuilder.ACTION_PRESET_MENU)
@@ -157,7 +161,8 @@ final class ViewportSoloBarControllerTest {
                     Optional.of(false));
             soloService.state = externalHideState;
             eventBus.publish(new ModelingSoloStateChangedEvent(soloService.state, externalHideState));
-            assertEquals("Solo (3)", chipButton(lastPublished(published).content()).label());
+            assertEquals(
+                    "Solo (3)", chipButton(lastPublished(published).content()).label());
             assertTrue(menuButton(lastPublished(published).content()).label().startsWith("Hide"));
 
             // Toggling solo OFF atomically sets active=false only
@@ -196,13 +201,21 @@ final class ViewportSoloBarControllerTest {
         final FakeEventBus eventBus = new FakeEventBus();
 
         final PluginContext context = fakeContext(
-                soloService, selection, published, actions, eventBus, new AtomicReference<>(), true, new AtomicInteger());
+                soloService,
+                selection,
+                published,
+                actions,
+                eventBus,
+                new AtomicReference<>(),
+                true,
+                new AtomicInteger());
 
         try (ViewportSoloBarController controller = new ViewportSoloBarController(context, config)) {
             controller.start();
 
             // Menu has only Dim and Hide (no 5.3-only toggles)
-            final HorizontalStripView.MenuButton menu = menuButton(lastPublished(published).content());
+            final HorizontalStripView.MenuButton menu =
+                    menuButton(lastPublished(published).content());
             assertEquals(2, menu.items().size());
 
             // Switch to Hide preset -> sets alpha=0.0f maskColorRgba with empty display controls
@@ -404,7 +417,8 @@ final class ViewportSoloBarControllerTest {
             final List<String> targets = request.targetObjectIds().orElse(state.targetObjectIds());
             final Color color = request.maskColorRgba().orElse(state.maskColorRgba());
             final Optional<Boolean> applyOpacity = supportsDisplayControls
-                    ? Optional.of(request.applyOpacity().orElse(state.applyOpacity().orElse(false)))
+                    ? Optional.of(
+                            request.applyOpacity().orElse(state.applyOpacity().orElse(false)))
                     : Optional.empty();
             final Optional<Boolean> applyColor = supportsDisplayControls
                     ? Optional.of(request.applyColor().orElse(state.applyColor().orElse(false)))

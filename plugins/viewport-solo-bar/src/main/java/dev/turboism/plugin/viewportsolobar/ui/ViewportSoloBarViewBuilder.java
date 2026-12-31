@@ -95,8 +95,7 @@ public final class ViewportSoloBarViewBuilder {
         } else if (hasSelection) {
             chipTooltip = text("solo.chip.tooltip.inactive", "Click to isolate current selection in solo mode.");
         } else {
-            chipTooltip =
-                    text("solo.chip.tooltip.empty", "Select one or more model objects to isolate in solo mode.");
+            chipTooltip = text("solo.chip.tooltip.empty", "Select one or more model objects to isolate in solo mode.");
         }
 
         final HorizontalStripView.ChipButton toggleChip = new HorizontalStripView.ChipButton(
@@ -139,9 +138,8 @@ public final class ViewportSoloBarViewBuilder {
                     true));
         }
 
-        final String presetShortLabel = activeMode == SoloPresetMode.HIDE
-                ? text("solo.preset.hide", "Hide")
-                : text("solo.preset.dim", "Dim");
+        final String presetShortLabel =
+                activeMode == SoloPresetMode.HIDE ? text("solo.preset.hide", "Hide") : text("solo.preset.dim", "Dim");
         final HorizontalStripView.MenuButton presetButton = new HorizontalStripView.MenuButton(
                 CONTROL_PRESET_ID,
                 presetShortLabel + DROPDOWN_GLYPH,

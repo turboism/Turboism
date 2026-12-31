@@ -142,15 +142,9 @@ public final class ViewportSoloBarController implements AutoCloseable {
                                 this::handlePresetMenuAction)));
 
         scope.register(context.eventBus()
-                .subscribe(
-                        ModelingSoloStateChangedEvent.class,
-                        EventThreadAffinity.UI,
-                        this::onSoloStateChanged));
+                .subscribe(ModelingSoloStateChangedEvent.class, EventThreadAffinity.UI, this::onSoloStateChanged));
         scope.register(context.eventBus()
-                .subscribe(
-                        SelectionChangedEvent.class,
-                        EventThreadAffinity.UI,
-                        this::onSelectionChanged));
+                .subscribe(SelectionChangedEvent.class, EventThreadAffinity.UI, this::onSelectionChanged));
         scope.register(context.eventBus()
                 .subscribe(
                         ProjectDocumentLifecycleEvent.After.class,
@@ -211,8 +205,8 @@ public final class ViewportSoloBarController implements AutoCloseable {
                 return;
             }
             final SoloPresetSpec spec = presetConfig.preset(selectedMode);
-            final ModelingSoloUpdateRequest enterRequest =
-                    spec.toUpdateRequest(Optional.of(true), Optional.of(selectedIds), current.supportsDisplayControls());
+            final ModelingSoloUpdateRequest enterRequest = spec.toUpdateRequest(
+                    Optional.of(true), Optional.of(selectedIds), current.supportsDisplayControls());
             applyObservedState(soloService.update(enterRequest));
         } catch (IllegalStateException | UnsupportedOperationException ignored) {
             hideStrip();
@@ -246,7 +240,11 @@ public final class ViewportSoloBarController implements AutoCloseable {
             final ModelingSoloUpdateRequest request;
             if (current.active()) {
                 request = new ModelingSoloUpdateRequest(
-                        Optional.empty(), Optional.of(selectedIds), Optional.empty(), Optional.empty(), Optional.empty());
+                        Optional.empty(),
+                        Optional.of(selectedIds),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty());
             } else {
                 final SoloPresetSpec spec = presetConfig.preset(selectedMode);
                 request = spec.toUpdateRequest(
@@ -307,7 +305,11 @@ public final class ViewportSoloBarController implements AutoCloseable {
             if (opacityControl) {
                 final boolean nextOpacity = !current.applyOpacity().orElse(false);
                 request = new ModelingSoloUpdateRequest(
-                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(nextOpacity), Optional.empty());
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(nextOpacity),
+                        Optional.empty());
             } else {
                 final boolean nextColor = !current.applyColor().orElse(false);
                 request = new ModelingSoloUpdateRequest(
@@ -352,9 +354,7 @@ public final class ViewportSoloBarController implements AutoCloseable {
             refreshFromHost();
             return;
         }
-        publish(
-                viewBuilder.build(lastObservedState, selectedMode, hasSelection(lastObservedSelection)),
-                true);
+        publish(viewBuilder.build(lastObservedState, selectedMode, hasSelection(lastObservedSelection)), true);
     }
 
     private void onProjectDocumentAfter(final ProjectDocumentLifecycleEvent.After event) {
