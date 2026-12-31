@@ -637,6 +637,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.49
 
 - 모델링 뷰 솔로 모드 도구(`turboism.modeling.solo.read`, `turboism.modeling.solo.write`)와 읽기 전용 리소스 `turboism://active/modeling/solo`(Cubism 5.3.00+ 솔로 불투명도 및 색상 표시 제어 포함)를 추가했습니다.
+- 단일 UI 스레드 스냅샷에서 최대 32개의 대상 읽기 전용 도구와 후방 `$ref` 해석을 원자적으로 실행하는 도구(`turboism.transaction.read_batch`)를 추가하고, `turboism.render.pick`을 사각형 영역 히트 테스트 및 선택적 분리 포즈 오버라이드 지원으로 확장했습니다.
 
 ### 0.68.48
 
@@ -909,7 +910,7 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 ## 승인된 MOC 패키지
 
-`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,32)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
+`turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,432)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
 
 ### 파라미터 구조 읽기
 

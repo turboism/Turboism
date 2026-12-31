@@ -731,20 +731,37 @@ class ExpandedHistoryDecodersTest {
                 nonTipDetail.degradationCode().orElseThrow());
         assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live slider");
 
-        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
-        // post-state-unavailable
+        // 3b. Nested inside GroupUndo (depth > 0): live read is governed by context.mayReadLiveTarget(entry).
+        // When permitted (not withheld), reads live slider -> FULL; when withheld by WriterScan -> PARTIAL.
         final AtomicInteger liveReadsNested = new AtomicInteger();
         final AutoFaceSliderEntry nested = new AutoFaceSliderEntry(
                 15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsNested)));
-        final NativeHistoryDecodeResult nestedResult =
-                registry.decode(nested, "Auto face nested", new NativeHistoryDecodeContext(resolver, true), 1);
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
-        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        final NativeHistoryDecodeResult nestedAllowedResult =
+                registry.decode(nested, "Auto face nested allowed", new NativeHistoryDecodeContext(resolver, true), 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedAllowedResult.outcome());
+        final HistoryEntryDetail nestedAllowedDetail =
+                nestedAllowedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nestedAllowedDetail.detailLevel());
+        assertTrue(nestedAllowedDetail.degradationCode().isEmpty());
+        assertEquals("15", nestedAllowedDetail.changes().get(0).before().orElseThrow());
+        assertEquals("75", nestedAllowedDetail.changes().get(0).after().orElseThrow());
+        assertEquals(1, liveReadsNested.get(), "permitted nested live read must read live slider");
+
+        final AtomicInteger liveReadsNestedWithheld = new AtomicInteger();
+        final AutoFaceSliderEntry nestedWithheld = new AutoFaceSliderEntry(
+                15, null, new AutoFaceSliderObjDouble(new AutoFaceSliderControlDouble(75, liveReadsNestedWithheld)));
+        final NativeHistoryDecodeContext withheldContext = new NativeHistoryDecodeContext(resolver, true);
+        withheldContext.withholdLivePostState(nestedWithheld);
+        final NativeHistoryDecodeResult nestedWithheldResult =
+                registry.decode(nestedWithheld, "Auto face nested withheld", withheldContext, 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedWithheldResult.outcome());
+        final HistoryEntryDetail nestedWithheldDetail =
+                nestedWithheldResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedWithheldDetail.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable",
-                nestedDetail.degradationCode().orElseThrow());
-        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live slider");
+                nestedWithheldDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNestedWithheld.get(), "withheld nested entry must not read live slider");
 
         // 4a. Live target missing (getObj() == null) -> PARTIAL + post-state-unavailable
         final HistoryEntryDetail missingObjDetail =
@@ -836,26 +853,47 @@ class ExpandedHistoryDecodersTest {
                 nonTipDetail.degradationCode().orElseThrow());
         assertEquals(0, liveReadsDisallowed.get(), "disallowed live read must not touch live extensions");
 
-        // 3b. Nested inside GroupUndo (depth > 0) -> conservatively refuses live read -> PARTIAL +
-        // post-state-unavailable
+        // 3b. Nested inside GroupUndo (depth > 0): live read is governed by context.mayReadLiveTarget(entry).
+        // When permitted (not withheld), reads live extension -> FULL; when withheld by WriterScan -> PARTIAL.
         final AtomicInteger liveReadsNested = new AtomicInteger();
         final WarpSourceDouble deformerNested = new WarpSourceDouble(
                 "warp-12",
                 "HairWarp",
                 List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsNested)),
                 liveReadsNested);
-        final NativeHistoryDecodeResult nestedResult = registry.decode(
+        final NativeHistoryDecodeResult nestedAllowedResult = registry.decode(
                 new DeformerOriginalShapeEntry(deformerNested, undoBackup, null),
-                "Original shape nested",
+                "Original shape nested allowed",
                 new NativeHistoryDecodeContext(resolver, true),
                 1);
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedResult.outcome());
-        final HistoryEntryDetail nestedDetail = nestedResult.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedDetail.detailLevel());
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedAllowedResult.outcome());
+        final HistoryEntryDetail nestedAllowedDetail =
+                nestedAllowedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nestedAllowedDetail.detailLevel());
+        assertTrue(nestedAllowedDetail.degradationCode().isEmpty());
+        assertTrue(nestedAllowedDetail.changes().get(0).after().orElseThrow().contains("ORIGINAL_SHAPE_POSITIONS"));
+        assertTrue(liveReadsNested.get() > 0, "permitted nested live read must read live extensions");
+
+        final AtomicInteger liveReadsNestedWithheld = new AtomicInteger();
+        final WarpSourceDouble deformerNestedWithheld = new WarpSourceDouble(
+                "warp-12b",
+                "HairWarpWithheld",
+                List.of(new OriginalShapeExtensionDouble(redoBackup, liveReadsNestedWithheld)),
+                liveReadsNestedWithheld);
+        final DeformerOriginalShapeEntry nestedWithheldEntry =
+                new DeformerOriginalShapeEntry(deformerNestedWithheld, undoBackup, null);
+        final NativeHistoryDecodeContext withheldContext = new NativeHistoryDecodeContext(resolver, true);
+        withheldContext.withholdLivePostState(nestedWithheldEntry);
+        final NativeHistoryDecodeResult nestedWithheldResult =
+                registry.decode(nestedWithheldEntry, "Original shape nested withheld", withheldContext, 1);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nestedWithheldResult.outcome());
+        final HistoryEntryDetail nestedWithheldDetail =
+                nestedWithheldResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedWithheldDetail.detailLevel());
         assertEquals(
                 "history.detail.post-state-unavailable",
-                nestedDetail.degradationCode().orElseThrow());
-        assertEquals(0, liveReadsNested.get(), "nested depth > 0 must not read live extensions");
+                nestedWithheldDetail.degradationCode().orElseThrow());
+        assertEquals(0, liveReadsNestedWithheld.get(), "withheld nested entry must not read live extensions");
 
         // 4a. Live extension missing or original shape deleted (getOriginalShape() == null) -> PARTIAL +
         // post-state-unavailable

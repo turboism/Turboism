@@ -45,32 +45,62 @@ def tool_result(structured):
 
 
 def render_state():
-    return {"ok": True, "state": {"documentId": "test-document", "modelId": "test-model", "historyGeneration": 1,
-            "historyRevision": HISTORY["revision"], "poseHash": "a" * 64}, "parameters": []}
+    return {
+        "ok": True,
+        "state": {
+            "documentId": "test-document",
+            "modelId": "test-model",
+            "historyGeneration": 1,
+            "historyRevision": HISTORY["revision"],
+            "poseHash": "a" * 64,
+        },
+        "parameters": [],
+    }
 
 
 def render_result(arguments):
     def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 256, 256, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress((b"\0" + b"\x50\xa0\xe0\xff" * 256) * 256)) + chunk(b"IEND", b"")
+    png += chunk(b"IDAT", zlib.compress((b"\0" + b"\x50\xa0\xe0\xff" * 256) * 256)) + chunk(
+        b"IEND", b""
+    )
     state = render_state()
-    data = {**state, "renderer": "cubism.native.renderPixels", "captureId": "selftest-capture", "width": 256, "height": 256,
-            "byteLength": len(png), "sha256": hashlib.sha256(png).hexdigest()}
+    data = {
+        **state,
+        "renderer": "cubism.native.renderPixels",
+        "captureId": "selftest-capture",
+        "width": 256,
+        "height": 256,
+        "byteLength": len(png),
+        "sha256": hashlib.sha256(png).hexdigest(),
+    }
     assert arguments == {"expectedState": state["state"], "width": 256, "height": 256}
     fault = os.environ.get("TURBOISM_SELFTEST_RENDER_FAULT", "")
-    if fault == "hash": data["sha256"] = "0" * 64
-    if fault == "state": data["state"] = {**data["state"], "historyRevision": -1}
+    if fault == "hash":
+        data["sha256"] = "0" * 64
+    if fault == "state":
+        data["state"] = {**data["state"], "historyRevision": -1}
     result = tool_result(data)
-    result["result"]["content"].append({"type": "text" if fault == "type" else "image", "mimeType": "image/png",
-                                         "data": base64.b64encode(png).decode()})
+    result["result"]["content"].append(
+        {
+            "type": "text" if fault == "type" else "image",
+            "mimeType": "image/png",
+            "data": base64.b64encode(png).decode(),
+        }
+    )
     return result
 
 
 def handle_tools_call(name, arguments):
     global LAST_RENAME
-    if name == "turboism.render.state": return tool_result(render_state())
-    if name == "turboism.render.capture": return render_result(arguments)
+    if name == "turboism.render.state":
+        return tool_result(render_state())
+    if name == "turboism.render.capture":
+        return render_result(arguments)
     if name == "turboism.history.read":
         with LOCK:
             snapshot = {
@@ -85,41 +115,56 @@ def handle_tools_call(name, arguments):
     if name == "turboism.model_objects.apply":
         operations = arguments.get("operations", [])
         if len(operations) != 1 or operations[0].get("operation") != "rename":
-            return tool_result({"ok": False, "outcome": "NOT_APPLIED", "error": {"code": "INVALID_ARGUMENT"}})
+            return tool_result(
+                {"ok": False, "outcome": "NOT_APPLIED", "error": {"code": "INVALID_ARGUMENT"}}
+            )
         operation = operations[0]
         target = next((o for o in OBJECTS if o["id"] == operation.get("id")), None)
         if target is None or operation.get("kind") != target["kind"]:
-            return tool_result({"ok": False, "outcome": "NOT_APPLIED", "error": {"code": "OBJECT_NOT_FOUND"}})
+            return tool_result(
+                {"ok": False, "outcome": "NOT_APPLIED", "error": {"code": "OBJECT_NOT_FOUND"}}
+            )
         with LOCK:
             LAST_RENAME = {"id": target["id"], "previous": target["name"]}
             target["name"] = operation.get("name")
             renamed = dict(target)
             HISTORY["revision"] += 1
             HISTORY["position"] += 1
-        return tool_result({
-            "ok": True,
-            "partialSuccess": False,
-            "stopOnError": False,
-            "stopped": False,
-            "succeeded": 1,
-            "failed": 0,
-            "results": [{
-                "index": 0,
-                "operation": "rename",
+        return tool_result(
+            {
                 "ok": True,
-                "result": {
-                    "ok": True,
-                    "object": {"kind": renamed["kind"], "id": renamed["id"], "name": renamed["name"]},
-                    "retryable": False,
-                    "outcome": "APPLIED",
-                },
-            }],
-        })
+                "partialSuccess": False,
+                "stopOnError": False,
+                "stopped": False,
+                "succeeded": 1,
+                "failed": 0,
+                "results": [
+                    {
+                        "index": 0,
+                        "operation": "rename",
+                        "ok": True,
+                        "result": {
+                            "ok": True,
+                            "object": {
+                                "kind": renamed["kind"],
+                                "id": renamed["id"],
+                                "name": renamed["name"],
+                            },
+                            "retryable": False,
+                            "outcome": "APPLIED",
+                        },
+                    }
+                ],
+            }
+        )
     if name == "turboism.history.undo":
         with LOCK:
             expected_generation = arguments.get("expectedGeneration")
             expected_revision = arguments.get("expectedRevision")
-            if expected_generation != HISTORY["generation"] or expected_revision != HISTORY["revision"]:
+            if (
+                expected_generation != HISTORY["generation"]
+                or expected_revision != HISTORY["revision"]
+            ):
                 return tool_result({"ok": False, "outcome": "REJECTED_STALE"})
             if HISTORY["position"] <= 0:
                 return tool_result({"ok": False, "outcome": "REJECTED_STALE"})
@@ -130,12 +175,18 @@ def handle_tools_call(name, arguments):
                     target["name"] = LAST_RENAME["previous"]
                 LAST_RENAME = {}
         return tool_result({"ok": True, "outcome": "MOVED"})
-    return tool_result({"ok": False, "outcome": "OUTCOME_UNKNOWN", "error": {"code": "UNKNOWN_TOOL"}})
+    return tool_result(
+        {"ok": False, "outcome": "OUTCOME_UNKNOWN", "error": {"code": "UNKNOWN_TOOL"}}
+    )
 
 
 def handle_resources_read(uri):
     if uri != "turboism://active/model/overview":
-        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32002, "message": "resource not found"}}
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32002, "message": "resource not found"},
+        }
     document = json.dumps({"objects": [dict(o) for o in OBJECTS]}, ensure_ascii=False)
     return {
         "jsonrpc": "2.0",
@@ -203,7 +254,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(encoded)
             return
         if method == "tools/call":
-            self._reply(handle_tools_call(body["params"]["name"], body["params"].get("arguments", {})), request_id)
+            self._reply(
+                handle_tools_call(body["params"]["name"], body["params"].get("arguments", {})),
+                request_id,
+            )
             return
         if method == "resources/read":
             self._reply(handle_resources_read(body["params"].get("uri", "")), request_id)

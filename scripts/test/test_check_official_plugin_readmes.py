@@ -339,6 +339,135 @@ class LocalizedReadmeTest(unittest.TestCase):
             errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
         self.assertEqual(errors, [])
 
+    def test_localized_front_matter_status_and_delivery_must_match_expected_role(self):
+        dev_role = ("feature", "development", "development-only")
+        bad_zh = (
+            "---\n"
+            'turboismReadmeSchema: "1"\n'
+            "pluginId: dev.turboism.plugin.demo\n"
+            "version: 0.68.2\n"
+            "status: preview\n"
+            "delivery: store-candidate\n"
+            "---\n\n"
+            "# 演示插件\n\n"
+            "> **Turboism 官方插件** · **状态：开发中**\n\n"
+            "本地化说明。\n"
+        )
+        with ModuleFixture(README_zh__md=bad_zh) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR, dev_role)
+        self.assertTrue(any("front matter status='preview'" in e for e in errors), errors)
+        self.assertTrue(any("front matter delivery='store-candidate'" in e for e in errors), errors)
+
+    def test_localized_development_only_rejects_bundled_market_claims_and_preview_status(self):
+        dev_role = ("feature", "development", "development-only")
+        cases = (
+            (
+                "README_zh.md",
+                (
+                    "# 演示插件\n\n"
+                    "> **Turboism 官方插件** · **状态：开发中**\n\n"
+                    "## 自定义安装说明\n\n"
+                    "此官方插件随 Turboism 捆绑发布，也可通过**插件市场**获取。\n\n"
+                    "## 其他信息\n\n"
+                    "- **状态：** 预览。\n"
+                ),
+            ),
+            (
+                "README_ja.md",
+                (
+                    "# デモプラグイン\n\n"
+                    "> **Turboism 公式プラグイン** · **ステータス: 開発中**\n\n"
+                    "## 導入手順\n\n"
+                    "この公式プラグインは Turboism に同梱され、**プラグインマーケット**からも入手できます。\n\n"
+                    "## 補足事項\n\n"
+                    "- **ステータス:** プレビュー。\n"
+                ),
+            ),
+            (
+                "README_ko.md",
+                (
+                    "# 데모 플러그인\n\n"
+                    "> **공식 Turboism 플러그인** · **상태: 개발 중**\n\n"
+                    "## 설치 안내\n\n"
+                    "이 공식 플러그인은 Turboism에 포함되어 있으며 **플러그인 마켓(Plugin Market)**을 통해 사용할 수 있습니다.\n\n"
+                    "## 참고\n\n"
+                    "- **상태:** 프리뷰.\n"
+                ),
+            ),
+        )
+        for filename, content in cases:
+            with self.subTest(filename=filename):
+                with ModuleFixture(**{filename.replace(".", "__"): content}) as module:
+                    errors = CHECK.validate_localized_readme(module, filename, DESCRIPTOR, dev_role)
+                self.assertTrue(any("body status line" in e for e in errors), errors)
+                self.assertTrue(
+                    any("localized body claims" in e for e in errors),
+                    errors,
+                )
+
+    def test_localized_development_only_accepts_negated_disclaimers_and_custom_headings(self):
+        dev_role = ("feature", "development", "development-only")
+        cases = (
+            (
+                "README_zh.md",
+                (
+                    "# 演示插件\n\n"
+                    "> **Turboism 官方插件** · **状态：开发中**\n\n"
+                    "## 自定义部署章节\n\n"
+                    "本插件当前未随标准 Turboism 发布包分发，也尚未上架官方插件市场。\n\n"
+                    "## 当前说明\n\n"
+                    "- **状态：** 开发中。\n"
+                ),
+            ),
+            (
+                "README_ja.md",
+                (
+                    "# デモプラグイン\n\n"
+                    "> **Turboism 公式プラグイン** · **ステータス: 開発中**\n\n"
+                    "## カスタム導入手順\n\n"
+                    "標準の Turboism リリースパッケージには同梱されていません。公式プラグインマーケットでも配布されていません。\n\n"
+                    "## 補足\n\n"
+                    "- **ステータス:** 開発中。\n"
+                ),
+            ),
+            (
+                "README_ko.md",
+                (
+                    "# 데모 플러그인\n\n"
+                    "> **공식 Turboism 플러그인** · **상태: 개발 중**\n\n"
+                    "## 사용자 지정 설치\n\n"
+                    "현재 표준 Turboism 릴리스 패키지에 포함되어 있지 않습니다. 공식 플러그인 마켓에서도 배포되지 않습니다.\n\n"
+                    "## 상태 안내\n\n"
+                    "- **상태:** 개발 중.\n"
+                ),
+            ),
+        )
+        for filename, content in cases:
+            with self.subTest(filename=filename):
+                with ModuleFixture(**{filename.replace(".", "__"): content}) as module:
+                    errors = CHECK.validate_localized_readme(module, filename, DESCRIPTOR, dev_role)
+                self.assertEqual(errors, [])
+
+    def test_localized_store_candidate_rejects_conflicting_header_and_body_status(self):
+        store_role = ("feature", "preview", "store-candidate")
+        bad_zh = (
+            "---\n"
+            'turboismReadmeSchema: "1"\n'
+            "pluginId: dev.turboism.plugin.demo\n"
+            "version: 0.68.2\n"
+            "status: preview\n"
+            "delivery: store-candidate\n"
+            "---\n\n"
+            "# 演示插件\n\n"
+            "> **Turboism 官方插件** · **状态：开发中**\n\n"
+            "## 状态与限制\n\n"
+            "- **状态：** 开发中。\n"
+        )
+        with ModuleFixture(README_zh__md=bad_zh) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR, store_role)
+        self.assertTrue(any("header status badge" in e for e in errors), errors)
+        self.assertTrue(any("body status line" in e for e in errors), errors)
+
 
 class PrimaryReadmeTest(unittest.TestCase):
     def test_missing_primary_readme_is_an_error(self):
@@ -484,6 +613,56 @@ Project License.
         with ModuleFixture(README__md=self._primary_readme(limitations=bad_limitations)) as module:
             errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
         self.assertTrue(any("## Status and limitations" in error for error in errors), errors)
+
+    def test_development_only_primary_readme_rejects_variant_bundled_and_market_wording(self):
+        expected_role = ("feature", "development", "development-only")
+        for bad_install in (
+            "This official plugin is bundled with Turboism and is available through **Plugin Market**.",
+            "- Included in the Turboism installer bundle and available in the Turboism Plugin Directory.",
+            "This plugin is available via Plugin Market and listed on the Plugin Directory.",
+        ):
+            with self.subTest(bad_install=bad_install):
+                with ModuleFixture(README__md=self._primary_readme(install=bad_install)) as module:
+                    errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+                self.assertTrue(any("## Install and enable" in error for error in errors), errors)
+
+        negated_install = (
+            "This is a **development-only** plugin. It is not bundled with Turboism, "
+            "not included in the Turboism installer bundle, and not available through "
+            "Plugin Market or the Turboism Plugin Directory."
+        )
+        with ModuleFixture(README__md=self._primary_readme(install=negated_install)) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, expected_role)
+        self.assertEqual(errors, [])
+
+    def test_primary_readme_rejects_conflicting_body_status_line(self):
+        dev_role = ("feature", "development", "development-only")
+        bad_dev = self._primary_readme(limitations="- **Status:** Preview.\n- Development notes.")
+        with ModuleFixture(README__md=bad_dev) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+        self.assertTrue(any("body status line" in error for error in errors), errors)
+
+        store_role = ("feature", "preview", "store-candidate")
+        bad_store = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+            limitations="- **Status:** Development.\n- Requires an active Cubism model.",
+        )
+        with ModuleFixture(README__md=bad_store) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, store_role)
+        self.assertTrue(any("body status line" in error for error in errors), errors)
+
+        ok_store = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+            limitations="- **Status:** Preview.\n- Requires an active Cubism model.",
+        )
+        with ModuleFixture(README__md=ok_store) as module:
+            self.assertEqual(CHECK.validate_primary_readme(module, DESCRIPTOR, store_role), [])
 
     def test_store_candidate_and_bundled_badges_must_match_front_matter_status(self):
         store_role = ("feature", "preview", "store-candidate")

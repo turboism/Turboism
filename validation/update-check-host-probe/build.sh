@@ -12,6 +12,7 @@ if [ ! -f "$PROBE_ROOT/validation/update-check-host-probe/src/$catalog" ]; then
   exit 1
 fi
 # Exercise the packaged artifact, not merely the resource source directory.
+# shellcheck disable=SC2034 # Read by probe_build_plugin_jar in sourced probe-build.sh.
 PROBE_REQUIRED_ENTRIES=("$catalog")
 probe_build_plugin_jar validation/update-check-host-probe \
   build/update-check-host-validation-exerciser.jar \

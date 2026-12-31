@@ -87,6 +87,13 @@ spotless {
             "docs/architecture/dependency-inventory.json",
             "packaging/market-plugins.json",
             "sdk/api-contracts/python-current.json",
+            "validation/acp-auto-modeling-capability-audit/fixtures/**/*.json",
+            "validation/atlas-nesting-host-probe/compatibility-evidence.json",
+            "validation/cubism-version-matrix/**/*.json",
+            "validation/issue-50-updater/**/*.json",
+            "validation/parameter-lock/**/*.json",
+            "validation/texture-atlas-current-page/**/*.json",
+            "validation/triangulation-tlindex/**/*.json",
         )
         trimTrailingWhitespace()
         endWithNewline()

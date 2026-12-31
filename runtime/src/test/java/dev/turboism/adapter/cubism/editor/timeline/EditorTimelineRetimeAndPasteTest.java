@@ -11,6 +11,9 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -18,6 +21,7 @@ import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationIncomingSegment;
 import dev.turboism.sdk.cubism.model.AnimationPasteKeyEntry;
@@ -418,6 +422,344 @@ class EditorTimelineRetimeAndPasteTest {
         assertEquals(2, attr1.keyFramesCalls - keyFramesBefore);
     }
 
+    @Test
+    void retimeSelectionVerifiesScalarAndPointKeyframesWithSingleKeyframeFramesScanPerAttribute() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+        host.track1.duration = 200;
+
+        final FakeAttr scalarAttr = host.createAttr("attr-scalar", host.track1, true, true, true, -100.0, 100.0);
+        final FakeAttr pointAttr = host.createAttr("attr-point", host.track1, true, true, false, -100.0, 100.0);
+        final List<Integer> selectedFrames = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            final int frame = i * 2;
+            selectedFrames.add(frame);
+            scalarAttr.setValueAuto(frame, i * 0.5);
+            pointAttr.setPointAuto(frame, i * 0.25f, -i * 0.5f);
+        }
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        scalarAttr,
+                                        host.track1,
+                                        Optional.of(new ParameterId("ParamAngleX")),
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        pointAttr,
+                                        host.track1,
+                                        Optional.empty(),
+                                        AnimationAttributeKind.POINT,
+                                        true,
+                                        true)))));
+
+        final int scalarCallsBefore = scalarAttr.keyFramesCalls;
+        final int pointCallsBefore = pointAttr.keyFramesCalls;
+        final AnimationSelectionRetimeResult result = scene.retimeSelection(new AnimationSelectionRetimeRequest(
+                Map.of("attr-scalar", selectedFrames, "attr-point", selectedFrames),
+                List.of(),
+                Map.of(),
+                AnimationRetimeAnchor.EARLIEST,
+                2.0,
+                Map.of()));
+
+        assertEquals(2, result.affectedAttributes());
+        assertEquals(60, result.movedKeyframes());
+        assertEquals(0.0, scalarAttr.scalarValues.get(0), 1e-4);
+        assertEquals(14.5, scalarAttr.scalarValues.get(116), 1e-4);
+        assertEquals(7.25f, pointAttr.pointValues.get(116).x, 1e-4f);
+        assertEquals(-14.5f, pointAttr.pointValues.get(116).y, 1e-4f);
+        // 1 call in computePlan + 1 call in verifyApplied = 2 per attribute (O(K), not O(K^2))
+        assertEquals(2, scalarAttr.keyFramesCalls - scalarCallsBefore);
+        assertEquals(2, pointAttr.keyFramesCalls - pointCallsBefore);
+    }
+
+    @Test
+    void retimeSelectionVerificationFailsOnMissingFrameOrValueMismatch() {
+        // Case 1: missing expected target frame (same frame count, shifted frame)
+        final FakeHost missingHost = new FakeHost();
+        final EditorTimelineAccessCore missingCore = core(missingHost);
+        final FakeAttr missingAttr =
+                missingHost.createAttr("attr-missing", missingHost.track1, true, true, true, -30.0, 30.0);
+        missingAttr.setValueAuto(10, 1.0);
+        missingAttr.setValueAuto(20, 2.0);
+        missingAttr.remapFrameFrom = 30;
+        missingAttr.remapFrameTo = 31;
+
+        final ProjectedScene missingScene = scene(
+                missingCore,
+                missingHost,
+                List.of(projectedTrack(
+                        missingCore,
+                        missingHost,
+                        missingHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                missingCore,
+                                missingHost,
+                                missingAttr,
+                                missingHost.track1,
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException missingEx = assertThrows(
+                IllegalStateException.class,
+                () -> missingScene.retimeSelection(new AnimationSelectionRetimeRequest(
+                        Map.of("attr-missing", List.of(10, 20)),
+                        List.of(),
+                        Map.of(),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0,
+                        Map.of())));
+        assertTrue(
+                missingEx.getMessage().contains("postcondition failed"),
+                () -> "Unexpected message: " + missingEx.getMessage());
+        assertTrue(missingHost.events.contains("end:true"));
+        assertFalse(missingHost.events.contains("end:false"));
+
+        // Case 2: scalar value mismatch
+        final FakeHost scalarHost = new FakeHost();
+        final EditorTimelineAccessCore scalarCore = core(scalarHost);
+        final FakeAttr scalarAttr =
+                scalarHost.createAttr("attr-scalar", scalarHost.track1, true, true, true, -30.0, 30.0);
+        scalarAttr.setValueAuto(10, 1.0);
+        scalarAttr.setValueAuto(20, 2.0);
+        scalarAttr.corruptFrame = 30;
+        scalarAttr.corruptDelta = 0.5;
+
+        final ProjectedScene scalarScene = scene(
+                scalarCore,
+                scalarHost,
+                List.of(projectedTrack(
+                        scalarCore,
+                        scalarHost,
+                        scalarHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                scalarCore,
+                                scalarHost,
+                                scalarAttr,
+                                scalarHost.track1,
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException scalarEx = assertThrows(
+                IllegalStateException.class,
+                () -> scalarScene.retimeSelection(new AnimationSelectionRetimeRequest(
+                        Map.of("attr-scalar", List.of(10, 20)),
+                        List.of(),
+                        Map.of(),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0,
+                        Map.of())));
+        assertTrue(scalarEx.getMessage().contains("postcondition failed"));
+        assertTrue(scalarHost.events.contains("end:true"));
+        assertFalse(scalarHost.events.contains("end:false"));
+
+        // Case 3: point value mismatch
+        final FakeHost pointHost = new FakeHost();
+        final EditorTimelineAccessCore pointCore = core(pointHost);
+        final FakeAttr pointAttr = pointHost.createAttr("attr-point", pointHost.track1, true, true, false, -30.0, 30.0);
+        pointAttr.setPointAuto(10, 1.0f, 2.0f);
+        pointAttr.setPointAuto(20, 3.0f, 4.0f);
+        pointAttr.corruptFrame = 30;
+        pointAttr.corruptDelta = 0.5;
+
+        final ProjectedScene pointScene = scene(
+                pointCore,
+                pointHost,
+                List.of(projectedTrack(
+                        pointCore,
+                        pointHost,
+                        pointHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                pointCore,
+                                pointHost,
+                                pointAttr,
+                                pointHost.track1,
+                                Optional.empty(),
+                                AnimationAttributeKind.POINT,
+                                true,
+                                true)))));
+
+        final IllegalStateException pointEx = assertThrows(
+                IllegalStateException.class,
+                () -> pointScene.retimeSelection(new AnimationSelectionRetimeRequest(
+                        Map.of("attr-point", List.of(10, 20)),
+                        List.of(),
+                        Map.of(),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0,
+                        Map.of())));
+        assertTrue(pointEx.getMessage().contains("postcondition failed"));
+        assertTrue(pointHost.events.contains("end:true"));
+        assertFalse(pointHost.events.contains("end:false"));
+    }
+
+    @Test
+    void applyCyclicPhaseOffsetVerifiesWithSingleKeyframeFramesScanAndFailsOnMismatch() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr attr1 = host.createAttr("attr-loop-1", host.track1, true, true, true, -30.0, 30.0);
+        final FakeAttr attr2 = host.createAttr("attr-loop-2", host.track1, true, true, true, -30.0, 30.0);
+        for (int frame = 0; frame <= 60; frame += 5) {
+            final double v = Math.sin(2.0 * Math.PI * frame / 60.0) * 10.0;
+            attr1.setValueAuto(frame, v);
+            attr2.setValueAuto(frame, v * 0.5);
+        }
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        attr1,
+                                        host.track1,
+                                        Optional.of(new ParameterId("ParamHairFront")),
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        attr2,
+                                        host.track1,
+                                        Optional.of(new ParameterId("ParamHairSide")),
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true)))));
+
+        final int callsBefore1 = attr1.keyFramesCalls;
+        final int callsBefore2 = attr2.keyFramesCalls;
+        final AnimationCyclicPhaseOffsetResult result =
+                scene.applyCyclicPhaseOffset(new AnimationCyclicPhaseOffsetRequest(
+                        0,
+                        60,
+                        List.of("attr-loop-1", "attr-loop-2"),
+                        10,
+                        5,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START));
+        assertEquals(2, result.affectedAttributes());
+        // 1 call in computePhaseOffsetPlan + 1 call in verifyPhaseOffsetApplied = 2 per attribute
+        assertEquals(2, attr1.keyFramesCalls - callsBefore1);
+        assertEquals(2, attr2.keyFramesCalls - callsBefore2);
+
+        // Failure case 1: missing target frame (shifted frame keeping count identical)
+        final FakeHost missingHost = new FakeHost();
+        final EditorTimelineAccessCore missingCore = core(missingHost);
+        final FakeAttr missingAttr =
+                missingHost.createAttr("attr-loop-missing", missingHost.track1, true, true, true, -30.0, 30.0);
+        missingAttr.setValueAuto(0, 0.0);
+        missingAttr.setValueAuto(30, 10.0);
+        missingAttr.setValueAuto(60, 0.0);
+        missingAttr.remapFrameFrom = 40;
+        missingAttr.remapFrameTo = 41;
+
+        final ProjectedScene missingScene = scene(
+                missingCore,
+                missingHost,
+                List.of(projectedTrack(
+                        missingCore,
+                        missingHost,
+                        missingHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                missingCore,
+                                missingHost,
+                                missingAttr,
+                                missingHost.track1,
+                                Optional.of(new ParameterId("ParamHairFront")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException missingEx = assertThrows(
+                IllegalStateException.class,
+                () -> missingScene.applyCyclicPhaseOffset(new AnimationCyclicPhaseOffsetRequest(
+                        0,
+                        60,
+                        List.of("attr-loop-missing"),
+                        10,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START)));
+        assertTrue(
+                missingEx.getMessage().contains("postcondition failed"),
+                () -> "Unexpected message: " + missingEx.getMessage());
+        assertTrue(missingHost.events.contains("end:true"));
+        assertFalse(missingHost.events.contains("end:false"));
+
+        // Failure case 2: value mismatch
+        final FakeHost mismatchHost = new FakeHost();
+        final EditorTimelineAccessCore mismatchCore = core(mismatchHost);
+        final FakeAttr mismatchAttr =
+                mismatchHost.createAttr("attr-loop-mismatch", mismatchHost.track1, true, true, true, -30.0, 30.0);
+        mismatchAttr.setValueAuto(0, 0.0);
+        mismatchAttr.setValueAuto(30, 10.0);
+        mismatchAttr.setValueAuto(60, 0.0);
+        mismatchAttr.corruptFrame = 40;
+        mismatchAttr.corruptDelta = 0.5;
+
+        final ProjectedScene mismatchScene = scene(
+                mismatchCore,
+                mismatchHost,
+                List.of(projectedTrack(
+                        mismatchCore,
+                        mismatchHost,
+                        mismatchHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                mismatchCore,
+                                mismatchHost,
+                                mismatchAttr,
+                                mismatchHost.track1,
+                                Optional.of(new ParameterId("ParamHairFront")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException mismatchEx = assertThrows(
+                IllegalStateException.class,
+                () -> mismatchScene.applyCyclicPhaseOffset(new AnimationCyclicPhaseOffsetRequest(
+                        0,
+                        60,
+                        List.of("attr-loop-mismatch"),
+                        10,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START)));
+        assertTrue(mismatchEx.getMessage().contains("postcondition failed"));
+        assertTrue(mismatchHost.events.contains("end:true"));
+        assertFalse(mismatchHost.events.contains("end:false"));
+    }
+
     private static AnimationPasteKeyEntry scalarAttrEntry(
             final String trackGuid,
             final String attrGuid,
@@ -705,6 +1047,8 @@ class EditorTimelineRetimeAndPasteTest {
                 "cubism.editor-model.attr.remove-value-auto", FakeAttr.class, "removeValueAuto", "(I)V"));
         selectors.add(EditorTestFixtures.method(
                 "cubism.editor-model.attr-f.value-data", FakeAttr.class, "valueData", "()Ljava/lang/Object;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr-pt.value-data", FakeAttr.class, "valueData", "()Ljava/lang/Object;"));
         selectors.add(
                 EditorTestFixtures.method("cubism.editor-model.attr-f.read-only", FakeAttr.class, "readOnly", "()Z"));
         selectors.add(
@@ -916,6 +1260,10 @@ class EditorTimelineRetimeAndPasteTest {
         final Map<Integer, Double> scalarValues = new TreeMap<>();
         final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
         int keyFramesCalls;
+        Integer remapFrameFrom;
+        Integer remapFrameTo;
+        Integer corruptFrame;
+        double corruptDelta;
 
         FakeAttr(
                 final String guid,
@@ -982,7 +1330,9 @@ class EditorTimelineRetimeAndPasteTest {
         }
 
         public void setValueAuto(final int frame, final double value) {
-            scalarValues.put(frame, value);
+            final int targetFrame = remapFrameFrom != null && remapFrameFrom == frame ? remapFrameTo : frame;
+            final double targetValue = corruptFrame != null && corruptFrame == frame ? value + corruptDelta : value;
+            scalarValues.put(targetFrame, targetValue);
             if (sequence != null) {
                 sequence.points.computeIfAbsent(frame, ignored -> new FakeBezierPoint());
                 sequence.curveTypes.putIfAbsent(frame, FakeCurveType.LINEAR);
@@ -990,7 +1340,9 @@ class EditorTimelineRetimeAndPasteTest {
         }
 
         public void setPointAuto(final int frame, final float x, final float y) {
-            pointValues.put(frame, new FakeVector2(x, y));
+            final int targetFrame = remapFrameFrom != null && remapFrameFrom == frame ? remapFrameTo : frame;
+            final float targetX = corruptFrame != null && corruptFrame == frame ? (float) (x + corruptDelta) : x;
+            pointValues.put(targetFrame, new FakeVector2(targetX, y));
         }
 
         public void removeValueAuto(final int frame) {
