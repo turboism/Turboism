@@ -133,29 +133,30 @@ final class NativePhysicsParameterSurfaceSupport {
         final SimulatorOwnerFieldCache cache = SIMULATOR_OWNER_CACHE.get(parameterPanel.getClass());
         final Field matched = cache.matchedField;
         if (matched != null) {
-            try {
-                final Object value = matched.get(parameterPanel);
-                if (value != null
-                        && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(
-                                value.getClass().getName())) {
-                    return value;
-                }
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Fall through to scan cached candidate fields.
+            final Object value = readSimulatorOwnerField(matched, parameterPanel);
+            if (value != null) {
+                return value;
             }
         }
         for (final Field field : cache.candidateFields) {
-            try {
-                final Object value = field.get(parameterPanel);
-                if (value != null
-                        && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(
-                                value.getClass().getName())) {
-                    cache.matchedField = field;
-                    return value;
-                }
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Candidate field is not readable on this instance.
+            final Object value = readSimulatorOwnerField(field, parameterPanel);
+            if (value != null) {
+                cache.matchedField = field;
+                return value;
             }
+        }
+        return null;
+    }
+
+    private static Object readSimulatorOwnerField(final Field field, final Object parameterPanel) {
+        try {
+            final Object value = field.get(parameterPanel);
+            if (value != null
+                    && SIMULATOR_ATTRIBUTE_OWNER_CLASS.equals(value.getClass().getName())) {
+                return value;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Candidate field is not readable on this instance.
         }
         return null;
     }

@@ -5,7 +5,6 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
@@ -15,12 +14,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -910,10 +907,6 @@ public final class NativePhysicsSimulatorBridge {
         throw new UnsupportedOperationException("Cubism physics constructor unavailable: " + owner.getName(), missing);
     }
 
-    private static final Class<?>[] EMPTY_ARG_TYPES = new Class<?>[0];
-    private static final ReflectCaches.PerClassCache<InvokeMethodCache> INVOKE_METHOD_CACHE =
-            ReflectCaches.perClass(ignored -> new InvokeMethodCache());
-
     /**
      * Invokes {@code receiver.method(args)} using a per-class signature cache that resolves exact,
      * boxed-to-primitive, and assignable overloads without throwing {@link NoSuchMethodException}
@@ -940,259 +933,12 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     static Method resolveInvokeMethod(final Class<?> owner, final String methodName, final Object... args) {
-        final InvokeMethodCache cache = INVOKE_METHOD_CACHE.get(owner);
-        if (args.length == 0) {
-            final Object cached = cache.zeroArg.get(methodName);
-            if (cached != null) {
-                return cached == MISSING ? null : (Method) cached;
-            }
-            final Method resolved = findCompatibleMethod(owner, methodName, EMPTY_ARG_TYPES);
-            final Object stored = resolved != null ? HostHandleBinder.open(resolved) : MISSING;
-            final Object existing = cache.zeroArg.putIfAbsent(methodName, stored);
-            final Object canonical = existing != null ? existing : stored;
-            return canonical == MISSING ? null : (Method) canonical;
-        }
-        final Class<?>[] argTypes = new Class<?>[args.length];
-        for (int index = 0; index < args.length; index++) {
-            final Object arg = args[index];
-            argTypes[index] = arg == null ? null : arg.getClass();
-        }
-        final InvokeSignatureBucket existingBucket = cache.bySignature.get(methodName);
-        if (existingBucket != null) {
-            final Object cached = existingBucket.get(argTypes);
-            if (cached != null) {
-                return cached == MISSING ? null : (Method) cached;
-            }
-        }
-        final Method resolved = findCompatibleMethod(owner, methodName, argTypes);
-        final Object stored = resolved != null ? HostHandleBinder.open(resolved) : MISSING;
-        final InvokeSignatureBucket bucket =
-                cache.bySignature.computeIfAbsent(methodName, ignored -> new InvokeSignatureBucket());
-        final Object canonical = bucket.putIfAbsent(owner.getClassLoader(), argTypes, stored);
-        return canonical == MISSING ? null : (Method) canonical;
+        return NativePhysicsInvokeMethodCache.resolve(
+                owner, methodName, args, NativePhysicsSimulatorBridge::overloads, HostHandleBinder::open);
     }
 
-    private static Method findCompatibleMethod(
-            final Class<?> owner, final String methodName, final Class<?>[] argTypes) {
-        final List<Method> candidates = MethodHandleCache.overloads(owner, methodName, argTypes.length);
-        if (candidates.isEmpty()) {
-            return null;
-        }
-        Method exactMatch = null;
-        Method unboxedMatch = null;
-        Method assignableMatch = null;
-        for (final Method candidate : candidates) {
-            final Class<?>[] parameterTypes = candidate.getParameterTypes();
-            if (matchesExact(parameterTypes, argTypes)) {
-                if (!candidate.isBridge()) {
-                    return candidate;
-                }
-                if (exactMatch == null) {
-                    exactMatch = candidate;
-                }
-                continue;
-            }
-            if (matchesUnboxedExact(parameterTypes, argTypes)) {
-                if (!candidate.isBridge()) {
-                    if (unboxedMatch == null || unboxedMatch.isBridge()) {
-                        unboxedMatch = candidate;
-                    }
-                } else if (unboxedMatch == null) {
-                    unboxedMatch = candidate;
-                }
-                continue;
-            }
-            if (isAssignableTypes(parameterTypes, argTypes)) {
-                if (!candidate.isBridge()) {
-                    if (assignableMatch == null || assignableMatch.isBridge()) {
-                        assignableMatch = candidate;
-                    }
-                } else if (assignableMatch == null) {
-                    assignableMatch = candidate;
-                }
-            }
-        }
-        if (exactMatch != null) {
-            return exactMatch;
-        }
-        if (unboxedMatch != null) {
-            return unboxedMatch;
-        }
-        return assignableMatch;
-    }
-
-    private static boolean matchesExact(final Class<?>[] parameterTypes, final Class<?>[] argTypes) {
-        for (int index = 0; index < parameterTypes.length; index++) {
-            final Class<?> argType = argTypes[index];
-            if (argType == null || parameterTypes[index] != argType) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean matchesUnboxedExact(final Class<?>[] parameterTypes, final Class<?>[] argTypes) {
-        for (int index = 0; index < parameterTypes.length; index++) {
-            final Class<?> argType = argTypes[index];
-            if (argType == null) {
-                return false;
-            }
-            final Class<?> parameterType = parameterTypes[index];
-            if (parameterType != argType && parameterType != primitiveOf(argType)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isAssignableTypes(final Class<?>[] parameterTypes, final Class<?>[] argTypes) {
-        for (int index = 0; index < parameterTypes.length; index++) {
-            final Class<?> parameterType = parameterTypes[index];
-            final Class<?> argType = argTypes[index];
-            if (argType == null) {
-                if (parameterType.isPrimitive()) {
-                    return false;
-                }
-                continue;
-            }
-            if (parameterType.isAssignableFrom(argType)) {
-                continue;
-            }
-            if (!parameterType.isPrimitive() || wrapperOf(parameterType) != argType) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static Class<?> primitiveOf(final Class<?> wrapper) {
-        if (wrapper == Boolean.class) return boolean.class;
-        if (wrapper == Integer.class) return int.class;
-        if (wrapper == Float.class) return float.class;
-        if (wrapper == Double.class) return double.class;
-        if (wrapper == Long.class) return long.class;
-        if (wrapper == Short.class) return short.class;
-        if (wrapper == Byte.class) return byte.class;
-        if (wrapper == Character.class) return char.class;
-        return wrapper;
-    }
-
-    private static final class InvokeMethodCache {
-        private final ConcurrentHashMap<String, Object> zeroArg = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, InvokeSignatureBucket> bySignature = new ConcurrentHashMap<>();
-    }
-
-    private static final class InvokeSignatureBucket {
-        private static final InvokeSignatureEntry[] EMPTY = new InvokeSignatureEntry[0];
-        private volatile InvokeSignatureEntry[] entries = EMPTY;
-
-        Object get(final Class<?>[] argTypes) {
-            final InvokeSignatureEntry[] snapshot = entries;
-            for (final InvokeSignatureEntry entry : snapshot) {
-                if (entry.matches(argTypes)) {
-                    return entry.result;
-                }
-            }
-            return null;
-        }
-
-        synchronized Object putIfAbsent(final ClassLoader ownerLoader, final Class<?>[] argTypes, final Object result) {
-            final InvokeSignatureEntry[] current = entries;
-            int liveCount = 0;
-            for (final InvokeSignatureEntry entry : current) {
-                if (entry.matches(argTypes)) {
-                    return entry.result;
-                }
-                if (!entry.isStale()) {
-                    liveCount++;
-                }
-            }
-            final InvokeSignatureEntry[] next = new InvokeSignatureEntry[liveCount + 1];
-            int idx = 0;
-            for (final InvokeSignatureEntry entry : current) {
-                if (!entry.isStale()) {
-                    next[idx++] = entry;
-                }
-            }
-            next[idx] = InvokeSignatureEntry.create(ownerLoader, argTypes, result);
-            entries = next;
-            return result;
-        }
-    }
-
-    private static final class InvokeSignatureEntry {
-        private final Class<?>[] strongTypes;
-        private final Object[] mixedTypes;
-        private final Object result;
-
-        private InvokeSignatureEntry(final Class<?>[] strongTypes, final Object[] mixedTypes, final Object result) {
-            this.strongTypes = strongTypes;
-            this.mixedTypes = mixedTypes;
-            this.result = result;
-        }
-
-        static InvokeSignatureEntry create(
-                final ClassLoader ownerLoader, final Class<?>[] argTypes, final Object result) {
-            boolean hasForeignLoader = false;
-            for (final Class<?> argType : argTypes) {
-                if (argType != null) {
-                    final ClassLoader argLoader = argType.getClassLoader();
-                    if (argLoader != null && argLoader != ownerLoader) {
-                        hasForeignLoader = true;
-                        break;
-                    }
-                }
-            }
-            if (!hasForeignLoader) {
-                return new InvokeSignatureEntry(argTypes.clone(), null, result);
-            }
-            final Object[] mixed = new Object[argTypes.length];
-            for (int index = 0; index < argTypes.length; index++) {
-                final Class<?> argType = argTypes[index];
-                if (argType == null) {
-                    mixed[index] = null;
-                } else {
-                    final ClassLoader argLoader = argType.getClassLoader();
-                    mixed[index] =
-                            (argLoader != null && argLoader != ownerLoader) ? new WeakReference<>(argType) : argType;
-                }
-            }
-            return new InvokeSignatureEntry(null, mixed, result);
-        }
-
-        boolean matches(final Class<?>[] argTypes) {
-            if (strongTypes != null) {
-                return Arrays.equals(strongTypes, argTypes);
-            }
-            if (mixedTypes.length != argTypes.length) {
-                return false;
-            }
-            for (int index = 0; index < mixedTypes.length; index++) {
-                final Object expected = mixedTypes[index];
-                final Class<?> actual = argTypes[index];
-                if (expected instanceof WeakReference<?> ref) {
-                    final Object referent = ref.get();
-                    if (referent == null || referent != actual) {
-                        return false;
-                    }
-                } else if (expected != actual) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        boolean isStale() {
-            if (mixedTypes == null) {
-                return false;
-            }
-            for (final Object expected : mixedTypes) {
-                if (expected instanceof WeakReference<?> ref && ref.get() == null) {
-                    return true;
-                }
-            }
-            return false;
-        }
+    private static List<Method> overloads(final Class<?> owner, final String methodName, final int arity) {
+        return MethodHandleCache.overloads(owner, methodName, arity);
     }
 
     private static Method findExactMethod(final Class<?> owner, final String methodName, final Class<?>... types)
@@ -1219,7 +965,7 @@ public final class NativePhysicsSimulatorBridge {
         }
         final Class<?> owner = receiver.getClass();
         try {
-            return HostHandleBinder.open(MethodHandleCache.method(owner, methodName, float.class));
+            return HostHandleBinder.open(findExactMethod(owner, methodName, float.class));
         } catch (NoSuchMethodException exactMiss) {
             final Method candidate = findByArity(owner, methodName, Float.valueOf(0.0F));
             if (candidate != null) {
@@ -1262,7 +1008,7 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     private static Method findByArity(final Class<?> owner, final String methodName, final Object... args) {
-        for (final Method candidate : MethodHandleCache.overloads(owner, methodName, args.length)) {
+        for (final Method candidate : overloads(owner, methodName, args.length)) {
             if (isAssignable(candidate.getParameterTypes(), args)) {
                 return candidate;
             }
@@ -1292,19 +1038,8 @@ public final class NativePhysicsSimulatorBridge {
         if (parameterType.isInstance(argument)) {
             return true;
         }
-        return parameterType.isPrimitive() && wrapperOf(parameterType).isInstance(argument);
-    }
-
-    private static Class<?> wrapperOf(final Class<?> primitive) {
-        if (primitive == float.class) return Float.class;
-        if (primitive == int.class) return Integer.class;
-        if (primitive == boolean.class) return Boolean.class;
-        if (primitive == double.class) return Double.class;
-        if (primitive == long.class) return Long.class;
-        if (primitive == short.class) return Short.class;
-        if (primitive == byte.class) return Byte.class;
-        if (primitive == char.class) return Character.class;
-        return primitive;
+        return parameterType.isPrimitive()
+                && NativePhysicsInvokeMethodCache.wrapperOf(parameterType).isInstance(argument);
     }
 
     static float readFloat(final Object value, final float fallback) {
