@@ -223,6 +223,6 @@ final class ParameterLockStorage {
     }
 
     static String sha256Hex(final String text) {
-        return dev.turboism.plugin.ioutils.PluginSha256.hex(text.strip());
+        return dev.turboism.plugin.digest.PluginSha256.hex(text.strip());
     }
 }
