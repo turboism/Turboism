@@ -324,7 +324,7 @@ public final class NativeAutoFaceBridge {
 
     private static Set<Object> collectDeformerGuids(final VerifiedMemberResolver resolver, final Object model) {
         final Object rawDeformers = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.modelSourceAllDeformers().invoke(model));
+                resolver, h -> h.modelAllDeformers().invoke(model));
         if (!(rawDeformers instanceof List<?> deformers)) {
             throw new IllegalStateException("Editor model deformer list is unavailable.");
         }
