@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,6 +125,155 @@ final class FormAnimationUndoDecoderTest {
                         HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
                         "0")),
                 deletedDetail.changes().get(0).after());
+    }
+
+    @Test
+    void singleFrameNullPlaceholdersMatchBetweenCommitAndPostUndoAcrossAddDeleteAndMixedSelection() {
+        final VerifiedMemberResolver resolver = formAnimationResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final GuidDouble g1 = new GuidDouble("guid-1");
+        final GuidDouble g2 = new GuidDouble("guid-2");
+        final GuidDouble g3 = new GuidDouble("guid-3");
+        final List<GuidDouble> selection = List.of(g1, g2, g3);
+
+        // 1. Add 1 keyframe on g2 when all 3 selected objects previously had null placeholders.
+        final HashMap<GuidDouble, FramePosAndFormDouble> allNullPrev = new LinkedHashMap<>();
+        allNullPrev.put(g1, null);
+        allNullPrev.put(g2, null);
+        allNullPrev.put(g3, null);
+
+        final FormAnimationSetDouble addedLiveSet = new FormAnimationSetDouble(
+                Map.of(g2, new KeyFormsForObjectDouble(List.of(new FramePosAndFormDouble(12)))), Map.of());
+        final FormAnimationUndoDouble commitAdd =
+                new FormAnimationUndoDouble(addedLiveSet, false, 12, selection, allNullPrev, new HashMap<>(), false);
+
+        final HistoryEntryDetail commitAddDetail = registry.decode(resolver, commitAdd, "Add FA Keyframe", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, commitAddDetail.detailLevel());
+        assertTrue(commitAddDetail.degradationCode().isEmpty());
+        final Optional<String> expectedEmptyFrame = Optional.of(HistoryVocabulary.encodeValueToken(
+                "FORM_ANIMATION_SINGLE_FRAME",
+                "12",
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                "0"));
+        final Optional<String> expectedG2Frame = Optional.of(HistoryVocabulary.encodeValueToken(
+                "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                "12",
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                "1",
+                "guid-2"));
+        assertEquals(expectedEmptyFrame, commitAddDetail.changes().get(0).before());
+        assertEquals(expectedG2Frame, commitAddDetail.changes().get(0).after());
+
+        // Simulate host undo() capturing postFramePosAndForm with 1 non-null + 2 null placeholders and canRedo=true.
+        final HashMap<GuidDouble, FramePosAndFormDouble> postAfterAdd = new LinkedHashMap<>();
+        postAfterAdd.put(g1, null);
+        postAfterAdd.put(g2, new FramePosAndFormDouble(12));
+        postAfterAdd.put(g3, null);
+        final FormAnimationUndoDouble undoneAdd =
+                new FormAnimationUndoDouble(null, false, 12, selection, allNullPrev, postAfterAdd, true);
+
+        final HistoryEntryDetail undoneAddDetail = registry.decode(resolver, undoneAdd, "Add FA Keyframe", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, undoneAddDetail.detailLevel());
+        assertTrue(undoneAddDetail.degradationCode().isEmpty());
+        assertEquals(
+                commitAddDetail.changes().get(0).before(),
+                undoneAddDetail.changes().get(0).before());
+        assertEquals(
+                commitAddDetail.changes().get(0).after(),
+                undoneAddDetail.changes().get(0).after());
+
+        // 2. Delete the single keyframe on g2 in a 3-object selection: before=1 (guid-2), after=0 (no keys).
+        final FormAnimationSetDouble deletedLiveSet = new FormAnimationSetDouble(
+                Map.of(g2, new KeyFormsForObjectDouble(List.of(new FramePosAndFormDouble(5)))), Map.of());
+        final FormAnimationUndoDouble commitDelete =
+                new FormAnimationUndoDouble(deletedLiveSet, false, 12, selection, postAfterAdd, new HashMap<>(), false);
+
+        final HistoryEntryDetail commitDeleteDetail = registry.decode(
+                        resolver, commitDelete, "Delete FA Keyframe", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, commitDeleteDetail.detailLevel());
+        assertTrue(commitDeleteDetail.degradationCode().isEmpty());
+        assertEquals(expectedG2Frame, commitDeleteDetail.changes().get(0).before());
+        assertEquals(expectedEmptyFrame, commitDeleteDetail.changes().get(0).after());
+
+        final HashMap<GuidDouble, FramePosAndFormDouble> allNullPost = new LinkedHashMap<>();
+        allNullPost.put(g1, null);
+        allNullPost.put(g2, null);
+        allNullPost.put(g3, null);
+        final FormAnimationUndoDouble undoneDelete =
+                new FormAnimationUndoDouble(null, false, 12, selection, postAfterAdd, allNullPost, true);
+
+        final HistoryEntryDetail undoneDeleteDetail = registry.decode(
+                        resolver, undoneDelete, "Delete FA Keyframe", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, undoneDeleteDetail.detailLevel());
+        assertTrue(undoneDeleteDetail.degradationCode().isEmpty());
+        assertEquals(
+                commitDeleteDetail.changes().get(0).before(),
+                undoneDeleteDetail.changes().get(0).before());
+        assertEquals(
+                commitDeleteDetail.changes().get(0).after(),
+                undoneDeleteDetail.changes().get(0).after());
+
+        // 3. An already-captured all-null postMap (physically non-empty) must not be treated as uncaptured even when
+        //    canRedo=false.
+        final FormAnimationUndoDouble capturedAllNullCanRedoFalse =
+                new FormAnimationUndoDouble(null, false, 12, selection, postAfterAdd, allNullPost, false);
+        final HistoryEntryDetail capturedDetail = registry.decode(
+                        resolver, capturedAllNullCanRedoFalse, "Captured All-Null Post", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, capturedDetail.detailLevel());
+        assertTrue(capturedDetail.degradationCode().isEmpty());
+        assertEquals(expectedG2Frame, capturedDetail.changes().get(0).before());
+        assertEquals(expectedEmptyFrame, capturedDetail.changes().get(0).after());
+    }
+
+    @Test
+    void singleFrameAllNullBeforeAndAfterSuppressesBothSummariesWithoutDegradation() {
+        final VerifiedMemberResolver resolver = formAnimationResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final GuidDouble g1 = new GuidDouble("guid-1");
+        final GuidDouble g2 = new GuidDouble("guid-2");
+        final List<GuidDouble> selection = List.of(g1, g2);
+
+        final HashMap<GuidDouble, FramePosAndFormDouble> allNullPrev = new LinkedHashMap<>();
+        allNullPrev.put(g1, null);
+        allNullPrev.put(g2, null);
+
+        // Commit-time live reconstruction: prevMap has only null placeholders, live set has 0 keyframes at frame 12.
+        final FormAnimationSetDouble emptyLiveSet = new FormAnimationSetDouble(Map.of(), Map.of());
+        final FormAnimationUndoDouble commitNoOp =
+                new FormAnimationUndoDouble(emptyLiveSet, false, 12, selection, allNullPrev, new HashMap<>(), false);
+
+        final HistoryEntryDetail commitNoOpDetail = registry.decode(resolver, commitNoOp, "Empty FA Op", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(Optional.of("history.after-value-unavailable"), commitNoOpDetail.degradationCode());
+        assertTrue(commitNoOpDetail.changes().get(0).before().isEmpty());
+        assertTrue(commitNoOpDetail.changes().get(0).after().isEmpty());
+
+        // Post-undo dual-snapshot: both prevMap and postMap contain only null placeholders.
+        final HashMap<GuidDouble, FramePosAndFormDouble> allNullPost = new LinkedHashMap<>();
+        allNullPost.put(g1, null);
+        allNullPost.put(g2, null);
+        final FormAnimationUndoDouble undoneNoOp =
+                new FormAnimationUndoDouble(null, false, 12, selection, allNullPrev, allNullPost, true);
+
+        final HistoryEntryDetail undoneNoOpDetail = registry.decode(resolver, undoneNoOp, "Empty FA Op", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(Optional.of("history.after-value-unavailable"), undoneNoOpDetail.degradationCode());
+        assertTrue(undoneNoOpDetail.changes().get(0).before().isEmpty());
+        assertTrue(undoneNoOpDetail.changes().get(0).after().isEmpty());
     }
 
     @Test

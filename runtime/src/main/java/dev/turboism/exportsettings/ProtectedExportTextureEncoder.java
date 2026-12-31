@@ -22,8 +22,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.ReentrantLock;
 import javax.imageio.ImageIO;
 
 /**
@@ -45,11 +43,8 @@ final class ProtectedExportTextureEncoder {
     private static final int FILE_BUFFER_BYTES = 64 * 1024;
     private static final int MAX_SHARED_WORKERS = 8;
     private static final int SHARED_QUEUE_CAPACITY = 256;
+    private static final String ENCODE_FAILURE_PREFIX = "PNG texture encoding failed";
     private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
-    private static final long MIN_BUDGET_BYTES = 32L * 1024L * 1024L;
-    private static final long MAX_BUDGET_BYTES = 192L * 1024L * 1024L;
-    private static final long FALLBACK_MAX_HEAP_BYTES = 2L * 1024L * 1024L * 1024L;
-    private static final int BUDGET_HEAP_DIVISOR = 16;
     private static final long ENCODE_BYTES_PER_PIXEL = 2L;
     private static final long EXCLUSIVE_BUDGET_DIVISOR = 2L;
     private static final int SHARED_WORKER_COUNT =
@@ -166,7 +161,7 @@ final class ProtectedExportTextureEncoder {
         final Future<?>[] submittedTasks = new Future<?>[pageCount];
         final AtomicBoolean batchFailed = new AtomicBoolean(false);
         final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
-        final BatchDrain drain = new BatchDrain();
+        final ProtectedExportPageExecutor.BatchDrain drain = new ProtectedExportPageExecutor.BatchDrain();
 
         for (int i = 0; i < pageCount; i++) {
             futures.add(new CompletableFuture<>());
@@ -207,11 +202,8 @@ final class ProtectedExportTextureEncoder {
                         completion.complete(null);
                     } catch (final Throwable failure) {
                         // @containment-exempt: cancel sibling tasks and unblock awaiting future before rethrowing fatal
-                        if (firstFailure.compareAndSet(null, failure)) {
-                            batchFailed.set(true);
-                            drain.markAborted();
-                            cancelAll(futures, submittedTasks);
-                        }
+                        ProtectedExportPageExecutor.recordFirstFailureAndCancel(
+                                firstFailure, batchFailed, drain, futures, submittedTasks, failure);
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
                     } finally {
@@ -224,7 +216,7 @@ final class ProtectedExportTextureEncoder {
                     submittedTasks[index] = SHARED_ENCODE_LANE.submit(task);
                     if (batchFailed.get()) {
                         drain.markAborted();
-                        cancelAll(futures, submittedTasks);
+                        ProtectedExportPageExecutor.cancelAll(futures, submittedTasks);
                     }
                 } catch (final RejectedExecutionException saturated) {
                     // Bounded queue saturated: execute this page inline on the caller thread.
@@ -239,11 +231,8 @@ final class ProtectedExportTextureEncoder {
                         completion.complete(null);
                     } catch (final Throwable failure) {
                         // @containment-exempt: cancel sibling tasks and complete batch future before rethrowing fatal
-                        if (firstFailure.compareAndSet(null, failure)) {
-                            batchFailed.set(true);
-                            drain.markAborted();
-                            cancelAll(futures, submittedTasks);
-                        }
+                        ProtectedExportPageExecutor.recordFirstFailureAndCancel(
+                                firstFailure, batchFailed, drain, futures, submittedTasks, failure);
                         completion.completeExceptionally(failure);
                         FatalErrors.rethrowIfFatal(failure);
                     }
@@ -255,10 +244,12 @@ final class ProtectedExportTextureEncoder {
                     future.join();
                 } catch (CompletionException wrapped) {
                     final Throwable root = firstFailure.get();
-                    throw unwrapFailure(root != null ? root : wrapped.getCause());
+                    throw ProtectedExportPageExecutor.unwrapFailure(
+                            root != null ? root : wrapped.getCause(), ENCODE_FAILURE_PREFIX);
                 } catch (CancellationException cancelled) {
                     final Throwable root = firstFailure.get();
-                    throw unwrapFailure(root != null ? root : cancelled);
+                    throw ProtectedExportPageExecutor.unwrapFailure(
+                            root != null ? root : cancelled, ENCODE_FAILURE_PREFIX);
                 }
             }
             succeeded = true;
@@ -266,7 +257,7 @@ final class ProtectedExportTextureEncoder {
             if (!succeeded) {
                 // Drain in-flight workers before returning so sibling file handles close before rollback cleanup.
                 drain.markAborted();
-                cancelAll(futures, submittedTasks);
+                ProtectedExportPageExecutor.cancelAll(futures, submittedTasks);
                 drain.awaitQuiescence();
             }
         }
@@ -352,109 +343,19 @@ final class ProtectedExportTextureEncoder {
         page.markClean();
     }
 
-    private static void cancelAll(final List<CompletableFuture<Void>> futures, final Future<?>[] submittedTasks) {
-        for (CompletableFuture<Void> future : futures) {
-            future.cancel(true);
-        }
-        for (Future<?> submitted : submittedTasks) {
-            if (submitted != null) {
-                submitted.cancel(true);
-            }
-        }
-    }
-
-    private static IOException unwrapFailure(final Throwable cause) {
-        if (cause == null) {
-            return new IOException("PNG texture encoding failed");
-        }
-        FatalErrors.rethrowIfFatal(cause);
-        if (cause instanceof IOException io) {
-            return io;
-        }
-        if (cause instanceof RuntimeException runtime) {
-            throw runtime;
-        }
-        return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
-    }
-
-    /**
-     * Event-driven quiescence gate ensuring started batch workers exit and close file handles
-     * before a failed batch unwinds to rollback cleanup.
-     */
-    private static final class BatchDrain {
-        private final Object lock = new Object();
-        private boolean aborted;
-        private int activeWorkers;
-
-        boolean tryEnter() {
-            synchronized (lock) {
-                if (aborted) {
-                    return false;
-                }
-                activeWorkers++;
-                return true;
-            }
-        }
-
-        void exit() {
-            synchronized (lock) {
-                activeWorkers--;
-                if (activeWorkers == 0) {
-                    lock.notifyAll();
-                }
-            }
-        }
-
-        void markAborted() {
-            synchronized (lock) {
-                aborted = true;
-            }
-        }
-
-        void awaitQuiescence() {
-            boolean interrupted = Thread.interrupted();
-            synchronized (lock) {
-                aborted = true;
-                while (activeWorkers > 0) {
-                    try {
-                        lock.wait();
-                    } catch (InterruptedException ignored) {
-                        interrupted = true;
-                    }
-                }
-            }
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
     /**
      * Event-driven byte-budget admission controller bounding concurrent PNG deflate working sets
      * across multi-page protected exports.
      */
     static final class EncodeByteBudget {
-        private final ReentrantLock lock = new ReentrantLock(true);
-        private final Condition budgetChanged = lock.newCondition();
-        private final long limitBytes;
-        private long inFlightBytes;
-        private long peakInFlightBytes;
-        private int exclusiveWaiters;
-        private int exclusiveInFlight;
+        private final ProtectedExportPageExecutor.ByteBudgetCore core;
 
         EncodeByteBudget(final long limitBytes) {
-            if (limitBytes <= 0L) {
-                throw new IllegalArgumentException("limitBytes must be positive: " + limitBytes);
-            }
-            this.limitBytes = limitBytes;
+            this.core = new ProtectedExportPageExecutor.ByteBudgetCore(limitBytes, EXCLUSIVE_BUDGET_DIVISOR);
         }
 
         static EncodeByteBudget createDefault() {
-            final long maxHeap = Runtime.getRuntime().maxMemory();
-            final long effectiveHeap = (maxHeap <= 0L || maxHeap == Long.MAX_VALUE) ? FALLBACK_MAX_HEAP_BYTES : maxHeap;
-            final long limit =
-                    Math.max(MIN_BUDGET_BYTES, Math.min(MAX_BUDGET_BYTES, effectiveHeap / BUDGET_HEAP_DIVISOR));
-            return new EncodeByteBudget(limit);
+            return new EncodeByteBudget(ProtectedExportPageExecutor.ByteBudgetCore.defaultLimitBytes());
         }
 
         static long estimatePageBytes(final int width, final int height) {
@@ -463,106 +364,33 @@ final class ProtectedExportTextureEncoder {
         }
 
         Permit acquireInterruptibly(final long bytes) throws InterruptedException {
-            if (bytes <= 0L) {
-                return Permit.NOOP;
-            }
-            lock.lockInterruptibly();
-            boolean countedExclusive = false;
-            boolean acquired = false;
-            try {
-                if (bytes > limitBytes) {
-                    exclusiveWaiters++;
-                    countedExclusive = true;
-                }
-                while (!canAdmitLocked(bytes, countedExclusive)) {
-                    budgetChanged.await();
-                }
-                final boolean exclusive = exclusiveInFlight == 0 && bytes > (limitBytes / EXCLUSIVE_BUDGET_DIVISOR);
-                if (exclusive) {
-                    exclusiveInFlight++;
-                }
-                inFlightBytes += bytes;
-                if (inFlightBytes > peakInFlightBytes) {
-                    peakInFlightBytes = inFlightBytes;
-                }
-                acquired = true;
-                return new Permit(this, bytes, exclusive);
-            } finally {
-                if (countedExclusive) {
-                    exclusiveWaiters--;
-                    if (!acquired) {
-                        budgetChanged.signalAll();
-                    }
-                }
-                lock.unlock();
-            }
+            final ProtectedExportPageExecutor.ByteBudgetCore.Permit permit = core.acquireInterruptibly(bytes);
+            return permit == ProtectedExportPageExecutor.ByteBudgetCore.Permit.NOOP ? Permit.NOOP : new Permit(permit);
         }
 
         long inFlightBytes() {
-            lock.lock();
-            try {
-                return inFlightBytes;
-            } finally {
-                lock.unlock();
-            }
+            return core.inFlightBytes();
         }
 
         long peakInFlightBytes() {
-            lock.lock();
-            try {
-                return peakInFlightBytes;
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        private boolean canAdmitLocked(final long bytes, final boolean isOversized) {
-            if (bytes > limitBytes) {
-                return inFlightBytes == 0L;
-            }
-            if (!isOversized && exclusiveWaiters > 0) {
-                return false;
-            }
-            return inFlightBytes + bytes <= limitBytes;
-        }
-
-        private void release(final long bytes, final boolean exclusive) {
-            lock.lock();
-            try {
-                if (exclusive) {
-                    exclusiveInFlight = Math.max(0, exclusiveInFlight - 1);
-                }
-                inFlightBytes = Math.max(0L, inFlightBytes - bytes);
-                budgetChanged.signalAll();
-            } finally {
-                lock.unlock();
-            }
+            return core.peakInFlightBytes();
         }
 
         static final class Permit {
-            static final Permit NOOP = new Permit(null, 0L, false);
+            static final Permit NOOP = new Permit(ProtectedExportPageExecutor.ByteBudgetCore.Permit.NOOP);
 
-            private final EncodeByteBudget owner;
-            private final long bytes;
-            private final boolean exclusive;
-            private boolean released;
+            private final ProtectedExportPageExecutor.ByteBudgetCore.Permit delegate;
 
-            private Permit(final EncodeByteBudget owner, final long bytes, final boolean exclusive) {
-                this.owner = owner;
-                this.bytes = bytes;
-                this.exclusive = exclusive;
+            private Permit(final ProtectedExportPageExecutor.ByteBudgetCore.Permit delegate) {
+                this.delegate = delegate;
             }
 
             boolean isExclusive() {
-                return exclusive;
+                return delegate.isExclusive();
             }
 
             void release() {
-                if (released || owner == null || bytes <= 0L) {
-                    return;
-                }
-                released = true;
-                owner.release(bytes, exclusive);
+                delegate.release();
             }
         }
     }
