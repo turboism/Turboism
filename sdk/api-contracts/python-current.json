@@ -54,6 +54,7 @@
         "ClipMaskTargetKind",
         "ClosableSdkObject",
         "DeferredAuthoringTransaction",
+        "ScriptCancelledError",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",
