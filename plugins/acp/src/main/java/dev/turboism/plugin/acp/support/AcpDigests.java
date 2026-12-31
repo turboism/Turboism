@@ -1,6 +1,6 @@
 package dev.turboism.plugin.acp.support;
 
-import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.digest.PluginSha256;
 
 /** Computes lowercase hexadecimal SHA-256 digests for ACP identifiers. */
 public final class AcpDigests {

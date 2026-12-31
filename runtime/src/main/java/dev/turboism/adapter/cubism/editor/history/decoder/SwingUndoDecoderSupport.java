@@ -18,6 +18,7 @@ import java.awt.Paint;
 import java.awt.RadialGradientPaint;
 import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Array;
@@ -303,7 +304,13 @@ final class SwingUndoDecoderSupport {
             return Optional.of(HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size())));
         }
         if (resolver != null && depth < MAX_SUMMARY_DEPTH) {
-            return formatHostObjectSummary(resolver, value, depth);
+            final Optional<String> hostSummary = formatHostObjectSummary(resolver, value, depth);
+            if (hostSummary.isPresent()) {
+                return hostSummary;
+            }
+        }
+        if (value instanceof Point2D point) {
+            return Optional.of("(" + formatNumber(point.getX()) + "," + formatNumber(point.getY()) + ")");
         }
         return Optional.empty();
     }

@@ -82,8 +82,7 @@ final class SwingMorphEditorUndoDecoder {
     }
 
     static Set<String> declaredProperties() {
-        return Set.of(
-                "textureIndex", "textureOrder", "sourceRegion", "relocatorIndex", "tabIndex", "morphEditorState");
+        return Set.of("textureIndex", "textureOrder", "sourceRegion", "relocatorIndex", "tabIndex", "morphEditorState");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -136,11 +135,11 @@ final class SwingMorphEditorUndoDecoder {
                     label,
                     target,
                     List.of(new HistoryChange(
-                            HistoryChange.Operation.ADD,
+                            HistoryChange.Operation.REMOVE,
                             Optional.of(0),
                             Optional.of("textureIndex"),
-                            Optional.empty(),
                             Optional.of(String.valueOf(index.orElseThrow())),
+                            Optional.empty(),
                             OBJECT_CONTEXT))));
         }
         return Optional.of(
@@ -203,8 +202,7 @@ final class SwingMorphEditorUndoDecoder {
         if (!authorized(resolver, RELOCATOR_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<String> draw =
-                readField(resolver, RELOCATOR_DRAW, edit).flatMap(v -> formatValue(resolver, v));
+        final Optional<String> draw = readField(resolver, RELOCATOR_DRAW, edit).flatMap(v -> formatValue(resolver, v));
         final Optional<String> source =
                 readField(resolver, RELOCATOR_SOURCE, edit).flatMap(v -> formatValue(resolver, v));
         final Optional<String> beforeRegion =

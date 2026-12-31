@@ -12,7 +12,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.GatewayAdapterSurfaceTestFixtures;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate;
+import dev.turboism.sdk.cubism.deformbrush.DeformBrushShape;
 import dev.turboism.sdk.cubism.edit.EditSession;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.model.Aliases;
@@ -102,6 +107,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
     private static final String CUBISM_PACKAGE_PATH = "dev/turboism/sdk/cubism/";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> READ_ONLY_PERMISSIONS = Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+    private static final Set<String> EDIT_ONLY_PERMISSIONS = Set.of(PermissionIds.TURBOISM_CUBISM_EDIT);
+    private static final Set<String> READ_EDIT_PERMISSIONS =
+            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_EDIT);
     private static final Set<String> READ_WRITE_PERMISSIONS =
             Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
     private static final Set<String> READ_WRITE_EDIT_PERMISSIONS = Set.of(
@@ -439,6 +447,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                 "dev.turboism.sdk.cubism.physics",
                 "dev.turboism.sdk.cubism.textureatlas",
                 "dev.turboism.sdk.cubism.backup",
+                "dev.turboism.sdk.cubism.deformbrush",
                 "dev.turboism.sdk.cubism.filechooser");
         assertTrue(
                 discoveredPackages.containsAll(requiredPackages),
@@ -456,6 +465,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                 "dev.turboism.sdk.cubism.owuserdata",
                 "dev.turboism.sdk.cubism.physics",
                 "dev.turboism.sdk.cubism.skinning",
+                "dev.turboism.sdk.cubism.deformbrush",
                 "dev.turboism.sdk.cubism.deformpath",
                 "dev.turboism.sdk.cubism.template",
                 "dev.turboism.sdk.cubism.textureatlas");
@@ -545,6 +555,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                         continue;
                     }
                     verifiedPolicyChecks++;
+                    final boolean isDeformBrush = type.getSimpleName().equals("DeformBrushService");
                     if (expectedReadOnly) {
                         try {
                             GatewayPermissionPolicy.checkReceiverPermissions(
@@ -564,6 +575,34 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     + unexpected.getMessage()
                                     + ")");
                         }
+                        if (isDeformBrush
+                                && !(method.getParameterCount() == 0 && "isAvailable".equals(method.getName()))) {
+                            try {
+                                GatewayPermissionPolicy.checkReceiverPermissions(
+                                        proxy,
+                                        method.getName(),
+                                        method.getParameterCount(),
+                                        dispatchReadOnly,
+                                        EDIT_ONLY_PERMISSIONS,
+                                        true);
+                                failures.add("DeformBrushService read method allowed with CUBISM_EDIT alone: "
+                                        + type.getName()
+                                        + "#"
+                                        + method.getName()
+                                        + descriptor);
+                            } catch (CubismPermissionException expectedDenied) {
+                                if (!expectedDenied.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ)) {
+                                    failures.add("DeformBrushService read denial did not reference MODEL_READ: "
+                                            + type.getName()
+                                            + "#"
+                                            + method.getName()
+                                            + descriptor
+                                            + " ("
+                                            + expectedDenied.getMessage()
+                                            + ")");
+                                }
+                            }
+                        }
                     } else {
                         try {
                             GatewayPermissionPolicy.checkReceiverPermissions(
@@ -573,16 +612,27 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     dispatchReadOnly,
                                     READ_ONLY_PERMISSIONS,
                                     true);
-                            failures.add("Mutating Cubism method allowed without MODEL_WRITE: "
+                            failures.add("Mutating Cubism method allowed without required write permission: "
                                     + type.getName()
                                     + "#"
                                     + method.getName()
                                     + descriptor);
                         } catch (CubismPermissionException expectedDenied) {
-                            // Expected
+                            if (isDeformBrush
+                                    && !expectedDenied.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT)) {
+                                failures.add("DeformBrushService write denial did not reference CUBISM_EDIT: "
+                                        + type.getName()
+                                        + "#"
+                                        + method.getName()
+                                        + descriptor
+                                        + " ("
+                                        + expectedDenied.getMessage()
+                                        + ")");
+                            }
                         }
                         final boolean requiresCubismEdit = type.getSimpleName().equals("SkinningService")
-                                || type.getSimpleName().equals("DeformPathService");
+                                || type.getSimpleName().equals("DeformPathService")
+                                || isDeformBrush;
                         if (requiresCubismEdit) {
                             try {
                                 GatewayPermissionPolicy.checkReceiverPermissions(
@@ -598,16 +648,20 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                         + method.getName()
                                         + descriptor);
                             } catch (CubismPermissionException expectedDenied) {
-                                // Expected: SkinningService/DeformPathService writes require TURBOISM_CUBISM_EDIT
+                                // Expected: SkinningService/DeformPathService/DeformBrushService writes require
+                                // TURBOISM_CUBISM_EDIT
                             }
                         }
+                        final Set<String> grantedWritePermissions = isDeformBrush
+                                ? EDIT_ONLY_PERMISSIONS
+                                : (requiresCubismEdit ? READ_WRITE_EDIT_PERMISSIONS : READ_WRITE_PERMISSIONS);
                         try {
                             GatewayPermissionPolicy.checkReceiverPermissions(
                                     proxy,
                                     method.getName(),
                                     method.getParameterCount(),
                                     dispatchReadOnly,
-                                    requiresCubismEdit ? READ_WRITE_EDIT_PERMISSIONS : READ_WRITE_PERMISSIONS,
+                                    grantedWritePermissions,
                                     true);
                         } catch (CubismPermissionException unexpected) {
                             failures.add("Mutating Cubism method denied with required write permissions: "
@@ -618,6 +672,26 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                                     + " ("
                                     + unexpected.getMessage()
                                     + ")");
+                        }
+                        if (isDeformBrush) {
+                            try {
+                                GatewayPermissionPolicy.checkReceiverPermissions(
+                                        proxy,
+                                        method.getName(),
+                                        method.getParameterCount(),
+                                        dispatchReadOnly,
+                                        READ_EDIT_PERMISSIONS,
+                                        true);
+                            } catch (CubismPermissionException unexpected) {
+                                failures.add("DeformBrushService write method denied with MODEL_READ + CUBISM_EDIT: "
+                                        + type.getName()
+                                        + "#"
+                                        + method.getName()
+                                        + descriptor
+                                        + " ("
+                                        + unexpected.getMessage()
+                                        + ")");
+                            }
                         }
                     }
                 }
@@ -878,9 +952,230 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             assertTrue(GeneratedSdkDispatcher.INSTANCE.isReadOnly(exportSepEnabledId));
             assertDoesNotThrow(() -> fileChooserReadSession.handleInvoke(exportRecentDirId, fcHandle, List.of()));
             assertEquals(Boolean.FALSE, fileChooserReadSession.handleInvoke(exportSepEnabledId, fcHandle, List.of()));
+
+            // DeformBrushService: end-to-end alignment between CubismFacadeImpl.deformBrush() and
+            // narrowed PythonSdkGatewaySession across {MODEL_READ}, {EDIT}, and {MODEL_READ, EDIT}.
+            final CubismFacadeImpl editOnlyFacade = GatewayAdapterSurfaceTestFixtures.newCubismFacade(
+                    List.of(Stubs.permission(PermissionIds.TURBOISM_CUBISM_EDIT, "test", "test")));
+            final CubismFacadeImpl readEditFacade = GatewayAdapterSurfaceTestFixtures.newCubismFacade(List.of(
+                    Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "test", "test"),
+                    Stubs.permission(PermissionIds.TURBOISM_CUBISM_EDIT, "test", "test")));
+            final DeformBrushSettingsUpdate brushUpdate =
+                    DeformBrushSettingsUpdate.builder().size(42.0f).build();
+
+            // Java facade baseline: {MODEL_READ}
+            assertFalse(readOnlyFacade.deformBrush().isAvailable());
+            assertNotNull(readOnlyFacade.deformBrush().capabilities());
+            assertPassesPermissionGate(() -> readOnlyFacade.deformBrush().read(DeformBrushKind.DEFORM));
+            assertNotNull(readOnlyFacade.deformBrush().readAll());
+            final CubismPermissionException javaReadOnlyUpdateEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.deformBrush().update(DeformBrushKind.DEFORM, brushUpdate));
+            assertTrue(javaReadOnlyUpdateEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException javaReadOnlyShapeEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.deformBrush().setShape(DeformBrushKind.DEFORM, DeformBrushShape.SQUARE));
+            assertTrue(javaReadOnlyShapeEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException javaReadOnlyRotationEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlyFacade.deformBrush().setRotationDegrees(DeformBrushKind.DEFORM, 15.0f));
+            assertTrue(javaReadOnlyRotationEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+
+            // Java facade baseline: {EDIT}
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.deformBrush().isAvailable());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.deformBrush().capabilities());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.deformBrush().read(DeformBrushKind.DEFORM));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlyFacade.deformBrush().readAll());
+            assertPassesPermissionGate(() -> editOnlyFacade.deformBrush().update(DeformBrushKind.DEFORM, brushUpdate));
+            assertPassesPermissionGate(
+                    () -> editOnlyFacade.deformBrush().setShape(DeformBrushKind.DEFORM, DeformBrushShape.SQUARE));
+            assertPassesPermissionGate(
+                    () -> editOnlyFacade.deformBrush().setRotationDegrees(DeformBrushKind.DEFORM, 15.0f));
+
+            // Java facade baseline: {MODEL_READ, EDIT}
+            assertFalse(readEditFacade.deformBrush().isAvailable());
+            assertNotNull(readEditFacade.deformBrush().capabilities());
+            assertPassesPermissionGate(() -> readEditFacade.deformBrush().read(DeformBrushKind.DEFORM));
+            assertNotNull(readEditFacade.deformBrush().readAll());
+            assertPassesPermissionGate(() -> readEditFacade.deformBrush().update(DeformBrushKind.DEFORM, brushUpdate));
+            assertPassesPermissionGate(
+                    () -> readEditFacade.deformBrush().setShape(DeformBrushKind.DEFORM, DeformBrushShape.SQUARE));
+            assertPassesPermissionGate(
+                    () -> readEditFacade.deformBrush().setRotationDegrees(DeformBrushKind.DEFORM, 15.0f));
+
+            // Narrowed PythonSdkGatewaySession alignment
+            final int facadeDeformBrushId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    CubismFacade.class.getName(), "deformBrush", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int brushIsAvailableId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(), "isAvailable", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int brushCapabilitiesId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(), "capabilities", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int brushReadId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(),
+                    "read",
+                    new Class<?>[] {DeformBrushKind.class},
+                    EXACT_CLASS_BRIDGE);
+            final int brushReadAllId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(), "readAll", new Class<?>[0], EXACT_CLASS_BRIDGE);
+            final int brushUpdateId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(),
+                    "update",
+                    new Class<?>[] {DeformBrushKind.class, DeformBrushSettingsUpdate.class},
+                    EXACT_CLASS_BRIDGE);
+            final int brushSetShapeId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(),
+                    "setShape",
+                    new Class<?>[] {DeformBrushKind.class, DeformBrushShape.class},
+                    EXACT_CLASS_BRIDGE);
+            final int brushSetRotationId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    DeformBrushService.class.getName(),
+                    "setRotationDegrees",
+                    new Class<?>[] {DeformBrushKind.class, float.class},
+                    EXACT_CLASS_BRIDGE);
+            final long brushUpdateHandle =
+                    handles.register(ownerId, brushUpdate, DeformBrushSettingsUpdate.class.getName());
+            final Map<String, Object> brushUpdateRef = Map.of("$h", brushUpdateHandle);
+
+            // Session with {MODEL_READ} only
+            final long readOnlyFacadeHandle = handles.register(ownerId, readOnlyFacade, CubismFacade.class.getName());
+            final long readOnlyBrushHandle =
+                    extractHandleId(readOnlySession.handleInvoke(facadeDeformBrushId, readOnlyFacadeHandle, List.of()));
+            assertEquals(
+                    Boolean.FALSE, readOnlySession.handleInvoke(brushIsAvailableId, readOnlyBrushHandle, List.of()));
+            assertNotNull(readOnlySession.handleInvoke(brushCapabilitiesId, readOnlyBrushHandle, List.of()));
+            assertPassesPermissionGate(() -> readOnlySession.handleInvoke(
+                    brushReadId, readOnlyBrushHandle, List.of(DeformBrushKind.DEFORM.name())));
+            assertNotNull(readOnlySession.handleInvoke(brushReadAllId, readOnlyBrushHandle, List.of()));
+            final CubismPermissionException gwReadOnlyUpdateEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(
+                            brushUpdateId,
+                            readOnlyBrushHandle,
+                            List.of(DeformBrushKind.DEFORM.name(), brushUpdateRef)));
+            assertTrue(gwReadOnlyUpdateEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException gwReadOnlyShapeEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(
+                            brushSetShapeId,
+                            readOnlyBrushHandle,
+                            List.of(DeformBrushKind.DEFORM.name(), DeformBrushShape.SQUARE.name())));
+            assertTrue(gwReadOnlyShapeEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            final CubismPermissionException gwReadOnlyRotationEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleInvoke(
+                            brushSetRotationId, readOnlyBrushHandle, List.of(DeformBrushKind.DEFORM.name(), 15.0f)));
+            assertTrue(gwReadOnlyRotationEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+
+            // Session with {EDIT} only (no MODEL_READ, no MODEL_WRITE)
+            final PluginContext editOnlyCallerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(Stubs.permission(PermissionIds.TURBOISM_CUBISM_EDIT, "test", "test")))
+                    .build();
+            final PythonSdkGatewaySession editOnlySession = new PythonSdkGatewaySession(
+                    ownerId,
+                    editOnlyCallerContext,
+                    EDIT_ONLY_PERMISSIONS,
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long editOnlyFacadeHandle = handles.register(ownerId, editOnlyFacade, CubismFacade.class.getName());
+            final long editOnlyBrushHandle =
+                    extractHandleId(editOnlySession.handleInvoke(facadeDeformBrushId, editOnlyFacadeHandle, List.of()));
+            final CubismPermissionException gwEditOnlyCapEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleInvoke(brushCapabilitiesId, editOnlyBrushHandle, List.of()));
+            assertTrue(gwEditOnlyCapEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            final CubismPermissionException gwEditOnlyReadEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleInvoke(
+                            brushReadId, editOnlyBrushHandle, List.of(DeformBrushKind.DEFORM.name())));
+            assertTrue(gwEditOnlyReadEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            final CubismPermissionException gwEditOnlyReadAllEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleInvoke(brushReadAllId, editOnlyBrushHandle, List.of()));
+            assertTrue(gwEditOnlyReadAllEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(
+                    brushUpdateId, editOnlyBrushHandle, List.of(DeformBrushKind.DEFORM.name(), brushUpdateRef)));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(
+                    brushSetShapeId,
+                    editOnlyBrushHandle,
+                    List.of(DeformBrushKind.DEFORM.name(), DeformBrushShape.SQUARE.name())));
+            assertPassesPermissionGate(() -> editOnlySession.handleInvoke(
+                    brushSetRotationId, editOnlyBrushHandle, List.of(DeformBrushKind.DEFORM.name(), 15.0f)));
+
+            // Session with {MODEL_READ, EDIT} (no MODEL_WRITE)
+            final PluginContext readEditCallerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "test", "test"),
+                            Stubs.permission(PermissionIds.TURBOISM_CUBISM_EDIT, "test", "test")))
+                    .build();
+            final PythonSdkGatewaySession readEditSession = new PythonSdkGatewaySession(
+                    ownerId,
+                    readEditCallerContext,
+                    READ_EDIT_PERMISSIONS,
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long readEditFacadeHandle = handles.register(ownerId, readEditFacade, CubismFacade.class.getName());
+            final long readEditBrushHandle =
+                    extractHandleId(readEditSession.handleInvoke(facadeDeformBrushId, readEditFacadeHandle, List.of()));
+            assertEquals(
+                    Boolean.FALSE, readEditSession.handleInvoke(brushIsAvailableId, readEditBrushHandle, List.of()));
+            assertNotNull(readEditSession.handleInvoke(brushCapabilitiesId, readEditBrushHandle, List.of()));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(
+                    brushReadId, readEditBrushHandle, List.of(DeformBrushKind.DEFORM.name())));
+            assertNotNull(readEditSession.handleInvoke(brushReadAllId, readEditBrushHandle, List.of()));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(
+                    brushUpdateId, readEditBrushHandle, List.of(DeformBrushKind.DEFORM.name(), brushUpdateRef)));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(
+                    brushSetShapeId,
+                    readEditBrushHandle,
+                    List.of(DeformBrushKind.DEFORM.name(), DeformBrushShape.SQUARE.name())));
+            assertPassesPermissionGate(() -> readEditSession.handleInvoke(
+                    brushSetRotationId, readEditBrushHandle, List.of(DeformBrushKind.DEFORM.name(), 15.0f)));
+
+            // Fail-closed check: unknown future DeformBrushService method requires CUBISM_EDIT
+            final Object deformBrushProxy = stubProxy(DeformBrushService.class);
+            final CubismPermissionException unknownMethodEx = assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            deformBrushProxy, "unknownFutureWrite", 0, false, READ_ONLY_PERMISSIONS, true));
+            assertTrue(unknownMethodEx.getMessage().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+            assertDoesNotThrow(() -> GatewayPermissionPolicy.checkReceiverPermissions(
+                    deformBrushProxy, "unknownFutureWrite", 0, false, EDIT_ONLY_PERMISSIONS, true));
+            // CubismFacade#deformBrush denies sessions lacking both MODEL_READ and EDIT
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> GatewayPermissionPolicy.checkReceiverPermissions(
+                            readOnlyFacade,
+                            "deformBrush",
+                            0,
+                            true,
+                            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                            true));
         } finally {
             scope.close();
         }
+    }
+
+    private static long extractHandleId(final Object wireValue) {
+        assertTrue(wireValue instanceof Map<?, ?>, "Expected wire handle map, got: " + wireValue);
+        final Object rawId = ((Map<?, ?>) wireValue).get("$h");
+        assertTrue(rawId instanceof Number, "Expected numeric $h handle id, got: " + rawId);
+        return ((Number) rawId).longValue();
     }
 
     private static void assertReadOnlyAllowed(final Class<?> iface, final String methodName, final Class<?>... params) {

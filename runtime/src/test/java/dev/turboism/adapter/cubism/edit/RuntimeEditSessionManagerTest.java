@@ -377,6 +377,23 @@ final class RuntimeEditSessionManagerTest {
     }
 
     @Test
+    void closeKeepsTheCommitOutcomeWhenDisengageFailsAndRecordsTheDiagnostic() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+        fixture.lock.disengageFailure = new IllegalStateException("disengage failed");
+
+        final EditSessionCloseResult result = session.close();
+
+        assertEquals(EditSessionCloseOutcome.COMMITTED, result.outcome());
+        assertEquals(EditSessionState.CLOSED, session.state());
+        assertFalse(fixture.lock.engaged);
+        assertFalse(fixture.editScopeGate.get());
+        assertEquals(
+                List.of("cubism.edit.ui-lock|java.lang.IllegalStateException: disengage failed"),
+                fixture.host.diagnosticRequests);
+    }
+
+    @Test
     void closeFailureAbortsTheEditAndReportsFailure() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
@@ -582,6 +599,7 @@ final class RuntimeEditSessionManagerTest {
     private static final class RecordingUiLock implements EditSessionUiLock {
         EditSessionUiLockContext context;
         boolean engaged;
+        RuntimeException disengageFailure;
         final List<String> logs = new ArrayList<>();
         final List<Double> progressValues = new ArrayList<>();
 
@@ -603,6 +621,9 @@ final class RuntimeEditSessionManagerTest {
         @Override
         public void disengage() {
             engaged = false;
+            if (disengageFailure != null) {
+                throw disengageFailure;
+            }
         }
     }
 
@@ -614,6 +635,7 @@ final class RuntimeEditSessionManagerTest {
         final EditorAuthoringTransactionCoordinator.Binding binding = new EditorAuthoringTransactionCoordinator.Binding(
                 "plugin.test", "document-1", 1, "model-1", 1, Thread.currentThread());
         final List<String> calls = new ArrayList<>();
+        final List<String> diagnosticRequests = new ArrayList<>();
         final List<String> dispatchLabels = new ArrayList<>();
         final List<Boolean> endEditCancelFlags = new ArrayList<>();
         final List<Integer> cursorMoves = new ArrayList<>();
@@ -778,6 +800,7 @@ final class RuntimeEditSessionManagerTest {
 
         @Override
         public String diagnosticId(final String code, final Throwable failure) {
+            diagnosticRequests.add(code + "|" + failure);
             return code + ":fake";
         }
 

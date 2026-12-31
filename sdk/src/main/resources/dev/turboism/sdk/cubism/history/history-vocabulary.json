@@ -404,7 +404,7 @@
   }, {
     "type": "MORPH_TEXTURE",
     "category": "SWING_TIER2",
-    "operations": [ "SET", "ADD" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.morph-texture"
   }, {
     "type": "MORPH_RELOCATOR",
@@ -1260,7 +1260,7 @@
   }, {
     "name": "textureIndex",
     "category": "SWING_TIER2",
-    "operations": [ "ADD" ],
+    "operations": [ "ADD", "REMOVE" ],
     "i18nKey": "history.property.texture-index"
   }, {
     "name": "textureOrder",

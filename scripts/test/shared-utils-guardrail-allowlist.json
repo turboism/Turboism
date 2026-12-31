@@ -11,7 +11,7 @@
       "max_matches": 1,
       "rationale": "Canonical shared atomic file publication utility for first-party plugins."
     },
-    "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginSha256.java": {
+    "plugins/shared/digest-utils/src/main/java/dev/turboism/plugin/digest/PluginSha256.java": {
       "category": "canonical-sha256-utility",
       "max_matches": 1,
       "rationale": "Canonical shared SHA-256 digest utility for first-party plugins."
