@@ -47634,7 +47634,7 @@
     "op": "apply",
     "familyTool": "turboism.family.motion_sync",
     "title": "Replace or Bake MotionSync Settings",
-    "description": "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis and curve baking from an authorized WAV grant (operation='bake') on Cubism 5.0.00–5.3.05. All parameter IDs are validated against the active model before mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
+    "description": "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis and curve baking from an authorized WAV grant (operation='bake') on Cubism 5.0.00–5.3.05, applying native curve fitting (makingCurve=true) or linear simplification (makingCurve=false) and synchronizing track/scene/work-area bounds when adjustTrackLength=true. All parameter IDs are validated against the active model before mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "animation" ],
@@ -47694,6 +47694,26 @@
       "required": false,
       "description": ""
     }, {
+      "name": "options.adjustTrackLength",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.audioLevelEffectRatio",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.audioLevelLimit",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "options.makingCurve",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "settingId",
       "type": "string",
       "required": false,
@@ -47712,6 +47732,21 @@
       "name": "target",
       "type": "object",
       "required": false,
+      "description": ""
+    }, {
+      "name": "target.animationName",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "target.sceneGuid",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "target.trackGuid",
+      "type": "string",
+      "required": true,
       "description": ""
     } ],
     "outputFields": [ {
@@ -47961,6 +47996,22 @@
           "type": "string"
         },
         "options": {
+          "additionalProperties": false,
+          "properties": {
+            "adjustTrackLength": {
+              "type": "boolean"
+            },
+            "audioLevelEffectRatio": {
+              "type": "number"
+            },
+            "audioLevelLimit": {
+              "type": "number"
+            },
+            "makingCurve": {
+              "type": "boolean"
+            }
+          },
+          "required": [ ],
           "type": "object"
         },
         "settingId": {
@@ -47979,6 +48030,25 @@
           "type": "integer"
         },
         "target": {
+          "additionalProperties": false,
+          "properties": {
+            "animationName": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "sceneGuid": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "trackGuid": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "animationName", "sceneGuid", "trackGuid" ],
           "type": "object"
         }
       },

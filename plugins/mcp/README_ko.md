@@ -631,6 +631,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.50
 
 - 모델링 뷰 임시 스냅샷 상태 조회 도구(`turboism.temp_snapshot.get`)와 슬롯 제어 도구(`turboism.temp_snapshot.control`)를 추가하여 검토된 21개 모든 Cubism Editor 버전(`5.0.00`–`5.3.05`)에서 4개의 네이티브 임시 스냅샷 슬롯 제어(`save`, `show`, `toggle`, `hide`)를 지원합니다.
+- `turboism.motion_sync.apply`(`operation="bake"`) 입력 스키마에 `options`(`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`)와 `target`(`animationName`, `sceneGuid`, `trackGuid`)을 명시하여 네이티브 커브 피팅, 선형 단순화 및 트랙/씬/작업 영역 경계 동기화 동작과 일치시켰습니다.
 
 ### 0.68.49
 

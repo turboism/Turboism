@@ -715,6 +715,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.50
 
 - Add modeling-view temporary snapshot inspection (`turboism.temp_snapshot.get`) and slot control (`turboism.temp_snapshot.control`) tools supporting all 4 native temporary snapshot slots (`save`, `show`, `toggle`, `hide`) across all 21 reviewed Cubism Editor versions (`5.0.00`–`5.3.05`).
+- Document `options` (`makingCurve`, `adjustTrackLength`, `audioLevelLimit`, `audioLevelEffectRatio`) and `target` (`animationName`, `sceneGuid`, `trackGuid`) schemas on `turboism.motion_sync.apply` (`operation="bake"`) to match native curve fitting, linear simplification, and track/scene/work-area boundary synchronization semantics.
 
 ### 0.68.49
 

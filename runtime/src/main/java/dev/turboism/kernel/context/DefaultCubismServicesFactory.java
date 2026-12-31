@@ -448,12 +448,20 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         if (pluginTasks == null) {
             psdExportService = null;
         } else {
+            final dev.turboism.core.event.PluginEventOwnerKey pluginEventOwner =
+                    dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
+                            ? pluginEventBus.owner()
+                            : dependencies
+                                    .eventBroker()
+                                    .pluginOwner(dependencies.descriptor().id());
             psdExportService = new RuntimePsdExportService(
                     dependencies.descriptor().id(),
                     permissionChecker,
                     activeScope,
                     pluginTasks,
-                    psdExportLifecycle(editorObjectLifecycle.exportLifecycle(), hostAdapters.projectWorkspace()));
+                    psdExportLifecycle(editorObjectLifecycle.exportLifecycle(), hostAdapters.projectWorkspace()),
+                    dependencies.eventBroker(),
+                    pluginEventOwner);
             dependencies.disposableScope().register(psdExportService);
         }
         final RuntimePsdReplaceService psdReplaceService;

@@ -141,7 +141,7 @@ record MeshCapabilityBundle(
         }
         final ModelingGuideService modelingGuideService = gate(
                 ModelingGuideService.class,
-                new RuntimeModelingGuideService(),
+                new RuntimeModelingGuideService(dependencies.eventBroker(), pluginEventOwner),
                 meshPermissionChecker,
                 scope,
                 boundaryProxy);
