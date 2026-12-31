@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncJsonAccess;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.export.MocBinaryWriterSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
@@ -212,7 +213,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
         }
         return EditorHostThread.dispatch(
                 "Cubism official MOC export",
-                () -> exportOnEdt(identity, mocFileName, source, model, settings, formatAlias));
+                () -> exportOnEdt(identity, mocFileName, source, model, settings, resolvedFormat));
     }
 
     private CubismMocFormat resolveFormat(final CubismMocExportSettings settings) {
@@ -223,6 +224,24 @@ public final class EditorMocExportAccess implements AutoCloseable {
             return CubismMocFormat.V5_03_00;
         }
         return CubismMocFormat.V5_00_00;
+    }
+
+    private VerifiedFieldHandle formatField(final CubismMocFormat format) {
+        return switch (format) {
+            case V3_00_00 -> callSites.officialExportFormat300Field();
+            case V3_03_00 -> callSites.officialExportFormat330Field();
+            case V4_00_00 -> callSites.officialExportFormat400Field();
+            case V4_02_00 -> callSites.officialExportFormat420Field();
+            case V5_00_00 -> callSites.officialExportFormat500Field();
+            case V5_03_00 -> callSites.officialExportFormat530Field();
+        };
+    }
+
+    private VerifiedFieldHandle exportTypeField(final CubismMocExportType exportType) {
+        return switch (exportType) {
+            case SDK -> callSites.officialExportExportTypeSdkField();
+            case NIZIMA -> callSites.officialExportExportTypeNizimaField();
+        };
     }
 
     private static String formatAlias(final CubismMocFormat format) {
@@ -350,8 +369,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
         if (!settings.includeModelJson() || !settings.includeHitAreas()) {
             return List.of();
         }
-        final Object rawMeshes =
-                callSites.methodByAlias(HIT_AREAS_ALL_ART_MESHES).invoke(source);
+        final Object rawMeshes = callSites.modelSourceAllArtMeshes().invoke(source);
         if (!(rawMeshes instanceof List<?> meshes) || meshes.isEmpty()) {
             return List.of();
         }
@@ -360,16 +378,16 @@ public final class EditorMocExportAccess implements AutoCloseable {
             if (mesh == null) {
                 continue;
             }
-            final Object rawId = callSites.methodByAlias(HIT_AREAS_OBJECT_ID).invoke(mesh);
+            final Object rawId = callSites.parameterControllableSourceId().invoke(mesh);
             if (rawId == null) {
                 continue;
             }
-            final Object idObj = callSites.methodByAlias(HIT_AREAS_ID_VALUE).invoke(rawId);
+            final Object idObj = callSites.idValue().invoke(rawId);
             if (!(idObj instanceof String id) || !id.contains(HIT_AREA_TOKEN)) {
                 continue;
             }
             final Object nameObj =
-                    callSites.methodByAlias(HIT_AREAS_OBJECT_NAME).invoke(mesh);
+                    callSites.parameterControllableSourceNameOrIdString().invoke(mesh);
             final String name = (nameObj instanceof String n && !n.isBlank()) ? n : id;
             if (areas.size() >= MAX_HIT_AREAS) {
                 throw new IllegalStateException("Official exporter HitAreas count exceeded budget.");
@@ -396,7 +414,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
             return Optional.empty();
         }
         final Object parameterSourceSet =
-                callSites.methodByAlias(PARAMETER_SOURCE_SET).invoke(source);
+                callSites.modelSourceParameterSourceSet().invoke(source);
         if (parameterSourceSet == null) {
             return Optional.empty();
         }
@@ -409,16 +427,15 @@ public final class EditorMocExportAccess implements AutoCloseable {
             if (guid == null) {
                 continue;
             }
-            final Object paramSource =
-                    callSites.methodByAlias(PARAMETER_SOURCE_SET_GET).invoke(parameterSourceSet, guid);
+            final Object paramSource = callSites.parameterSourceSetGet().invoke(parameterSourceSet, guid);
             if (paramSource == null) {
                 continue;
             }
-            final Object paramId = callSites.methodByAlias(PARAMETER_SOURCE_ID).invoke(paramSource);
+            final Object paramId = callSites.parameterSourceId().invoke(paramSource);
             if (paramId == null) {
                 continue;
             }
-            final Object idObj = callSites.methodByAlias(HIT_AREAS_ID_VALUE).invoke(paramId);
+            final Object idObj = callSites.idValue().invoke(paramId);
             if (!(idObj instanceof String id) || id.isBlank()) {
                 continue;
             }
@@ -560,7 +577,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
             final Object source,
             final Object model,
             final CubismMocExportSettings settings,
-            final String formatAlias) {
+            final CubismMocFormat resolvedFormat) {
         modelGuard.requireCurrent(identity, model);
         final List<?> instances = snapshot(callSites.modelSourceModelInstances().invoke(source));
         final Object current = callSites.modelSourceCurrentInstance().invoke(source);
@@ -577,7 +594,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
                     callSites.newOfficialExportSettingsCreate().construct();
             callSites
                     .officialExportSetFormat()
-                    .invoke(nativeSettings, callSites.fieldByAlias(formatAlias).readStatic());
+                    .invoke(nativeSettings, formatField(resolvedFormat).readStatic());
             callSites.officialExportSetOriginX().invoke(nativeSettings, settings.originX());
             callSites.officialExportSetOriginY().invoke(nativeSettings, settings.originY());
             callSites.officialExportSetPixelsPerUnit().invoke(nativeSettings, settings.pixelsPerUnit());
@@ -591,9 +608,8 @@ public final class EditorMocExportAccess implements AutoCloseable {
                 callSites.officialExportSetExtendEdge().invoke(nativeSettings, settings.extendEdgeColors());
             }
             if (settings.exportType().isPresent()) {
-                final Object nativeExportType = callSites
-                        .fieldByAlias(exportTypeAlias(settings.exportType().get()))
-                        .readStatic();
+                final Object nativeExportType =
+                        exportTypeField(settings.exportType().get()).readStatic();
                 if (nativeExportType == null) {
                     throw new IllegalStateException(
                             "Official exporter type " + settings.exportType().get() + " resolved to null.");

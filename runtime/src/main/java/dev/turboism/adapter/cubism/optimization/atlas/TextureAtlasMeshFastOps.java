@@ -1,19 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,27 +23,10 @@ public final class TextureAtlasMeshFastOps {
     private static final String LOG_COMPONENT = "texture-atlas-mesh";
     private static final String FAST_OPS_FAILED =
             "Fast mesh operation failed, falling back cleanly to native host code";
+    private static final String TABLE = "texture-atlas-mesh-fast-ops";
     private static final String MESH_PACKAGE = "com.live2d.graphics3d.editableMesh.";
     private static final String MESH_CLASS = MESH_PACKAGE + "GEditableMesh2";
     private static final String POINT_CLASS = MESH_PACKAGE + "MPoint2";
-    private static final String EDGE_CLASS = MESH_PACKAGE + "MEdge";
-    private static final String EDGE_TYPE_CLASS = EDGE_CLASS + "$EdgeType";
-    private static final String COMPANION_CLASS = MESH_CLASS + OptimizationAtlasHostNames.COMPANION_CLASS;
-    private static final String AUTO_TRIANGULATION_NAME = hostSymbol("mEdge_EdgeType.AUTOTRIANGULATIONField");
-    private static final String COMPANION_FIELD = "Companion";
-    private static final String EDGES_FIELD = hostSymbol("editableMesh.edgesField");
-    private static final String EDGE_VERSION_FIELD = hostSymbol("gEditableMesh2.edgeEditVersionField");
-    private static final String CW_PATCH_METHOD = OptimizationAtlasHostNames.CW_PATCH_METHOD;
-    private static final String CLEAR_AUTO_METHOD = hostSymbol("gEditableMesh2.clearAutoTriangulation");
-    private static final String POINTS_METHOD = hostSymbol("editableMesh.getPoints");
-    private static final String EDGES_METHOD = hostSymbol("gEditableMesh2.getEdges");
-    private static final String EDGE_INDEX1_METHOD = hostSymbol("meshEdge.getIndex1");
-    private static final String EDGE_INDEX2_METHOD = hostSymbol("meshEdge.getIndex2");
-    private static final String EDGE_TYPE_METHOD = "getType";
-    private static final String EDGE_PRIORITY_METHOD = OptimizationAtlasHostNames.EDGE_PRIORITY_METHOD;
-    private static final String POINT_X_METHOD = hostSymbol("gVector2.getX");
-    private static final String POINT_Y_METHOD = hostSymbol("gVector2.getY");
-    private static final String SET_CACHED_INDICES_METHOD = hostSymbol("gEditableMesh2.setCachedIndicesCore");
 
     private static final float PI_F = (float) Math.PI;
     private static final float TWO_PI_F = PI_F * 2.0f;
@@ -447,7 +423,7 @@ public final class TextureAtlasMeshFastOps {
             throws Throwable {
         // Verified host edges field stores List<Object>.
         @SuppressWarnings("unchecked")
-        final List<Object> edges = (List<Object>) host.edgesField().get(mesh);
+        final List<Object> edges = (List<Object>) host.edgesField().invokeExact(mesh);
         final int pairCount = uniqueEdgePairs.length / 2;
         final int existingCount = edges.size();
         final int cap = tableCapacity(existingCount + pairCount);
@@ -498,8 +474,8 @@ public final class TextureAtlasMeshFastOps {
             }
         }
 
-        final int currentVersion = host.edgeVersionField().getInt(mesh);
-        host.edgeVersionField().setInt(mesh, currentVersion + triEdgeCallCount);
+        final int currentVersion = (int) host.edgeVersionGet().invokeExact(mesh);
+        host.edgeVersionSet().invokeExact(mesh, currentVersion + triEdgeCallCount);
     }
 
     private static int appendIfUniqueEdge(
@@ -544,19 +520,21 @@ public final class TextureAtlasMeshFastOps {
     private static int[][] buildIncidentEdgeTableSlow(final int vertexCount, final List<?> boundaryEdges) {
         final int edgeCount = boundaryEdges.size();
         try {
-            final Method idx1 =
-                    HostHandleBinder.publicMethod(boundaryEdges.get(0).getClass(), EDGE_INDEX1_METHOD);
-            final Method idx2 =
-                    HostHandleBinder.publicMethod(boundaryEdges.get(0).getClass(), EDGE_INDEX2_METHOD);
+            final Class<?> edgeClass = boundaryEdges.get(0).getClass();
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, edgeClass.getClassLoader());
+            final MethodType objToInt = MethodType.methodType(int.class, Object.class);
+            final MethodHandle idx1 = binder.virtual(edgeClass, "edge.getIndex1", objToInt);
+            final MethodHandle idx2 = binder.virtual(edgeClass, "edge.getIndex2", objToInt);
             final int[] edgeU = new int[edgeCount];
             final int[] edgeV = new int[edgeCount];
             for (int e = 0; e < edgeCount; e++) {
                 final Object edge = boundaryEdges.get(e);
-                edgeU[e] = (int) HostHandleBinder.invokeMethod(idx1, edge);
-                edgeV[e] = (int) HostHandleBinder.invokeMethod(idx2, edge);
+                edgeU[e] = (int) idx1.invokeExact(edge);
+                edgeV[e] = (int) idx2.invokeExact(edge);
             }
             return buildIncidentEdgeTable(vertexCount, edgeU, edgeV);
-        } catch (ReflectiveOperationException failure) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException(failure);
         }
     }
@@ -582,8 +560,9 @@ public final class TextureAtlasMeshFastOps {
             MethodHandle edgePriority,
             MethodHandle newEdge,
             MethodHandle cwPatchMethod,
-            Field edgesField,
-            Field edgeVersionField,
+            MethodHandle edgesField,
+            MethodHandle edgeVersionGet,
+            MethodHandle edgeVersionSet,
             Object companion,
             Object autoTriangulation,
             byte autoPriority) {
@@ -593,59 +572,68 @@ public final class TextureAtlasMeshFastOps {
                 if (loader == null || !MESH_CLASS.equals(meshClass.getName())) {
                     return Optional.empty();
                 }
-                final MethodHandles.Lookup lookup = MethodHandles.lookup();
-                final Class<?> pointClass = loader.loadClass(POINT_CLASS);
-                final Class<?> edgeClass = loader.loadClass(EDGE_CLASS);
-                final Class<?> edgeTypeClass = loader.loadClass(EDGE_TYPE_CLASS);
-                final Class<?> companionClass = loader.loadClass(COMPANION_CLASS);
-                final Field companionField = HostHandleBinder.publicField(meshClass, COMPANION_FIELD);
-                final Object companion = companionField.get(null);
-                final Field edgesField = HostHandleBinder.declaredField(meshClass, EDGES_FIELD);
-                final Field edgeVersionField = HostHandleBinder.declaredField(meshClass, EDGE_VERSION_FIELD);
-                final Object autoType = HostHandleBinder.publicField(edgeTypeClass, AUTO_TRIANGULATION_NAME)
-                        .get(null);
-                final Method priorityMethod = HostHandleBinder.publicMethod(edgeTypeClass, EDGE_PRIORITY_METHOD);
-                final byte autoPriority = (byte) HostHandleBinder.invokeMethod(priorityMethod, autoType);
-                final Constructor<?> edgeCtor =
-                        HostHandleBinder.publicConstructor(edgeClass, int.class, int.class, edgeTypeClass);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
                 final MethodType objToList = MethodType.methodType(List.class, Object.class);
                 final MethodType objToVoid = MethodType.methodType(void.class, Object.class);
                 final MethodType objToFloat = MethodType.methodType(float.class, Object.class);
                 final MethodType objToInt = MethodType.methodType(int.class, Object.class);
+                final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
+
+                final Object companion = binder.getter(meshClass, "mesh.companion", MethodType.methodType(Object.class))
+                        .invokeExact();
+                final MethodHandle getEdges = binder.virtual(meshClass, "mesh.getEdges", objToList);
+                MethodHandle edgesField = binder.optionalGetter(meshClass, "mesh.edgesField", objToList);
+                if (edgesField == null) {
+                    edgesField = getEdges;
+                }
+                final MethodHandle edgeVersionGet = binder.getter(meshClass, "mesh.edgeVersionGet", objToInt);
+                final MethodHandle edgeVersionSet = binder.setter(
+                        meshClass, "mesh.edgeVersionSet", MethodType.methodType(void.class, Object.class, int.class));
+
+                final Object autoType = binder.getter("edgeType.autoTriangulation", MethodType.methodType(Object.class))
+                        .invokeExact();
+                final MethodHandle edgePriority =
+                        binder.virtual("edgeType.priority", MethodType.methodType(byte.class, Object.class));
+                final byte autoPriority = (byte) edgePriority.invokeExact(autoType);
+
+                MethodHandle pointX = binder.optionalVirtual("point.getX", objToFloat);
+                MethodHandle pointY = binder.optionalVirtual("point.getY", objToFloat);
+                if (pointX == null || pointY == null) {
+                    final Class<?> pointClass = loader.loadClass(POINT_CLASS);
+                    pointX = binder.virtual(pointClass, "point.getX", objToFloat);
+                    pointY = binder.virtual(pointClass, "point.getY", objToFloat);
+                }
+
                 return Optional.of(new MeshHost(
-                        lookup.unreflect(HostHandleBinder.publicMethod(meshClass, POINTS_METHOD))
-                                .asType(objToList),
-                        lookup.unreflect(HostHandleBinder.publicMethod(meshClass, EDGES_METHOD))
-                                .asType(objToList),
-                        lookup.unreflect(HostHandleBinder.publicMethod(meshClass, CLEAR_AUTO_METHOD))
-                                .asType(objToVoid),
-                        lookup.unreflect(HostHandleBinder.publicMethod(
-                                        meshClass, SET_CACHED_INDICES_METHOD, int[].class))
-                                .asType(MethodType.methodType(void.class, Object.class, int[].class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(pointClass, POINT_X_METHOD))
-                                .asType(objToFloat),
-                        lookup.unreflect(HostHandleBinder.publicMethod(pointClass, POINT_Y_METHOD))
-                                .asType(objToFloat),
-                        lookup.unreflect(HostHandleBinder.publicMethod(edgeClass, EDGE_INDEX1_METHOD))
-                                .asType(objToInt),
-                        lookup.unreflect(HostHandleBinder.publicMethod(edgeClass, EDGE_INDEX2_METHOD))
-                                .asType(objToInt),
-                        lookup.unreflect(HostHandleBinder.publicMethod(edgeClass, EDGE_TYPE_METHOD))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
-                        lookup.unreflect(priorityMethod).asType(MethodType.methodType(byte.class, Object.class)),
-                        lookup.unreflectConstructor(edgeCtor)
-                                .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
-                        lookup.unreflect(HostHandleBinder.publicMethod(companionClass, CW_PATCH_METHOD))
-                                .asType(MethodType.methodType(boolean.class, Object.class)),
+                        binder.virtual(meshClass, "mesh.getPoints", objToList),
+                        getEdges,
+                        binder.virtual(meshClass, "mesh.clearAutoTriangulation", objToVoid),
+                        binder.virtual(
+                                meshClass,
+                                "mesh.setCachedIndices",
+                                MethodType.methodType(void.class, Object.class, int[].class)),
+                        pointX,
+                        pointY,
+                        binder.virtual("edge.getIndex1", objToInt),
+                        binder.virtual("edge.getIndex2", objToInt),
+                        binder.virtual("edge.getType", objToObj),
+                        edgePriority,
+                        binder.construct(
+                                "edge.ctor", MethodType.methodType(Object.class, int.class, int.class, Object.class)),
+                        binder.virtual("companion.cwPatch", MethodType.methodType(boolean.class, Object.class)),
                         edgesField,
-                        edgeVersionField,
+                        edgeVersionGet,
+                        edgeVersionSet,
                         companion,
                         autoType,
                         autoPriority));
-            } catch (ReflectiveOperationException
+            } catch (HostHandles.HostMemberRefused
+                    | ClassNotFoundException
                     | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException failure) {
+                    | SecurityException failure) {
+                return Optional.empty();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 return Optional.empty();
             }
         }

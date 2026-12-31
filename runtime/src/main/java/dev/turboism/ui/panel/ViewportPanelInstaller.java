@@ -45,7 +45,6 @@ import javax.swing.UIManager;
  */
 final class ViewportPanelInstaller {
 
-    private static final String APP_INSTANCE = "cubism.ui-panel.app-controller.instance";
     private static final String UI_HOST_READINESS_TABLE = "ui-host-readiness";
     private static final String OPENGL_VIEWPORT_CLASS =
             ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "openGlViewportClass");
@@ -285,7 +284,10 @@ final class ViewportPanelInstaller {
      */
     private static boolean readDocumentOpen(final VerifiedMemberResolver resolver, final BooleanSupplier fallback) {
         try {
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
+            final Object app;
+            try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+                app = handles.appControllerInstance().invokeStatic();
+            }
             return app != null && hasOpenDocuments(app);
         } catch (RuntimeException failure) {
             FatalErrors.rethrowIfFatal(failure);
