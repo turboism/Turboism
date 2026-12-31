@@ -1,0 +1,19 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "component": {
+      "default": "java/awt/Component",
+      "external": true
+    }
+  },
+  "bindings": {
+    "component.repaint": {
+      "owner": "@class:component",
+      "kind": "virtual",
+      "member": "repaint",
+      "descriptor": "()V"
+    }
+  }
+}

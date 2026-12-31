@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -306,11 +307,10 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final Map<String, Object> slots = new LinkedHashMap<>();
         slots.put(
                 DRAW_CORNER_TRIANGLE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "drawCornerTriangle",
                         MethodType.methodType(
@@ -324,7 +324,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 DRAW_MAJOR_LINES_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "drawMajorLines",
                         MethodType.methodType(
@@ -337,7 +337,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 boolean.class)));
         slots.put(
                 DRAW_DETAIL_LINES_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "drawDetailLines",
                         MethodType.methodType(
@@ -350,13 +350,13 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 boolean.class)));
         slots.put(
                 DRAW_SELECTED_POINT_UPLOAD_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "shouldUploadSelectedPointBuffer",
                         MethodType.methodType(boolean.class, Object.class, Object.class, boolean.class)));
         slots.put(
                 DRAW_SOFT_SELECTION_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "drawSoftSelectionBody",
                         MethodType.methodType(
@@ -369,7 +369,7 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 int.class)));
         slots.put(
                 EDIT_OVERLAY_ELIDE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "tryElideDeformerOverlay",
                         MethodType.methodType(
@@ -382,40 +382,44 @@ public final class EditOverlayBridge implements AutoCloseable {
                                 Object.class)));
         slots.put(
                 EDIT_OVERLAY_RECORD_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "recordDeformerOverlay",
                         MethodType.methodType(
                                 void.class, Object.class, boolean.class, boolean.class, Object.class, Object.class)));
         slots.put(
                 EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY,
-                lookup.bind(this, "tryElideLegacyDeformerOverlay", MethodType.methodType(boolean.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "tryElideLegacyDeformerOverlay", MethodType.methodType(boolean.class, Object.class)));
         slots.put(
                 EDIT_LEGACY_OVERLAY_RECORD_PROPERTY,
-                lookup.bind(this, "recordLegacyDeformerOverlay", MethodType.methodType(void.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "recordLegacyDeformerOverlay", MethodType.methodType(void.class, Object.class)));
         slots.put(
                 EDIT_SELECTION_DRAW_ELIDE_PROPERTY,
-                lookup.bind(this, "tryElideSelectionDraw", MethodType.methodType(boolean.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "tryElideSelectionDraw", MethodType.methodType(boolean.class, Object.class)));
         slots.put(
                 EDIT_SELECTION_DRAW_RECORD_PROPERTY,
-                lookup.bind(this, "recordSelectionDraw", MethodType.methodType(void.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "recordSelectionDraw", MethodType.methodType(void.class, Object.class)));
         slots.put(
                 EDIT_SELECTION_MESH_ELIDE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "tryElideArtMeshSelectionUpdate",
                         MethodType.methodType(
                                 boolean.class, Object.class, Object.class, boolean.class, boolean.class)));
         slots.put(
                 EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "canElideArtMeshSelectionCreate",
                         MethodType.methodType(
                                 boolean.class, Object.class, Object.class, boolean.class, boolean.class)));
         slots.put(
                 EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "shouldElideArtMeshSetVolatile",
                         MethodType.methodType(

@@ -1,11 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
 
@@ -167,28 +165,20 @@ public final class EditableMeshSelectionOptimizer {
 
         static SelectorAccess resolve(final Class<?> artMeshSelectionClass) {
             try {
-                final ClassLoader loader = artMeshSelectionClass.getClassLoader();
-                final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                final Class<?> selectorClass =
-                        HostClassCache.load(loader, "com.live2d.doc.selection.PointSelector", false);
-                final Class<?> iPointRef = HostClassCache.load(loader, "com.live2d.doc.selection.IPointRef", false);
-                final Class<?> meshPointRef =
-                        HostClassCache.load(loader, "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef", false);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader("meshedit-accelerators", artMeshSelectionClass.getClassLoader());
+                final Class<?> meshPointRef = binder.loadClass("meshPointRef");
                 return new SelectorAccess(
-                        lookup.findVirtual(
-                                        artMeshSelectionClass, "getPointSelector", MethodType.methodType(selectorClass))
-                                .asType(MethodType.methodType(Object.class, Object.class)),
-                        lookup.findVirtual(
-                                        selectorClass,
-                                        "getWeight",
-                                        MethodType.methodType(float.class, iPointRef, float.class))
-                                .asType(MethodType.methodType(float.class, Object.class, Object.class, float.class)),
+                        binder.virtual(
+                                artMeshSelectionClass,
+                                "artMeshSelection.getPointSelector",
+                                MethodType.methodType(Object.class, Object.class)),
+                        binder.virtual(
+                                "pointSelector.getWeight",
+                                MethodType.methodType(float.class, Object.class, Object.class, float.class)),
                         meshPointRef,
-                        lookup.findVirtual(
-                                        meshPointRef,
-                                        OptimizationMeshHostNames.MESH_POINT_METHOD_A,
-                                        MethodType.methodType(int.class))
-                                .asType(MethodType.methodType(int.class, Object.class)));
+                        binder.virtual(
+                                meshPointRef, "meshPointRef.index", MethodType.methodType(int.class, Object.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException(
                         "Failed to bind soft-selection accessors for " + artMeshSelectionClass, failure);

@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -215,9 +214,9 @@ public final class AnimationBakingBridge {
 
     private static MethodHandle bindStatic(final String name, final MethodType type) {
         try {
-            return MethodHandles.lookup().findStatic(AnimationBakingBridge.class, name, type);
-        } catch (final ReflectiveOperationException failure) {
-            throw new ExceptionInInitializerError(failure);
+            return HostSlotRegistry.bindBridgeStatic(AnimationBakingBridge.class, name, type);
+        } catch (final ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
         }
     }
 
@@ -899,8 +898,12 @@ public final class AnimationBakingBridge {
 
     private static Object resolveRepaintMethod(final Class<?> cls) {
         try {
-            return HostHandleBinder.publicMethod(cls, "repaint");
-        } catch (final NoSuchMethodException ignored) {
+            final HostTableHandleBinder binder =
+                    HostTableHandleBinder.forLoader("animation-baking-bridge", cls.getClassLoader());
+            final MethodHandle handle =
+                    binder.optionalVirtual(cls, "component.repaint", MethodType.methodType(void.class, Object.class));
+            return handle != null ? handle : MISSING_REPAINT_METHOD;
+        } catch (final HostHandles.HostMemberRefused ignored) {
             return MISSING_REPAINT_METHOD;
         }
     }
@@ -911,11 +914,11 @@ public final class AnimationBakingBridge {
         }
         try {
             final Object cached = REPAINT_METHOD_CACHE.get(component.getClass());
-            if (!(cached instanceof Method repaint)) {
+            if (!(cached instanceof MethodHandle repaint)) {
                 BRIDGE_FAILURES.increment();
                 return false;
             }
-            HostHandleBinder.invokeMethod(repaint, component);
+            repaint.invokeExact(component);
             return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

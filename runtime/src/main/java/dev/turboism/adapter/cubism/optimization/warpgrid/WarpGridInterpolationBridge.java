@@ -5,7 +5,6 @@ import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -148,12 +147,8 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         this.transformHandle = Objects.requireNonNull(transformHandle, "transformHandle");
         this.borderHandles = Objects.requireNonNull(borderHandles, "borderHandles");
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.lookup();
-            this.oobHandle = lookup.findVirtual(WarpGridInterpolationBridge.class, OOB_HANDLER_METHOD, OOB_HANDLER_TYPE)
-                    .bindTo(this);
-            this.borderHandle = lookup.findVirtual(
-                            WarpGridInterpolationBridge.class, BORDER_HANDLER_METHOD, BORDER_HANDLER_TYPE)
-                    .bindTo(this);
+            this.oobHandle = HostSlotRegistry.bindBridgeMethod(this, OOB_HANDLER_METHOD, OOB_HANDLER_TYPE);
+            this.borderHandle = HostSlotRegistry.bindBridgeMethod(this, BORDER_HANDLER_METHOD, BORDER_HANDLER_TYPE);
         } catch (final ReflectiveOperationException e) {
             throw new IllegalStateException(FAILED_BIND_OOB_ERROR, e);
         }

@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.optimization.paramrow;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Map;
 import java.util.Objects;
@@ -125,15 +124,12 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 new ParameterRowVisualSync(host),
                 ParameterRowRepaintBridge::readActiveKeyformGridEpoch,
                 this::readActiveMorphEpoch);
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        morphKeysHandle = lookup.findVirtual(
-                        ParameterRowRepaintBridge.class,
-                        "populateMorphKeys",
-                        MethodType.methodType(boolean.class, Object.class, Object.class, Object.class))
-                .bindTo(this);
-        morphInvalidateHandle = lookup.findVirtual(
-                        ParameterRowRepaintBridge.class, "invalidateMorphCache", MethodType.methodType(void.class))
-                .bindTo(this);
+        morphKeysHandle = HostSlotRegistry.bindBridgeMethod(
+                this,
+                "populateMorphKeys",
+                MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
+        morphInvalidateHandle = HostSlotRegistry.bindBridgeMethod(
+                this, "invalidateMorphCache", MethodType.methodType(void.class));
     }
 
     /** Publishes incremental selection and invalidation callbacks into {@link System#getProperties()}. */

@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -42,8 +43,10 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
     }
 
+    private static final String TABLE = "image-readback";
+
     private final Class<?> profileClass;
-    private final Method desktopProfile;
+    private final MethodHandle desktopProfile;
     private final AtomicBoolean active = new AtomicBoolean();
     private final LongAdder calls = new LongAdder(), prepared = new LongAdder(), pixels = new LongAdder();
     private final LongAdder nanos = new LongAdder(),
@@ -67,7 +70,9 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         if (!profileClass.getName().equals("com.jogamp.opengl.GLProfile"))
             throw new IllegalArgumentException("unattested profile class");
         this.profileClass = profileClass;
-        desktopProfile = HostHandleBinder.publicMethod(profileClass, "isGL2GL3");
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, profileClass.getClassLoader());
+        desktopProfile = binder.virtual(
+                profileClass, "glProfile.isGL2GL3", MethodType.methodType(boolean.class, Object.class));
     }
 
     /**
@@ -154,10 +159,17 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
      * texture upload does not repeat the reflective call. Uploads normally share one long-lived
      * profile, and the answer is a constant of that profile's capabilities.
      */
-    private boolean isDesktopProfile(final Object profile) throws ReflectiveOperationException {
+    private boolean isDesktopProfile(final Object profile) throws Exception {
         final ProfileDecision cached = lastProfile;
         if (cached != null && cached.profile() == profile) return cached.desktop();
-        final boolean desktop = Boolean.TRUE.equals(HostHandleBinder.invokeMethod(desktopProfile, profile));
+        final boolean desktop;
+        try {
+            desktop = (boolean) desktopProfile.invokeExact(profile);
+        } catch (final Exception | Error failure) {
+            throw failure;
+        } catch (final Throwable failure) {
+            throw new IllegalStateException(failure);
+        }
         lastProfile = new ProfileDecision(profile, desktop);
         return desktop;
     }

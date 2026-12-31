@@ -1,25 +1,19 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -113,7 +107,6 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String GET_EULER_METHOD = "getEulerAngles";
     private static final String GET_SCALE_METHOD = "getScale";
     private static final String VECTOR3_DESCRIPTOR = "()L" + VECTOR3_OWNER + ";";
-    private static final String STATIC_MATRIX_FIELD = hostSymbol("gTransform.internalStaticMatrixLocalToParentField");
     private static final String STATIC_MATRIX_DESCRIPTOR = "L" + MatrixScratchTransformer.MATRIX + ";";
     private static final String MATRIX_CONSTRUCTOR_DESCRIPTOR = "()V";
     private static final String MATRIX_DATA_METHOD = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
@@ -305,7 +298,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         this.renderAccessors =
                 resolveRenderAccessors(loader, binder, entityType, transformType, matrixType, getTransformHandle);
 
-        final Object compiled = compileHostAccessor(loader, transformType);
+        final Object compiled = compileHostAccessor(loader, binder, transformType);
         if (compiled != null) {
             this.selfReader = (BiPredicate<Object, Object>) compiled;
             this.parentReader = (BiFunction<Object, Object, Object>) compiled;
@@ -846,15 +839,15 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final Class<?> matrixType,
             final MethodHandle entityGetTransform) {
         try {
-            final Class<?> meshRendererType =
-                    HostClassCache.load(loader, RenderMatrixTransformer.MESH_RENDERER_DOT, false);
-            final Class<?> containerType = HostClassCache.load(loader, MESH_CONTAINER_OWNER.replace('/', '.'), false);
-            final Class<?> meshType = HostClassCache.load(loader, MESH_OWNER.replace('/', '.'), false);
-            final Class<?> cameraType = HostClassCache.load(loader, CAMERA_OWNER.replace('/', '.'), false);
-            final Class<?> componentsType = tryLoadOptionalClass(loader, COMPONENTS_OWNER.replace('/', '.'));
+            final Class<?> meshRendererType = binder.loadClass("meshRenderer");
+            final Class<?> containerType = binder.loadClass("meshContainer");
+            final Class<?> meshType = binder.loadClass("mesh");
+            final Class<?> cameraType = binder.loadClass("camera");
+            final Class<?> componentsType = binder.optionalClass("components");
 
             final Object compiled = compileRenderAccessor(
                     loader,
+                    binder,
                     meshRendererType,
                     containerType,
                     meshType,
@@ -900,16 +893,9 @@ public final class MatrixScratchBridge implements AutoCloseable {
         }
     }
 
-    private static Class<?> tryLoadOptionalClass(final ClassLoader loader, final String binaryName) {
-        try {
-            return HostClassCache.load(loader, binaryName, false);
-        } catch (final ClassNotFoundException missing) {
-            return null;
-        }
-    }
-
     private static Object compileRenderAccessor(
             final ClassLoader loader,
+            final HostTableHandleBinder binder,
             final Class<?> meshRendererType,
             final Class<?> containerType,
             final Class<?> meshType,
@@ -930,17 +916,17 @@ public final class MatrixScratchBridge implements AutoCloseable {
                 || !Modifier.isPublic(matrixType.getModifiers())) {
             return null;
         }
-        if (!hasPublicMethod(meshRendererType, GET_MESH_CONTAINER_METHOD, containerType)
-                || !hasPublicMethod(meshRendererType, GET_ENTITY_METHOD, entityType)
-                || !hasPublicMethod(entityType, GET_COMPONENTS_METHOD, componentsType)
-                || !hasPublicMethod(componentsType, COMPONENTS_LIST_METHOD, List.class)
-                || !hasPublicMethod(containerType, GET_MESH_METHOD, meshType)
-                || !hasPublicMethod(meshType, GET_POSITIONS_METHOD, float[].class)
-                || !hasPublicMethod(meshType, GET_STEP_METHOD, int.class)
-                || !hasPublicMethod(entityType, GET_TRANSFORM_METHOD, transformType)
-                || !hasPublicMethod(cameraType, GET_TRANSFORM_METHOD, transformType)
-                || !hasPublicMethod(matrixType, MATRIX_DATA_METHOD, float[].class)
-                || !hasPublicMethod(matrixType, MATRIX_INVERT_METHOD, matrixType, matrixType)) {
+        if (!binder.isPublicVirtual(meshRendererType, "meshRendererGetContainer")
+                || !binder.isPublicVirtual(meshRendererType, "meshRendererGetEntity")
+                || !binder.isPublicVirtual(entityType, "entityGetComponents")
+                || !binder.isPublicVirtual(componentsType, "componentsGetList")
+                || !binder.isPublicVirtual(containerType, "containerGetMesh")
+                || !binder.isPublicVirtual(meshType, "meshGetPositions")
+                || !binder.isPublicVirtual(meshType, "meshGetStep")
+                || !binder.isPublicVirtual(entityType, "entityGetTransform")
+                || !binder.isPublicVirtual(cameraType, "cameraGetTransform")
+                || !binder.isPublicVirtual(matrixType, "matrixGetData")
+                || !binder.isPublicVirtual(matrixType, "matrixInvert")) {
             return null;
         }
         try {
@@ -951,20 +937,6 @@ public final class MatrixScratchBridge implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             return null;
         }
-    }
-
-    private static boolean hasPublicMethod(
-            final Class<?> owner, final String name, final Class<?> returnType, final Class<?>... parameterTypes) {
-        for (final Method method : HostHandleBinder.publicMethods(owner)) {
-            if (name.equals(method.getName())
-                    && Modifier.isPublic(method.getModifiers())
-                    && !Modifier.isStatic(method.getModifiers())
-                    && method.getReturnType() == returnType
-                    && Arrays.equals(method.getParameterTypes(), parameterTypes)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static byte[] buildSortingAccessorClass(final ClassLoader loader, final String internalName) {
@@ -1356,12 +1328,14 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return (hash ^ (hash >>> HASH_SHIFT)) * FIBONACCI_HASH_MULTIPLIER;
     }
 
-    private static Object compileHostAccessor(final ClassLoader loader, final Class<?> transformType) {
+    private static Object compileHostAccessor(
+            final ClassLoader loader, final HostTableHandleBinder binder, final Class<?> transformType) {
         try {
-            final Field staticField = HostHandleBinder.declaredField(transformType, STATIC_MATRIX_FIELD);
-            final MethodHandles.Lookup privateLookup =
-                    MethodHandles.privateLookupIn(transformType, MethodHandles.lookup());
-            final VarHandle staticMatrixVarHandle = privateLookup.unreflectVarHandle(staticField);
+            final HostHandles.HostField staticField = binder.optionalField(transformType, "transformStaticMatrixField");
+            final VarHandle staticMatrixVarHandle = staticField != null ? staticField.varHandle() : null;
+            if (staticMatrixVarHandle == null) {
+                return null;
+            }
             final String internalName = HostAccessorFactory.hiddenClassName(transformType, "MatrixHostAccessor");
             final MethodHandles.Lookup hiddenLookup =
                     HostAccessorFactory.defineHiddenLookup(transformType, buildAccessorClass(loader, internalName));

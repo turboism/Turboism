@@ -3,6 +3,7 @@ package dev.turboism.core.reflect;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
 import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -199,6 +200,93 @@ public final class HostHandles {
     }
 
     /**
+     * Verifies that {@code owner.name+descriptor} exists as a method and can be opened under this
+     * lookup policy.
+     *
+     * @param owner the declaring or inheriting owner class
+     * @param name exact method name
+     * @param descriptor exact JVM method descriptor
+     * @throws NoSuchMethodException when no member of {@code owner} carries that exact descriptor
+     * @throws HostMemberRefused when the member exists but its module is closed
+     */
+    public static void requireMethod(final Class<?> owner, final String name, final String descriptor)
+            throws ReflectiveOperationException {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(descriptor, "descriptor");
+        final Method member;
+        try {
+            member = findMethod(owner, name, descriptor);
+        } catch (final HostMemberRefused refused) {
+            if (refused.reason() == Refusal.MEMBER_ABSENT) {
+                throw new NoSuchMethodException(declaration(owner, name, descriptor));
+            }
+            throw refused;
+        }
+        unreflect(member);
+    }
+
+    /**
+     * Returns whether {@code owner} exposes an accessible public instance method matching
+     * {@code name} and exact JVM {@code descriptor}.
+     *
+     * @param owner host class to inspect
+     * @param name exact method name
+     * @param descriptor exact JVM method descriptor
+     * @return {@code true} when a matching public instance method on an accessible public declaring
+     *     class exists
+     */
+    public static boolean isPublicVirtual(final Class<?> owner, final String name, final String descriptor) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(descriptor, "descriptor");
+        final int arity = arity(descriptor);
+        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
+            if (Modifier.isPublic(candidate.getModifiers())
+                    && !Modifier.isStatic(candidate.getModifiers())
+                    && isAccessiblePublic(candidate.getDeclaringClass())
+                    && descriptor(candidate).equals(descriptor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether {@code owner} is accessible-public and declares a public constructor with
+     * exact JVM {@code descriptor}.
+     *
+     * @param owner host class to inspect
+     * @param descriptor exact JVM constructor descriptor (e.g. {@code "(Ljava/lang/Object;)V"})
+     * @return {@code true} when {@code owner} and the matching constructor are public
+     */
+    public static boolean isPublicConstructor(final Class<?> owner, final String descriptor) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (!isAccessiblePublic(owner)) {
+            return false;
+        }
+        for (final Constructor<?> ctor : owner.getConstructors()) {
+            if (Modifier.isPublic(ctor.getModifiers())
+                    && MethodType.methodType(void.class, ctor.getParameterTypes())
+                            .descriptorString()
+                            .equals(descriptor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAccessiblePublic(final Class<?> type) {
+        for (Class<?> current = type; current != null; current = current.getEnclosingClass()) {
+            if (!Modifier.isPublic(current.getModifiers())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Resolves an instance method that {@code owner} answers as a receiver of {@code shape}.
      *
      * <p>{@code shape} is the caller's invocation type: its first parameter type is the receiver, so
@@ -227,6 +315,136 @@ public final class HostHandles {
         final Method member = findMethod(owner, name, descriptor);
         final String declaration = declaration(owner, name, descriptor);
         return adapt(open(member, lookups, lookup -> lookup.unreflect(member), declaration), shape, declaration);
+    }
+
+    /**
+     * Bound method handle paired with the discovered method's declared return type.
+     *
+     * @param handle bound and adapted {@link MethodHandle}
+     * @param returnType declared return type of the underlying method
+     */
+    public record ResolvedMethod(MethodHandle handle, Class<?> returnType) {
+        /**
+         * Validates non-null fields.
+         *
+         * @param handle bound and adapted {@link MethodHandle}
+         * @param returnType declared return type of the underlying method
+         */
+        public ResolvedMethod {
+            Objects.requireNonNull(handle, "handle");
+            Objects.requireNonNull(returnType, "returnType");
+        }
+    }
+
+    /**
+     * Resolves a zero-argument reference-returning instance method, trying the exact JVM
+     * {@code descriptor} first and falling back to a same-named zero-argument reference overload
+     * (excluding {@link java.util.List} when {@code excludeList} is {@code true}) for external or
+     * narrowed return types.
+     *
+     * @param owner the class the receiver is typed as
+     * @param name exact method name
+     * @param descriptor expected JVM method descriptor
+     * @param shape invocation type to adapt the handle to
+     * @param excludeList whether to skip overloads returning {@link java.util.List}
+     * @return bound handle and declared return type
+     * @throws HostMemberRefused when no matching method exists or access is refused
+     */
+    public static ResolvedMethod virtualZeroArgReference(
+            final Class<?> owner,
+            final String name,
+            final String descriptor,
+            final MethodType shape,
+            final boolean excludeList)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(shape, "shape");
+        try {
+            final Method exact = findMethod(owner, name, descriptor);
+            final String declaration = declaration(owner, name, descriptor);
+            final MethodHandle handle = adapt(
+                    open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), declaration),
+                    shape,
+                    declaration);
+            return new ResolvedMethod(handle, exact.getReturnType());
+        } catch (final HostMemberRefused refused) {
+            if (refused.reason() != Refusal.MEMBER_ABSENT) {
+                throw refused;
+            }
+        }
+        final Method fallback = findZeroArgReferenceMethod(owner, name, false, excludeList);
+        if (fallback == null) {
+            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
+        }
+        return new ResolvedMethod(virtual(fallback, shape), fallback.getReturnType());
+    }
+
+    /**
+     * Resolves a zero-argument reference-returning static method, trying the exact JVM
+     * {@code descriptor} first and falling back to a same-named zero-argument static reference
+     * overload for external return types.
+     *
+     * @param owner the class declaring the static method
+     * @param name exact method name
+     * @param descriptor expected JVM method descriptor
+     * @param shape invocation type to adapt the handle to
+     * @return bound handle and declared return type
+     * @throws HostMemberRefused when no matching method exists or access is refused
+     */
+    public static ResolvedMethod staticZeroArgReference(
+            final Class<?> owner, final String name, final String descriptor, final MethodType shape)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(shape, "shape");
+        try {
+            final Method exact = findMethod(owner, name, descriptor);
+            final String declaration = declaration(owner, name, descriptor);
+            final MethodHandle handle = adapt(
+                    open(exact, LookupFactory.PRIVATE, lookup -> lookup.unreflect(exact), declaration),
+                    shape,
+                    declaration);
+            return new ResolvedMethod(handle, exact.getReturnType());
+        } catch (final HostMemberRefused refused) {
+            if (refused.reason() != Refusal.MEMBER_ABSENT) {
+                throw refused;
+            }
+        }
+        final Method fallback = findZeroArgReferenceMethod(owner, name, true, false);
+        if (fallback == null) {
+            throw new HostMemberRefused(Refusal.MEMBER_ABSENT, declaration(owner, name, descriptor), null);
+        }
+        return new ResolvedMethod(virtual(fallback, shape), fallback.getReturnType());
+    }
+
+    private static Method findZeroArgReferenceMethod(
+            final Class<?> owner, final String name, final boolean requireStatic, final boolean excludeList) {
+        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, 0)) {
+            if (matchesZeroArgReference(candidate, requireStatic, excludeList)) {
+                return candidate;
+            }
+        }
+        for (final Method candidate : MethodHandleCache.overloads(owner, name, 0)) {
+            if (matchesZeroArgReference(candidate, requireStatic, excludeList)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean matchesZeroArgReference(
+            final Method candidate, final boolean requireStatic, final boolean excludeList) {
+        if (Modifier.isStatic(candidate.getModifiers()) != requireStatic) {
+            return false;
+        }
+        final Class<?> returnType = candidate.getReturnType();
+        if (returnType.isPrimitive() || returnType == void.class) {
+            return false;
+        }
+        return !excludeList || !returnType.equals(java.util.List.class);
     }
 
     /**
@@ -661,6 +879,33 @@ public final class HostHandles {
         /** @return the declared host type of this field */
         public Class<?> type() {
             return field.getType();
+        }
+
+        /** @return the class that declares this field */
+        public Class<?> declaringClass() {
+            return field.getDeclaringClass();
+        }
+
+        /**
+         * Opens a {@link VarHandle} for this field using the shared lookup policy, or returns
+         * {@code null} when the declaring module keeps it closed.
+         *
+         * @return a {@link VarHandle} for this field, or {@code null} when unavailable
+         */
+        public VarHandle varHandle() {
+            final Class<?> owner = field.getDeclaringClass();
+            try {
+                return LookupFactory.PRIVATE.lookup(owner).unreflectVarHandle(field);
+            } catch (final IllegalAccessException refused) {
+                if (publiclyOpen(field)) {
+                    try {
+                        return MethodHandles.publicLookup().unreflectVarHandle(field);
+                    } catch (final IllegalAccessException ignored) {
+                        // Fall through to null.
+                    }
+                }
+                return null;
+            }
         }
 
         /**

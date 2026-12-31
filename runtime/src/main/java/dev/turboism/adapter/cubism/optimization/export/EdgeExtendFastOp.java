@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
@@ -42,7 +43,11 @@ public final class EdgeExtendFastOp {
     private static final String MSG_COMPLETE = "complete.";
     private static final String MSG_SPREAD_PREFIX = "spread color dist:";
 
-    private static volatile Method progressInvoke;
+    private static final String TABLE = "export-support";
+    private static final MethodType PROGRESS_INVOKE_SHAPE =
+            MethodType.methodType(Object.class, Object.class, Object.class, Object.class);
+
+    private static volatile MethodHandle progressInvoke;
 
     private EdgeExtendFastOp() {}
 
@@ -640,12 +645,14 @@ public final class EdgeExtendFastOp {
             return;
         }
         try {
-            Method invoke = progressInvoke;
+            MethodHandle invoke = progressInvoke;
             if (invoke == null) {
-                invoke = HostHandleBinder.publicMethod(progress.getClass(), "invoke", Object.class, Object.class);
+                final HostTableHandleBinder binder =
+                        HostTableHandleBinder.forLoader(TABLE, progress.getClass().getClassLoader());
+                invoke = binder.virtual(progress.getClass(), "function2.invoke", PROGRESS_INVOKE_SHAPE);
                 progressInvoke = invoke;
             }
-            HostHandleBinder.invokeMethod(invoke, progress, Integer.valueOf(percent), stage);
+            invoke.invokeExact(progress, (Object) Integer.valueOf(percent), (Object) stage);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Best-effort progress reporting only.

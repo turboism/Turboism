@@ -1,0 +1,128 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage",
+    "glProfile": {
+      "default": "com/jogamp/opengl/GLProfile",
+      "external": true
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    }
+  },
+  "bindings": {
+    "imageResource.image": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "image",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "imageResource.imageFileBuf": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "imageFileBuf",
+      "descriptor": "[B"
+    },
+    "imageResource.type": {
+      "owner": "@class:imageResource",
+      "kind": "getter",
+      "member": "type",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "imageResource.defaultColorType": {
+      "owner": "@class:imageResource",
+      "kind": "field",
+      "member": "DEFAULT_COLOR_TYPE",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "writableImage.getIntBuffer": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getIntBuffer",
+      "descriptor": "()[I"
+    },
+    "writableImage.getWidth": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()I"
+    },
+    "writableImage.getHeight": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()I"
+    },
+    "writableImage.getType": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics/n;"
+    },
+    "glProfile.isGL2GL3": {
+      "owner": "@class:glProfile",
+      "kind": "virtual",
+      "member": "isGL2GL3",
+      "descriptor": "()Z"
+    },
+    "gl.glBindBuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glBindBuffer",
+      "descriptor": "(II)V"
+    },
+    "gl.glReadPixelsClient": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glReadPixels",
+      "descriptor": "(IIIIIILjava/nio/Buffer;)V"
+    },
+    "gl.glReadPixelsBuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glReadPixels",
+      "descriptor": "(IIIIIIJ)V"
+    },
+    "gl.glMapBuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glMapBuffer",
+      "descriptor": "(II)Ljava/nio/ByteBuffer;"
+    },
+    "gl.glUnmapBuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glUnmapBuffer",
+      "descriptor": "(I)Z"
+    },
+    "gl.glGenBuffers": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGenBuffers",
+      "descriptor": "(I[II)V"
+    },
+    "gl.glBufferData": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glBufferData",
+      "descriptor": "(IJLjava/nio/Buffer;I)V"
+    },
+    "gl.glDeleteBuffers": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glDeleteBuffers",
+      "descriptor": "(I[II)V"
+    },
+    "gl.glGetIntegerv": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetIntegerv",
+      "descriptor": "(I[II)V",
+      "optional": true
+    }
+  }
+}

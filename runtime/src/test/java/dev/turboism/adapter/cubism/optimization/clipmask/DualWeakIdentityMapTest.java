@@ -164,18 +164,6 @@ final class DualWeakIdentityMapTest {
         assertEquals(2, evicted.size());
     }
 
-    @Test
-    void findComponentsGetterSelectsNonListZeroArgOverloadAndPreservesErrorMessage() throws Exception {
-        final Method getter = ClipMaskHostHandles.findComponentsGetter(EntityWithCustomComponents.class);
-        assertEquals("getComponents", getter.getName());
-        assertEquals(String.class, getter.getReturnType());
-
-        final NoSuchMethodException missing = assertThrows(
-                NoSuchMethodException.class,
-                () -> ClipMaskHostHandles.findComponentsGetter(EntityWithNonListComponents.class));
-        assertEquals("getComponents returning non-List Components on GEntity", missing.getMessage());
-    }
-
     private static WeakReference<Object> insertEphemeralEntry(
             final DualWeakIdentityMap<String> map, final Object secondary, final String value) {
         final Object ephemeralKey = new Object();

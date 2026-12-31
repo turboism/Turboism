@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.AWTEvent;
 import java.awt.Color;
@@ -27,12 +27,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Objects;
@@ -79,11 +75,12 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
     private static final long TOGGLE_TRIGGER_WINDOW_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     private static final String WORKER_THREAD_PREFIX = "turboism-mask-thumb";
 
+    private static final String BINDING_TABLE = "clip-mask-picker-bridge";
     private static final Icon PLACEHOLDER_SWING_ICON = new PlaceholderIcon();
 
     private final MethodHandle cTreeGetJTree;
     private final Class<?> artMeshSourceType;
-    private final Field artMeshIcon16Field;
+    private final HostHandles.HostField artMeshIcon16Field;
     private final MethodHandle artMeshSetIcon16;
     private final MethodHandle artMeshGetTexture;
     private final Class<?> gTexture2DType;
@@ -133,63 +130,52 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         Objects.requireNonNull(hostLoader, "hostLoader");
         Objects.requireNonNull(target, "target");
 
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        final Class<?> cTreeType = load(hostLoader, ClipMaskPickerTarget.CTREE_OWNER);
-        final Class<?> controllableType = load(hostLoader, ClipMaskPickerTarget.CONTROLLABLE_SOURCE_OWNER);
-        this.artMeshSourceType = load(hostLoader, ClipMaskPickerTarget.ART_MESH_SOURCE_OWNER);
-        this.gTexture2DType = load(hostLoader, ClipMaskPickerTarget.GTEXTURE2D_OWNER);
-        final Class<?> imageResourceType = load(hostLoader, ClipMaskPickerTarget.IMAGE_RESOURCE_OWNER);
-        final Class<?> writableImageType = load(hostLoader, ClipMaskPickerTarget.WRITABLE_IMAGE_OWNER);
-        final Class<?> thumbHelperType = load(hostLoader, ClipMaskPickerTarget.THUMBNAIL_HELPER_OWNER);
-        final Class<?> cIconType = load(hostLoader, ClipMaskPickerTarget.CICON_OWNER);
-        final Class<?> cImageIconType = load(hostLoader, ClipMaskPickerTarget.CIMAGE_ICON_OWNER);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+        final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
+        this.artMeshSourceType = binder.loadClass("artMeshSource");
+        this.gTexture2DType = binder.loadClass("gTexture2D");
 
-        this.cTreeGetJTree = unreflectMethod(lookup, cTreeType, ClipMaskPickerTarget.CTREE_GET_JTREE_METHOD);
-        this.controllableGetIcon16 = unreflectMethod(lookup, controllableType, ClipMaskPickerTarget.GET_ICON16_METHOD);
+        this.cTreeGetJTree = binder.virtual("cTreeGetJTree", objectUnary);
+        this.controllableGetIcon16 = binder.virtual("controllableGetIcon16", objectUnary);
 
-        this.artMeshIcon16Field =
-                HostHandleBinder.declaredField(this.artMeshSourceType, ClipMaskPickerTarget.ART_MESH_ICON16_FIELD);
-        this.artMeshSetIcon16 =
-                unreflectMethod(lookup, this.artMeshSourceType, ClipMaskPickerTarget.SET_ICON16_METHOD, cImageIconType);
-        this.artMeshGetTexture =
-                unreflectMethod(lookup, this.artMeshSourceType, ClipMaskPickerTarget.GET_TEXTURE_METHOD);
+        this.artMeshIcon16Field = binder.field(this.artMeshSourceType, "artMeshIcon16Field");
+        this.artMeshSetIcon16 = binder.virtual(
+                this.artMeshSourceType, "artMeshSetIcon16", MethodType.methodType(void.class, Object.class, Object.class));
+        this.artMeshGetTexture = binder.virtual(this.artMeshSourceType, "artMeshGetTexture", objectUnary);
         this.gTexture2DGetSrcImageResource =
-                unreflectMethod(lookup, this.gTexture2DType, ClipMaskPickerTarget.GET_SRC_IMAGE_RESOURCE_METHOD);
-        this.imageResourceGetImage = unreflectMethod(lookup, imageResourceType, ClipMaskPickerTarget.GET_IMAGE_METHOD);
-        this.writableImageGetJImage =
-                unreflectMethod(lookup, writableImageType, ClipMaskPickerTarget.GET_JIMAGE_METHOD);
+                binder.virtual(this.gTexture2DType, "gTexture2DGetSrcImageResource", objectUnary);
+        this.imageResourceGetImage = binder.virtual("imageResourceGetImage", objectUnary);
+        this.writableImageGetJImage = binder.virtual("writableImageGetJImage", objectUnary);
 
-        final Field helperField =
-                HostHandleBinder.declaredField(thumbHelperType, ClipMaskPickerTarget.THUMBNAIL_HELPER_INSTANCE_FIELD);
-        this.thumbnailHelperInstance = Objects.requireNonNull(helperField.get(null), "thumbnailHelperInstance");
-        this.thumbnailHelperGenerate = unreflectMethod(
-                lookup,
-                thumbHelperType,
-                ClipMaskPickerTarget.THUMBNAIL_HELPER_METHOD,
-                this.artMeshSourceType,
-                int.class);
+        final HostHandles.HostField helperField = binder.field("thumbHelperInstance");
+        try {
+            this.thumbnailHelperInstance = Objects.requireNonNull(helperField.get(null), "thumbnailHelperInstance");
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new IllegalStateException("failed to read thumbnailHelperInstance", failure);
+        }
+        this.thumbnailHelperGenerate = binder.virtual(
+                "thumbHelperGenerate", MethodType.methodType(Object.class, Object.class, Object.class, int.class));
 
-        final Constructor<?> cImageIconConstructor =
-                HostHandleBinder.declaredConstructorMember(cImageIconType, writableImageType);
-        this.cImageIconCtor = lookup.unreflectConstructor(cImageIconConstructor);
-        this.cImageIconGetJFilledBgIcon =
-                unreflectMethod(lookup, cImageIconType, ClipMaskPickerTarget.GET_JFILLED_BG_ICON_METHOD);
+        this.cImageIconCtor = binder.construct("cImageIconCtor", objectUnary);
+        this.cImageIconGetJFilledBgIcon = binder.virtual("cImageIconGetJFilledBgIcon", objectUnary);
 
-        final Constructor<?> cIconConstructor = HostHandleBinder.declaredConstructorMember(cIconType, Icon.class);
-        this.placeholderCIcon = HostHandleBinder.newInstance(cIconConstructor, PLACEHOLDER_SWING_ICON);
+        final MethodHandle cIconCtor = binder.construct("cIconCtor", MethodType.methodType(Object.class, Icon.class));
+        try {
+            this.placeholderCIcon = cIconCtor.invokeExact(PLACEHOLDER_SWING_ICON);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new IllegalStateException("failed to construct placeholder CIcon", failure);
+        }
 
         this.workerCount = Math.min(MAX_WORKERS, Math.max(1, workerCount));
         this.executor = RuntimeThreads.fixedLane(
                 this.workerCount, WORKER_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(WORKER_THREAD_PREFIX));
 
-        this.treeInitHandle = lookup.findVirtual(
-                        ClipMaskPickerBridge.class, "onTreeCreated", MethodType.methodType(void.class, Object.class))
-                .bindTo(this);
-        this.iconHandle = lookup.findVirtual(
-                        ClipMaskPickerBridge.class,
-                        "resolveIcon16",
-                        MethodType.methodType(Object.class, Object.class, Object.class))
-                .bindTo(this);
+        this.treeInitHandle =
+                HostSlotRegistry.bindBridgeMethod(this, "onTreeCreated", MethodType.methodType(void.class, Object.class));
+        this.iconHandle = HostSlotRegistry.bindBridgeMethod(
+                this, "resolveIcon16", MethodType.methodType(Object.class, Object.class, Object.class));
     }
 
     /** Publishes all bridge handles into {@link System#getProperties()}. */
@@ -438,25 +424,6 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         if (!readyQueue.isEmpty()) {
             scheduleEdtFlush();
         }
-    }
-
-    private static Class<?> load(final ClassLoader loader, final String internalName) throws ClassNotFoundException {
-        return HostClassCache.load(loader, internalName.replace('/', '.'), false);
-    }
-
-    private static MethodHandle unreflectMethod(
-            final MethodHandles.Lookup lookup,
-            final Class<?> owner,
-            final String name,
-            final Class<?>... parameterTypes)
-            throws ReflectiveOperationException {
-        Method method;
-        try {
-            method = HostHandleBinder.declaredMethodMember(owner, name, parameterTypes);
-        } catch (final NoSuchMethodException ignored) {
-            method = HostHandleBinder.open(HostHandleBinder.publicMethod(owner, name, parameterTypes));
-        }
-        return lookup.unreflect(method);
     }
 
     private record ThumbnailRequest(Object source, WeakReference<JTree> treeRef) {}

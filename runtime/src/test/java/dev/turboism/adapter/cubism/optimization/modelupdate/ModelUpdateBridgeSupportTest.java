@@ -94,33 +94,6 @@ class ModelUpdateBridgeSupportTest {
     }
 
     @Test
-    void resolveVirtualHandlesBindsErasedHandlesAgainstHostClass() throws Throwable {
-        final TestDep countDep = new TestDep(SampleHost.class.getName(), "count", "(Ljava/lang/String;)I");
-        final TestDep labelDep = new TestDep(SampleHost.class.getName(), "label", "(I)Ljava/lang/String;");
-        final Map<TestDep, MethodHandle> resolved = ModelUpdateBridgeSupport.resolveVirtualHandles(
-                List.of(countDep, labelDep),
-                TestDep::owner,
-                TestDep::name,
-                TestDep::descriptor,
-                SampleHost.class.getClassLoader());
-
-        final SampleHost host = new SampleHost();
-        assertEquals(7, (int) resolved.get(countDep).invokeExact((Object) host, (Object) "x"));
-        final Object label = resolved.get(labelDep).invokeExact((Object) host, (Object) 42);
-        assertEquals("v=42", label);
-
-        final TestDep missingDep = new TestDep(SampleHost.class.getName(), "missing", "()V");
-        assertThrows(
-                NoSuchMethodException.class,
-                () -> ModelUpdateBridgeSupport.resolveVirtualHandles(
-                        List.of(missingDep),
-                        TestDep::owner,
-                        TestDep::name,
-                        TestDep::descriptor,
-                        SampleHost.class.getClassLoader()));
-    }
-
-    @Test
     void createFormDigestLooksUpTenGettersInCanonicalOrder() {
         final List<String> requested = new ArrayList<>();
         final MethodHandle stub = MethodHandles.constant(Object.class, null);

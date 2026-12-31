@@ -1,0 +1,112 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "cTree": {
+      "default": "@ui.tree.CTree"
+    },
+    "controllableSource": {
+      "default": "@cubism.doc.model.ACParameterControllableSource"
+    },
+    "artMeshSource": {
+      "default": "@cubism.doc.model.drawable.artMesh.CArtMeshSource"
+    },
+    "gTexture2D": {
+      "default": "@graphics3d.texture.GTexture2D"
+    },
+    "imageResource": {
+      "default": "@graphics.CImageResource"
+    },
+    "writableImage": {
+      "default": "@graphics.CWritableImage"
+    },
+    "thumbHelper": {
+      "default": "@cubism.doc.model.drawable.artMesh.e"
+    },
+    "cIcon": {
+      "default": "@type.CIcon"
+    },
+    "cImageIcon": {
+      "default": "@type.CImageIcon"
+    }
+  },
+  "bindings": {
+    "cTreeGetJTree": {
+      "owner": "@class:cTree",
+      "kind": "virtual",
+      "member": "getJTree",
+      "descriptor": "()Ljavax/swing/JTree;"
+    },
+    "controllableGetIcon16": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getIcon16",
+      "descriptor": "()Lcom/live2d/type/CIcon;"
+    },
+    "artMeshIcon16Field": {
+      "owner": "@class:artMeshSource",
+      "kind": "field",
+      "member": "icon16",
+      "descriptor": "Lcom/live2d/type/CImageIcon;"
+    },
+    "artMeshSetIcon16": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "setIcon16",
+      "descriptor": "(Lcom/live2d/type/CImageIcon;)V"
+    },
+    "artMeshGetTexture": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getTexture",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GTexture;"
+    },
+    "gTexture2DGetSrcImageResource": {
+      "owner": "@class:gTexture2D",
+      "kind": "virtual",
+      "member": "getSrcImageResource",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+    },
+    "imageResourceGetImage": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImageGetJImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJImage",
+      "descriptor": "()Ljava/awt/Image;"
+    },
+    "thumbHelperInstance": {
+      "owner": "@class:thumbHelper",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/drawable/artMesh/e;"
+    },
+    "thumbHelperGenerate": {
+      "owner": "@class:thumbHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;I)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "cImageIconCtor": {
+      "owner": "@class:cImageIcon",
+      "kind": "construct",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;)V"
+    },
+    "cImageIconGetJFilledBgIcon": {
+      "owner": "@class:cImageIcon",
+      "kind": "virtual",
+      "member": "getJFilledBGIcon",
+      "descriptor": "()Lcom/live2d/type/ah;"
+    },
+    "cIconCtor": {
+      "owner": "@class:cIcon",
+      "kind": "construct",
+      "descriptor": "(Ljavax/swing/Icon;)V"
+    }
+  }
+}

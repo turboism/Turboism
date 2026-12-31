@@ -1,14 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -21,23 +17,11 @@ import java.util.Objects;
  */
 public final class StreamingXmlArchiveBridge {
 
+    private static final String SAVE_BINDING_TABLE = "save-optimization";
     private static final String EMPTY_TEXT = "";
     private static final String SENTINEL_TEXT = "";
-    private static final String JDOM_FORMAT_CLASS = "org.jdom.output.Format";
-    private static final String JDOM_OUTPUTTER_CLASS = "org.jdom.output.XMLOutputter";
-    private static final String JDOM_DOCUMENT_CLASS = "org.jdom.Document";
-    private static final String GET_PRETTY_FORMAT = "getPrettyFormat";
-    private static final String GET_COMPACT_FORMAT = "getCompactFormat";
-    private static final String SET_INDENT = "setIndent";
-    private static final String SET_FORMAT = "setFormat";
-    private static final String OUTPUT_METHOD = "output";
-    private static final String ARCHIVE_ADD_ENTRY_BYTES_METHOD = "turboism$addEntryBytes";
-    private static final String GET_ZIP_LEVEL_METHOD = "getZipLevel";
-    private static final String COMPRESS_OPTION_NAME_METHOD = "name";
     private static final String RAW_OPTION_NAME = "RAW";
-    private static final String FUNCTION2_CLASS = "kotlin.jvm.functions.Function2";
     private static final String FUNCTION2_INVOKE_METHOD = "invoke";
-    private static final String ADD_FILE_ENTRY_METHOD = hostSymbol("archiveWriter.addFileEntry");
     private static final String OBJECT_TO_STRING_METHOD = "toString";
     private static final String OBJECT_HASH_CODE_METHOD = "hashCode";
     private static final String OBJECT_EQUALS_METHOD = "equals";
@@ -46,6 +30,10 @@ public final class StreamingXmlArchiveBridge {
     private static final int DEFAULT_FAST_ZIP_LEVEL = 1;
     private static final int INITIAL_RAW_BUFFER_SIZE = 64 * 1024;
     private static final int MAX_RAW_CHUNK_SIZE = 512 * 1024;
+    private static final MethodType ADD_FILE_ENTRY_SHAPE =
+            MethodType.methodType(String.class, Object.class, String.class, String.class, Object.class, Object.class);
+    private static final MethodType ADD_ENTRY_BYTES_SHAPE =
+            MethodType.methodType(String.class, Object.class, String.class, String.class, Object.class, byte[].class);
 
     private static final ThreadLocal<PendingDocument> PENDING_DOCUMENT = new ThreadLocal<>();
 
@@ -167,17 +155,11 @@ public final class StreamingXmlArchiveBridge {
             return entryPath;
         }
         try {
-            final Class<?> lambdaIface =
-                    HostClassCache.load(archiveWriter.getClass().getClassLoader(), FUNCTION2_CLASS, false);
-            final java.lang.reflect.Method method = HostHandleBinder.publicMethod(
-                    archiveWriter.getClass(),
-                    ADD_FILE_ENTRY_METHOD,
-                    String.class,
-                    String.class,
-                    compressOption.getClass(),
-                    lambdaIface);
-            return (String) HostHandleBinder.invokeMethod(
-                    method, archiveWriter, entryPath, tag, compressOption, fallbackWriter);
+            final ClassLoader loader = archiveWriter.getClass().getClassLoader();
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
+            final MethodHandle addFileEntry =
+                    binder.virtual(archiveWriter.getClass(), "archiveWriterAddFileEntry", ADD_FILE_ENTRY_SHAPE);
+            return (String) addFileEntry.invoke(archiveWriter, entryPath, tag, compressOption, fallbackWriter);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Failed to add main XML entry", failure);
@@ -193,14 +175,10 @@ public final class StreamingXmlArchiveBridge {
         try {
             final byte[] rawXml = serializeRawFallback(pending);
             final ClassLoader loader = archiveWriter.getClass().getClassLoader();
-            final Class<?> lambdaIface = HostClassCache.load(loader, FUNCTION2_CLASS, false);
-            final java.lang.reflect.Method addEntry = HostHandleBinder.publicMethod(
-                    archiveWriter.getClass(),
-                    ADD_FILE_ENTRY_METHOD,
-                    String.class,
-                    String.class,
-                    compressOption.getClass(),
-                    lambdaIface);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
+            final Class<?> lambdaIface = binder.loadClass("function2");
+            final MethodHandle addEntry =
+                    binder.virtual(archiveWriter.getClass(), "archiveWriterAddFileEntry", ADD_FILE_ENTRY_SHAPE);
             final Object writerLambda = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[] {lambdaIface}, (proxy, method, args) -> {
                         if (FUNCTION2_INVOKE_METHOD.equals(method.getName())
@@ -217,8 +195,7 @@ public final class StreamingXmlArchiveBridge {
                             default -> throw new UnsupportedOperationException(method.getName());
                         };
                     });
-            return (String) HostHandleBinder.invokeMethod(
-                    addEntry, archiveWriter, entryPath, tag, compressOption, writerLambda);
+            return (String) addEntry.invoke(archiveWriter, entryPath, tag, compressOption, writerLambda);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new IllegalStateException("Failed fallback XML serialization", failure);
@@ -257,21 +234,17 @@ public final class StreamingXmlArchiveBridge {
     }
 
     private static JdomHandles buildJdomHandles(final ClassLoader loader) throws Throwable {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        final Class<?> formatClass = HostClassCache.load(loader, JDOM_FORMAT_CLASS, false);
-        final Class<?> outputterClass = HostClassCache.load(loader, JDOM_OUTPUTTER_CLASS, false);
-        final Class<?> documentClass = HostClassCache.load(loader, JDOM_DOCUMENT_CLASS, false);
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
         return new JdomHandles(
                 loader,
-                lookup.findStatic(formatClass, GET_PRETTY_FORMAT, MethodType.methodType(formatClass)),
-                lookup.findStatic(formatClass, GET_COMPACT_FORMAT, MethodType.methodType(formatClass)),
-                lookup.findVirtual(formatClass, SET_INDENT, MethodType.methodType(formatClass, String.class)),
-                lookup.findConstructor(outputterClass, MethodType.methodType(void.class)),
-                lookup.findVirtual(outputterClass, SET_FORMAT, MethodType.methodType(void.class, formatClass)),
-                lookup.findVirtual(
-                        outputterClass,
-                        OUTPUT_METHOD,
-                        MethodType.methodType(void.class, documentClass, OutputStream.class)));
+                binder.staticCall("jdomGetPrettyFormat", MethodType.methodType(Object.class)),
+                binder.staticCall("jdomGetCompactFormat", MethodType.methodType(Object.class)),
+                binder.virtual("jdomSetIndent", MethodType.methodType(Object.class, Object.class, String.class)),
+                binder.construct("jdomNewOutputter", MethodType.methodType(Object.class)),
+                binder.virtual("jdomSetFormat", MethodType.methodType(void.class, Object.class, Object.class)),
+                binder.virtual(
+                        "jdomOutputDocument",
+                        MethodType.methodType(void.class, Object.class, Object.class, OutputStream.class)));
     }
 
     private static ArchiveHandles resolveArchiveHandles(final Object archiveWriter, final Object compressOption)
@@ -299,22 +272,14 @@ public final class StreamingXmlArchiveBridge {
 
     private static ArchiveHandles buildArchiveHandles(
             final ClassLoader loader, final Class<?> writerClass, final Class<?> optionClass) throws Throwable {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(SAVE_BINDING_TABLE, loader);
         final MethodHandle optionName =
-                lookup.findVirtual(optionClass, COMPRESS_OPTION_NAME_METHOD, MethodType.methodType(String.class));
+                binder.virtual(optionClass, "compressOptionName", MethodType.methodType(String.class, Object.class));
         final MethodHandle getZipLevel =
-                lookup.findVirtual(optionClass, GET_ZIP_LEVEL_METHOD, MethodType.methodType(int.class));
-        MethodHandle addEntryBytes = null;
-        if (writerClass != null) {
-            try {
-                addEntryBytes = lookup.findVirtual(
-                        writerClass,
-                        ARCHIVE_ADD_ENTRY_BYTES_METHOD,
-                        MethodType.methodType(String.class, String.class, String.class, optionClass, byte[].class));
-            } catch (final NoSuchMethodException ignored) {
-                addEntryBytes = null;
-            }
-        }
+                binder.virtual(optionClass, "compressOptionGetZipLevel", MethodType.methodType(int.class, Object.class));
+        final MethodHandle addEntryBytes = writerClass != null
+                ? binder.optionalVirtual(writerClass, "archiveWriterAddEntryBytes", ADD_ENTRY_BYTES_SHAPE)
+                : null;
         return new ArchiveHandles(loader, optionName, getZipLevel, addEntryBytes);
     }
 

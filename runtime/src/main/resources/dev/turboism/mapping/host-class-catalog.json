@@ -2535,6 +2535,12 @@
     "cubism.view.palette.inspector.d": {
       "default": "com/live2d/cubism/view/palette/inspector/d"
     },
+    "cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector",
+      "overrides": {
+        "5.0.00..5.2.03": null
+      }
+    },
     "cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting": {
       "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
       "overrides": {
@@ -3209,6 +3215,9 @@
     },
     "graphics3d.editableMesh.MEdge.EdgeType": {
       "default": "com/live2d/graphics3d/editableMesh/MEdge$EdgeType"
+    },
+    "graphics3d.editableMesh.MPoint2": {
+      "default": "com/live2d/graphics3d/editableMesh/MPoint2"
     },
     "graphics3d.editableMesh.a": {
       "default": "com/live2d/graphics3d/editableMesh/a"

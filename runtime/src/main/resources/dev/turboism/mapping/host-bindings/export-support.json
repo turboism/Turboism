@@ -1,0 +1,84 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "function2": {
+      "default": "kotlin/jvm/functions/Function2",
+      "external": true
+    },
+    "kotlinPair": {
+      "default": "kotlin/Pair",
+      "external": true
+    },
+    "jsonic": {
+      "default": "net/arnx/jsonic/JSON",
+      "external": true
+    },
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "drawableSourceSet": "@cubism.doc.model.drawable.CDrawableSourceSet",
+    "controllableSource": "@cubism.doc.model.ACParameterControllableSource"
+  },
+  "bindings": {
+    "function2.invoke": {
+      "owner": "@class:function2",
+      "kind": "virtual",
+      "member": "invoke",
+      "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    },
+    "pair.getFirst": {
+      "owner": "@class:kotlinPair",
+      "kind": "virtual",
+      "member": "getFirst",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    "pair.getSecond": {
+      "owner": "@class:kotlinPair",
+      "kind": "virtual",
+      "member": "getSecond",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    "jsonic.prototype": {
+      "owner": "@class:jsonic",
+      "kind": "field",
+      "member": "prototype",
+      "descriptor": "Ljava/lang/Class;"
+    },
+    "jsonic.decode": {
+      "owner": "@class:jsonic",
+      "kind": "staticCall",
+      "member": "decode",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;"
+    },
+    "jsonic.encode": {
+      "owner": "@class:jsonic",
+      "kind": "staticCall",
+      "member": "encode",
+      "descriptor": "(Ljava/lang/Object;Z)Ljava/lang/String;"
+    },
+    "modelSource.getAllArtMeshes": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getAllArtMeshes",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelSource.getDrawableSourceSet": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getDrawableSourceSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/CDrawableSourceSet;"
+    },
+    "drawableSourceSet.getSources": {
+      "owner": "@class:drawableSourceSet",
+      "kind": "virtual",
+      "member": "getSources",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "controllableSource.getGuid": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;"
+    }
+  }
+}

@@ -52,6 +52,12 @@
       "member": "j",
       "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/y;"
     },
+    "polygonMaker.labelMapField": {
+      "owner": "@class:polygonMaker",
+      "kind": "field",
+      "member": "j",
+      "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/y;"
+    },
     "labelMap.data": {
       "owner": "@class:labelMap",
       "kind": "getter",

@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -324,46 +324,46 @@ public final class BezierGridBridge implements AutoCloseable {
     }
 
     private Map<String, Object> buildSlotMap() throws ReflectiveOperationException {
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final Map<String, Object> slots = new LinkedHashMap<>();
         slots.put(
                 FORM_IS_INSIDE_PROPERTY,
-                lookup.bind(this, "formIsInside", MethodType.methodType(int.class, Object.class, Object.class)));
+                HostSlotRegistry.bindBridgeMethod(
+                        this, "formIsInside", MethodType.methodType(int.class, Object.class, Object.class)));
         slots.put(
                 TRANSFORM_CANVAS_TO_LOCAL_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "transformCanvasToLocalQuad",
                         MethodType.methodType(boolean.class, Object.class, float[].class, float[].class, int.class)));
         slots.put(
                 GET01_EX_QUAD_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "gridGet01ExQuad",
                         MethodType.methodType(
                                 Object.class, Object.class, float.class, float.class, Object.class, float[].class)));
         slots.put(
                 INVERSE_QUAD_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "gridTransformInverseQuad",
                         MethodType.methodType(Object.class, Object.class, Object.class, Object.class)));
         slots.put(
                 GRID_TRANSFORM_IS_INSIDE_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "gridTransformIsInside",
                         MethodType.methodType(int.class, Object.class, Object.class, boolean.class)));
         slots.put(
                 CREATE_POINTS_ON_BEZIER_PROPERTY,
-                lookup.bind(
+                HostSlotRegistry.bindBridgeMethod(
                         this,
                         "createPointsOnBezier",
                         MethodType.methodType(float[].class, Object.class, int.class, int.class)));
         if (extensionBezierSupport != null) {
             slots.put(
                     EXTENSION_BEZIER_DRAG_PROPERTY,
-                    lookup.bind(
+                    HostSlotRegistry.bindBridgeMethod(
                             this,
                             "extensionBezierDragEval",
                             MethodType.methodType(
@@ -377,7 +377,7 @@ public final class BezierGridBridge implements AutoCloseable {
                                     float[].class)));
             slots.put(
                     EXTENSION_COONS_EVAL_PROPERTY,
-                    lookup.bind(
+                    HostSlotRegistry.bindBridgeMethod(
                             this,
                             "extensionEvalCoons",
                             MethodType.methodType(
@@ -390,7 +390,7 @@ public final class BezierGridBridge implements AutoCloseable {
                                     float.class)));
             slots.put(
                     EXTENSION_COONS_INVERT_PROPERTY,
-                    lookup.bind(
+                    HostSlotRegistry.bindBridgeMethod(
                             this,
                             "extensionInvertCoons",
                             MethodType.methodType(
@@ -404,7 +404,7 @@ public final class BezierGridBridge implements AutoCloseable {
                                     float.class)));
             slots.put(
                     EXTENSION_BICUBIC_EVAL_PROPERTY,
-                    lookup.bind(
+                    HostSlotRegistry.bindBridgeMethod(
                             this,
                             "extensionEvalBicubicGrid",
                             MethodType.methodType(

@@ -21,6 +21,9 @@
     "aliasColor": {
       "default": "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting"
     },
+    "aliasWrapper": {
+      "default": "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector"
+    },
     "artMesh": {
       "default": "@cubism.doc.model.drawable.artMesh.CArtMesh"
     },
@@ -32,6 +35,48 @@
     }
   },
   "bindings": {
+    "artMeshAlphaOuter": {
+      "owner": "@class:artMeshAlpha",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Lcom/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector;"
+    },
+    "partsAlphaOuter": {
+      "owner": "@class:partsAlpha",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Lcom/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector;"
+    },
+    "aliasAlphaOuter": {
+      "owner": "@class:aliasAlpha",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector;"
+    },
+    "aliasColorOuter": {
+      "owner": "@class:aliasColor",
+      "kind": "getter",
+      "member": "this$0",
+      "descriptor": "Lcom/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector;"
+    },
+    "artMeshWrapperDrawable": {
+      "owner": "@class:artMeshColor",
+      "kind": "virtual",
+      "member": "getObj",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;"
+    },
+    "partsWrapperDrawable": {
+      "owner": "@class:partsColor",
+      "kind": "virtual",
+      "member": "getPart",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPart;"
+    },
+    "aliasWrapperDrawable": {
+      "owner": "@class:aliasWrapper",
+      "kind": "virtual",
+      "member": "getObj",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllable;"
+    },
     "artMeshSetupShader": {
       "owner": "@class:artMesh",
       "kind": "virtual",

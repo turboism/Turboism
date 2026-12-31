@@ -1,13 +1,10 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.StaticSelectorVerifier;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -55,10 +52,7 @@ public final class HostMemberVerifier {
      */
     public static void requireMethod(final Class<?> owner, final String name, final String descriptor)
             throws ReflectiveOperationException {
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(descriptor, "descriptor");
-        HostHandles.unreflect(find(owner, name, descriptor));
+        HostHandles.requireMethod(owner, name, descriptor);
     }
 
     /**
@@ -358,59 +352,5 @@ public final class HostMemberVerifier {
         private static String toBinaryName(final String internalName) {
             return internalName.replace('/', '.');
         }
-    }
-
-    /**
-     * Finds the one method of {@code owner} whose descriptor is exactly {@code descriptor}.
-     *
-     * <p>Declared members win over inherited ones, which is the order {@link HostHandles} resolves
-     * in; a same-named overload of another descriptor is never accepted.</p>
-     *
-     * @param owner the class the reviewed contract names as the declaring owner
-     * @param name the exact method name
-     * @param descriptor the exact JVM method descriptor
-     * @return the reviewed member
-     * @throws NoSuchMethodException when no member of the owner carries that exact descriptor
-     */
-    private static Method find(final Class<?> owner, final String name, final String descriptor)
-            throws NoSuchMethodException {
-        final int arity = arity(descriptor);
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
-            if (descriptor(candidate).equals(descriptor)) return candidate;
-        }
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (descriptor(candidate).equals(descriptor)) return candidate;
-        }
-        throw new NoSuchMethodException(owner.getName() + MEMBER_SEPARATOR + name + descriptor);
-    }
-
-    private static String descriptor(final Method method) {
-        return MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                .descriptorString();
-    }
-
-    /**
-     * Counts the parameters a descriptor declares, so a lookup never loads a parameter type. A
-     * malformed descriptor yields a count no real member has, which keeps the exact descriptor
-     * comparison the only acceptance rule.
-     */
-    private static int arity(final String descriptor) {
-        int parameters = 0;
-        int index = 1;
-        while (index < descriptor.length() && descriptor.charAt(index) != ')') {
-            while (index < descriptor.length() && descriptor.charAt(index) == '[') {
-                index++;
-            }
-            if (index >= descriptor.length()) break;
-            if (descriptor.charAt(index) == 'L') {
-                final int end = descriptor.indexOf(';', index);
-                if (end < 0) break;
-                index = end + 1;
-            } else {
-                index++;
-            }
-            parameters++;
-        }
-        return parameters;
     }
 }

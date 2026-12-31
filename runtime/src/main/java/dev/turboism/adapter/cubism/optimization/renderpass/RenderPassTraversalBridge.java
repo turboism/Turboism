@@ -2,13 +2,10 @@ package dev.turboism.adapter.cubism.optimization.renderpass;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Objects;
@@ -124,7 +121,7 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
     private static final String BI_FUNCTION_OWNER = "java/util/function/BiFunction";
     private static final String BI_FUNCTION_APPLY = "apply";
     private static final String BI_FUNCTION_APPLY_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
-    private static final String PAIR_DOT = "kotlin.Pair";
+    private static final String BINDING_TABLE = "render-pass-traversal-bridge";
     private static final String PAIR_OWNER = "kotlin/Pair";
     private static final String PAIR_DESC = "L" + PAIR_OWNER + ";";
     private static final String PAIR_INIT_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
@@ -417,18 +414,12 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             return null;
         }
         try {
-            final Class<?> pairClass = HostClassCache.load(hostLoader, PAIR_DOT, false);
-            if (!Modifier.isPublic(pairClass.getModifiers())) {
-                return null;
-            }
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(pairClass, Object.class, Object.class);
-            final Method getFirst = HostHandleBinder.publicMethod(pairClass, PAIR_GET_FIRST);
-            final Method getSecond = HostHandleBinder.publicMethod(pairClass, PAIR_GET_SECOND);
-            if (!Modifier.isPublic(ctor.getModifiers())
-                    || !Modifier.isPublic(getFirst.getModifiers())
-                    || !Modifier.isPublic(getSecond.getModifiers())
-                    || getFirst.getReturnType() != Object.class
-                    || getSecond.getReturnType() != Object.class) {
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+            final Class<?> pairClass = binder.loadClass("pair");
+            if (!Modifier.isPublic(pairClass.getModifiers())
+                    || !binder.isPublicConstruct(pairClass, "pairCtor")
+                    || !binder.isPublicVirtual(pairClass, "pairGetFirst")
+                    || !binder.isPublicVirtual(pairClass, "pairGetSecond")) {
                 return null;
             }
             final String internalName = HostAccessorFactory.hiddenClassName(pairClass, "RenderPassUniformPairResolver");
