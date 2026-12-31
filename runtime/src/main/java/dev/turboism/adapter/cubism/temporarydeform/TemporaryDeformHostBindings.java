@@ -55,8 +55,6 @@ final class TemporaryDeformHostBindings {
             MethodType.methodType(Object.class, Object.class, Object.class, boolean.class);
     static final MethodType MT_OBJ_OBJ_BOOL_TO_VOID =
             MethodType.methodType(void.class, Object.class, Object.class, boolean.class);
-    static final MethodType MT_OBJ_OBJ_OBJ_TO_OBJ =
-            MethodType.methodType(Object.class, Object.class, Object.class, Object.class);
     static final MethodType MT_OBJ_OBJ_OBJ_TO_VOID =
             MethodType.methodType(void.class, Object.class, Object.class, Object.class);
     static final MethodType MT_OBJ_OBJ_OBJ_OBJ_TO_OBJ =

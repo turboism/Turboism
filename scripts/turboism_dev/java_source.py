@@ -171,6 +171,87 @@ def strip_java_comments_and_strings(source: str) -> str:
     return "".join(output)
 
 
+def mask_java_source(text: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """Masks string literals, char literals, text blocks, and comments to spaces,
+    preserving exact character offsets and line numbers.
+
+    Returns ``(masked_text, comments)`` where each comment is ``(start, end, raw)``.
+    """
+    n = len(text)
+    out = list(text)
+    comments: list[tuple[int, int, str]] = []
+    i = 0
+    while i < n:
+        c = text[i]
+        # Text block: """
+        if c == '"' and i + 2 < n and text[i + 1] == '"' and text[i + 2] == '"':
+            start = i
+            i += 3
+            while i + 2 < n:
+                if (
+                    text[i] == '"'
+                    and text[i + 1] == '"'
+                    and text[i + 2] == '"'
+                    and text[i - 1] != "\\"
+                ):
+                    break
+                i += 1
+            i = min(n, i + 3)
+            for k in range(start, i):
+                if text[k] != "\n":
+                    out[k] = " "
+        # Regular string literal: "..."
+        elif c == '"':
+            start = i
+            i += 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+            i = min(n, i + 1)
+            for k in range(start, i):
+                if text[k] != "\n":
+                    out[k] = " "
+        # Char literal: '...'
+        elif c == "'":
+            start = i
+            i += 1
+            while i < n and text[i] != "'":
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+            i = min(n, i + 1)
+            for k in range(start, i):
+                if text[k] != "\n":
+                    out[k] = " "
+        # Line comment: //
+        elif c == "/" and i + 1 < n and text[i + 1] == "/":
+            start = i
+            end = text.find("\n", i)
+            if end == -1:
+                end = n
+            comments.append((start, end, text[start:end]))
+            for k in range(start, end):
+                out[k] = " "
+            i = end
+        # Block comment: /* ... */
+        elif c == "/" and i + 1 < n and text[i + 1] == "*":
+            start = i
+            end = text.find("*/", i + 2)
+            if end == -1:
+                end = n
+            else:
+                end += 2
+            comments.append((start, end, text[start:end]))
+            for k in range(start, end):
+                if text[k] != "\n":
+                    out[k] = " "
+            i = end
+        else:
+            i += 1
+    return "".join(out), comments
+
+
 def strip_kotlin_comments(text: str) -> str:
     """Remove Kotlin ``//`` and ``/* ... */`` comments while preserving quoted string literals."""
 

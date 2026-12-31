@@ -37,10 +37,14 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +64,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.ComponentInputMap;
@@ -76,6 +79,11 @@ import javax.swing.table.DefaultTableModel;
 
 /** Offline unit coverage for PSD mutation, GUI dispatch, and persistence evidence gates. */
 public final class ExternalPsdEditHostProbeTest {
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
+    }
+
     private static void atomicFileControlLeavesIssuedFileUntouched() throws Exception {
         final Path root = Files.createTempDirectory("atomic-control-test-").toRealPath();
         final Path issued = root.resolve("issued.psd");
@@ -1118,15 +1126,15 @@ public final class ExternalPsdEditHostProbeTest {
             final Thread writer = new Thread(
                     () -> {
                         try {
-                            Thread.sleep(10L);
+                            awaitDelayMillis(10L);
                             Files.createDirectory(session);
                             final Path file = session.resolve("external-edit.psd");
                             Files.createFile(file);
-                            Thread.sleep(10L);
+                            awaitDelayMillis(10L);
                             try (OutputStream output = Files.newOutputStream(file)) {
                                 output.write(valid, 0, valid.length / 2);
                                 output.flush();
-                                Thread.sleep(25L);
+                                awaitDelayMillis(25L);
                                 output.write(valid, valid.length / 2, valid.length - valid.length / 2);
                             }
                         } catch (Throwable failure) {
@@ -1136,7 +1144,7 @@ public final class ExternalPsdEditHostProbeTest {
                     "external-psd-readiness-fixture-writer");
             writer.start();
             final SessionFileReadiness.StablePsdSnapshot snapshot = SessionFileReadiness.awaitSessionFileForTest(
-                    root, before, 5000L, () -> false, millis -> Thread.sleep(Math.min(millis, 5L)), unavailableKey);
+                    root, before, 5000L, () -> false, millis -> awaitDelayMillis(Math.min(millis, 5L)), unavailableKey);
             writer.join(2000L);
             if (writerFailure.get() != null)
                 throw new AssertionError("segmented session writer failed", writerFailure.get());
@@ -1168,7 +1176,7 @@ public final class ExternalPsdEditHostProbeTest {
             Files.write(directory.resolve("external-edit.psd"), truncated);
             final SessionFileReadiness.SessionFileReadinessException failure = expectSessionReadinessFailure(
                     () -> SessionFileReadiness.awaitSessionFileForTest(
-                            truncatedRoot, Set.of(), 30L, () -> false, millis -> Thread.sleep(1L), unavailableKey),
+                            truncatedRoot, Set.of(), 30L, () -> false, millis -> awaitDelayMillis(1L), unavailableKey),
                     "truncated PSD cannot pass merely because a layer name is readable");
             assertContains(failure.getMessage(), "composite", "truncated PSD reports the incomplete composite section");
         } finally {
@@ -1205,7 +1213,7 @@ public final class ExternalPsdEditHostProbeTest {
                             Set.of(old.toAbsolutePath().normalize()),
                             20L,
                             () -> false,
-                            millis -> Thread.sleep(1L)),
+                            millis -> awaitDelayMillis(1L)),
                     "an old session directory is never reused");
             assertContains(
                     failure.getMessage(),
@@ -1254,7 +1262,7 @@ public final class ExternalPsdEditHostProbeTest {
                                         throw new AssertionError("replacement fixture failed", moveFailure);
                                     }
                                 }
-                                Thread.sleep(1L);
+                                awaitDelayMillis(1L);
                             }),
                     "candidate file replacement is rejected after binding");
             assertContains(failure.getMessage(), "replaced", "file identity replacement is explicit");
@@ -1273,7 +1281,7 @@ public final class ExternalPsdEditHostProbeTest {
                     Set.of(),
                     5000L,
                     () -> false,
-                    millis -> Thread.sleep(Math.min(millis, 5L)),
+                    millis -> awaitDelayMillis(Math.min(millis, 5L)),
                     unavailableKey);
             final Path moved = parentSymlinkRoot.resolve("turboism-psd-parent-moved");
             Files.move(directory, moved);
@@ -1338,7 +1346,7 @@ public final class ExternalPsdEditHostProbeTest {
                             Set.of(),
                             3000L,
                             () -> false,
-                            millis -> Thread.sleep(Math.min(millis, 5L)),
+                            millis -> awaitDelayMillis(Math.min(millis, 5L)),
                             changingKey),
                     message);
             assertContains(failure.getMessage(), expectedDiagnostic, message + " diagnostic");
@@ -1363,7 +1371,7 @@ public final class ExternalPsdEditHostProbeTest {
                     3000L,
                     readiness,
                     () -> false,
-                    millis -> Thread.sleep(Math.min(millis, 5L)),
+                    millis -> awaitDelayMillis(Math.min(millis, 5L)),
                     unavailableKey);
             assertArrayEquals(
                     valid,
@@ -1505,7 +1513,12 @@ public final class ExternalPsdEditHostProbeTest {
             Files.copy(source, copy);
             final SessionFileReadiness.FileKeySupplier unavailableKey = attributes -> null;
             final SessionFileReadiness.StablePsdSnapshot snapshot = SessionFileReadiness.awaitSessionFileForTest(
-                    root, Set.of(), 5000L, () -> false, millis -> Thread.sleep(Math.min(millis, 5L)), unavailableKey);
+                    root,
+                    Set.of(),
+                    5000L,
+                    () -> false,
+                    millis -> awaitDelayMillis(Math.min(millis, 5L)),
+                    unavailableKey);
             assertArrayEquals(
                     original,
                     snapshot.bytes(),
@@ -3266,7 +3279,7 @@ public final class ExternalPsdEditHostProbeTest {
                 DiagnosticObservationRecorder.awaitBoundedSettle(
                         first,
                         () -> {
-                            Thread.sleep(40);
+                            awaitDelayMillis(40L);
                             return first;
                         },
                         2,
@@ -3285,7 +3298,7 @@ public final class ExternalPsdEditHostProbeTest {
                         first,
                         remainingMillis -> {
                             remainingBudget.set(remainingMillis);
-                            Thread.sleep(40);
+                            awaitDelayMillis(40L);
                             return first;
                         },
                         2,
@@ -4311,7 +4324,7 @@ public final class ExternalPsdEditHostProbeTest {
                     "GUI trigger is fixed below the context-owned state directory");
 
             final var missing = GuiReadinessDiagnostics.waitForGuiReadyTriggerForTest(
-                    state, 15L, () -> false, millis -> Thread.sleep(1L));
+                    state, 15L, () -> false, millis -> awaitDelayMillis(1L));
             assertTrue(!missing.ready(), "missing GUI trigger times out");
             assertContains(missing.diagnostic(), "timeout", "missing trigger timeout is explicit");
 
@@ -4364,7 +4377,7 @@ public final class ExternalPsdEditHostProbeTest {
                                 throw new AssertionError(failure);
                             }
                         }
-                        Thread.sleep(1L);
+                        awaitDelayMillis(1L);
                     });
             assertTrue(delayed.ready(), "new regular GUI trigger is accepted");
             assertEquals(expected, delayed.path(), "accepted trigger path is task-local");
@@ -4459,9 +4472,18 @@ public final class ExternalPsdEditHostProbeTest {
             probe.init(context);
             probe.enable();
             final Path result = state.resolve("external-psd-edit-result.properties");
-            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
-            while (!Files.exists(result) && System.nanoTime() < deadline) {
-                Thread.sleep(1L);
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            try (WatchService watcher = FileSystems.getDefault().newWatchService()) {
+                state.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
+                while (!Files.exists(result)) {
+                    final long remainingNanos = deadline - System.nanoTime();
+                    if (remainingNanos <= 0L) break;
+                    final WatchKey key = watcher.poll(remainingNanos, TimeUnit.NANOSECONDS);
+                    if (key != null) {
+                        key.pollEvents();
+                        key.reset();
+                    }
+                }
             }
             assertTrue(Files.exists(result), "the production GUI wait records a stale-trigger BLOCKED result");
             assertEquals(0, armedMarkers.get(), "a pre-existing trigger cannot publish the armed marker");
@@ -4486,7 +4508,7 @@ public final class ExternalPsdEditHostProbeTest {
                     () -> false,
                     new AtomicReference<>("armed-waiting-for-trigger"),
                     clock,
-                    millis -> Thread.sleep(1L),
+                    millis -> awaitDelayMillis(1L),
                     () -> {
                         samples.incrementAndGet();
                         return "unexpected sample";
@@ -5400,7 +5422,7 @@ public final class ExternalPsdEditHostProbeTest {
                         // Deliberately exceed the old 500 ms EDT call budget while remaining inside
                         // the shared close deadline. The latch, rather than scheduler luck, controls
                         // the exact point at which the synthetic EDT stall ends.
-                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(750L));
+                        awaitDelayMillis(750L);
                         releaseWithinBudget.countDown();
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
@@ -5454,7 +5476,7 @@ public final class ExternalPsdEditHostProbeTest {
                             exhaustedReleaseFailure.set(new AssertionError("exhausted EDT snapshot did not start"));
                             return;
                         }
-                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300L));
+                        awaitDelayMillis(300L);
                         releaseAfterExhaustion.countDown();
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();

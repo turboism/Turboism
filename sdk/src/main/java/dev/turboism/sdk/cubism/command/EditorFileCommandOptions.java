@@ -13,6 +13,7 @@ public sealed interface EditorFileCommandOptions
         permits EditorEmbeddedModelExportOptions,
                 EditorMotionExportOptions,
                 EditorMotionImportOptions,
+                EditorFileCommandOptions.PhysicsSettingsExportOptions,
                 EditorModelTrackSelectionOptions,
                 EditorPsdImportOptions,
                 EditorPsdReimportOptions,
@@ -35,4 +36,29 @@ public sealed interface EditorFileCommandOptions
      * @return {@code true} if these options apply to {@code command}
      */
     boolean supports(EditorFileCommand command);
+
+    /**
+     * Typed options for {@link EditorFileCommand#EXPORT_PHYSICS_SETTINGS}, controlling whether
+     * model physics FPS settings are omitted from the exported {@code .physics3.json}.
+     *
+     * @param ignorePhysicsFps whether {@code .physics3.json} export omits model physics FPS
+     *     settings (defaults to {@code false}, retaining FPS settings)
+     */
+    @CubismEditor
+    record PhysicsSettingsExportOptions(boolean ignorePhysicsFps) implements EditorFileCommandOptions {
+
+        /**
+         * Returns default physics settings export options ({@code ignorePhysicsFps = false}).
+         *
+         * @return default physics settings export options
+         */
+        public static PhysicsSettingsExportOptions defaults() {
+            return new PhysicsSettingsExportOptions(false);
+        }
+
+        @Override
+        public boolean supports(final EditorFileCommand command) {
+            return command == EditorFileCommand.EXPORT_PHYSICS_SETTINGS;
+        }
+    }
 }

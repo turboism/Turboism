@@ -113,26 +113,53 @@ public final class AcpModelEntityIndex {
         NO_ACTIVE_MODEL
     }
 
-    /**
-     * Immutable snapshot of indexed model entities paired with active-model availability.
-     *
-     * @param entities indexed model entities in stable display order
-     * @param status active-model availability status
-     */
-    public record ModelEntitySnapshot(List<ModelEntity> entities, ModelEntityStatus status) {
+    /** Immutable snapshot of indexed model entities paired with active-model availability. */
+    public static final class ModelEntitySnapshot {
         /** Canonical empty snapshot representing no active modeling document. */
         public static final ModelEntitySnapshot NO_MODEL =
                 new ModelEntitySnapshot(List.of(), ModelEntityStatus.NO_ACTIVE_MODEL);
 
+        private final List<ModelEntity> entities;
+        private final ModelEntityStatus status;
+        private final Map<String, ModelEntity> entitiesById;
+
         /**
-         * Defensively copies {@code entities} and validates {@code status}.
+         * Defensively copies {@code entities}, indexes entities by identifier, and validates {@code status}.
          *
-         * @param entities indexed model entities
+         * @param entities indexed model entities in stable display order
          * @param status active-model availability status
          */
-        public ModelEntitySnapshot {
-            entities = entities == null ? List.of() : List.copyOf(entities);
-            status = Objects.requireNonNull(status, "status");
+        public ModelEntitySnapshot(final List<ModelEntity> entities, final ModelEntityStatus status) {
+            this.entities = entities == null ? List.of() : List.copyOf(entities);
+            this.status = Objects.requireNonNull(status, "status");
+            if (this.entities.isEmpty()) {
+                this.entitiesById = Map.of();
+            } else {
+                final Map<String, ModelEntity> byId =
+                        new HashMap<>(Math.max(16, (int) (this.entities.size() / 0.75f) + 1));
+                for (final ModelEntity entity : this.entities) {
+                    byId.putIfAbsent(entity.id(), entity);
+                }
+                this.entitiesById = java.util.Collections.unmodifiableMap(byId);
+            }
+        }
+
+        /**
+         * Returns the immutable list of indexed model entities in stable display order.
+         *
+         * @return indexed model entities
+         */
+        public List<ModelEntity> entities() {
+            return entities;
+        }
+
+        /**
+         * Returns the active-model availability status observed when this snapshot was built.
+         *
+         * @return active-model availability status
+         */
+        public ModelEntityStatus status() {
+            return status;
         }
 
         /**
@@ -145,21 +172,33 @@ public final class AcpModelEntityIndex {
         }
 
         /**
-         * Looks up an entity by its exact identifier.
+         * Looks up an entity by its exact identifier in {@code O(1)} time.
          *
          * @param id entity identifier
          * @return matching entity, if present
          */
         public Optional<ModelEntity> findById(final String id) {
-            if (id == null || id.isBlank() || entities.isEmpty()) {
+            if (id == null || id.isBlank() || entitiesById.isEmpty()) {
                 return Optional.empty();
             }
-            for (final ModelEntity entity : entities) {
-                if (entity.id().equals(id)) {
-                    return Optional.of(entity);
-                }
-            }
-            return Optional.empty();
+            return Optional.ofNullable(entitiesById.get(id));
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof ModelEntitySnapshot other)) return false;
+            return status == other.status && Objects.equals(entities, other.entities);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(entities, status);
+        }
+
+        @Override
+        public String toString() {
+            return "ModelEntitySnapshot[entities=" + entities + ", status=" + status + "]";
         }
     }
 

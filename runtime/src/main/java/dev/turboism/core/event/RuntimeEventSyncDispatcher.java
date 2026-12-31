@@ -81,7 +81,9 @@ final class RuntimeEventSyncDispatcher {
                                 Objects.requireNonNull(callback.event(), "transform event");
                         requireCompatibleTransformEvent(eventType, subscription, event);
                         try {
-                            subscription.deliverDispatched(event);
+                            DeferredSemanticLifecycleScope.runWithSnapshot(
+                                    DeferredSemanticLifecycleScope.emptySnapshot(),
+                                    () -> subscription.deliverDispatched(event));
                             if (event instanceof CancellableEvent cancellable && cancellable.isCancelled()) {
                                 retainedVeto = cancellable.cancellationReason().orElse(eventType.getName());
                             } else {
@@ -157,7 +159,9 @@ final class RuntimeEventSyncDispatcher {
                         final CancellableEvent event = Objects.requireNonNull(callback.event(), "cancellable event");
                         requireCompatibleTransformEvent(eventType, subscription, event);
                         try {
-                            subscription.deliverDispatched(event);
+                            DeferredSemanticLifecycleScope.runWithSnapshot(
+                                    DeferredSemanticLifecycleScope.emptySnapshot(),
+                                    () -> subscription.deliverDispatched(event));
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
                             diagnostics.report(

@@ -186,7 +186,33 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.EXPORT_PHYSICS_SETTINGS, physicsFile))
                         .status());
+        assertEquals(Boolean.FALSE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
         assertTrue(Files.readString(physicsFile).contains("PhysicsSettingCount"));
+
+        Path physicsIgnoreFpsFile = tempDir.resolve("model-no-fps.physics3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(
+                                resolved(
+                                        EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                                        physicsIgnoreFpsFile,
+                                        java.util.Optional.of(new dev.turboism.sdk.cubism.command
+                                                .EditorFileCommandOptions.PhysicsSettingsExportOptions(true))))
+                        .status());
+        assertEquals(Boolean.TRUE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
+        assertTrue(Files.readString(physicsIgnoreFpsFile).contains("PhysicsSettingCount"));
+
+        Path physicsKeepFpsFile = tempDir.resolve("model-keep-fps.physics3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(
+                                resolved(
+                                        EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                                        physicsKeepFpsFile,
+                                        java.util.Optional.of(new dev.turboism.sdk.cubism.command
+                                                .EditorFileCommandOptions.PhysicsSettingsExportOptions(false))))
+                        .status());
+        assertEquals(Boolean.FALSE, host.modelSource.physicsSet.lastIgnorePhysicsFps);
 
         Path mocFile = tempDir.resolve("model.moc3");
         assertEquals(
@@ -5631,7 +5657,10 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakePhysicsSet {
+            Boolean lastIgnorePhysicsFps;
+
             public Object verified(FakeModelSource s, boolean b) {
+                this.lastIgnorePhysicsFps = b;
                 return new Object();
             }
         }

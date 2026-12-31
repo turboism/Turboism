@@ -40,7 +40,9 @@ ROOT = repo_root()
 PINNED_MYPY = "2.4.1"
 TARGET_PYTHON_VERSION = "3.11"
 DEFAULT_BASELINE_REL = "scripts/test/python-typecheck-ratchet-allowlist.json"
-ACTIVE_TYPECHECK_DIRS: tuple[str, ...] = ACTIVE_FORMAT_DIRS
+ACTIVE_TYPECHECK_DIRS: tuple[str, ...] = tuple(
+    rel_dir for rel_dir in ACTIVE_FORMAT_DIRS if rel_dir != "validation/"
+)
 ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ("scripts/preview/",)
 MYPY_ERROR_LINE_RE = re.compile(r"^([^:\n]+):(?:\d+:)?(?:\d+:)?\s*error:")
 

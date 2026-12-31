@@ -470,10 +470,15 @@ final class SwingLegacyUiUndoDecoder {
                     Optional.empty()));
         }
 
-        final Optional<String> partialAfter = afterText
-                .or(() -> auxSummary)
-                .or(() -> !involutionValues.isEmpty() ? Optional.of(joinValues(involutionValues)) : Optional.empty())
-                .or(() -> beforeText);
+        final Optional<String> partialBefore =
+                hasBeforeAfterRoles ? beforeText : (beforeText.isPresent() ? beforeText : resetFalseBefore);
+        final Optional<String> partialAfter = hasBeforeAfterRoles
+                ? afterText
+                : afterText
+                        .or(() -> auxSummary)
+                        .or(() -> !involutionValues.isEmpty()
+                                ? Optional.of(joinValues(involutionValues))
+                                : Optional.empty());
 
         final String diagnosticCode;
         if (sawOpaqueValue) {
@@ -484,7 +489,8 @@ final class SwingLegacyUiUndoDecoder {
             diagnosticCode = DIAGNOSTIC_FIELDS_UNAVAILABLE;
         }
 
-        final boolean lazyPending = lazyRefSlug && sawNullAfterSlot && afterText.isEmpty();
+        final boolean lazyPending =
+                lazyRefSlug && hasBeforeAfterRoles && (beforeText.isPresent() ^ afterText.isPresent());
         return new SwingUndoDecoderRegistry.Tier2Decode(
                 new HistoryEntryDetail(
                         summary(label),
@@ -495,7 +501,7 @@ final class SwingLegacyUiUndoDecoder {
                                 HistoryChange.Operation.SET,
                                 Optional.of(0),
                                 Optional.of("legacyUiState"),
-                                Optional.empty(),
+                                partialBefore,
                                 partialAfter,
                                 OBJECT_CONTEXT)),
                         Optional.empty(),

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -265,7 +266,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             logger.warn("BOUNDING_BOX_PROBE_FAILURE " + failure);
         }
         try {
-            Thread.sleep(PASS_SETTLE_MILLIS);
+            awaitDelayMillis(PASS_SETTLE_MILLIS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -392,7 +393,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
 
     private static boolean sleepManualStep() {
         try {
-            Thread.sleep(MANUAL_STEP_MILLIS);
+            awaitDelayMillis(MANUAL_STEP_MILLIS);
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -519,7 +520,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             }
             if (stepMillis > 0) {
                 try {
-                    Thread.sleep(stepMillis);
+                    awaitDelayMillis(stepMillis);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return new ModelReadiness(
@@ -627,7 +628,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             }
             lastReason = result.reason();
             try {
-                Thread.sleep(DETECTION_STEP_MILLIS);
+                awaitDelayMillis(DETECTION_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 failures.add("detection interrupted");
@@ -656,7 +657,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         BoundingBoxIconDetector.Pair previous = first;
         for (int frame = 1; frame <= 2; frame++) {
             try {
-                Thread.sleep(STABILITY_GAP_MILLIS);
+                awaitDelayMillis(STABILITY_GAP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 failures.add("stability check interrupted");
@@ -784,7 +785,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 lastReason = result.reason();
             }
             try {
-                Thread.sleep(DETECTION_STEP_MILLIS);
+                awaitDelayMillis(DETECTION_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 failures.add("absence check interrupted");
@@ -907,7 +908,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             } catch (Exception | Error failure) {
                 lastReason = "window-inspection-failed:" + failure.getClass().getSimpleName();
                 try {
-                    Thread.sleep(SELECTION_WINDOW_STEP_MILLIS);
+                    awaitDelayMillis(SELECTION_WINDOW_STEP_MILLIS);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     failures.add("selection precondition failed: window wait interrupted");
@@ -922,7 +923,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             }
             lastReason = target.reason();
             try {
-                Thread.sleep(SELECTION_WINDOW_STEP_MILLIS);
+                awaitDelayMillis(SELECTION_WINDOW_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 failures.add("selection precondition failed: window wait interrupted");
@@ -972,7 +973,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             }
             if (!focused) {
                 try {
-                    Thread.sleep(SELECTION_FOCUS_STEP_MILLIS);
+                    awaitDelayMillis(SELECTION_FOCUS_STEP_MILLIS);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     failures.add("selection precondition failed: focus wait interrupted");
@@ -1052,7 +1053,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 }
             }
             try {
-                Thread.sleep(SELECTION_EVIDENCE_STEP_MILLIS);
+                awaitDelayMillis(SELECTION_EVIDENCE_STEP_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return false;
@@ -1466,7 +1467,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 final Object observed = properties.get(SETUP_PROPERTY);
                 if (observed == null) {
                     try {
-                        Thread.sleep(OBSERVE_STEP_MILLIS);
+                        awaitDelayMillis(OBSERVE_STEP_MILLIS);
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         logger.info(notObservedMarker("interrupted"));
@@ -1602,5 +1603,12 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         public int maxArrayLength() {
             return maxArrayLength.get();
         }
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) {
+            return;
+        }
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 }

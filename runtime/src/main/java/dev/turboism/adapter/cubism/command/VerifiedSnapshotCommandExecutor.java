@@ -1223,16 +1223,16 @@ final class VerifiedSnapshotCommandExecutor {
                 PHYSICS_EXPORT_JSON)) return unavailable(command);
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object physicsSet =
-                ops.callSites(ops.resolver).filePhysicsSettingsSet().invoke(source);
+        final var calls = ops.callSites(ops.resolver);
+        final Object physicsSet = calls.filePhysicsSettingsSet().invoke(source);
         if (physicsSet == null) return invalidState(command);
-        final Object verified =
-                ops.callSites(ops.resolver).filePhysicsVerifiedSet().invoke(physicsSet, source, false);
+        final boolean ignorePhysicsFps =
+                command.options().orElse(null) instanceof EditorFileCommandOptions.PhysicsSettingsExportOptions o
+                        && o.ignorePhysicsFps();
+        final Object verified = calls.filePhysicsVerifiedSet().invoke(physicsSet, source, ignorePhysicsFps);
         if (verified == null) return failed(command);
-        final Object exporter =
-                ops.callSites(ops.resolver).newFilePhysicsExporterCreate().construct();
-        final Object rawJson =
-                ops.callSites(ops.resolver).filePhysicsExportJson().invoke(exporter, source, verified);
+        final Object rawJson = calls.filePhysicsExportJson()
+                .invoke(calls.newFilePhysicsExporterCreate().construct(), source, verified);
         if (!(rawJson instanceof String json) || json.isBlank()) return failed(command);
         return writeUtf8(command, json);
     }

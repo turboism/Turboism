@@ -152,7 +152,8 @@ mkdir -p "$prod_classes" "$selfcheck_classes" "$selfcheck_jar_classes"
 java_bin="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 javac_bin="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 jar_bin="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
-prod_sources=("$scene_dir/src/dev/turboism/validation/atlasimage/shadow/ShadowSceneContract.java"
+prod_sources=("$root/validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java"
+  "$scene_dir/src/dev/turboism/validation/atlasimage/shadow/ShadowSceneContract.java"
   "$scene_dir/src/dev/turboism/validation/atlasimage/shadow/T039FreezeBridge.java"
   "$scene_dir/src/dev/turboism/validation/atlasimage/shadow/FixedEdt.java"
   "$scene_dir/src/dev/turboism/validation/atlasimage/shadow/StageEvidence.java"
@@ -165,6 +166,8 @@ selfcheck_sources=("$scene_dir/selfcheck/com/live2d/cubism/doc/modeling/ui/atlas
 
 "$javac_bin" --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -d "$prod_classes" "${prod_sources[@]}"
+mkdir -p "$prod_classes/META-INF/turboism"
+cp "$root/validation/shared/probe-host-mappings.json" "$prod_classes/META-INF/turboism/probe-host-mappings.json"
 "$javac_bin" --release 17 -proc:none -implicit:none -Xlint:all -Werror \
   -cp "$prod_classes" -d "$selfcheck_classes" "${selfcheck_sources[@]}"
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-stats` |
 | 카테고리 | `analysis` |
 | 태그 | texture-atlas, metrics, inspection |
@@ -68,11 +68,15 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 
 | 권한 | 범위 | 요청 이유 |
 |---|---|---|
-| `turboism.cubism.model.read` | `application` | 활성 텍스처 아틀라스 편집기 세션에서 모델 이미지 개수를 읽습니다. |
+| `turboism.cubism.model.read` | `application` | 활성 텍스처 아틀라스 편집기 세션에서 모델 이미지 개수 및 밀도 정보를 읽습니다. |
+| `turboism.cubism.model.write` | `application` | 통계 창에서 아틀라스 페이지 전환, ArtMesh 포커스, 빠른 스케일링을 실행합니다. |
+| `turboism.cubism.mesh.read` | `application` | 뷰포트에서 ArtMesh 이상치에 포커스할 때 대상을 확인합니다. |
 | `turboism.ui.panel.contribute` | `application` | 네이티브 텍스처 아틀라스 편집기 창에 통계 줄을 부착합니다. |
 | `turboism.action.register` | `application` | 독립 텍스처 아틀라스 통계 창을 여는 액션을 등록합니다. |
-| `turboism.event.subscribe` | `application` | 텍스처 아틀라스 변경 이벤트를 구독합니다. |
+| `turboism.event.subscribe` | `application` | 텍스처 아틀라스 및 플러그인 설정 변경 이벤트를 구독합니다. |
 | `turboism.cubism.model.observe` | `application` | 개수를 업데이트하는 텍스처 아틀라스 수명 주기 이벤트를 관찰합니다. |
+| `turboism.config.plugin.read` | `application` | 저장된 VRAM, 페이지 수, 점유율 예산 임계값을 읽습니다. |
+| `turboism.config.plugin.write` | `application` | 사용자가 구성한 VRAM, 페이지 수, 점유율 예산 임계값을 저장합니다. |
 
 ## 개인정보 보호 및 데이터
 
@@ -82,7 +86,7 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 
 ### 로컬 데이터
 
-데이터를 영구 저장하지 않습니다. 활성 텍스처 아틀라스 세션 요약만 읽고 메모리 내 UI 레이블을 업데이트합니다.
+플러그인 범위 설정(`texture-atlas-budget.properties`)에 VRAM, 페이지 수, 점유율 예산 임계값만 저장합니다.
 
 ### 원격 분석
 
@@ -105,6 +109,10 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 | 사용 불가 텍스트가 표시됨 | Turboism 로그에서 텍스처 아틀라스 세션 읽기 오류를 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.12
+
+- RGBA VRAM 추정, 구성 가능한 예산 알림, 페이지 전환, ArtMesh 포커스 및 빠른 스케일링(0.5x / 1.0x / 2.0x)을 추가했습니다.
 
 ### 0.68.10
 

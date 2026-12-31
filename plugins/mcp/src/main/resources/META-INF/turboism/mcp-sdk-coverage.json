@@ -17352,6 +17352,16 @@
     "supportedVersions": [ ],
     "reason": "Editor UI, plugin-extension, or interactive session SPI (PreviewFrameSource); intentionally excluded from stateless MCP authoring tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.preview.PreviewFrameSource#captureRaw()Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Editor UI, plugin-extension, or interactive session SPI (PreviewFrameSource); intentionally excluded from stateless MCP authoring tools."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.preview.PreviewFrameSource#close()V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
