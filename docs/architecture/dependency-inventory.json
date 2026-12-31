@@ -46,7 +46,8 @@
       "pluginShared": [
         ":plugins:shared:digest-utils",
         ":plugins:shared:io-utils",
-        ":plugins:shared:settings-binding"
+        ":plugins:shared:settings-binding",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -143,7 +144,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:settings-binding"
+        ":plugins:shared:settings-binding",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -181,6 +183,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -204,6 +209,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -244,6 +252,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -327,6 +338,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -340,7 +354,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils"
+        ":plugins:shared:digest-utils",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -566,7 +581,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:psd"
+        ":plugins:shared:psd",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -618,6 +634,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -673,12 +692,20 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:shared:swing-utils": {
+      "testImplementation": [
+        ":testing:test-support"
+      ]
+    },
     ":plugins:texture-atlas-stats": {
       "annotationProcessor": [
         ":event-processor"
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -708,7 +735,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:settings-binding"
+        ":plugins:shared:settings-binding",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -857,6 +885,15 @@
         "dev.turboism.plugin.boundingboxwarpmirror.ui"
       ]
     },
+    ":plugins:canvas-breadcrumb-bar": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.canvasbreadcrumbbar",
+        "dev.turboism.plugin.canvasbreadcrumbbar.model",
+        "dev.turboism.plugin.canvasbreadcrumbbar.service",
+        "dev.turboism.plugin.canvasbreadcrumbbar.ui"
+      ]
+    },
     ":plugins:clipmask-viewer": {
       "packageCycles": [],
       "packages": [
@@ -871,6 +908,15 @@
         "dev.turboism.plugin.commandpalette",
         "dev.turboism.plugin.commandpalette.domain",
         "dev.turboism.plugin.commandpalette.ui"
+      ]
+    },
+    ":plugins:deformer-batch-rename": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.deformerbatchrename",
+        "dev.turboism.plugin.deformerbatchrename.domain",
+        "dev.turboism.plugin.deformerbatchrename.service",
+        "dev.turboism.plugin.deformerbatchrename.ui"
       ]
     },
     ":plugins:external-psd-edit": {
@@ -907,6 +953,7 @@
         "dev.turboism.plugin.mcp.domain.animation",
         "dev.turboism.plugin.mcp.domain.common",
         "dev.turboism.plugin.mcp.domain.keyform",
+        "dev.turboism.plugin.mcp.domain.launcher",
         "dev.turboism.plugin.mcp.domain.mesh",
         "dev.turboism.plugin.mcp.domain.mesh.deformbrush",
         "dev.turboism.plugin.mcp.domain.session",
@@ -915,6 +962,7 @@
         "dev.turboism.plugin.mcp.domain.validation",
         "dev.turboism.plugin.mcp.domain.visual",
         "dev.turboism.plugin.mcp.geometry",
+        "dev.turboism.plugin.mcp.geometry.eval",
         "dev.turboism.plugin.mcp.geometry.pick",
         "dev.turboism.plugin.mcp.support",
         "dev.turboism.plugin.mcp.support.moc",
@@ -968,6 +1016,14 @@
         "dev.turboism.plugin.parameterbatchtransfer.ui"
       ]
     },
+    ":plugins:parameter-lock": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.parameterlock",
+        "dev.turboism.plugin.parameterlock.model",
+        "dev.turboism.plugin.parameterlock.storage"
+      ]
+    },
     ":plugins:parameter-sync": {
       "packageCycles": [],
       "packages": [
@@ -984,6 +1040,15 @@
         "dev.turboism.plugin.pasteinplace.model",
         "dev.turboism.plugin.pasteinplace.service",
         "dev.turboism.plugin.pasteinplace.ui"
+      ]
+    },
+    ":plugins:physics-gif-recorder": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.physicsgifrecorder",
+        "dev.turboism.plugin.physicsgifrecorder.encoder",
+        "dev.turboism.plugin.physicsgifrecorder.service",
+        "dev.turboism.plugin.physicsgifrecorder.ui"
       ]
     },
     ":plugins:protected-export": {
@@ -1039,6 +1104,7 @@
         "dev.turboism.plugin.turbomesh.domain.features",
         "dev.turboism.plugin.turbomesh.domain.model",
         "dev.turboism.plugin.turbomesh.domain.regions",
+        "dev.turboism.plugin.turbomesh.domain.regions.support",
         "dev.turboism.plugin.turbomesh.domain.sampler"
       ]
     },

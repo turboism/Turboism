@@ -9,6 +9,7 @@ import dev.turboism.plugin.acp.session.TurnCheckpointState;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -19,7 +20,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -38,7 +38,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
@@ -340,11 +339,7 @@ final class AcpChatDialogs {
         content.add(buttons, BorderLayout.SOUTH);
         AcpWindowThemeSupport.applyThemeTree(content);
 
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         dialog.setContentPane(content);
         dialog.getRootPane().setDefaultButton(cancelButton);
         dialog.pack();
@@ -462,11 +457,7 @@ final class AcpChatDialogs {
         content.add(buttons, BorderLayout.SOUTH);
         AcpWindowThemeSupport.applyThemeTree(content);
 
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         dialog.setContentPane(content);
         dialog.getRootPane().setDefaultButton(confirmButton);
         dialog.pack();
@@ -761,11 +752,7 @@ final class AcpChatDialogs {
                     }
                 }
             }
-            dialog.getRootPane()
-                    .registerKeyboardAction(
-                            ignored -> dialog.dispose(),
-                            KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                            javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+            SwingDialogShortcuts.installEscapeToDispose(dialog);
             dialog.setContentPane(content);
             dialog.getRootPane().setDefaultButton(reject);
             dialog.pack();

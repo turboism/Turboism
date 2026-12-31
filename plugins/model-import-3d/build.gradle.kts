@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     pluginShared(project(":plugins:shared:digest-utils"))
+    pluginShared(project(":plugins:shared:swing-utils"))
 }
 
 tasks.test {

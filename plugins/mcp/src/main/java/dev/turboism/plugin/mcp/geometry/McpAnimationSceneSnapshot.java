@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.geometry;
 
+import dev.turboism.plugin.mcp.geometry.eval.McpAnimationFrameMath;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -186,7 +187,8 @@ public final class McpAnimationSceneSnapshot {
             Optional<AnimationLipSyncEffect> lipSyncEffect,
             Optional<ParamCtrlGroupsSnapshot> paramCtrlGroupsEffect,
             Optional<MotionSyncSnapshot> motionSyncState,
-            List<TrackSnapshot> children) {
+            List<TrackSnapshot> children)
+            implements McpAnimationFrameMath.TrackView {
 
         /**
          * Validates and defensively copies the track snapshot fields.
@@ -378,7 +380,8 @@ public final class McpAnimationSceneSnapshot {
             Optional<AnimationBezierHandle> inHandle,
             Optional<AnimationBezierHandle> outHandle,
             Optional<Boolean> forceFixSmoothHandle,
-            Optional<Boolean> pointCorner) {
+            Optional<Boolean> pointCorner)
+            implements McpAnimationFrameMath.ScalarKeyframeView {
 
         /**
          * Validates the keyframe snapshot fields.
@@ -498,7 +501,8 @@ public final class McpAnimationSceneSnapshot {
      * @param targetState optional full channel state snapshot
      */
     public record FormKeyframeSnapshot(
-            int frame, List<AnimationFormPoint> points, Optional<AnimationFormState> targetState) {
+            int frame, List<AnimationFormPoint> points, Optional<AnimationFormState> targetState)
+            implements McpAnimationFrameMath.FormKeyframeView {
 
         /**
          * Validates and defensively copies the Form Animation keyframe fields.

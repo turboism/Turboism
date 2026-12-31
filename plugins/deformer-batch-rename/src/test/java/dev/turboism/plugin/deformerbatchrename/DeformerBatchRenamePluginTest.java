@@ -2,6 +2,10 @@ package dev.turboism.plugin.deformerbatchrename;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.deformerbatchrename.domain.RenamePlanner;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameApplyResult;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameDialog;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameEmptyStatePanel;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
@@ -205,7 +209,7 @@ class DeformerBatchRenamePluginTest {
 
         // Happy path: commits all 4 object types in one renameObjects batch.
         final var committed = plugin.apply(modelId, initialIndex, rows);
-        assertEquals(DeformerBatchRenamePlugin.ApplyStatus.COMMITTED, committed.status());
+        assertEquals(RenameApplyResult.Status.COMMITTED, committed.status());
         assertEquals(1, appliedBatches.size());
         assertEquals(4, appliedBatches.get(0).size());
         assertEquals(1, statuses.size());
@@ -214,14 +218,14 @@ class DeformerBatchRenamePluginTest {
         // Stale snapshot path: fails closed with zero renameObjects calls and no generic status.failed toast.
         liveIndex.set(sampleIndex("Eye_L_Edited"));
         final var stale = plugin.apply(modelId, initialIndex, rows);
-        assertEquals(DeformerBatchRenamePlugin.ApplyStatus.STALE, stale.status());
+        assertEquals(RenameApplyResult.Status.STALE, stale.status());
         assertEquals(1, appliedBatches.size());
         assertEquals(1, statuses.size());
 
         // Missing model path: reports NO_MODEL without calling renameObjects.
         modelOpen.set(false);
         final var noModel = plugin.apply(modelId, initialIndex, rows);
-        assertEquals(DeformerBatchRenamePlugin.ApplyStatus.NO_MODEL, noModel.status());
+        assertEquals(RenameApplyResult.Status.NO_MODEL, noModel.status());
         assertEquals(1, appliedBatches.size());
 
         // Execution failure path: reports FAILED with detail.
@@ -229,7 +233,7 @@ class DeformerBatchRenamePluginTest {
         liveIndex.set(initialIndex);
         failRename.set(true);
         final var failed = plugin.apply(modelId, initialIndex, rows);
-        assertEquals(DeformerBatchRenamePlugin.ApplyStatus.FAILED, failed.status());
+        assertEquals(RenameApplyResult.Status.FAILED, failed.status());
         assertTrue(failed.detail().contains("host rejected rename"));
 
         plugin.disable();
@@ -253,12 +257,12 @@ class DeformerBatchRenamePluginTest {
                     RenamePlanner.PlanRequest.defaultRequest(),
                     new RenameDialog.Callback() {
                         @Override
-                        public DeformerBatchRenamePlugin.ApplyResult onConfirm(
+                        public RenameApplyResult onConfirm(
                                 final RenamePlanner.PlanRequest finalReq, final List<RenamePlanner.UnifiedRow> chosen) {
                             acceptedRef.set(true);
                             finalReqRef.set(finalReq);
                             chosenRef.set(chosen);
-                            return DeformerBatchRenamePlugin.ApplyResult.committed();
+                            return RenameApplyResult.committed();
                         }
 
                         @Override
@@ -303,8 +307,7 @@ class DeformerBatchRenamePluginTest {
     void commitFailureKeepsDialogAliveAndPreservesRulesAndManualUnchecks() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog UI test requires a display");
         final ModelNamingIndex index = sampleIndex("Eye_L");
-        final AtomicReference<DeformerBatchRenamePlugin.ApplyResult> nextResult =
-                new AtomicReference<>(DeformerBatchRenamePlugin.ApplyResult.stale());
+        final AtomicReference<RenameApplyResult> nextResult = new AtomicReference<>(RenameApplyResult.stale());
         final PluginLocalization i18n = englishLocalization();
 
         SwingUtilities.invokeAndWait(() -> {
@@ -316,7 +319,7 @@ class DeformerBatchRenamePluginTest {
                     RenamePlanner.PlanRequest.defaultRequest(),
                     new RenameDialog.Callback() {
                         @Override
-                        public DeformerBatchRenamePlugin.ApplyResult onConfirm(
+                        public RenameApplyResult onConfirm(
                                 final RenamePlanner.PlanRequest finalReq, final List<RenamePlanner.UnifiedRow> chosen) {
                             return nextResult.get();
                         }
@@ -348,14 +351,14 @@ class DeformerBatchRenamePluginTest {
                 assertEquals(1, dialog.manuallyUncheckedKeys().size());
 
                 // FAILED commit keeps dialog open and displays readable error in footer.
-                nextResult.set(DeformerBatchRenamePlugin.ApplyResult.failed("tx.rollback"));
+                nextResult.set(RenameApplyResult.failed("tx.rollback"));
                 dialog.confirmButton().doClick();
                 assertFalse(dialog.isClosed());
                 assertTrue(dialog.errorLabel().getText().contains("tx.rollback"));
                 assertEquals(1, dialog.manuallyUncheckedKeys().size());
 
                 // NO_MODEL commit keeps dialog open and shows no-model banner.
-                nextResult.set(DeformerBatchRenamePlugin.ApplyResult.noModel());
+                nextResult.set(RenameApplyResult.noModel());
                 dialog.confirmButton().doClick();
                 assertFalse(dialog.isClosed());
                 assertEquals(
@@ -363,7 +366,7 @@ class DeformerBatchRenamePluginTest {
                         dialog.staleBanner().messageLabel().getText());
 
                 // COMMITTED closes dialog.
-                nextResult.set(DeformerBatchRenamePlugin.ApplyResult.committed());
+                nextResult.set(RenameApplyResult.committed());
                 dialog.confirmButton().doClick();
                 assertTrue(dialog.isClosed());
             } finally {
@@ -695,9 +698,9 @@ class DeformerBatchRenamePluginTest {
     private static RenameDialog.Callback noopCallback() {
         return new RenameDialog.Callback() {
             @Override
-            public DeformerBatchRenamePlugin.ApplyResult onConfirm(
+            public RenameApplyResult onConfirm(
                     final RenamePlanner.PlanRequest finalRequest, final List<RenamePlanner.UnifiedRow> selectedRows) {
-                return DeformerBatchRenamePlugin.ApplyResult.committed();
+                return RenameApplyResult.committed();
             }
 
             @Override

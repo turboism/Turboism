@@ -1,15 +1,17 @@
 package dev.turboism.plugin.uitheme.ui;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.plugin.uitheme.service.ThemeManagerView;
 import dev.turboism.plugin.uitheme.service.ThemeManagerView.Actions;
 import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeItem;
 import dev.turboism.plugin.uitheme.service.ThemeManagerView.ThemeKind;
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialogSupport.Palette;
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialogSupport.ThemeCellRenderer;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -18,16 +20,12 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.Toolkit;
 import java.awt.Window;
-import java.awt.datatransfer.StringSelection;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.font.TextAttribute;
-import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -43,14 +41,9 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
-import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.border.Border;
 
 /**
  * Plugin-owned Swing dialog for managing Turboism themes in a single workspace.
@@ -178,7 +171,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
         this.themeList.setBackground(palette.surfaceContainerLow);
         this.themeList.setForeground(palette.onSurface);
         this.themeList.setFixedCellHeight(30);
-        this.themeList.setCellRenderer(new ThemeCellRenderer());
+        this.themeList.setCellRenderer(new ThemeCellRenderer(localization, palette));
 
         final JPanel leftPane = buildLeftPane();
 
@@ -253,7 +246,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
                 localization,
                 colorMode,
                 actions,
-                ThemeManagerDialog::defaultOpenUrl);
+                ThemeManagerDialogSupport::defaultOpenUrl);
     }
 
     /**
@@ -272,7 +265,8 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
             final Actions actions) {
-        return create(dialogFactory, owner, localization, colorMode, actions, ThemeManagerDialog::defaultOpenUrl);
+        return create(
+                dialogFactory, owner, localization, colorMode, actions, ThemeManagerDialogSupport::defaultOpenUrl);
     }
 
     /**
@@ -300,7 +294,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
                 colorMode,
                 actions,
                 urlOpener,
-                ThemeManagerDialog::defaultCopyToClipboard);
+                ThemeManagerDialogSupport::defaultCopyToClipboard);
     }
 
     static Optional<ThemeManagerDialog> create(
@@ -709,57 +703,15 @@ public final class ThemeManagerDialog implements ThemeManagerView {
     }
 
     private JPanel buildNoticePanel() {
-        final JPanel noticePanel = new JPanel(new BorderLayout(8, 0));
-        noticePanel.setOpaque(false);
-        final JTextArea noticeArea = readOnlyTextArea(localization.text("theme.notice"), palette.onSurfaceVariant);
-        noticeArea.setFont(noticeArea.getFont().deriveFont(11.5f));
-        noticePanel.add(noticeArea, BorderLayout.CENTER);
-        return noticePanel;
+        return ThemeManagerDialogSupport.buildNoticePanel(localization, palette);
     }
 
     private JPanel buildStatusBanner() {
-        final JPanel banner = new JPanel(new BorderLayout(8, 0));
-        banner.setOpaque(true);
-
-        statusIconLabel.setFont(statusIconLabel.getFont().deriveFont(Font.BOLD, 12f));
-        statusIconLabel.setVerticalAlignment(SwingConstants.TOP);
-
-        statusMessageArea.setFont(statusMessageArea.getFont().deriveFont(Font.PLAIN, 12f));
-
-        final JPanel dismissWrapper = new JPanel(new BorderLayout());
-        dismissWrapper.setOpaque(false);
-        dismissWrapper.add(dismissBannerButton, BorderLayout.NORTH);
-
-        banner.add(statusIconLabel, BorderLayout.WEST);
-        banner.add(statusMessageArea, BorderLayout.CENTER);
-        banner.add(dismissWrapper, BorderLayout.EAST);
-        return banner;
+        return ThemeManagerDialogSupport.buildStatusBanner(statusIconLabel, statusMessageArea, dismissBannerButton);
     }
 
     private JPanel buildLeftPane() {
-        final JPanel leftPane = new JPanel(new BorderLayout());
-        leftPane.setPreferredSize(new Dimension(270, 340));
-        leftPane.setBackground(palette.surfaceContainerLow);
-        leftPane.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, palette.outlineVariant));
-
-        final JPanel header = new JPanel(new BorderLayout(8, 0));
-        header.setBackground(palette.surfaceContainerLow);
-        header.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, palette.outlineVariant),
-                BorderFactory.createEmptyBorder(8, 12, 8, 10)));
-        final JLabel title = plainLabel(localization.text("theme.manager.listTitle"));
-        title.setForeground(palette.onSurface);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 12.5f));
-        header.add(title, BorderLayout.WEST);
-        header.add(reloadButton, BorderLayout.EAST);
-        leftPane.add(header, BorderLayout.NORTH);
-
-        final JScrollPane scrollPane = new JScrollPane(themeList);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-        scrollPane.getViewport().setBackground(palette.surfaceContainerLow);
-        scrollPane.setBackground(palette.surfaceContainerLow);
-        leftPane.add(scrollPane, BorderLayout.CENTER);
-        return leftPane;
+        return ThemeManagerDialogSupport.buildLeftPane(localization, palette, reloadButton, themeList);
     }
 
     private JPanel buildRightPane() {
@@ -854,58 +806,12 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             final String labelText,
             final JComponent valueComponent,
             final boolean lastRow) {
-        final int bottomBorder = lastRow ? 0 : 1;
-
-        final JPanel keyCell = new JPanel(new BorderLayout());
-        keyCell.setBackground(palette.tableKeyBg);
-        keyCell.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, bottomBorder, 1, palette.outlineVariant),
-                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
-        keyCell.setPreferredSize(new Dimension(115, 28));
-        final JLabel keyLabel = plainLabel(labelText);
-        keyLabel.setForeground(palette.onSurfaceVariant);
-        keyLabel.setFont(keyLabel.getFont().deriveFont(Font.BOLD, 11.5f));
-        keyCell.add(keyLabel, BorderLayout.NORTH);
-
-        final JPanel valueCell = new JPanel(new BorderLayout());
-        valueCell.setBackground(palette.surfaceContainerLow);
-        valueCell.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, bottomBorder, 0, palette.outlineVariant),
-                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
-        if (valueComponent instanceof JLabel label) {
-            label.setForeground(palette.onSurface);
-            label.setFont(label.getFont().deriveFont(12f));
-        }
-        valueCell.add(valueComponent, BorderLayout.CENTER);
-
-        final GridBagConstraints gbc = new GridBagConstraints();
-        gbc.gridy = rowIndex;
-        gbc.fill = GridBagConstraints.BOTH;
-        gbc.gridx = 0;
-        gbc.weightx = 0.0;
-        table.add(keyCell, gbc);
-
-        gbc.gridx = 1;
-        gbc.weightx = 1.0;
-        table.add(valueCell, gbc);
+        ThemeManagerDialogSupport.addMetaRow(table, palette, rowIndex, labelText, valueComponent, lastRow);
     }
 
     private JPanel buildFooterBar() {
-        final JPanel footer = new JPanel(new BorderLayout());
-        footer.setBackground(palette.surfaceContainerLow);
-        footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, palette.outlineVariant),
-                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
-
-        footer.add(openDirButton, BorderLayout.WEST);
-        footer.add(busyStatusLabel, BorderLayout.CENTER);
-
-        final JPanel rightButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        rightButtons.setOpaque(false);
-        rightButtons.add(closeButton);
-        rightButtons.add(applyButton);
-        footer.add(rightButtons, BorderLayout.EAST);
-        return footer;
+        return ThemeManagerDialogSupport.buildFooterBar(
+                palette, openDirButton, busyStatusLabel, closeButton, applyButton);
     }
 
     private void wireEvents(final Actions actions) {
@@ -933,11 +839,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
             }
         });
 
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(final WindowEvent event) {
@@ -977,7 +879,7 @@ public final class ThemeManagerDialog implements ThemeManagerView {
         descriptionValueArea.setText(item.description());
         authorValueLabel.setText(item.author());
 
-        final Optional<URI> parsedUrl = parseHttpUri(item.url());
+        final Optional<URI> parsedUrl = ThemeManagerDialogSupport.parseHttpUri(item.url());
         if (parsedUrl.isPresent()) {
             activeUrl = parsedUrl.orElseThrow();
             final String tooltip = localization.format("theme.url.openTooltip", item.url());
@@ -1032,146 +934,36 @@ public final class ThemeManagerDialog implements ThemeManagerView {
         }
     }
 
-    private static Optional<URI> parseHttpUri(final String value) {
-        if (value == null || value.isBlank()) {
-            return Optional.empty();
-        }
-        final String lower = value.toLowerCase(Locale.ROOT);
-        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
-            return Optional.empty();
-        }
-        try {
-            final URI uri = URI.create(value);
-            final String scheme = uri.getScheme();
-            if (scheme == null
-                    || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
-                    || uri.getHost() == null
-                    || uri.getHost().isBlank()) {
-                return Optional.empty();
-            }
-            return Optional.of(uri);
-        } catch (IllegalArgumentException invalid) {
-            return Optional.empty();
-        }
-    }
-
-    private static boolean defaultOpenUrl(final URI uri) {
-        if (!Desktop.isDesktopSupported()) {
-            return false;
-        }
-        final Desktop desktop = Desktop.getDesktop();
-        if (!desktop.isSupported(Desktop.Action.BROWSE)) {
-            return false;
-        }
-        try {
-            desktop.browse(uri);
-            return true;
-        } catch (IOException | RuntimeException failure) {
-            return false;
-        }
-    }
-
-    private static boolean defaultCopyToClipboard(final String text) {
-        try {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
-            return true;
-        } catch (RuntimeException failure) {
-            return false;
-        }
-    }
-
     private String badgeText(final ThemeKind kind) {
-        return switch (kind) {
-            case NATIVE -> localization.text("theme.badge.preset");
-            case BUILTIN -> localization.text("theme.badge.builtin");
-            case CUSTOM -> localization.text("theme.badge.custom");
-        };
+        return ThemeManagerDialogSupport.badgeText(localization, kind);
     }
 
     private JButton createPrimaryButton(final String text) {
-        final JButton button = new JButton(text);
-        button.putClientProperty(HTML_DISABLE, Boolean.TRUE);
-        button.setFocusPainted(false);
-        button.setOpaque(true);
-        button.setBackground(palette.primaryContainer);
-        button.setForeground(palette.onPrimaryButton);
-        button.setFont(button.getFont().deriveFont(Font.BOLD, 12f));
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(palette.primaryContainer, 1),
-                BorderFactory.createEmptyBorder(5, 14, 5, 14)));
-        return button;
+        return ThemeManagerDialogSupport.createPrimaryButton(palette, text);
     }
 
     private JButton createSecondaryButton(final String text) {
-        final JButton button = new JButton(text);
-        button.putClientProperty(HTML_DISABLE, Boolean.TRUE);
-        button.setFocusPainted(false);
-        button.setOpaque(true);
-        button.setBackground(palette.surfaceContainerHigh);
-        button.setForeground(palette.onSurface);
-        button.setFont(button.getFont().deriveFont(Font.PLAIN, 12f));
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(palette.outlineVariant, 1),
-                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        return button;
+        return ThemeManagerDialogSupport.createSecondaryButton(palette, text);
     }
 
     private JButton createDangerButton(final String text) {
-        final JButton button = createSecondaryButton(text);
-        updateDangerButtonStyle(button, false);
-        return button;
+        return ThemeManagerDialogSupport.createDangerButton(palette, text);
     }
 
     private void updateDangerButtonStyle(final boolean enabled) {
-        updateDangerButtonStyle(deleteButton, enabled);
-    }
-
-    private void updateDangerButtonStyle(final JButton button, final boolean enabled) {
-        if (enabled) {
-            button.setForeground(palette.dangerText);
-            button.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(palette.dangerBorder, 1),
-                    BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        } else {
-            button.setForeground(palette.disabledText);
-            button.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(palette.outlineVariant, 1),
-                    BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        }
+        ThemeManagerDialogSupport.updateDangerButtonStyle(palette, deleteButton, enabled);
     }
 
     private JButton createIconButton(final String text, final String accessibleLabel) {
-        final JButton button = new JButton(text);
-        button.putClientProperty(HTML_DISABLE, Boolean.TRUE);
-        button.setToolTipText(accessibleLabel);
-        button.getAccessibleContext().setAccessibleName(accessibleLabel);
-        button.setFocusPainted(false);
-        button.setContentAreaFilled(false);
-        button.setBorderPainted(false);
-        button.setForeground(palette.onSurfaceVariant);
-        button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
-        button.setMargin(new Insets(0, 4, 0, 4));
-        return button;
+        return ThemeManagerDialogSupport.createIconButton(palette, text, accessibleLabel);
     }
 
     private static JLabel plainLabel(final String text) {
-        final JLabel label = new JLabel(text);
-        label.putClientProperty(HTML_DISABLE, Boolean.TRUE);
-        return label;
+        return ThemeManagerDialogSupport.plainLabel(text);
     }
 
     private static JTextArea readOnlyTextArea(final String text, final Color foreground) {
-        final JTextArea area = new JTextArea(text);
-        area.putClientProperty(HTML_DISABLE, Boolean.TRUE);
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setOpaque(false);
-        area.setFocusable(false);
-        area.setForeground(foreground);
-        area.setFont(new JLabel().getFont().deriveFont(12f));
-        area.setBorder(BorderFactory.createEmptyBorder());
-        return area;
+        return ThemeManagerDialogSupport.readOnlyTextArea(text, foreground);
     }
 
     /**
@@ -1181,152 +973,5 @@ public final class ThemeManagerDialog implements ThemeManagerView {
      */
     public static void runOnEdt(final Runnable task) {
         ThemeManagerView.runOnEdt(task);
-    }
-
-    private final class ThemeCellRenderer implements ListCellRenderer<ThemeItem> {
-        private final JPanel panel = new JPanel(new BorderLayout(8, 0));
-        private final JLabel nameLabel = plainLabel("");
-        private final JPanel rightBadges = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
-        private final JLabel activeLabel = plainLabel(localization.text("theme.badge.active"));
-        private final JLabel kindLabel = plainLabel("");
-        private final Border selectedBorder = BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 3, 0, 0, palette.primaryContainer),
-                BorderFactory.createEmptyBorder(4, 7, 4, 8));
-        private final Border normalBorder = BorderFactory.createEmptyBorder(4, 10, 4, 8);
-
-        ThemeCellRenderer() {
-            panel.setOpaque(true);
-            rightBadges.setOpaque(false);
-            activeLabel.setOpaque(true);
-            activeLabel.setBackground(palette.infoBannerBg);
-            activeLabel.setForeground(palette.primaryText);
-            activeLabel.setFont(activeLabel.getFont().deriveFont(Font.BOLD, 10f));
-            activeLabel.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(palette.infoBannerBorder, 1),
-                    BorderFactory.createEmptyBorder(1, 5, 1, 5)));
-            activeLabel.setVisible(false);
-            kindLabel.setFont(kindLabel.getFont().deriveFont(Font.PLAIN, 10.5f));
-            rightBadges.add(activeLabel);
-            rightBadges.add(kindLabel);
-            panel.add(nameLabel, BorderLayout.CENTER);
-            panel.add(rightBadges, BorderLayout.EAST);
-        }
-
-        @Override
-        public Component getListCellRendererComponent(
-                final JList<? extends ThemeItem> list,
-                final ThemeItem value,
-                final int index,
-                final boolean isSelected,
-                final boolean cellHasFocus) {
-            if (value == null) {
-                nameLabel.setText("");
-                kindLabel.setText("");
-                activeLabel.setVisible(false);
-                panel.setBackground(palette.surfaceContainerLow);
-                panel.setBorder(normalBorder);
-                return panel;
-            }
-            nameLabel.setText(value.name());
-            activeLabel.setVisible(value.active());
-            kindLabel.setText(badgeText(value.kind()));
-            if (isSelected) {
-                panel.setBackground(palette.selectionBg);
-                panel.setBorder(selectedBorder);
-                nameLabel.setForeground(palette.onSurface);
-                nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 12f));
-                kindLabel.setForeground(palette.primaryText);
-            } else {
-                panel.setBackground(palette.surfaceContainerLow);
-                panel.setBorder(normalBorder);
-                nameLabel.setForeground(palette.onSurfaceVariant);
-                nameLabel.setFont(nameLabel.getFont().deriveFont(Font.PLAIN, 12f));
-                kindLabel.setForeground(palette.outline);
-            }
-            return panel;
-        }
-    }
-
-    private record Palette(
-            Color surfaceContainerLow,
-            Color surfaceContainer,
-            Color surfaceContainerHigh,
-            Color tableKeyBg,
-            Color outlineVariant,
-            Color outline,
-            Color onSurface,
-            Color onSurfaceVariant,
-            Color disabledText,
-            Color primaryContainer,
-            Color primaryText,
-            Color onPrimaryButton,
-            Color selectionBg,
-            Color dangerText,
-            Color dangerBorder,
-            Color infoBannerBg,
-            Color infoBannerBorder,
-            Color infoAccent,
-            Color warningBannerBg,
-            Color warningBannerBorder,
-            Color warningAccent,
-            Color errorBannerBg,
-            Color errorBannerBorder,
-            Color errorAccent) {
-
-        static Palette forMode(final UiHostColorMode mode) {
-            if (mode == UiHostColorMode.LIGHT) {
-                return new Palette(
-                        new Color(0xF5F6F8),
-                        new Color(0xFFFFFF),
-                        new Color(0xEBEEF3),
-                        new Color(0xF0F2F6),
-                        new Color(0xD0D5DD),
-                        new Color(0x667085),
-                        new Color(0x181B22),
-                        new Color(0x475467),
-                        new Color(0x98A2B3),
-                        new Color(0x2563EB),
-                        new Color(0x1D4ED8),
-                        new Color(0xFFFFFF),
-                        new Color(0xDBEAFE),
-                        new Color(0xB91C1C),
-                        new Color(0xDC2626),
-                        new Color(0xEFF6FF),
-                        new Color(0x3B82F6),
-                        new Color(0x2563EB),
-                        new Color(0xFFFBEB),
-                        new Color(0xD97706),
-                        new Color(0xB45309),
-                        new Color(0xFEF2F2),
-                        new Color(0xEF4444),
-                        new Color(0xDC2626));
-            }
-            // Dark palette aligned with approved Stitch mockup (a4296074d2d84bc3b3dd96f1dfc9e550)
-            return new Palette(
-                    new Color(0x1A1B1E),
-                    new Color(0x1F1F23),
-                    new Color(0x292A2D),
-                    new Color(0x222327),
-                    new Color(0x424654),
-                    new Color(0x8C90A0),
-                    new Color(0xE3E2E6),
-                    new Color(0xC2C6D6),
-                    new Color(0x6E7282),
-                    new Color(0x598CFF),
-                    new Color(0xB1C5FF),
-                    new Color(0xFFFFFF),
-                    new Color(0x273452),
-                    new Color(0xFFB3AF),
-                    new Color(0xB84A4A),
-                    new Color(0x1D2940),
-                    new Color(0x598CFF),
-                    new Color(0xB1C5FF),
-                    new Color(0x332415),
-                    new Color(0xA66114),
-                    new Color(0xFFB77D),
-                    new Color(0x3B1B1F),
-                    new Color(0xC94C4C),
-                    new Color(0xFFB4AB));
-        }
     }
 }

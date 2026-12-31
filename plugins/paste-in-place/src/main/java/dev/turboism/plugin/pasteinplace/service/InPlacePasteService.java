@@ -801,19 +801,7 @@ public class InPlacePasteService {
 
     /** Captures each source's parent deformer before paste so copies can return to the same deformer. */
     private Map<String, Optional<DeformerId>> readParentDeformers(final List<PaletteTree.Node> sources) {
-        final Map<String, Optional<DeformerId>> parents = new HashMap<>();
-        try {
-            final CubismModel model = context.cubism().model().active();
-            for (final PaletteTree.Node source : sources) {
-                final Optional<DeformerId> parentDeformer = readParentDeformer(model, source.id(), source.kind());
-                if (parentDeformer != null) {
-                    parents.put(source.id(), parentDeformer);
-                }
-            }
-        } catch (final RuntimeException failure) {
-            logger.warn("Paste in Place skipped deformer-parent capture: " + failure.getMessage());
-        }
-        return parents;
+        return InPlacePasteApplier.readParentDeformers(context, logger, sources);
     }
 
     private List<DeformerAssignment> computeDeformerAssignments(
@@ -825,28 +813,8 @@ public class InPlacePasteService {
             final List<PlacementPlan.Pair> pairs,
             final Map<String, Optional<DeformerId>> sourceDeformers,
             final Map<String, String> copyIdBySourceId) {
-        if (sourceDeformers.isEmpty()) {
-            return List.of();
-        }
-        try {
-            final CubismModel model = context.cubism().model().active();
-            final java.util.ArrayList<DeformerAssignment> assignments = new java.util.ArrayList<>();
-            for (final PlacementPlan.Pair pair : pairs) {
-                if (!sourceDeformers.containsKey(pair.sourceId())) {
-                    continue;
-                }
-                final Optional<DeformerId> desired =
-                        resolveTargetDeformer(sourceDeformers.get(pair.sourceId()), copyIdBySourceId);
-                final Optional<DeformerId> current = readParentDeformer(model, pair.copyId(), pair.kind());
-                if (current != null && !current.equals(desired)) {
-                    assignments.add(new DeformerAssignment(pair.copyId(), pair.kind(), desired));
-                }
-            }
-            return assignments;
-        } catch (final RuntimeException failure) {
-            logger.warn("Paste in Place skipped deformer-parent diff: " + failure.getMessage());
-            return List.of();
-        }
+        return InPlacePasteApplier.computeDeformerAssignments(
+                context, logger, pairs, sourceDeformers, copyIdBySourceId);
     }
 
     /**
@@ -900,64 +868,15 @@ public class InPlacePasteService {
             final List<DeformerAssignment> deformerAssignments,
             final List<PaletteTree.TransientDeformer> transientDeformers,
             final PaletteTree after) {
-        try {
-            runInTransaction(PASTE_IN_PLACE_TRANSACTION_LABEL, () -> {
-                final ModelObjectService objects = context.modelObjects();
-                final CubismModel model = deformerAssignments.isEmpty()
-                        ? null
-                        : context.cubism().model().active();
-                for (final PlacementPlan.Move move : plan.moves()) {
-                    try {
-                        objects.reparent(
-                                reference(after, move.objectId()), reference(after, move.parentId()), move.index());
-                        logger.info("Paste in Place reparented copy="
-                                + move.objectId()
-                                + " parent="
-                                + move.parentId()
-                                + " index="
-                                + move.index());
-                    } catch (final RuntimeException failure) {
-                        if (!isReparentApplied(move)) {
-                            throw failure;
-                        }
-                        logger.warn("Paste in Place reparent succeeded with unverified history for copy="
-                                + move.objectId()
-                                + ": "
-                                + failure.getMessage());
-                    }
-                }
-                for (final DeformerAssignment assignment : deformerAssignments) {
-                    final Optional<DeformerId> currentDeformer =
-                            readParentDeformer(model, assignment.copyId(), assignment.kind());
-                    if (assignment.targetDeformer().equals(currentDeformer)) {
-                        continue;
-                    }
-                    try {
-                        applyDeformerAssignment(model, assignment);
-                        logger.info("Paste in Place set deformer for copy="
-                                + assignment.copyId()
-                                + " -> "
-                                + assignment
-                                        .targetDeformer()
-                                        .map(DeformerId::value)
-                                        .orElse("root"));
-                    } catch (final RuntimeException failure) {
-                        final Optional<DeformerId> afterDeformer =
-                                readParentDeformer(model, assignment.copyId(), assignment.kind());
-                        if (!assignment.targetDeformer().equals(afterDeformer)) {
-                            throw failure;
-                        }
-                        logger.warn("Paste in Place setTargetDeformer succeeded with unverified history for copy="
-                                + assignment.copyId()
-                                + ": "
-                                + failure.getMessage());
-                    }
-                }
-            });
-        } finally {
-            // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
-            deleteTransientDeformers(context.modelObjects(), transientDeformers);
-        }
+        InPlacePasteApplier.apply(
+                context,
+                logger,
+                PASTE_IN_PLACE_TRANSACTION_LABEL,
+                plan,
+                deformerAssignments,
+                transientDeformers,
+                after,
+                this::isReparentApplied);
     }
 
     private boolean editorSelectionMatchesSources(final PaletteTree before, final List<PaletteTree.Node> sources) {
