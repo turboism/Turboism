@@ -96,6 +96,9 @@
   }, {
     "symbol": "dev.turboism.sdk.ui.PanelView",
     "rationale": "Declarative panel UI widget hierarchy that evolves as new host-rendered controls are added; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.ui.surface.HostPanelItem",
+    "rationale": "Declarative host panel item hierarchy that evolves as new host-rendered surface items (such as ResponseGraph) are added; callers switching on it must include a default branch."
   } ],
   "closed_sealed_types": [ {
     "symbol": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.53
+version: 0.68.54
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.53` |
+| バージョン | `0.68.54` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -665,9 +665,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.53
+### 0.68.54
 
 - `DeformBrushLifecycleEvent`、`ModelingGuideLifecycleEvent`、`ArtMeshMirrorLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 88 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+
+### 0.68.53
+
+- 型付き `texture_atlas` Editor コマンド契約（`turboism.editor_commands.execute`）にオプションの `autoInsertType`（`VISIBLE`・`ALL`・`NONE`）および `autoLayout`（`enabled`・`margin`・`allowRotation`・`useModelImageBounds`・`scale`）パラメーターを追加し、初回テクスチャアトラス作成時のネイティブ自動配置を同期実行できるようにしました。
 
 ### 0.68.52
 
