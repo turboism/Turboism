@@ -54,6 +54,7 @@
         "ClipMaskTargetKind",
         "ClosableSdkObject",
         "DeferredAuthoringTransaction",
+        "ScriptCancelledError",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",
@@ -15215,14 +15216,20 @@
             "MAX_DIMENSION_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 5,
+              "order": 6,
               "value": 30000
             },
             "MIN_DIMENSION_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 4,
+              "order": 5,
               "value": 16
+            },
+            "background_color": {
+              "annotation": "_sdk_cubism_model.Color | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
             },
             "file": {
               "annotation": "_sdk_ui.UserFileHandle",
@@ -15286,14 +15293,20 @@
             "MAX_DIMENSION_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 5,
+              "order": 6,
               "value": 30000
             },
             "MIN_DIMENSION_PIXELS": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 4,
+              "order": 5,
               "value": 16
+            },
+            "background_color": {
+              "annotation": "_sdk_cubism_model.Color | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
             },
             "file": {
               "annotation": "_sdk_ui.UserFileHandle",
@@ -15736,6 +15749,54 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorFileCommandOptions.PhysicsSettingsExportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "ignore_physics_fps": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorFileCommandOptions.PhysicsSettingsExportOptions"
+              }
+            ],
             "supports": [
               {
                 "is_async": false,
@@ -19416,6 +19477,9 @@
         "PartOpacityExportMode": {
           "annotation": null
         },
+        "PhysicsSettingsExportOptions": {
+          "annotation": null
+        },
         "Property": {
           "annotation": null
         },
@@ -19536,6 +19600,7 @@
         "ParameterExportMode",
         "ParameterKeySelection",
         "PartOpacityExportMode",
+        "PhysicsSettingsExportOptions",
         "Property",
         "PsdBlendModePolicy",
         "SdkEnum",
@@ -108014,6 +108079,22 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "int"
+              }
+            ],
+            "estimated_rgba_vram_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "estimated_rgba_vram_megabytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
               }
             ],
             "occupancy_ratio": [

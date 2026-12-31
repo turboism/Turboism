@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationDefinitionLifecycle;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
@@ -8,7 +9,8 @@ import java.util.Objects;
 /** Validation-only first premain contributor; never defines the official target here. */
 public final class TriangulationSingleAgentShadowPreHook implements HookContributor {
     static final String SHADOW = "dev.turboism.validation.atlasimage.t039.T039ShadowAgent";
-    static final String SHADOW_CLASS = "com.live2d.util.f.g";
+    static final String SHADOW_CLASS =
+            ProbeHostMappingResolver.loadDefault().resolveClassOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
     static final String SHADOW_SHA256 = "12d5fea3e9cbfaf5e16f7148731c3e499232f4679aefee127561e9cb52cb8680";
     private static volatile String status = "NOT_INSTALLED";
     private static volatile String failureReason = "";

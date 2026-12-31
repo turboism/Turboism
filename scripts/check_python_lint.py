@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Fail-closed Python lint and format gate across all tracked Python files.
 
-Runs `ruff check` against all tracked Python roots (`scripts/`, `packaging/`,
-`plugins/`, `testing/`, and `validation/`) and `ruff format --check` against
-active directories (`scripts/`, `packaging/`, `plugins/`, `testing/`). Historical
-host-driven probes under `validation/` remain linted but are explicitly exempt
-from reformatting.
+Runs `ruff check` and `ruff format --check` against all tracked Python roots
+(`scripts/`, `packaging/`, `plugins/`, `testing/`, and `validation/`).
 
 Use `--format` (or `./gradlew formatPython`) to format all active Python files
 in place. The pinned ruff release keeps results identical across machines — a
@@ -28,8 +25,14 @@ from turboism_dev.paths import repo_root
 ROOT = repo_root()
 RUFF_CONFIG = ROOT / "tooling/ruff.toml"
 PINNED_RUFF = "0.16.9"
-ACTIVE_FORMAT_DIRS: tuple[str, ...] = ("scripts/", "packaging/", "plugins/", "testing/")
-HISTORICAL_FORMAT_EXEMPT_DIRS: tuple[str, ...] = ("validation/",)
+ACTIVE_FORMAT_DIRS: tuple[str, ...] = (
+    "scripts/",
+    "packaging/",
+    "plugins/",
+    "testing/",
+    "validation/",
+)
+HISTORICAL_FORMAT_EXEMPT_DIRS: tuple[str, ...] = ()
 
 
 def fail(message: str) -> NoReturn:

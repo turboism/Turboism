@@ -637,6 +637,7 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
         pyi_doc = ast.get_docstring(pyi_tree) or ""
         self.assertEqual(py_doc, pyi_doc)
         self.assertIn("Python SDK", py_doc)
+        self.assertIn("ScriptCancelledError", py_doc)
         self.assertNotIn("dev.turboism.sdk.", py_doc)
         self.assertNotIn("sdk/plugin-author-guide.md", py_doc)
 
@@ -649,6 +650,7 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
         expected_public_symbols = {
             "ClosableSdkObject",
             "DeferredAuthoringTransaction",
+            "ScriptCancelledError",
             "SdkEnum",
             "SdkEnumValue",
             "SdkException",
@@ -691,6 +693,14 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
         self.assertEqual(set(py_all), expected_public_symbols | {"plugin", "ui"})
         self.assertTrue(set(py_all).isdisjoint(excluded_internal_symbols))
         self.assertNotIn("DemoPlugin", py_all)
+
+        # Root __init__.py must actually import every public runtime/base symbol from turboism._runtime.
+        imported_from_runtime: set[str] = set()
+        for node in py_tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module == "turboism._runtime":
+                imported_from_runtime.update(alias.name for alias in node.names)
+        self.assertTrue(expected_public_symbols.issubset(imported_from_runtime))
+        self.assertIn("ScriptCancelledError", imported_from_runtime)
 
         # Root __init__.pyi must explicitly re-export all public symbols with `X as X`.
         for symbol in sorted(expected_public_symbols):

@@ -7,9 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Lightweight version-aware resolver for externalized validation probe host mappings.
@@ -24,6 +26,8 @@ public final class ProbeHostMappingResolver {
     public static final String RESOURCE_PATH = "/META-INF/turboism/probe-host-mappings.json";
     public static final String EXPECTED_FORMAT = "turboism.probe-host-mappings/v1";
     public static final String HOST_VERSION_PROPERTY = "turboism.validation.hostVersion";
+    public static final String MAPPINGS_PATH_PROPERTY = "turboism.validation.probeHostMappingsPath";
+    private static final Path DEFAULT_REPO_MAPPINGS_PATH = Path.of("validation/shared/probe-host-mappings.json");
 
     private static volatile ProbeHostMappingResolver defaultInstance;
 
@@ -34,7 +38,9 @@ public final class ProbeHostMappingResolver {
     }
 
     /**
-     * Loads and caches the resolver backed by the packaged {@value #RESOURCE_PATH} resource.
+     * Loads and caches the resolver backed by the packaged {@value #RESOURCE_PATH} resource,
+     * falling back to {@value #MAPPINGS_PATH_PROPERTY} or {@code validation/shared/probe-host-mappings.json}
+     * when running standalone offline self-checks outside a packaged probe JAR.
      *
      * @return the shared resolver instance
      */
@@ -46,12 +52,22 @@ public final class ProbeHostMappingResolver {
         synchronized (ProbeHostMappingResolver.class) {
             if (defaultInstance == null) {
                 try (InputStream stream = ProbeHostMappingResolver.class.getResourceAsStream(RESOURCE_PATH)) {
-                    if (stream == null) {
-                        throw new IllegalStateException("Missing packaged probe host mappings resource: "
-                                + RESOURCE_PATH
-                                + "; package via validation/shared/probe-build.sh");
+                    if (stream != null) {
+                        defaultInstance = load(stream);
+                    } else {
+                        final String overridePath =
+                                System.getProperty(MAPPINGS_PATH_PROPERTY, "").trim();
+                        final Path fallback =
+                                overridePath.isEmpty() ? DEFAULT_REPO_MAPPINGS_PATH : Path.of(overridePath);
+                        if (!Files.isRegularFile(fallback)) {
+                            throw new IllegalStateException("Missing packaged probe host mappings resource: "
+                                    + RESOURCE_PATH
+                                    + " (and fallback file "
+                                    + fallback
+                                    + " not found); package via validation/shared/probe-build.sh");
+                        }
+                        defaultInstance = load(fallback);
                     }
-                    defaultInstance = load(stream);
                 } catch (IOException failure) {
                     throw new IllegalStateException("Failed to read " + RESOURCE_PATH, failure);
                 }
@@ -232,6 +248,125 @@ public final class ProbeHostMappingResolver {
         return method.descriptor().resolve(hostVersion);
     }
 
+    /**
+     * Resolves the binary class name for {@code symbolKey} on {@code hostVersion}, throwing if unavailable.
+     */
+    public String resolveClassOrThrow(final String symbolKey, final String hostVersion) {
+        return resolveClass(symbolKey, hostVersion)
+                .orElseThrow(() -> new IllegalStateException("Probe class mapping '" + symbolKey
+                        + "' is unavailable on host version '" + hostVersion + "'"));
+    }
+
+    /**
+     * Resolves the binary class name for {@code symbolKey} using {@link #detectHostVersion()}.
+     */
+    public String resolveClassOrThrow(final String symbolKey) {
+        return resolveClassOrThrow(symbolKey, detectHostVersion());
+    }
+
+    /**
+     * Resolves the JVM internal class name ({@code /}-separated) for {@code symbolKey} on {@code hostVersion}.
+     */
+    public Optional<String> resolveClassInternal(final String symbolKey, final String hostVersion) {
+        return resolveClass(symbolKey, hostVersion).map(name -> name.replace('.', '/'));
+    }
+
+    /**
+     * Resolves the JVM internal class name ({@code /}-separated) for {@code symbolKey} on {@code hostVersion}, throwing if unavailable.
+     */
+    public String resolveClassInternalOrThrow(final String symbolKey, final String hostVersion) {
+        return resolveClassOrThrow(symbolKey, hostVersion).replace('.', '/');
+    }
+
+    /**
+     * Resolves the JVM internal class name ({@code /}-separated) for {@code symbolKey} using {@link #detectHostVersion()}.
+     */
+    public String resolveClassInternalOrThrow(final String symbolKey) {
+        return resolveClassInternalOrThrow(symbolKey, detectHostVersion());
+    }
+
+    /**
+     * Returns all distinct non-null binary class names declared for {@code symbolKey} across default and overrides.
+     */
+    public Set<String> resolveAllClassNames(final String symbolKey) {
+        return requireClass(symbolKey).className().allValues();
+    }
+
+    /**
+     * Returns all distinct non-null JVM internal class names ({@code /}-separated) declared for {@code symbolKey}.
+     */
+    public Set<String> resolveAllInternalClassNames(final String symbolKey) {
+        final Set<String> out = new LinkedHashSet<>();
+        for (final String name : resolveAllClassNames(symbolKey)) {
+            out.add(name.replace('.', '/'));
+        }
+        return Collections.unmodifiableSet(out);
+    }
+
+    /**
+     * Resolves a field name for {@code symbolKey} on {@code hostVersion}, throwing if unavailable.
+     */
+    public String resolveFieldOrThrow(final String symbolKey, final String fieldKey, final String hostVersion) {
+        return resolveField(symbolKey, fieldKey, hostVersion)
+                .orElseThrow(() -> new IllegalStateException("Probe field mapping '"
+                        + symbolKey
+                        + "."
+                        + fieldKey
+                        + "' is unavailable on host version '"
+                        + hostVersion
+                        + "'"));
+    }
+
+    /**
+     * Resolves a field name for {@code symbolKey} using {@link #detectHostVersion()}.
+     */
+    public String resolveFieldOrThrow(final String symbolKey, final String fieldKey) {
+        return resolveFieldOrThrow(symbolKey, fieldKey, detectHostVersion());
+    }
+
+    /**
+     * Resolves a method name for {@code symbolKey} on {@code hostVersion}, throwing if unavailable.
+     */
+    public String resolveMethodOrThrow(final String symbolKey, final String methodKey, final String hostVersion) {
+        return resolveMethod(symbolKey, methodKey, hostVersion)
+                .orElseThrow(() -> new IllegalStateException("Probe method mapping '"
+                        + symbolKey
+                        + "."
+                        + methodKey
+                        + "' is unavailable on host version '"
+                        + hostVersion
+                        + "'"));
+    }
+
+    /**
+     * Resolves a method name for {@code symbolKey} using {@link #detectHostVersion()}.
+     */
+    public String resolveMethodOrThrow(final String symbolKey, final String methodKey) {
+        return resolveMethodOrThrow(symbolKey, methodKey, detectHostVersion());
+    }
+
+    /**
+     * Resolves a method descriptor for {@code symbolKey} on {@code hostVersion}, throwing if unavailable.
+     */
+    public String resolveMethodDescriptorOrThrow(
+            final String symbolKey, final String methodKey, final String hostVersion) {
+        return resolveMethodDescriptor(symbolKey, methodKey, hostVersion)
+                .orElseThrow(() -> new IllegalStateException("Probe method descriptor '"
+                        + symbolKey
+                        + "."
+                        + methodKey
+                        + "' is unavailable on host version '"
+                        + hostVersion
+                        + "'"));
+    }
+
+    /**
+     * Resolves a method descriptor for {@code symbolKey} using {@link #detectHostVersion()}.
+     */
+    public String resolveMethodDescriptorOrThrow(final String symbolKey, final String methodKey) {
+        return resolveMethodDescriptorOrThrow(symbolKey, methodKey, detectHostVersion());
+    }
+
     private ClassMapping requireClass(final String symbolKey) {
         Objects.requireNonNull(symbolKey, "symbolKey");
         final ClassMapping mapping = classes.get(symbolKey);
@@ -361,6 +496,19 @@ public final class ProbeHostMappingResolver {
                 }
             }
             return Optional.ofNullable(defaultValue);
+        }
+
+        Set<String> allValues() {
+            final Set<String> out = new LinkedHashSet<>();
+            if (defaultValue != null) {
+                out.add(defaultValue);
+            }
+            for (final String value : overrides.values()) {
+                if (value != null) {
+                    out.add(value);
+                }
+            }
+            return Collections.unmodifiableSet(out);
         }
     }
 

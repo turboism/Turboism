@@ -74,9 +74,9 @@ class MockConnection(threading.Thread):
                 key = line.split(":", 1)[1].strip()
         if key is None:
             raise ValueError("missing Sec-WebSocket-Key")
-        accept = base64.b64encode(
-            hashlib.sha1((key + WS_GUID).encode("ascii")).digest()
-        ).decode("ascii")
+        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest()).decode(
+            "ascii"
+        )
         self.sock.sendall(
             (
                 "HTTP/1.1 101 Switching Protocols\r\n"
@@ -114,8 +114,7 @@ class MockConnection(threading.Thread):
                 raise ValueError("client frame was not masked")
             mask = self._read_exact(4)
             payload = self._read_exact(length) if length else b""
-            payload = bytes(
-                byte ^ mask[i % 4] for i, byte in enumerate(payload))
+            payload = bytes(byte ^ mask[i % 4] for i, byte in enumerate(payload))
             if opcode == 0x8:
                 self._send_frame(0x8)
                 return None
@@ -216,17 +215,41 @@ class MockHost:
 
         # edit methods: version gate, then registration, then semantics
         edit_methods = {
-            "GetIsEditApproval", "EditBegin", "EditEnd", "EditSendLog",
-            "EditSendProgress", "NotifyUndoCancel", "AddParameterKey",
-            "DeleteParameterKey", "MoveParameterKey", "GetParameterKeys",
-            "GetObjectsByParameterKeys", "GetParameterStructure",
-            "AddParameter", "AddParameterGroup", "EditParameter",
-            "EditParameterGroup", "DeleteParameter", "DeleteParameterGroup",
-            "MoveParameter", "MoveParameterGroup", "GetSelectedObjects",
-            "AddSelectedObjects", "ClearSelectedObjects", "GetPartStructure",
-            "GetObject", "DeleteObject", "MoveObjectOnPartsPalette", "AddPart",
-            "EditPart", "EditArtMesh", "EditGlue", "GetDeformerStructure",
-            "AddRotationDeformer", "AddWarpDeformer", "EditRotationDeformer",
+            "GetIsEditApproval",
+            "EditBegin",
+            "EditEnd",
+            "EditSendLog",
+            "EditSendProgress",
+            "NotifyUndoCancel",
+            "AddParameterKey",
+            "DeleteParameterKey",
+            "MoveParameterKey",
+            "GetParameterKeys",
+            "GetObjectsByParameterKeys",
+            "GetParameterStructure",
+            "AddParameter",
+            "AddParameterGroup",
+            "EditParameter",
+            "EditParameterGroup",
+            "DeleteParameter",
+            "DeleteParameterGroup",
+            "MoveParameter",
+            "MoveParameterGroup",
+            "GetSelectedObjects",
+            "AddSelectedObjects",
+            "ClearSelectedObjects",
+            "GetPartStructure",
+            "GetObject",
+            "DeleteObject",
+            "MoveObjectOnPartsPalette",
+            "AddPart",
+            "EditPart",
+            "EditArtMesh",
+            "EditGlue",
+            "GetDeformerStructure",
+            "AddRotationDeformer",
+            "AddWarpDeformer",
+            "EditRotationDeformer",
             "EditWarpDeformer",
         }
         if method in edit_methods:
@@ -253,8 +276,7 @@ class MockHost:
         if method == "GetAPIVersion":
             return [self.response(request, {"APIVersion": "1.0.1"})]
         if method == "GetParameters":
-            return [self.response(request, {
-                "Parameters": [{"Id": "ParamAngleX", "Value": 12.5}]})]
+            return [self.response(request, {"Parameters": [{"Id": "ParamAngleX", "Value": 12.5}]})]
         if method == "SetParameterValues":
             return [self.response(request, {})]
         if method == "GetParameterGroups":
@@ -265,8 +287,7 @@ class MockHost:
             return [self.response(request, {})]
         return [self.error(request, "MethodNotFound")]
 
-    def edit_respond(self, conn: MockConnection, request: dict,
-                     data: dict) -> dict:
+    def edit_respond(self, conn: MockConnection, request: dict, data: dict) -> dict:
         method = request.get("Method")
         index = conn.index
         uid = "uid-model-1"
@@ -299,8 +320,7 @@ class MockHost:
                 return self.error(request, "InvalidEditOperation")
             self.parameter_name = data.get("Name", self.parameter_name)
             return self.response(request, {"Result": True})
-        if method in ("DeleteParameter", "DeleteParameterGroup",
-                      "DeleteParameterKey"):
+        if method in ("DeleteParameter", "DeleteParameterGroup", "DeleteParameterKey"):
             if self.session_owner != index:
                 return self.error(request, "InvalidEditOperation")
             return self.error(request, "InvalidParameter")
@@ -313,34 +333,74 @@ class MockHost:
         if method == "GetParameterStructure":
             if not data.get("ModelUID"):
                 return self.error(request, "InvalidData")
-            return self.response(request, {"ParameterStructure": {
-                "Name": "root", "Id": "root", "Entries": [
-                    {"EntryType": "ParameterGroup", "Name": self.parameter_name,
-                     "Id": "grp-1", "Entries": []},
-                    {"EntryType": "Parameter", "Name": "ParamAngleX",
-                     "Id": "ParamAngleX", "Min": -30, "Default": 0,
-                     "Max": 30, "IsRepeat": False, "IsBlendShape": False},
-                ]}})
+            return self.response(
+                request,
+                {
+                    "ParameterStructure": {
+                        "Name": "root",
+                        "Id": "root",
+                        "Entries": [
+                            {
+                                "EntryType": "ParameterGroup",
+                                "Name": self.parameter_name,
+                                "Id": "grp-1",
+                                "Entries": [],
+                            },
+                            {
+                                "EntryType": "Parameter",
+                                "Name": "ParamAngleX",
+                                "Id": "ParamAngleX",
+                                "Min": -30,
+                                "Default": 0,
+                                "Max": 30,
+                                "IsRepeat": False,
+                                "IsBlendShape": False,
+                            },
+                        ],
+                    }
+                },
+            )
         if method == "GetPartStructure":
-            return self.response(request, {"PartStructure": {
-                "Name": "root", "Id": "part-root", "Type": "Part",
-                "Children": [
-                    {"Name": "mesh", "Id": "mesh-1", "Type": "ArtMesh",
-                     "Children": []},
-                ]}})
+            return self.response(
+                request,
+                {
+                    "PartStructure": {
+                        "Name": "root",
+                        "Id": "part-root",
+                        "Type": "Part",
+                        "Children": [
+                            {"Name": "mesh", "Id": "mesh-1", "Type": "ArtMesh", "Children": []},
+                        ],
+                    }
+                },
+            )
         if method == "GetDeformerStructure":
-            return self.response(request, {"DeformerStructure": {
-                "Name": "root", "Id": "def-root", "Type": "WarpDeformer",
-                "Children": []}})
+            return self.response(
+                request,
+                {
+                    "DeformerStructure": {
+                        "Name": "root",
+                        "Id": "def-root",
+                        "Type": "WarpDeformer",
+                        "Children": [],
+                    }
+                },
+            )
         if method == "GetObject":
             if data.get("Id") == "mesh-1":
-                return self.response(request, {
-                    "Result": True, "Type": "ArtMesh",
-                    "Data": {"Name": "mesh", "Id": "mesh-1", "Vertices": 4}})
+                return self.response(
+                    request,
+                    {
+                        "Result": True,
+                        "Type": "ArtMesh",
+                        "Data": {"Name": "mesh", "Id": "mesh-1", "Vertices": 4},
+                    },
+                )
             return self.error(request, "InvalidModel")
         if method == "GetParameterKeys":
-            return self.response(request, {"Parameters": [
-                {"Id": "ParamAngleX", "KeyValues": [0.0, 1.0]}]})
+            return self.response(
+                request, {"Parameters": [{"Id": "ParamAngleX", "KeyValues": [0.0, 1.0]}]}
+            )
         if method == "GetSelectedObjects":
             return self.response(request, {"Ids": []})
         if method == "GetObjectsByParameterKeys":
@@ -373,14 +433,16 @@ class EnvelopeTest(unittest.TestCase):
     def test_parse_response(self):
         frame = probe.parse_frame(
             '{"Version":"1.1.0","Timestamp":1,"RequestId":7,"Type":"Response",'
-            '"Method":"EditBegin","Data":{"Result":true}}')
+            '"Method":"EditBegin","Data":{"Result":true}}'
+        )
         self.assertTrue(frame.is_response)
         self.assertEqual(frame.request_id, 7)
         self.assertTrue(frame.result_flag())
 
     def test_parse_error(self):
         frame = probe.parse_frame(
-            '{"Type":"Error","RequestId":2,"Data":{"ErrorType":"InvalidData"}}')
+            '{"Type":"Error","RequestId":2,"Data":{"ErrorType":"InvalidData"}}'
+        )
         self.assertTrue(frame.is_error)
         self.assertEqual(frame.error, "InvalidData")
 
@@ -420,13 +482,29 @@ class TransportTest(unittest.TestCase):
         def script(conn, req):
             if req.get("Method") == "Ping":
                 # unsolicited event + foreign response before the real one
-                conn.push_text(json.dumps({
-                    "Version": "1.1.0", "Timestamp": 1, "Type": "Event",
-                    "Method": "NotifyUndoCancel", "Data": {"Result": True}}))
-                conn.push_text(json.dumps({
-                    "Version": "1.1.0", "Timestamp": 1, "RequestId": 99,
-                    "Type": "Response", "Method": "RegisterPlugin",
-                    "Data": {"Token": "dup"}}))
+                conn.push_text(
+                    json.dumps(
+                        {
+                            "Version": "1.1.0",
+                            "Timestamp": 1,
+                            "Type": "Event",
+                            "Method": "NotifyUndoCancel",
+                            "Data": {"Result": True},
+                        }
+                    )
+                )
+                conn.push_text(
+                    json.dumps(
+                        {
+                            "Version": "1.1.0",
+                            "Timestamp": 1,
+                            "RequestId": 99,
+                            "Type": "Response",
+                            "Method": "RegisterPlugin",
+                            "Data": {"Token": "dup"},
+                        }
+                    )
+                )
                 return [host.response(req, {"Result": True})]
             return [host.response(req, {})]
 
@@ -491,13 +569,17 @@ class NativeContractHost(MockHost):
     def respond(self, conn: MockConnection, request: dict) -> list[dict]:
         request_id = request.get("RequestId")
         if request_id is not None and not isinstance(request_id, str):
-            conn.push_text(json.dumps({
-                "Version": request.get("Version", "1.0.0"),
-                "Timestamp": 1700000000000,
-                "Type": "Error",
-                "Method": request.get("Method"),
-                "Data": {"ErrorType": "InvalidJson"},
-            }))
+            conn.push_text(
+                json.dumps(
+                    {
+                        "Version": request.get("Version", "1.0.0"),
+                        "Timestamp": 1700000000000,
+                        "Type": "Error",
+                        "Method": request.get("Method"),
+                        "Data": {"ErrorType": "InvalidJson"},
+                    }
+                )
+            )
             conn._send_frame(0x8, struct.pack(">H", 1000))
             conn.closed = True
             return []
@@ -515,8 +597,7 @@ class NativeContractTest(unittest.TestCase):
             self.assertEqual(token, "mock-token")
             self.assertTrue(p.await_plugin_approval(conn))
             # the wire request carried a String RequestId, not a Number
-            self.assertIsInstance(
-                host.connections[0].received[0]["RequestId"], str)
+            self.assertIsInstance(host.connections[0].received[0]["RequestId"], str)
             conn.close()
 
 
@@ -543,10 +624,12 @@ class LiveToggleMockHost(MockHost):
                 return [self.error(request, "PluginNotRegistered")]
             return [self.response(request, {"Result": self._toggle_enabled()})]
         if method in ("EditBegin", "EditEnd", "EditParameter", "EditParameterGroup"):
-            if (request.get("Version") == "1.1.0"
-                    and request.get("Type") == "Request"
-                    and conn.index in self.registered
-                    and not self._toggle_enabled()):
+            if (
+                request.get("Version") == "1.1.0"
+                and request.get("Type") == "Request"
+                and conn.index in self.registered
+                and not self._toggle_enabled()
+            ):
                 return [self.error(request, "InvalidEditOperation")]
         return super().default_respond(conn, request)
 
@@ -599,9 +682,21 @@ class MatrixTest(unittest.TestCase):
 
     def test_extended_object_readers_supported_covers_all_20_versions(self):
         pre_53 = [
-            "5000", "5001", "5002", "5003", "5004", "5005", "5006",
-            "5100", "5101", "5102", "5103",
-            "5200", "5201", "5202", "5203",
+            "5000",
+            "5001",
+            "5002",
+            "5003",
+            "5004",
+            "5005",
+            "5006",
+            "5100",
+            "5101",
+            "5102",
+            "5103",
+            "5200",
+            "5201",
+            "5202",
+            "5203",
         ]
         v53 = ["5300", "5301", "5302", "5303", "5304"]
         for code in pre_53:

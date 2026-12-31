@@ -29,17 +29,8 @@ from turboism_dev.paths import repo_root
 ROOT = repo_root()
 
 HISTORICAL_JAVA_EXEMPT_PREFIXES: tuple[str, ...] = ()
-HISTORICAL_GRADLE_KTS_EXEMPT_PREFIXES: tuple[str, ...] = ("validation/",)
-EXPLICIT_JSON_EXEMPT_PREFIXES: tuple[str, ...] = (
-    "testing/fixtures/",
-    "validation/acp-auto-modeling-capability-audit/fixtures/",
-    "validation/atlas-nesting-host-probe/compatibility-evidence.json",
-    "validation/cubism-version-matrix/",
-    "validation/issue-50-updater/",
-    "validation/parameter-lock/",
-    "validation/texture-atlas-current-page/",
-    "validation/triangulation-tlindex/",
-)
+HISTORICAL_GRADLE_KTS_EXEMPT_PREFIXES: tuple[str, ...] = ()
+EXPLICIT_JSON_EXEMPT_PREFIXES: tuple[str, ...] = ("testing/fixtures/",)
 
 # Root build.gradle.kts Spotless Java + javaTemplates target prefixes/patterns.
 ROOT_SPOTLESS_JAVA_PREFIXES: tuple[str, ...] = (
@@ -75,6 +66,12 @@ INTERMEDIATE_GRADLE_KTS_PROJECTS: tuple[str, ...] = (
 ROOT_SPOTLESS_JSON_MANAGED_PREFIXES: tuple[str, ...] = (
     "compatibility/cubism/",
     "distribution/release-notes/",
+    "validation/acp-auto-modeling-capability-audit/fixtures/",
+    "validation/cubism-version-matrix/",
+    "validation/issue-50-updater/",
+    "validation/parameter-lock/",
+    "validation/texture-atlas-current-page/",
+    "validation/triangulation-tlindex/",
 )
 ROOT_SPOTLESS_JSON_MANAGED_EXACT: frozenset[str] = frozenset(
     {
@@ -83,6 +80,7 @@ ROOT_SPOTLESS_JSON_MANAGED_EXACT: frozenset[str] = frozenset(
         "docs/architecture/dependency-inventory.json",
         "packaging/market-plugins.json",
         "sdk/api-contracts/python-current.json",
+        "validation/atlas-nesting-host-probe/compatibility-evidence.json",
     }
 )
 
