@@ -133,6 +133,16 @@ Add:
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+**Mistral Vibe CLI**
+
+1. Open the MCP connection window and select **Mistral Vibe**.
+2. Choose the tool scope and copy the TOML snippet.
+3. Add the snippet to `~/.vibe/config.toml`. Replace any existing `turboism` server entry.
+4. Restart Vibe with a JDK on its `PATH`.
+
+The stdio bridge reads the token locally. The snippet contains no credentials.
+The Turboism ACP plugin attaches the bridge automatically when it launches Vibe.
+
 ### Offline help and catalog discovery
 
 On startup, the plugin atomically publishes `help-catalog.json` next to `TurboismMcpBridge.java` in its state directory. External agents can inspect domains, operation schemas, and bundled reference guides offline (without Cubism running or opening any network socket):
@@ -733,6 +743,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.52
 
+- Add **Mistral Vibe** TOML configuration output using the token-free stdio bridge with the active tool shape and scope options.
 - Expose the optional `fitCurve` (default `true`) and baking options on the parameterized `lipsync` command contract to support native Bezier curve fitting and raw-frame baking modes.
 
 ### 0.68.51

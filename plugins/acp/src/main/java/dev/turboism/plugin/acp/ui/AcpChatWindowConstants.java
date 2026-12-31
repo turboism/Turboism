@@ -101,6 +101,8 @@ final class AcpChatWindowConstants {
     static final int MESSAGE_FONT_SIZE = 13;
     static final String SESSION_CARD_LIST = "list";
     static final String SESSION_CARD_EMPTY = "empty";
+    static final String WORKSPACE_AGENT = "agent";
+    static final String WORKSPACE_QUICK_COMMANDS = "quick-commands";
     static final String EXPORT_LABEL = "button.export-session";
     static final String RELOAD_LABEL = "button.reload-session";
     static final String ACCESS_READ = "access.read";

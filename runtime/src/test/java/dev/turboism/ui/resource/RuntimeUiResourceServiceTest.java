@@ -180,10 +180,12 @@ class RuntimeUiResourceServiceTest {
         final AtomicInteger scaleReads = new AtomicInteger();
         final NativeIconVariant light100 =
                 new NativeIconVariant(CubismIcon.ART_MESH, NativeIconVariant.Theme.LIGHT, 100, false);
+        final NativeIconVariant dark100 =
+                new NativeIconVariant(CubismIcon.ART_MESH, NativeIconVariant.Theme.DARK, 100, false);
         final NativeIconVariant dark125 =
                 new NativeIconVariant(CubismIcon.ART_MESH, NativeIconVariant.Theme.DARK, 125, false);
         final CubismNativeIconResolver resolver = new CubismNativeIconResolver(
-                Map.of(light100, image(16, 0xff111111), dark125, image(20, 0xff222222)),
+                Map.of(light100, image(16, 0xff111111), dark100, image(16, 0xff333333), dark125, image(20, 0xff222222)),
                 UiIconAvailability.RESOURCE_UNAVAILABLE);
         final java.util.function.Supplier<Optional<ThemeStatusSnapshot>> theme = () -> {
             themeReads.incrementAndGet();
@@ -199,7 +201,11 @@ class RuntimeUiResourceServiceTest {
         assertEquals(2, themeReads.get());
         assertEquals(2, scaleReads.get());
         assertEquals(0xff111111, paintedColor(service.resolve(ART_MESH, false).orElseThrow()));
+        assertEquals(
+                0xff333333,
+                paintedColor(service.resolveForSurface(ART_MESH, false, true).orElseThrow()));
         final Icon oldHandle = service.resolve(ART_MESH, false).orElseThrow();
+        assertEquals(0xff111111, paintedColor(oldHandle));
 
         service.updatePresentationFromHost(new ThemeStatusSnapshot("dark", "Dark", true), 125);
         assertEquals(0xff222222, paintedColor(service.resolve(ART_MESH, false).orElseThrow()));

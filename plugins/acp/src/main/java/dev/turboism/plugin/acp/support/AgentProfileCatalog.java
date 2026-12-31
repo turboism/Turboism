@@ -70,7 +70,15 @@ public final class AgentProfileCatalog {
                     List.of("--profile", "acp"),
                     List.of(),
                     "npm install -g @deepseek-ai/dsh",
-                    "https://www.deepseek.com/harness/"));
+                    "https://www.deepseek.com/harness/"),
+            new AgentProfile(
+                    "vibe",
+                    "Mistral Vibe",
+                    List.of("vibe-acp"),
+                    List.of(),
+                    List.of("--setup"),
+                    "uv tool install --python 3.14 mistral-vibe",
+                    "https://github.com/mistralai/mistral-vibe"));
 
     private AgentProfileCatalog() {}
 

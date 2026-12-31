@@ -8,6 +8,7 @@ import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
@@ -17,6 +18,7 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.HeadlessException;
+import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -668,8 +670,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
 
     private Icon icon(final String pluginId, final String resourcePath) {
         if (BUILTIN_TURBOISM_ICON.equals(resourcePath)) {
-            return loadSelfResourceScaledIcon(TURBOISM_WINDOW_ICON_RESOURCE)
-                    .orElseGet(VerifiedVerticalToolbarHostOperations::fallbackMonogramIcon);
+            return turboismIcon();
         }
         if (resourcePath.startsWith(NATIVE_ICON_PREFIX)) {
             final String key = resourcePath.substring(NATIVE_ICON_PREFIX.length());
@@ -682,6 +683,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             throw new IllegalStateException("vertical-toolbar icon is unavailable: " + pluginId + ":" + resourcePath);
         }
         return loadUrlIcon(url);
+    }
+
+    /** Shares the product icon that the shell selects for the current session. */
+    static Icon turboismIcon() {
+        final Image image = TurboismWindowFactory.windowIcon();
+        if (image instanceof BufferedImage buffered) return scaleIconIfNeeded(buffered);
+        if (image != null) return new ScaledIcon(new ImageIcon(image), ICON_SIZE, ICON_SIZE);
+        return fallbackMonogramIcon();
     }
 
     private static Optional<Icon> loadSelfResourceScaledIcon(final String path) {

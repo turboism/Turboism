@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.40` |
+| 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -81,6 +81,20 @@ interface: swing
 5. 在输入框中输入 `@` 可按名称、精确 ID 或父级分组模糊搜索并插入当前模型实体（`ArtMesh`、`Warp Deformer`、`Rotation Deformer`、`Part`、`Parameter`），最多展示 50 条候选，并与 `/` 斜杠补全互斥。在 Cubism Editor 中选中对象后，点击输入框上方的选区标签即可在“随下一轮发送附带选区上下文”与“暂停附加”之间切换（单轮最多附带 20 个已选对象与 20 个已解析 `@` 实体）。
 6. 在读写按钮右侧的菜单中选择 Agent 审批方式。点击右上角齿轮可登录和设置初始提示词。首次打开 Agent 窗口时会显示新手教程。点击状态栏或设置页底部的 **新手教程** 可重新打开，第 2 页介绍界面操作与工程读写权限。
 7. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会为 Java 插件、Python 插件或 Python 脚本发起 Turboism 扩展开发请求。**安装并启用插件** 负责打包并指导本地安装与启用。**提交插件** 运行提交前检查并准备上传到插件目录。
+
+### Mistral Vibe
+
+1. 使用 `uv tool install --python 3.14 mistral-vibe` 安装 Mistral Vibe。
+2. 运行 `vibe-acp --setup` 配置访问权限。
+3. 在 **管理 Agent…** 中刷新列表并选择 **Mistral Vibe**。
+
+Turboism 会启动 `vibe-acp`，并通过 stdio 自动接入 MCP 桥接，无需编辑 Vibe 配置文件。
+
+### 工具调用外观
+
+Agent 设置默认启用 **工具调用使用卡片外观**。
+取消勾选后，工具名称与状态将以纯文本显示，展开的详情保持可见。
+窗口会立即保存该偏好。
 
 ### 插件编写、启用与上传
 
@@ -163,6 +177,14 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.41
+
+- 新增 Mistral Vibe ACP Agent，自动检测 `vibe-acp`，支持登录配置并自动挂载 MCP。
+- Agent 设置新增 **工具调用使用卡片外观**；关闭后以纯文本显示工具调用并保留展开详情。
+- 快捷指令嵌入 Agent 主窗口并提供 **返回 ACP** 按钮；插入或发送后自动返回对话。
+- 修复多行工具卡片的边框与状态重复绘制，并移除提问窗口选项标题的白色背景。
+- 新增选区监听权限，保持输入框的选区上下文最新。
 
 ### 0.68.40
 

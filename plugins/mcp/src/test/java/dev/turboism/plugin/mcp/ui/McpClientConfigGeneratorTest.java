@@ -105,6 +105,19 @@ final class McpClientConfigGeneratorTest {
                 winServer.get("args"));
 
         final Path posixDir = Path.of("/tmp/turboism state dir/mcp");
+        final String vibe = McpClientConfigGenerator.generate(
+                McpClientConfigGenerator.ClientType.MISTRAL_VIBE, ENDPOINT, posixDir, TOKEN, policy, false);
+        assertTrue(vibe.contains("[[mcp_servers]]"));
+        assertTrue(vibe.contains("transport = \"stdio\""));
+        assertTrue(vibe.endsWith(Json.stringify(List.of(
+                posixDir.resolve("TurboismMcpBridge.java")
+                        .toAbsolutePath()
+                        .normalize()
+                        .toString(),
+                "--tool-shape=minimal",
+                "--tool-scope=read_only",
+                "--strict-scope"))));
+        assertFalse(vibe.contains(TOKEN));
         final String posixJson = McpClientConfigGenerator.generate(
                 McpClientConfigGenerator.ClientType.STDIO,
                 ENDPOINT,

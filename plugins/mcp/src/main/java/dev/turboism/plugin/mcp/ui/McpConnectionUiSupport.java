@@ -25,6 +25,7 @@ import javax.swing.SwingConstants;
  */
 final class McpConnectionUiSupport {
     private static final int EMPTY_MESSAGE_WRAP_WIDTH_PX = 360;
+    private static final String VIBE_LABEL = "Mistral Vibe";
 
     private McpConnectionUiSupport() {}
 
@@ -35,6 +36,7 @@ final class McpConnectionUiSupport {
             case CODEX -> localization.text("tab.client.codex", "Codex");
             case HTTP_JSON -> localization.text("tab.client.http-json", "HTTP JSON");
             case STDIO -> localization.text("tab.client.stdio", "Stdio");
+            case MISTRAL_VIBE -> VIBE_LABEL;
         };
     }
 

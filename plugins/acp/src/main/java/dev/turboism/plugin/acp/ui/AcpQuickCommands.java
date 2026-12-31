@@ -3,24 +3,19 @@ package dev.turboism.plugin.acp.ui;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuickCommand;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
-import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Frame;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -34,6 +29,8 @@ public final class AcpQuickCommands {
     static final String TITLE = "quick.title";
     static final String BUTTON_NAME = "turboism-acp.quick-commands";
     static final String SEARCH_FIELD_NAME = "turboism-acp.quick-commands.search";
+    static final String BACK_BUTTON_NAME = "turboism-acp.quick-commands.back";
+    static final String VIEW_NAME = "turboism-acp.quick-commands.page";
     static final String INSERT = "quick.insert";
     private static final String ADD = "quick.add";
     private static final String EDIT = "quick.edit";
@@ -46,7 +43,6 @@ public final class AcpQuickCommands {
     private static final String NAME = "quick.name";
     private static final String PROMPT = "quick.prompt";
     private static final String INVALID = "quick.invalid";
-    private static final String UNAVAILABLE = "quick.unavailable";
     private static final String SEARCH_PLACEHOLDER = "quick.search.placeholder";
     private static final String SEARCH_EMPTY = "quick.search.empty";
     private static final String FAILED = "status.settings-save-failed";
@@ -55,9 +51,8 @@ public final class AcpQuickCommands {
     private static final int GAP = 8;
     private static final int PADDING = 14;
     private static final int PREVIEW_ROWS = 3;
-    private static final int NO_MODIFIERS = 0;
     private static final int FLUSH = 0;
-    private static final Dimension SIZE = new Dimension(560, 640);
+    private static final String BACK = "quick.back";
 
     /**
      * Handles encode.
@@ -84,8 +79,8 @@ public final class AcpQuickCommands {
     private final Function<String, String> send;
     private final Consumer<String> insert;
     private final Runnable onCatalogChanged;
+    private final Runnable onBack;
     private final Font messageFont;
-    private final JDialog dialog;
     private final JPanel shell = new JPanel(new BorderLayout()) {
         @Override
         public void updateUI() {
@@ -95,91 +90,74 @@ public final class AcpQuickCommands {
     };
     private final JPanel page = new JPanel(new BorderLayout(GAP, GAP));
     private final JLabel status = new JLabel();
+    private JTextField searchField;
     private List<AcpQuickCommand> commands;
     private String searchQuery = EMPTY;
 
-    static void show(
-            final Frame owner,
-            final PluginLocalization language,
-            final AcpPluginSettings settings,
-            final Font messageFont,
-            final Predicate<String> send) {
-        show(
-                owner,
-                language,
-                settings,
-                messageFont,
-                text -> send.test(text) ? null : UNAVAILABLE,
-                text -> {},
-                () -> {});
-    }
-
-    static void show(
-            final Frame owner,
+    static AcpQuickCommands create(
             final PluginLocalization language,
             final AcpPluginSettings settings,
             final Font messageFont,
             final Function<String, String> send,
             final Consumer<String> insert,
-            final Runnable onCatalogChanged) {
-        final JDialog dialog = TurboismWindowFactory.dialog(owner, language.text(TITLE), true);
-        if (dialog == null) return;
-        try {
-            configureDialog(dialog, owner, language, settings, messageFont, send, insert, onCatalogChanged);
-            dialog.setVisible(true);
-        } finally {
-            dialog.dispose();
-        }
-    }
-
-    static AcpQuickCommands configureDialog(
-            final JDialog dialog,
-            final Frame owner,
-            final PluginLocalization language,
-            final AcpPluginSettings settings,
-            final Font messageFont,
-            final Function<String, String> send,
-            final Consumer<String> insert,
-            final Runnable onCatalogChanged) {
-        dialog.setUndecorated(true);
-        dialog.getRootPane().setWindowDecorationStyle(javax.swing.JRootPane.NONE);
-        dialog.setResizable(false);
+            final Runnable onCatalogChanged,
+            final Runnable onBack) {
         final AcpQuickCommands view =
-                new AcpQuickCommands(dialog, language, settings, messageFont, send, insert, onCatalogChanged);
+                new AcpQuickCommands(language, settings, messageFont, send, insert, onCatalogChanged, onBack);
         view.list();
-        SwingDialogShortcuts.installEscapeToDispose(dialog);
-        dialog.setSize(
-                Math.min(Math.max(owner.getWidth(), SIZE.width), SIZE.width),
-                Math.min(Math.max(owner.getHeight(), SIZE.height), SIZE.height));
-        dialog.setLocationRelativeTo(owner);
         return view;
     }
 
+    JPanel component() {
+        return shell;
+    }
+
+    void focusSearch() {
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (searchField != null) searchField.requestFocusInWindow();
+        });
+    }
+
     private AcpQuickCommands(
-            final JDialog dialog,
             final PluginLocalization language,
             final AcpPluginSettings settings,
             final Font messageFont,
             final Function<String, String> send,
             final Consumer<String> insert,
-            final Runnable onCatalogChanged) {
-        this.dialog = dialog;
+            final Runnable onCatalogChanged,
+            final Runnable onBack) {
         this.language = language;
         this.settings = settings;
         this.send = send;
         this.insert = insert;
         this.onCatalogChanged = onCatalogChanged;
+        this.onBack = onBack;
         this.messageFont = messageFont;
         commands = settings.quickCommands();
-        shell.add(AcpTitleBar.dialogHeader(dialog, language), BorderLayout.NORTH);
+        shell.setName(VIEW_NAME);
+        shell.add(header(), BorderLayout.NORTH);
         page.setBorder(BorderFactory.createEmptyBorder(FLUSH, PADDING, GAP, PADDING));
         shell.add(page, BorderLayout.CENTER);
-        dialog.setContentPane(AcpWindowShadow.install(dialog, shell));
+    }
+
+    private JPanel header() {
+        final JPanel header = new JPanel(new BorderLayout(GAP, FLUSH));
+        header.setBorder(BorderFactory.createEmptyBorder(FLUSH, PADDING, FLUSH, PADDING));
+        header.setPreferredSize(new Dimension(FLUSH, AcpTitleBar.HEIGHT));
+        final JLabel heading = new JLabel(language.text(TITLE));
+        heading.putClientProperty(DISABLE_HTML, true);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        final JButton back = button(BACK, false);
+        back.setName(BACK_BUTTON_NAME);
+        back.addActionListener(event -> onBack.run());
+        header.add(heading, BorderLayout.CENTER);
+        header.add(back, BorderLayout.EAST);
+        return header;
     }
 
     private void list() {
         final String placeholder = language.text(SEARCH_PLACEHOLDER);
-        final JTextField searchField = new AcpComposerPanel.PromptSearchField(placeholder);
+        searchField = new AcpComposerPanel.PromptSearchField(placeholder);
         searchField.setName(SEARCH_FIELD_NAME);
         searchField.setText(searchQuery);
         searchField.setToolTipText(placeholder);
@@ -266,12 +244,12 @@ public final class AcpQuickCommands {
             final JButton insertButton = button(INSERT, false);
             insertButton.addActionListener(event -> {
                 insert.accept(body);
-                dialog.dispose();
+                onBack.run();
             });
             final JButton run = button(SEND, true);
             run.addActionListener(event -> {
                 final String failureKey = send.apply(body);
-                if (failureKey == null) dialog.dispose();
+                if (failureKey == null) onBack.run();
                 else status.setText(language.text(failureKey));
             });
             header.add(actions(edit, remove, insertButton, run), BorderLayout.EAST);
@@ -366,8 +344,8 @@ public final class AcpQuickCommands {
     private void refreshTheme() {
         AcpThemeControls.applyThemeTree(shell);
         AcpWindowThemeSupport.tintPanels(shell, AcpChatTheme.workspace());
-        dialog.revalidate();
-        dialog.repaint();
+        shell.revalidate();
+        shell.repaint();
     }
 
     private JButton button(final String key, final boolean primary) {

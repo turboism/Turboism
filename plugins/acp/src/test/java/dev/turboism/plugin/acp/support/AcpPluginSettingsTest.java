@@ -164,19 +164,25 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
-    void guideShownDefaultsToFalseAndPersistsAcrossReopen() {
+    void guideAndToolCardPreferencesPersistAcrossReopen() {
         final MemoryConfig config = new MemoryConfig();
         try (AcpPluginSettings first = new AcpPluginSettings(config, logger())) {
             assertFalse(first.guideShown());
             config.failKey = "guideShown";
             assertFalse(first.markGuideShown());
             assertFalse(first.guideShown());
+            assertTrue(first.toolCards());
+            config.failKey = "toolCards";
+            assertFalse(first.writeToolCards(false));
+            assertTrue(first.toolCards());
             config.failKey = null;
+            assertTrue(first.writeToolCards(false));
             assertTrue(first.markGuideShown());
             assertTrue(first.guideShown());
         }
         try (AcpPluginSettings reopened = new AcpPluginSettings(config, logger())) {
             assertTrue(reopened.guideShown());
+            assertFalse(reopened.toolCards());
         }
     }
 

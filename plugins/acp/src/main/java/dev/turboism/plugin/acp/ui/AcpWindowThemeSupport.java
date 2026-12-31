@@ -3,9 +3,13 @@ package dev.turboism.plugin.acp.ui;
 import static dev.turboism.plugin.acp.ui.AcpChatWindow.*;
 import static dev.turboism.plugin.acp.ui.AcpChatWindowConstants.*;
 
+import dev.turboism.sdk.ui.window.TurboismWindowBounds;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.GraphicsConfiguration;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -194,5 +198,20 @@ final class AcpWindowThemeSupport {
             // "active" and "unknown" are local placeholders, not user-facing dates.
             return "active".equals(timestamp) || "unknown".equals(timestamp) ? "" : timestamp;
         }
+    }
+}
+
+/** Keeps ACP window bounds inside the desktop area that the Windows taskbar does not cover. */
+final class AcpWindowBounds {
+    private AcpWindowBounds() {}
+
+    /** Returns the work area of the screen that displays {@code configuration}. */
+    static Rectangle workArea(final GraphicsConfiguration configuration) {
+        return TurboismWindowBounds.workArea(configuration);
+    }
+
+    /** Returns the screen area that remains after the operating system reserves its desktop insets. */
+    static Rectangle workArea(final Rectangle screen, final Insets insets) {
+        return TurboismWindowBounds.workArea(screen, insets);
     }
 }

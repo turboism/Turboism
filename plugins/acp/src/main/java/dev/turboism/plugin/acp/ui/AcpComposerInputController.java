@@ -111,16 +111,23 @@ final class AcpComposerInputController {
         window.quickCommands = new AcpComposerPanel.OptionButton(window.localization.text(AcpQuickCommands.TITLE));
         window.quickCommands.setName(AcpQuickCommands.BUTTON_NAME);
         AcpChatLayoutBuilder.configureCompactButton(window.quickCommands);
-        window.quickCommands.addActionListener(ignored -> AcpQuickCommands.show(
-                window.agentFrame,
+        window.quickCommands.addActionListener(ignored -> showQuickCommands());
+        window.composerOptionsPresenter.rebuildComposerOptions(window.currentConfigOptions);
+        refreshCommands();
+    }
+
+    private void showQuickCommands() {
+        if (quickCommandSettings == null) return;
+        final AcpQuickCommands view = AcpQuickCommands.create(
                 window.localization,
-                settings,
+                quickCommandSettings,
                 window.prompt.getFont(),
                 this::runQuickCommandFailureKey,
                 this::insertQuickCommand,
-                this::refreshCommands));
-        window.composerOptionsPresenter.rebuildComposerOptions(window.currentConfigOptions);
-        refreshCommands();
+                this::refreshCommands,
+                window::showAgentWorkspace);
+        window.showQuickCommandsPage(view.component());
+        view.focusSearch();
     }
 
     boolean runQuickCommand(final String text) {

@@ -78,12 +78,8 @@ public final class McpConnectionWindow {
     private static final int CLIENT_CONFIG_COLUMNS = 52;
     private static final String CARD_TABLE = "table";
     private static final String CARD_EMPTY = "empty";
-    private static final McpClientConfigGenerator.ClientType[] CLIENT_TYPES = {
-        McpClientConfigGenerator.ClientType.CLAUDE_CODE,
-        McpClientConfigGenerator.ClientType.CODEX,
-        McpClientConfigGenerator.ClientType.HTTP_JSON,
-        McpClientConfigGenerator.ClientType.STDIO
-    };
+    private static final McpClientConfigGenerator.ClientType[] CLIENT_TYPES =
+            McpClientConfigGenerator.ClientType.values();
 
     private static final Color MUTED_LIGHT = new Color(0x5F6368);
     private static final Color MUTED_DARK = new Color(0x9AA0A6);

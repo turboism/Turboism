@@ -179,6 +179,7 @@ question.step-of
 question.submit
 question.title
 quick.add
+quick.back
 quick.confirm
 quick.edit
 quick.insert
@@ -255,6 +256,7 @@ session.time.now
 session.unpin
 settings.initial-prompt
 settings.initial-prompt-placeholder
+settings.tool-cards
 status.acp-failed
 status.acp-java-launcher-noise
 status.acp-stdout-noise

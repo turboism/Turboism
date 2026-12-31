@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.40` |
+| Version | `0.68.41` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -44,7 +44,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 ## What it does
 
 - Opens two Swing windows: **Agent** (chat conversation) and **Agent Settings**.
-- Launches Claude Code, Codex, and Pi through native adapters. Gemini CLI, OpenCode, Devin CLI, Antigravity, DeepSeek Harness, and custom commands use ACP.
+- Claude Code, Codex, and Pi use native adapters. Gemini CLI, OpenCode, Devin CLI, Antigravity, DeepSeek Harness, Mistral Vibe, and custom commands use ACP.
 - Drives `initialize`, `authenticate`, `session/new`, `session/load`, `session/resume`, `session/prompt`, `session/cancel`, `session/close`, `session/list`, `session/update`, `session/request_permission`, `session/set_config_option`, and `logout` per the ACP v1 contract.
 - Attaches the Turboism MCP server as an ACP stdio MCP server so the agent can use the Cubism tools. The HTTP endpoint remains a read-only fallback for agents that only advertise HTTP MCP support.
 - Provides editable quick commands including **Create a plugin**, **Install and enable a plugin**, and **Submit a plugin** for Java plugins, Python plugins, and Python scripts, with links to official Turboism plugin documentation, the Python SDK, packaging, local enablement, and the Plugin Directory submission wizard.
@@ -79,6 +79,21 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 5. Type `@` in the composer to search and insert active model entities (`ArtMesh`, `Warp Deformer`, `Rotation Deformer`, `Part`, `Parameter`) by display name, exact ID, or parent group; up to 50 fuzzy-matched candidates are shown and `@` completion is mutually exclusive with `/` slash completion. When objects are selected in Cubism Editor, click the selection chip above the composer to toggle between attaching or pausing viewport selection context for the next prompt (up to 20 selected objects and 20 resolved `@` entities per turn).
 6. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
 7. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism extension request for a Java plugin, Python plugin, or Python script. **Install and enable a plugin** packages and guides local installation and enablement. **Submit a plugin** runs submission preflight and prepares the Plugin Directory upload.
+
+### Mistral Vibe
+
+1. Install Mistral Vibe with `uv tool install --python 3.14 mistral-vibe`.
+2. Run `vibe-acp --setup` to configure access.
+3. Refresh the list in **Manage agents…** and select **Mistral Vibe**.
+
+Turboism starts `vibe-acp` and attaches its MCP bridge to the session over stdio.
+You can use this integration without editing the Vibe configuration file.
+
+### Tool call appearance
+
+Agent Settings enables **Use cards for tool calls** by default.
+Clear the checkbox to show tool names and statuses as text.
+The window saves this preference immediately and keeps expanded details visible.
 
 ### Plugin authoring, enablement, and upload
 
@@ -162,6 +177,14 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 - **Session could not be loaded**: the stored durable session may be stale; the plugin automatically falls back to a new session.
 
 ## Changelog
+
+### 0.68.41
+
+- Add Mistral Vibe as an ACP agent with automatic `vibe-acp` detection, setup login, and bundled MCP attachment.
+- Add **Use cards for tool calls** in Agent Settings; disable it to render tool calls as text while preserving expanded details.
+- Embed Quick commands in the main Agent window with a **Back to ACP** button; Insert and Send return to the conversation.
+- Fix multi-line tool card borders and duplicate status badges, and remove the white background from question dialog option titles.
+- Add the selection-observation permission to keep composer selection context current.
 
 ### 0.68.40
 

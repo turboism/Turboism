@@ -181,6 +181,22 @@ public final class RuntimeUiResourceService implements AutoCloseable {
     }
 
     /**
+     * Keeps toolbar icons legible when Swing and the last host theme sample disagree.
+     *
+     * @param reference the SDK icon reference to resolve
+     * @param disabled whether the disabled presentation applies
+     * @param dark whether the dark surface variant applies
+     * @return the resolved icon, or empty when the service is closed or unavailable
+     */
+    public synchronized Optional<Icon> resolveForSurface(
+            final UiIconRef reference, final boolean disabled, final boolean dark) {
+        if (closed || resolver == null) return Optional.empty();
+        final NativeIconVariant.Theme surface = dark ? NativeIconVariant.Theme.DARK : NativeIconVariant.Theme.LIGHT;
+        if (surface == theme) return resolve(reference, disabled);
+        return resolver.resolve(new NativeIconVariant(reference.icon(), surface, scalePercent, disabled));
+    }
+
+    /**
      * Samples the retained host presentation source off the EDT and invalidates only presentation
      * selection caches. A disposed owner ignores the refresh and does not touch the source. A refresh
      * that already captured the source may finish, but it cannot update a closed owner.
