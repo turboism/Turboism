@@ -129,21 +129,22 @@ public final class NativeAutoFaceBridge {
             final Map<Object, Object> nativeParts = new LinkedHashMap<>();
             for (final Map.Entry<AutoFacePartSlot, PartId> entry :
                     request.partAssignments().entrySet()) {
-                final Object nativeSlot = resolver.invokeStatic(
-                        ALIAS_DEFORMER_SLOT_VALUE_OF, entry.getKey().name());
-                if (nativeSlot == null || !resolver.isInstance(ALIAS_DEFORMER_SLOT_CLASS, nativeSlot)) {
+                final Object nativeSlot = NativeExtensionBridgeSupport.withHandles(
+                        resolver,
+                        h -> h.autoFaceDeformerSlotValueOf()
+                                .invokeStatic(entry.getKey().name()));
+                if (nativeSlot == null
+                        || !NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.autoFaceDeformerSlotClass().isInstance(nativeSlot))) {
                     throw new IllegalStateException("Native AutoFace deformer slot is unavailable: " + entry.getKey());
                 }
                 final Object partSource = resolvePartSource(resolver, modelSource, entry.getValue());
                 nativeParts.put(nativeSlot, partSource);
             }
-            final Object creator = resolver.construct(
-                    ALIAS_DEFORMER_CREATOR_CREATE,
-                    context.completePack(),
-                    model,
-                    context.editMode(),
-                    nativeParts,
-                    Map.of());
+            final Object creator = NativeExtensionBridgeSupport.withHandles(
+                    resolver,
+                    h -> h.autoFaceDeformerCreatorCreate()
+                            .construct(context.completePack(), model, context.editMode(), nativeParts, Map.of()));
             final Set<Object> beforeDeformerGuids = collectDeformerGuids(resolver, model);
             final String subjectId = identity + ":auto-face:deformers";
 
@@ -158,7 +159,9 @@ public final class NativeAutoFaceBridge {
                                     modelSource,
                                     () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource)))
                             .mutate(() -> {
-                                resolver.invoke(ALIAS_DEFORMER_CREATOR_RUN, creator);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.autoFaceDeformerCreatorRun().invoke(creator));
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .verifyApplied(() -> verifyDeformersCreated(resolver, model, beforeDeformerGuids))
@@ -229,8 +232,11 @@ public final class NativeAutoFaceBridge {
                             "Eyeball slots are supported for deformer creation only, not facial motion generation: "
                                     + slot);
                 }
-                final Object nativeSlot = resolver.invokeStatic(ALIAS_MOTION_SLOT_VALUE_OF, slot.name());
-                if (nativeSlot == null || !resolver.isInstance(ALIAS_MOTION_SLOT_CLASS, nativeSlot)) {
+                final Object nativeSlot = NativeExtensionBridgeSupport.withHandles(
+                        resolver, h -> h.autoFaceMotionSlotValueOf().invokeStatic(slot.name()));
+                if (nativeSlot == null
+                        || !NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.autoFaceMotionSlotClass().isInstance(nativeSlot))) {
                     throw new IllegalStateException("Native AutoFace motion slot is unavailable: " + slot);
                 }
                 final WarpDeformerTarget target = resolveWarpDeformerTarget(resolver, model, entry.getValue());
@@ -239,14 +245,17 @@ public final class NativeAutoFaceBridge {
                 Array.set(slotArray, index++, nativeSlot);
             }
 
-            final Object motionContext =
-                    resolver.construct(ALIAS_MOTION_CONTEXT_CREATE, model, nativeDeformerGuids, xParam, yParam);
-            final Object generator = resolver.construct(
-                    ALIAS_MOTION_GENERATOR_CREATE,
-                    model,
-                    context.editMode(),
-                    motionContext,
-                    Boolean.valueOf(request.generateFourCorners()));
+            final Object motionContext = NativeExtensionBridgeSupport.withHandles(
+                    resolver,
+                    h -> h.autoFaceMotionContextCreate().construct(model, nativeDeformerGuids, xParam, yParam));
+            final Object generator = NativeExtensionBridgeSupport.withHandles(
+                    resolver,
+                    h -> h.autoFaceMotionGeneratorCreate()
+                            .construct(
+                                    model,
+                                    context.editMode(),
+                                    motionContext,
+                                    Boolean.valueOf(request.generateFourCorners())));
             final String subjectId =
                     identity + ":auto-face:motion:" + request.xParameterId().value() + ":"
                             + request.yParameterId().value();
@@ -257,7 +266,9 @@ public final class NativeAutoFaceBridge {
                             .subject(subjectId)
                             .refusalLabel(MOTION_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                resolver.invoke(ALIAS_MOTION_GENERATOR_APPLY, generator, slotArray, edit);
+                                NativeExtensionBridgeSupport.withHandles(
+                                        resolver,
+                                        h -> h.autoFaceMotionGeneratorApply().invoke(generator, slotArray, edit));
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .mutate(() -> {})
@@ -291,14 +302,19 @@ public final class NativeAutoFaceBridge {
 
     private static Object resolvePartSource(
             final VerifiedMemberResolver resolver, final Object modelSource, final PartId partId) {
-        final Object rawParts = resolver.invoke(ALIAS_MODEL_SOURCE_PARTS, modelSource);
+        final Object rawParts = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelSourceParts().invoke(modelSource));
         if (!(rawParts instanceof List<?> parts)) {
             throw new IllegalStateException("Editor model part list is unavailable.");
         }
         for (final Object part : parts) {
-            if (part == null || !resolver.isInstance(ALIAS_PART_SOURCE_CLASS, part)) continue;
-            final String id =
-                    NativeExtensionBridgeSupport.idValue(resolver, resolver.invoke(ALIAS_PART_SOURCE_ID, part));
+            if (part == null
+                    || !NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.partSourceClass().isInstance(part))) continue;
+            final String id = NativeExtensionBridgeSupport.idValue(
+                    resolver,
+                    NativeExtensionBridgeSupport.withHandles(
+                            resolver, h -> h.partSourceId().invoke(part)));
             if (partId.value().equals(id)) {
                 return part;
             }
@@ -307,16 +323,19 @@ public final class NativeAutoFaceBridge {
     }
 
     private static Set<Object> collectDeformerGuids(final VerifiedMemberResolver resolver, final Object model) {
-        final Object rawDeformers = resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_ALL_DEFORMERS, model);
+        final Object rawDeformers = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.modelSourceAllDeformers().invoke(model));
         if (!(rawDeformers instanceof List<?> deformers)) {
             throw new IllegalStateException("Editor model deformer list is unavailable.");
         }
         final Set<Object> guids = new LinkedHashSet<>();
         for (final Object deformer : deformers) {
             if (deformer == null) continue;
-            final Object source = resolver.invoke(NativeExtensionBridgeSelectors.ALIAS_DEFORMER_SOURCE, deformer);
+            final Object source = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.deformerSource().invoke(deformer));
             if (source == null) continue;
-            final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, source);
+            final Object guid = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.deformerSourceGuid().invoke(source));
             if (guid != null) {
                 guids.add(guid);
             }
@@ -347,11 +366,13 @@ public final class NativeAutoFaceBridge {
             return false;
         }
         for (final Object warpSource : assignedWarpSources) {
-            final Object grid = resolver.invoke(ALIAS_KEYFORM_GRID, warpSource);
+            final Object grid = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.parameterControllableKeyformGrid().invoke(warpSource));
             if (grid == null) {
                 return false;
             }
-            final Object rawBindings = resolver.invoke(ALIAS_KEYFORM_GRID_BINDINGS, grid);
+            final Object rawBindings = NativeExtensionBridgeSupport.withHandles(
+                    resolver, h -> h.keyformGridBindings().invoke(grid));
             if (!(rawBindings instanceof List<?> bindings) || bindings.isEmpty()) {
                 return false;
             }
@@ -360,7 +381,9 @@ public final class NativeAutoFaceBridge {
             for (final Object binding : bindings) {
                 if (binding == null) continue;
                 final String boundId = NativeExtensionBridgeSupport.idValue(
-                        resolver, resolver.invoke(ALIAS_KEYFORM_BINDING_PARAM_ID, binding));
+                        resolver,
+                        NativeExtensionBridgeSupport.withHandles(
+                                resolver, h -> h.keyformBindingParameterId().invoke(binding)));
                 if (xParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
                     hasX = true;
                 }
@@ -376,7 +399,8 @@ public final class NativeAutoFaceBridge {
     }
 
     private static boolean hasNonEmptyKeys(final VerifiedMemberResolver resolver, final Object binding) {
-        final Object rawKeys = resolver.invoke(ALIAS_KEYFORM_BINDING_KEYS, binding);
+        final Object rawKeys = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.keyformBindingKeys().invoke(binding));
         if (rawKeys instanceof List<?> list) {
             return !list.isEmpty();
         }
@@ -402,7 +426,8 @@ public final class NativeAutoFaceBridge {
                 "Auto Facial Motion requires a warp deformer, but '"
                         + deformerId.value()
                         + "' is not a warp deformer.");
-        final Object guid = resolver.invoke(ALIAS_DEFORMER_SOURCE_GUID, warp.source());
+        final Object guid = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.deformerSourceGuid().invoke(warp.source()));
         if (guid == null) {
             throw new IllegalStateException("Editor deformer GUID is unavailable for: " + deformerId.value());
         }
