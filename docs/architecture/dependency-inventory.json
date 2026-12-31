@@ -44,6 +44,7 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":plugins:shared:digest-utils",
         ":plugins:shared:io-utils",
         ":plugins:shared:settings-binding"
       ],
@@ -97,7 +98,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -297,6 +298,7 @@
       ],
       "pluginShared": [
         ":plugins:shared:declarative-mesh",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:io-utils",
         ":plugins:shared:psd",
         ":plugins:shared:settings-binding"
@@ -338,7 +340,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -353,7 +355,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -419,7 +421,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -434,7 +436,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -548,7 +550,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -579,7 +581,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -640,6 +642,11 @@
       ],
       "testImplementation": [
         ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:digest-utils": {
+      "testImplementation": [
         ":testing:test-support"
       ]
     },

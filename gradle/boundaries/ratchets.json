@@ -367,7 +367,7 @@
     "maxFileLines": 1000,
     "lineCountGuidance": "extract pure Gradle logic into buildSrc helpers instead of growing monolithic build scripts",
     "legacyFileLimits": {
-      "module-boundaries.gradle.kts": 1673
+      "module-boundaries.gradle.kts": 1669
     }
   } ],
   "runtimeTopPackages": {
@@ -751,6 +751,7 @@
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,
+    ":plugins:shared:digest-utils": 1000,
     ":plugins:shared:io-utils": 1000,
     ":plugins:shared:psd": 1000,
     ":plugins:shared:settings-binding": 1000
