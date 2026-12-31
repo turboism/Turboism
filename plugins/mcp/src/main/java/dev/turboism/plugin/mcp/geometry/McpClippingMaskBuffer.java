@@ -377,6 +377,314 @@ final class McpClippingMaskBuffer {
     }
 
     /**
+     * Minimum valid triangle count before building a per-call 2D uniform spatial grid for a mask
+     * mesh; smaller masks stay on the direct linear scan.
+     */
+    static final int SPATIAL_GRID_MIN_TRIANGLES = 32;
+
+    private static final int SPATIAL_GRID_MIN_DIM = 4;
+    private static final int SPATIAL_GRID_MAX_DIM = 64;
+    private static final long SPATIAL_GRID_MAX_ENTRIES_CAP = 65_536L;
+    private static final long SPATIAL_GRID_MIN_ENTRIES_CAP = 4096L;
+    private static final long SPATIAL_GRID_MAX_AVG_CELLS_PER_TRI = 16L;
+
+    /**
+     * Per-call lazy cache of on-demand 2D uniform spatial grids for high-triangle mask meshes.
+     *
+     * <p>Strictly scoped to a single {@code pickRects()} or {@code pickPoints()} invocation and
+     * discarded when the call returns.</p>
+     */
+    static final class MaskSpatialIndex {
+        private Map<String, MaskSpatialGrid> grids;
+
+        MaskSpatialGrid getOrBuild(final McpRasterPickTypes.PickMesh mesh) {
+            if (mesh == null) {
+                return MaskSpatialGrid.NONE;
+            }
+            final int[] indices = mesh.indices();
+            if (indices == null || indices.length / 3 < SPATIAL_GRID_MIN_TRIANGLES) {
+                return MaskSpatialGrid.NONE;
+            }
+            if (grids == null) {
+                grids = new java.util.HashMap<>();
+            }
+            final String id = mesh.id();
+            MaskSpatialGrid grid = grids.get(id);
+            if (grid == null) {
+                grid = MaskSpatialGrid.build(mesh);
+                grids.put(id, grid);
+            }
+            return grid;
+        }
+
+        boolean hasGrid(final String maskId) {
+            if (grids == null) {
+                return false;
+            }
+            final MaskSpatialGrid grid = grids.get(maskId);
+            return grid != null && grid != MaskSpatialGrid.NONE;
+        }
+
+        int candidateCount(final String maskId, final double mx, final double my) {
+            if (grids == null) {
+                return -1;
+            }
+            final MaskSpatialGrid grid = grids.get(maskId);
+            if (grid == null || grid == MaskSpatialGrid.NONE) {
+                return -1;
+            }
+            return grid.candidateCount(mx, my);
+        }
+    }
+
+    /**
+     * Flat CSR (Compressed Sparse Row) 2D uniform grid mapping model-space cells to candidate
+     * triangle start offsets in {@code PickMesh.indices()}.
+     */
+    private static final class MaskSpatialGrid {
+        static final MaskSpatialGrid NONE = new MaskSpatialGrid(0.0, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0, null, null);
+
+        final double minX;
+        final double minY;
+        final double maxX;
+        final double maxY;
+        final int cols;
+        final int rows;
+        final double invCellW;
+        final double invCellH;
+        final int[] cellOffsets;
+        final int[] triangleStarts;
+
+        private MaskSpatialGrid(
+                final double minX,
+                final double minY,
+                final double maxX,
+                final double maxY,
+                final int cols,
+                final int rows,
+                final double invCellW,
+                final double invCellH,
+                final int[] cellOffsets,
+                final int[] triangleStarts) {
+            this.minX = minX;
+            this.minY = minY;
+            this.maxX = maxX;
+            this.maxY = maxY;
+            this.cols = cols;
+            this.rows = rows;
+            this.invCellW = invCellW;
+            this.invCellH = invCellH;
+            this.cellOffsets = cellOffsets;
+            this.triangleStarts = triangleStarts;
+        }
+
+        int candidateCount(final double mx, final double my) {
+            if (mx < minX || mx > maxX || my < minY || my > maxY) {
+                return 0;
+            }
+            final int cx = clampInt((int) Math.floor((mx - minX) * invCellW), 0, cols - 1);
+            final int cy = clampInt((int) Math.floor((my - minY) * invCellH), 0, rows - 1);
+            final int cellIdx = cy * cols + cx;
+            return cellOffsets[cellIdx + 1] - cellOffsets[cellIdx];
+        }
+
+        static MaskSpatialGrid build(final McpRasterPickTypes.PickMesh mesh) {
+            final float[] pos = mesh.positions();
+            final int[] indices = mesh.indices();
+            final int vertexCount = pos.length / 2;
+            if (vertexCount < 3 || indices.length < 3) {
+                return NONE;
+            }
+
+            // Pass 0: compute union of raw and expanded triangle AABBs and count valid triangles.
+            double rawMinX = Double.POSITIVE_INFINITY;
+            double rawMinY = Double.POSITIVE_INFINITY;
+            double rawMaxX = Double.NEGATIVE_INFINITY;
+            double rawMaxY = Double.NEGATIVE_INFINITY;
+            double gridMinX = Double.POSITIVE_INFINITY;
+            double gridMinY = Double.POSITIVE_INFINITY;
+            double gridMaxX = Double.NEGATIVE_INFINITY;
+            double gridMaxY = Double.NEGATIVE_INFINITY;
+            int validTriangles = 0;
+            for (int t = 0; t + 2 < indices.length; t += 3) {
+                final int i0 = indices[t];
+                final int i1 = indices[t + 1];
+                final int i2 = indices[t + 2];
+                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                    continue;
+                }
+                final double x0 = pos[i0 * 2];
+                final double y0 = pos[i0 * 2 + 1];
+                final double x1 = pos[i1 * 2];
+                final double y1 = pos[i1 * 2 + 1];
+                final double x2 = pos[i2 * 2];
+                final double y2 = pos[i2 * 2 + 1];
+                if (!Double.isFinite(x0)
+                        || !Double.isFinite(y0)
+                        || !Double.isFinite(x1)
+                        || !Double.isFinite(y1)
+                        || !Double.isFinite(x2)
+                        || !Double.isFinite(y2)) {
+                    continue;
+                }
+                final double triMinX = Math.min(x0, Math.min(x1, x2));
+                final double triMaxX = Math.max(x0, Math.max(x1, x2));
+                final double triMinY = Math.min(y0, Math.min(y1, y2));
+                final double triMaxY = Math.max(y0, Math.max(y1, y2));
+                rawMinX = Math.min(rawMinX, triMinX);
+                rawMaxX = Math.max(rawMaxX, triMaxX);
+                rawMinY = Math.min(rawMinY, triMinY);
+                rawMaxY = Math.max(rawMaxY, triMaxY);
+                final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+                final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+                gridMinX = Math.min(gridMinX, triMinX - marginX);
+                gridMaxX = Math.max(gridMaxX, triMaxX + marginX);
+                gridMinY = Math.min(gridMinY, triMinY - marginY);
+                gridMaxY = Math.max(gridMaxY, triMaxY + marginY);
+                validTriangles++;
+            }
+            if (validTriangles < SPATIAL_GRID_MIN_TRIANGLES) {
+                return NONE;
+            }
+            final double rawExtentX = rawMaxX - rawMinX;
+            final double rawExtentY = rawMaxY - rawMinY;
+            final double extentX = gridMaxX - gridMinX;
+            final double extentY = gridMaxY - gridMinY;
+            if (!Double.isFinite(rawExtentX)
+                    || !Double.isFinite(rawExtentY)
+                    || rawExtentX <= MIN_AREA_EPSILON
+                    || rawExtentY <= MIN_AREA_EPSILON
+                    || !Double.isFinite(extentX)
+                    || !Double.isFinite(extentY)
+                    || extentX <= MIN_AREA_EPSILON
+                    || extentY <= MIN_AREA_EPSILON) {
+                return NONE;
+            }
+
+            final double aspect = extentX / extentY;
+            final int cols = clampInt(
+                    (int) Math.round(Math.sqrt(validTriangles * aspect)), SPATIAL_GRID_MIN_DIM, SPATIAL_GRID_MAX_DIM);
+            final int rows = clampInt(
+                    (int) Math.round(Math.sqrt(validTriangles / aspect)), SPATIAL_GRID_MIN_DIM, SPATIAL_GRID_MAX_DIM);
+            final double invCellW = cols / extentX;
+            final double invCellH = rows / extentY;
+            final int cellCount = cols * rows;
+            final long maxEntries = Math.min(
+                    SPATIAL_GRID_MAX_ENTRIES_CAP,
+                    Math.max(SPATIAL_GRID_MIN_ENTRIES_CAP, validTriangles * SPATIAL_GRID_MAX_AVG_CELLS_PER_TRI));
+
+            // Pass 1: count candidate triangles per cell with memory-bloat guard.
+            final int[] cellCounts = new int[cellCount];
+            long totalEntries = 0L;
+            for (int t = 0; t + 2 < indices.length; t += 3) {
+                final int i0 = indices[t];
+                final int i1 = indices[t + 1];
+                final int i2 = indices[t + 2];
+                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                    continue;
+                }
+                final double x0 = pos[i0 * 2];
+                final double y0 = pos[i0 * 2 + 1];
+                final double x1 = pos[i1 * 2];
+                final double y1 = pos[i1 * 2 + 1];
+                final double x2 = pos[i2 * 2];
+                final double y2 = pos[i2 * 2 + 1];
+                if (!Double.isFinite(x0)
+                        || !Double.isFinite(y0)
+                        || !Double.isFinite(x1)
+                        || !Double.isFinite(y1)
+                        || !Double.isFinite(x2)
+                        || !Double.isFinite(y2)) {
+                    continue;
+                }
+                final double triMinX = Math.min(x0, Math.min(x1, x2));
+                final double triMaxX = Math.max(x0, Math.max(x1, x2));
+                final double triMinY = Math.min(y0, Math.min(y1, y2));
+                final double triMaxY = Math.max(y0, Math.max(y1, y2));
+                final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+                final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+                final int cMinX = clampInt((int) Math.floor((triMinX - marginX - gridMinX) * invCellW), 0, cols - 1);
+                final int cMaxX = clampInt((int) Math.floor((triMaxX + marginX - gridMinX) * invCellW), 0, cols - 1);
+                final int cMinY = clampInt((int) Math.floor((triMinY - marginY - gridMinY) * invCellH), 0, rows - 1);
+                final int cMaxY = clampInt((int) Math.floor((triMaxY + marginY - gridMinY) * invCellH), 0, rows - 1);
+                totalEntries += (long) (cMaxX - cMinX + 1) * (long) (cMaxY - cMinY + 1);
+                if (totalEntries > maxEntries) {
+                    return NONE;
+                }
+                for (int cy = cMinY; cy <= cMaxY; cy++) {
+                    final int rowOffset = cy * cols;
+                    for (int cx = cMinX; cx <= cMaxX; cx++) {
+                        cellCounts[rowOffset + cx]++;
+                    }
+                }
+            }
+
+            // Build CSR prefix sums and reuse cellCounts as write cursors.
+            final int[] cellOffsets = new int[cellCount + 1];
+            int running = 0;
+            for (int i = 0; i < cellCount; i++) {
+                cellOffsets[i] = running;
+                running += cellCounts[i];
+                cellCounts[i] = cellOffsets[i];
+            }
+            cellOffsets[cellCount] = running;
+
+            // Pass 2: populate flat CSR triangle start indices in ascending triangle order.
+            final int[] triangleStarts = new int[running];
+            for (int t = 0; t + 2 < indices.length; t += 3) {
+                final int i0 = indices[t];
+                final int i1 = indices[t + 1];
+                final int i2 = indices[t + 2];
+                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                    continue;
+                }
+                final double x0 = pos[i0 * 2];
+                final double y0 = pos[i0 * 2 + 1];
+                final double x1 = pos[i1 * 2];
+                final double y1 = pos[i1 * 2 + 1];
+                final double x2 = pos[i2 * 2];
+                final double y2 = pos[i2 * 2 + 1];
+                if (!Double.isFinite(x0)
+                        || !Double.isFinite(y0)
+                        || !Double.isFinite(x1)
+                        || !Double.isFinite(y1)
+                        || !Double.isFinite(x2)
+                        || !Double.isFinite(y2)) {
+                    continue;
+                }
+                final double triMinX = Math.min(x0, Math.min(x1, x2));
+                final double triMaxX = Math.max(x0, Math.max(x1, x2));
+                final double triMinY = Math.min(y0, Math.min(y1, y2));
+                final double triMaxY = Math.max(y0, Math.max(y1, y2));
+                final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+                final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+                final int cMinX = clampInt((int) Math.floor((triMinX - marginX - gridMinX) * invCellW), 0, cols - 1);
+                final int cMaxX = clampInt((int) Math.floor((triMaxX + marginX - gridMinX) * invCellW), 0, cols - 1);
+                final int cMinY = clampInt((int) Math.floor((triMinY - marginY - gridMinY) * invCellH), 0, rows - 1);
+                final int cMaxY = clampInt((int) Math.floor((triMaxY + marginY - gridMinY) * invCellH), 0, rows - 1);
+                for (int cy = cMinY; cy <= cMaxY; cy++) {
+                    final int rowOffset = cy * cols;
+                    for (int cx = cMinX; cx <= cMaxX; cx++) {
+                        triangleStarts[cellCounts[rowOffset + cx]++] = t;
+                    }
+                }
+            }
+
+            return new MaskSpatialGrid(
+                    gridMinX,
+                    gridMinY,
+                    gridMaxX,
+                    gridMaxY,
+                    cols,
+                    rows,
+                    invCellW,
+                    invCellH,
+                    cellOffsets,
+                    triangleStarts);
+        }
+    }
+
+    /**
      * Evaluates clipping-mask coverage in {@code [0, 1]} at one model-space point {@code (mx, my)}
      * for CPU hit-picking, applying Porter-Duff union across {@code maskIds} and optional inversion.
      *
@@ -393,10 +701,35 @@ final class McpClippingMaskBuffer {
             final List<String> maskIds,
             final boolean invertedMask,
             final Map<String, McpRasterPickTypes.PickMesh> meshesById) {
+        return evaluateModelPointCoverage(mx, my, maskIds, invertedMask, meshesById, null, null);
+    }
+
+    /**
+     * Evaluates clipping-mask coverage in {@code [0, 1]} at one model-space point {@code (mx, my)}
+     * using an optional per-call {@link MaskSpatialIndex} and caller-provided {@code texCoord}
+     * scratch buffer.
+     *
+     * @param mx the model-space x of the query point
+     * @param my the model-space y of the query point
+     * @param maskIds the mask ArtMesh ids to union
+     * @param invertedMask whether the clipped mesh inverts the combined mask
+     * @param meshesById the candidate mask meshes by ArtMesh id
+     * @param spatialIndex optional per-call spatial index cache, or {@code null} for linear scan
+     * @param texCoord optional reusable length-2 UV scratch array, or {@code null}
+     * @return the coverage the clipped mesh keeps at {@code (mx, my)}
+     */
+    static double evaluateModelPointCoverage(
+            final double mx,
+            final double my,
+            final List<String> maskIds,
+            final boolean invertedMask,
+            final Map<String, McpRasterPickTypes.PickMesh> meshesById,
+            final MaskSpatialIndex spatialIndex,
+            final double[] texCoord) {
         if (maskIds == null || maskIds.isEmpty()) {
             return 1.0;
         }
-        final double coverage = evaluateModelPointRawCoverage(mx, my, maskIds, meshesById);
+        final double coverage = evaluateModelPointRawCoverage(mx, my, maskIds, meshesById, spatialIndex, texCoord);
         return invertedMask ? invertCoverage(coverage) : coverage;
     }
 
@@ -416,11 +749,34 @@ final class McpClippingMaskBuffer {
             final double my,
             final List<String> maskIds,
             final Map<String, McpRasterPickTypes.PickMesh> meshesById) {
+        return evaluateModelPointRawCoverage(mx, my, maskIds, meshesById, null, null);
+    }
+
+    /**
+     * Evaluates the un-inverted Porter-Duff union coverage in {@code [0, 1]} of {@code maskIds} at
+     * one model-space point using an optional per-call {@link MaskSpatialIndex} and caller-provided
+     * {@code texCoord} scratch buffer.
+     *
+     * @param mx the model-space x of the query point
+     * @param my the model-space y of the query point
+     * @param maskIds the mask ArtMesh ids to union
+     * @param meshesById the candidate mask meshes by ArtMesh id
+     * @param spatialIndex optional per-call spatial index cache, or {@code null} for linear scan
+     * @param texCoord optional reusable length-2 UV scratch array, or {@code null}
+     * @return the union coverage before inversion, {@code 0.0} for an empty mask list
+     */
+    static double evaluateModelPointRawCoverage(
+            final double mx,
+            final double my,
+            final List<String> maskIds,
+            final Map<String, McpRasterPickTypes.PickMesh> meshesById,
+            final MaskSpatialIndex spatialIndex,
+            final double[] texCoord) {
         if (maskIds == null || maskIds.isEmpty()) {
             return 0.0;
         }
         double coverage = 0.0;
-        final double[] texCoord = new double[2];
+        final double[] uvBuf = texCoord != null ? texCoord : new double[2];
         for (String maskId : maskIds) {
             final McpRasterPickTypes.PickMesh maskMesh = meshesById.get(maskId);
             if (maskMesh == null) {
@@ -432,7 +788,7 @@ final class McpClippingMaskBuffer {
                 continue;
             }
             maskGeometryWalkCount++;
-            final double a = sampleMeshAlphaAtModelPoint(mx, my, maskMesh, texCoord);
+            final double a = sampleMeshAlphaAtModelPoint(mx, my, maskMesh, spatialIndex, uvBuf);
             if (a > 0.0) {
                 coverage = coverage + a * (1.0 - coverage);
                 if (coverage >= 1.0 - 1.0e-6) {
@@ -495,7 +851,11 @@ final class McpClippingMaskBuffer {
     }
 
     private static double sampleMeshAlphaAtModelPoint(
-            final double mx, final double my, final McpRasterPickTypes.PickMesh mesh, final double[] texCoord) {
+            final double mx,
+            final double my,
+            final McpRasterPickTypes.PickMesh mesh,
+            final MaskSpatialIndex spatialIndex,
+            final double[] texCoord) {
         final float[] pos = mesh.positions();
         final float[] uvs = mesh.uvs();
         final int[] indices = mesh.indices();
@@ -505,59 +865,35 @@ final class McpClippingMaskBuffer {
             return 0.0;
         }
         final TexturePixels pixels = mesh.pixels();
+        if (spatialIndex != null) {
+            final MaskSpatialGrid grid = spatialIndex.getOrBuild(mesh);
+            if (grid != MaskSpatialGrid.NONE) {
+                if (mx < grid.minX || mx > grid.maxX || my < grid.minY || my > grid.maxY) {
+                    return 0.0;
+                }
+                final int cx = clampInt((int) Math.floor((mx - grid.minX) * grid.invCellW), 0, grid.cols - 1);
+                final int cy = clampInt((int) Math.floor((my - grid.minY) * grid.invCellH), 0, grid.rows - 1);
+                final int cellIdx = cy * grid.cols + cx;
+                final int start = grid.cellOffsets[cellIdx];
+                final int end = grid.cellOffsets[cellIdx + 1];
+                double maxAlpha = 0.0;
+                for (int k = start; k < end; k++) {
+                    final double a = sampleTriangleAlphaAtModelPoint(
+                            mx, my, pos, uvs, indices, vertexCount, uvCount, pixels, grid.triangleStarts[k], texCoord);
+                    if (a > maxAlpha) {
+                        maxAlpha = a;
+                        if (maxAlpha >= 1.0 - 1.0e-6) {
+                            return 1.0;
+                        }
+                    }
+                }
+                return maxAlpha;
+            }
+        }
         double maxAlpha = 0.0;
         for (int t = 0; t + 2 < indices.length; t += 3) {
-            final int i0 = indices[t];
-            final int i1 = indices[t + 1];
-            final int i2 = indices[t + 2];
-            if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
-                continue;
-            }
-            final double x0 = pos[i0 * 2];
-            final double y0 = pos[i0 * 2 + 1];
-            final double x1 = pos[i1 * 2];
-            final double y1 = pos[i1 * 2 + 1];
-            final double x2 = pos[i2 * 2];
-            final double y2 = pos[i2 * 2 + 1];
-            // Triangle-level rejection before any edge-function area math, using the same margins
-            // the pick search uses for its own triangle bounds.
-            final double triMinX = Math.min(x0, Math.min(x1, x2));
-            final double triMaxX = Math.max(x0, Math.max(x1, x2));
-            final double triMinY = Math.min(y0, Math.min(y1, y2));
-            final double triMaxY = Math.max(y0, Math.max(y1, y2));
-            final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
-            final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
-            if (mx < triMinX - marginX || mx > triMaxX + marginX || my < triMinY - marginY || my > triMaxY + marginY) {
-                continue;
-            }
-            triangleAreaTestCount++;
-            final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
-            if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
-                continue;
-            }
-            final double invArea = 1.0 / area;
-            final double w0 = edgeFunction(x1, y1, x2, y2, mx, my) * invArea;
-            if (w0 < -MIN_AREA_EPSILON) {
-                continue;
-            }
-            final double w1 = edgeFunction(x2, y2, x0, y0, mx, my) * invArea;
-            if (w1 < -MIN_AREA_EPSILON) {
-                continue;
-            }
-            final double w2 = 1.0 - w0 - w1;
-            if (w2 < -MIN_AREA_EPSILON) {
-                continue;
-            }
-            final double a;
-            if (pixels != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
-                final double u = w0 * uvs[i0 * 2] + w1 * uvs[i1 * 2] + w2 * uvs[i2 * 2];
-                final double v = w0 * uvs[i0 * 2 + 1] + w1 * uvs[i1 * 2 + 1] + w2 * uvs[i2 * 2 + 1];
-                pixels.uvToPixel(u, v, texCoord);
-                final int sampled = McpMeshRasterizer.sampleBilinear(pixels, texCoord[0], texCoord[1]);
-                a = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
-            } else {
-                a = 1.0;
-            }
+            final double a = sampleTriangleAlphaAtModelPoint(
+                    mx, my, pos, uvs, indices, vertexCount, uvCount, pixels, t, texCoord);
             if (a > maxAlpha) {
                 maxAlpha = a;
                 if (maxAlpha >= 1.0 - 1.0e-6) {
@@ -566,6 +902,68 @@ final class McpClippingMaskBuffer {
             }
         }
         return maxAlpha;
+    }
+
+    private static double sampleTriangleAlphaAtModelPoint(
+            final double mx,
+            final double my,
+            final float[] pos,
+            final float[] uvs,
+            final int[] indices,
+            final int vertexCount,
+            final int uvCount,
+            final TexturePixels pixels,
+            final int t,
+            final double[] texCoord) {
+        final int i0 = indices[t];
+        final int i1 = indices[t + 1];
+        final int i2 = indices[t + 2];
+        if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+            return 0.0;
+        }
+        final double x0 = pos[i0 * 2];
+        final double y0 = pos[i0 * 2 + 1];
+        final double x1 = pos[i1 * 2];
+        final double y1 = pos[i1 * 2 + 1];
+        final double x2 = pos[i2 * 2];
+        final double y2 = pos[i2 * 2 + 1];
+        // Triangle-level rejection before any edge-function area math, using the same margins
+        // the pick search uses for its own triangle bounds.
+        final double triMinX = Math.min(x0, Math.min(x1, x2));
+        final double triMaxX = Math.max(x0, Math.max(x1, x2));
+        final double triMinY = Math.min(y0, Math.min(y1, y2));
+        final double triMaxY = Math.max(y0, Math.max(y1, y2));
+        final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+        final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+        if (mx < triMinX - marginX || mx > triMaxX + marginX || my < triMinY - marginY || my > triMaxY + marginY) {
+            return 0.0;
+        }
+        triangleAreaTestCount++;
+        final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
+        if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+            return 0.0;
+        }
+        final double invArea = 1.0 / area;
+        final double w0 = edgeFunction(x1, y1, x2, y2, mx, my) * invArea;
+        if (w0 < -MIN_AREA_EPSILON) {
+            return 0.0;
+        }
+        final double w1 = edgeFunction(x2, y2, x0, y0, mx, my) * invArea;
+        if (w1 < -MIN_AREA_EPSILON) {
+            return 0.0;
+        }
+        final double w2 = 1.0 - w0 - w1;
+        if (w2 < -MIN_AREA_EPSILON) {
+            return 0.0;
+        }
+        if (pixels != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+            final double u = w0 * uvs[i0 * 2] + w1 * uvs[i1 * 2] + w2 * uvs[i2 * 2];
+            final double v = w0 * uvs[i0 * 2 + 1] + w1 * uvs[i1 * 2 + 1] + w2 * uvs[i2 * 2 + 1];
+            pixels.uvToPixel(u, v, texCoord);
+            final int sampled = McpMeshRasterizer.sampleBilinear(pixels, texCoord[0], texCoord[1]);
+            return ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+        }
+        return 1.0;
     }
 
     private static double edgeFunction(
