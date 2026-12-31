@@ -88,4 +88,43 @@ public final class PreviewSurfaceRegistryTestSupport {
             return new Object();
         }
     }
+
+    /**
+     * Opens a real {@link PreviewFramebufferCapture} session for cross-package tests.
+     *
+     * @param panel host preview panel stub
+     * @return closeable capture handle
+     * @throws Exception if binding or reader construction fails
+     */
+    public static CaptureHandle openCapture(final Object panel) throws Exception {
+        final PreviewFramebufferCapture capture = PreviewFramebufferCapture.open(panel);
+        return new CaptureHandle(capture);
+    }
+
+    /** @return cold-init count of {@link PreviewFramebufferCapture} JOGL bindings */
+    public static long framebufferCaptureBindingInitCount() {
+        return PreviewFramebufferCapture.bindingInitCount();
+    }
+
+    /** Test-only wrapper around package-private {@link PreviewFramebufferCapture}. */
+    public static final class CaptureHandle implements AutoCloseable {
+        private final PreviewFramebufferCapture delegate;
+
+        private CaptureHandle(final PreviewFramebufferCapture delegate) {
+            this.delegate = delegate;
+        }
+
+        public java.awt.image.BufferedImage capture() throws Exception {
+            return delegate.capture();
+        }
+
+        public dev.turboism.sdk.cubism.preview.PreviewRawFrame captureRaw() throws Exception {
+            return delegate.captureRaw();
+        }
+
+        @Override
+        public void close() throws Exception {
+            delegate.close();
+        }
+    }
 }
