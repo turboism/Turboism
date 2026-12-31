@@ -202,7 +202,7 @@ public interface CubismReadCapabilityService {
         }
 
         /**
-         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-project read.
+         * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-project read.
          */
         @Deprecated(since = "0.42.0")
         @Override
@@ -211,7 +211,7 @@ public interface CubismReadCapabilityService {
         }
 
         /**
-         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-document read.
+         * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-document read.
          */
         @Deprecated(since = "0.42.0")
         @Override
@@ -220,7 +220,7 @@ public interface CubismReadCapabilityService {
         }
 
         /**
-         * @deprecated use {@link PluginContext#cubism()} and its {@link CubismFacade} active-model read.
+         * @deprecated use {@link dev.turboism.sdk.plugin.PluginContext#cubism() PluginContext.cubism()} and its {@link CubismFacade} active-model read.
          */
         @Deprecated(since = "0.42.0")
         @Override
