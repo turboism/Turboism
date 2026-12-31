@@ -44,10 +44,12 @@ from .extract import (
 
 
 def version_key(version: str) -> tuple[int, ...]:
+    """Return a sortable numeric tuple key for a Cubism Editor version string."""
     return cubism_version_key(version)
 
 
 def sort_versions(versions) -> list[str]:
+    """Return Cubism Editor versions sorted in ascending semantic version order."""
     return sorted(versions, key=version_key)
 
 
@@ -90,6 +92,7 @@ def exact_ranges(versions) -> str:
 
 
 def localized(key: str, locale: str, fallback: str) -> str:
+    """Look up a localized label for a feature or capability group with English fallback."""
     labels = (
         FEATURE_LABELS.get(key) or FEATURE_LABELS.get(key.rstrip("()")) or GROUP_LABELS.get(key)
     )
@@ -126,6 +129,7 @@ def resolve_declared_capability(declared: str, cap_index: dict[str, dict]) -> di
 
 
 def capability_group(cap_id: str) -> str:
+    """Assign a capability identifier to its display group using prefix rules."""
     for prefix, group in CAPABILITY_GROUP_RULES:
         if cap_id.startswith(prefix):
             return group
@@ -307,6 +311,7 @@ def _has_non_overridden_call(
 
 
 def build_matrix(root: Path) -> dict:
+    """Build the complete Cubism Editor compatibility matrix model for all plugins and capabilities."""
     reviewed = load_reviewed_versions(root)
     reviewed_set = set(reviewed)
     caps = load_capabilities(root)

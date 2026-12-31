@@ -184,19 +184,19 @@ from turboism_dev.java_source import (  # noqa: E402, F401
 # `--tighten-ratchet` can update it in place.
 PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "<root>": 0,
-    "artwork": 3,
-    "compat_matrix": 15,
+    "artwork": 0,
+    "compat_matrix": 0,
     "dev": 0,
-    "monitor": 13,
-    "packaging": 49,
-    "plugins": 22,
+    "monitor": 0,
+    "packaging": 0,
+    "plugins": 0,
     "preview": 0,
     "python_sdk_gen": 0,
     "python_sdk_template": 0,
     "release": 0,
-    "reviewed_releases": 32,
+    "reviewed_releases": 0,
     "sdk-api": 0,
-    "testing": 51,
+    "testing": 0,
     "turboism_dev": 0,
 }
 PYTHON_DOCSTRING_BACKLOG_MAXIMUM = sum(PYTHON_DOCSTRING_BACKLOG_BY_DIR.values())

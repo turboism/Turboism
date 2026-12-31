@@ -18,7 +18,10 @@ spec.loader.exec_module(runner)
 
 
 class NativePreparationTest(unittest.TestCase):
+    """Offline tests for native launcher staging, pin resolution, and seed copying."""
+
     def test_only_official_root_literals_are_rebased(self):
+        """Verify staging only rebases ``%~dp0`` without modifying the source BAT."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source, output = root / "source.bat", root / "staged.bat"
@@ -32,6 +35,7 @@ class NativePreparationTest(unittest.TestCase):
             self.assertEqual(expected, output.read_bytes())
 
     def test_managed_launcher_and_unrecognized_bat_are_rejected(self):
+        """Verify managed or unrecognized BAT files are rejected fail-closed."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for content in (
@@ -46,6 +50,7 @@ class NativePreparationTest(unittest.TestCase):
                 self.assertFalse(output.exists())
 
     def test_jvm_options_with_spaces_are_quoted_and_injection_is_rejected(self):
+        """Verify JVM options with spaces are quoted and quote/newline injection is rejected."""
         self.assertEqual(
             '"-Duser.home=C:\\a b" "-javaagent:C:\\c d.jar"',
             runner.java_options(["-Duser.home=C:\\a b", "-javaagent:C:\\c d.jar"]),
@@ -56,6 +61,7 @@ class NativePreparationTest(unittest.TestCase):
 
     @unittest.skipUnless(runner.os.name == "nt", "cmd.exe integration requires Windows")
     def test_cmd_executes_spaced_bat_and_fixture_argument(self):
+        """Verify ``official_command`` handles paths containing spaces under ``cmd.exe``."""
         with tempfile.TemporaryDirectory(prefix="texture cmd ") as temporary:
             root = Path(temporary)
             bat = root / "official copy.bat"
@@ -69,6 +75,7 @@ class NativePreparationTest(unittest.TestCase):
             self.assertIn(b"TEXTURE_CMD_PASS", completed.stdout)
 
     def test_factory_owner_comes_from_frozen_agent_pins_and_rejects_changed_host(self):
+        """Verify texture factory resolution reads frozen agent pins and rejects mismatched hosts."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             agent, host = root / "agent.jar", root / "host.jar"
@@ -96,6 +103,7 @@ class NativePreparationTest(unittest.TestCase):
                 runner.factory_contract("5304", missing, agent)
 
     def test_compact_pin_table_resolves_default_and_overrides(self):
+        """Verify compact pin tables resolve defaults and per-version overrides."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             agent, host = root / "agent.jar", root / "host.jar"
@@ -131,6 +139,7 @@ class NativePreparationTest(unittest.TestCase):
                 runner.factory_contract("5000", missing, agent)
 
     def test_readiness_uses_nested_runtime_log_directory(self):
+        """Verify ``runtime_ready`` detects startup lines inside nested log directories."""
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
             log = home / "logs/runtime/day/runtime.log"
@@ -140,12 +149,14 @@ class NativePreparationTest(unittest.TestCase):
             self.assertTrue(runner.runtime_ready(home))
 
     def test_crlf_java_properties(self):
+        """Verify ``properties`` parses CRLF-delimited Java properties files."""
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "result.properties"
             path.write_bytes(b"#comment\r\nstatus=PASS\r\ncount=432\r\n")
             self.assertEqual({"status": "PASS", "count": "432"}, runner.properties(path))
 
     def test_seed_copy_skips_stale_temporary_trees_and_projects(self):
+        """Verify ``copy_seed_state`` copies settings while skipping stale temp dirs and backups."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             seed, destination = root / "seed", root / "destination"
@@ -166,7 +177,10 @@ class NativePreparationTest(unittest.TestCase):
 
 
 class NativeSummaryTest(unittest.TestCase):
+    """Offline tests for native benchmark summary acceptance checks."""
+
     def test_failed_or_shadow_case_is_not_a_performance_sample(self):
+        """Verify profiled, failed, or shadow envelopes are rejected by ``case``."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             valid = {
