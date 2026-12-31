@@ -60,6 +60,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush;
+    private final dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService tempSnapshots;
     private final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles;
     private final AutoBackupAdapter autoBackup;
     private final java.util.function.Supplier<
@@ -93,6 +94,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         this.externalAppLink = builder.externalAppLink;
         this.shapeCopyPaste = builder.shapeCopyPaste;
         this.deformBrush = builder.deformBrush;
+        this.tempSnapshots = builder.tempSnapshots;
         this.editorFiles = builder.editorFiles;
         this.autoBackup = builder.autoBackup;
         this.history = builder.history;
@@ -136,6 +138,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .externalAppLink(checkedHostAccess.externalAppLink())
                 .shapeCopyPaste(checkedHostAccess.shapeCopyPaste())
                 .deformBrush(checkedHostAccess.deformBrush())
+                .tempSnapshots(checkedHostAccess.tempSnapshots())
                 .editorFiles(
                         userFiles instanceof dev.turboism.adapter.cubism.command.EditorFileCommandResolver resolver
                                 ? resolver
@@ -185,6 +188,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
         private dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush =
                 dev.turboism.sdk.cubism.deformbrush.DeformBrushService.unavailable();
+        private dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService tempSnapshots =
+                dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService.unavailable();
         private dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles =
                 dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable();
         private AutoBackupAdapter autoBackup;
@@ -335,6 +340,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
 
         Builder deformBrush(final dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush) {
             this.deformBrush = java.util.Objects.requireNonNull(deformBrush, "deformBrush");
+            return this;
+        }
+
+        Builder tempSnapshots(final dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService tempSnapshots) {
+            this.tempSnapshots = java.util.Objects.requireNonNull(tempSnapshots, "tempSnapshots");
             return this;
         }
 
@@ -502,6 +512,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .externalAppLink(externalAppLink)
                 .shapeCopyPaste(shapeCopyPaste)
                 .deformBrush(deformBrush)
+                .tempSnapshots(tempSnapshots)
                 .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.forSession(
                         animationParameterBookmarkLifecycleEvents))
                 .build();

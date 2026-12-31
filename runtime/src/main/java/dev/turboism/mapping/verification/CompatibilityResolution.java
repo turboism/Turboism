@@ -33,6 +33,9 @@ public final class CompatibilityResolution {
     /** Slice identifier for native deformation brush setting verification records. */
     public static final String DEFORM_BRUSH_SLICE = "deform-brush";
 
+    /** Slice identifier for modeling-view temporary snapshot verification records. */
+    public static final String TEMP_SNAPSHOT_SLICE = "temp-snapshot";
+
     /** Host admission mode decided from identity plus reviewed artifacts. */
     public enum Mode {
         /** The artifact is byte-identical to a reviewed Cubism build. */

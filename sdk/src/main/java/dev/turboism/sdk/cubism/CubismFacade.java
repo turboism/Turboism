@@ -182,6 +182,16 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native modeling-view temporary snapshot service ({@code 5.0.00+}).
+     *
+     * @return the modeling-view temporary snapshot service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService tempSnapshots() {
+        return dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService.unavailable();
+    }
+
+    /**
      * Returns the optional native Cubism external-application WebSocket link lifecycle, session
      * telemetry, and client authorization service.
      *

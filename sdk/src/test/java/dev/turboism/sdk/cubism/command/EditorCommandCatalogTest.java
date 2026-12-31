@@ -90,4 +90,24 @@ class EditorCommandCatalogTest {
         assertFalse(EditorCommand.PALETTE_MOVE_HERE.supports("5.3.03"));
         assertTrue(EditorCommand.PALETTE_MOVE_HERE.supports("5.3.04"));
     }
+
+    @Test
+    void exposesAllEightModelingTempSnapshotCommandsAcrossAllReviewedVersions() {
+        for (EditorCommand command : new EditorCommand[] {
+            EditorCommand.SAVE_TEMP_SNAP_SHOT_0,
+            EditorCommand.SAVE_TEMP_SNAP_SHOT_1,
+            EditorCommand.SAVE_TEMP_SNAP_SHOT_2,
+            EditorCommand.SAVE_TEMP_SNAP_SHOT_3,
+            EditorCommand.SHOW_TEMP_SNAP_SHOT_0,
+            EditorCommand.SHOW_TEMP_SNAP_SHOT_1,
+            EditorCommand.SHOW_TEMP_SNAP_SHOT_2,
+            EditorCommand.SHOW_TEMP_SNAP_SHOT_3
+        }) {
+            assertTrue(command.supports("5.0.00"), command.name() + " should support 5.0.00");
+            assertTrue(command.supports("5.0.06"), command.name() + " should support 5.0.06");
+            assertTrue(command.supports("5.1.00"), command.name() + " should support 5.1.00");
+            assertTrue(command.supports("5.2.03"), command.name() + " should support 5.2.03");
+            assertTrue(command.supports("5.3.05"), command.name() + " should support 5.3.05");
+        }
+    }
 }
