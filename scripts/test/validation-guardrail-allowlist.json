@@ -4,109 +4,67 @@
   "description": "Ratcheted legacy baseline for validation/ Java probes under checkCodeQuality (host-mapping-externalization, adapter-reflection-guardrail, no-timers) and 21-JAR obfuscated class presence tracking. Counts may only decrease; new violations or stale ceilings fail closed.",
   "obfuscatedClasses": {
     "com.live2d.cubism.appCtrlImpl.ui.dialog.a": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.c": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.doc.modeling.ui.atlasEditor.f": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.doc.modeling.ui.atlasEditor.f$b": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.a.a": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.cubism.view.context.actionManager.N": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.graphics3d.editableMesh.triangulation.j": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.graphics3d.editableMesh.triangulation.l": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.ui.control.a.a.j": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.ui.m$b": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.ui.swingImpl.u": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.ui.treeTable.j": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.ui.window.V": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "com.live2d.util.a.a": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.framework.e.a.f": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.graphics.f.a": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.graphics.f.c": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.graphics.f.f": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.graphics.h": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     },
     "jp.noids.graphics.h.a": {
-      "versions": [
-        "5.0.00..5.3.05"
-      ]
+      "versions": [ "5.0.00..5.3.05" ]
     }
   },
   "hostMapping": {

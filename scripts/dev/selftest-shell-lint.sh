@@ -7,11 +7,11 @@
 #   3. unsupported shfmt version   -> non-zero exit with a version error
 #   4. a failing lint run          -> non-zero exit (real findings are not ignored)
 #   5. an unformatted script       -> non-zero exit with formatShell hint
-#   6. a clean run                 -> zero exit, covers hooks + uninstall.command, excludes gradlew & validation/ from shfmt
+#   6. a clean run                 -> zero exit, covers hooks + uninstall.command + validation/, excludes gradlew from shfmt
 #   7. warning ratchet regression  -> non-zero exit when a file exceeds its baseline ceiling
 #   8. missing python3             -> non-zero exit with an explicit error
 #   9. --list-files                -> emits tracked scripts including hooks + uninstall.command + gradlew
-#  10. --format                    -> runs shfmt -w on managed scripts excluding gradlew & validation/
+#  10. --format                    -> runs shfmt -w on managed scripts (including validation/) excluding gradlew
 #  11. warning ratchet underused   -> non-zero exit when actual count < baseline ceiling
 #  12. warning ratchet zeroed      -> non-zero exit when a baseline file has 0 warnings
 #  13. warning ratchet missing     -> non-zero exit when a baseline file no longer exists / is unscanned
@@ -152,7 +152,7 @@ else
   pass "unformatted scripts fail the gate with formatShell hint"
 fi
 
-# ---------- 6. a clean run passes and covers hooks + uninstall.command, excluding gradlew & validation/ from shfmt ----------
+# ---------- 6. a clean run passes and covers hooks + uninstall.command + validation/, excluding gradlew from shfmt ----------
 TOTAL=$((TOTAL + 1))
 rm -f "${WORK_ROOT}/invocation.log" "${WORK_ROOT}/shfmt-invocation.log"
 if ! run_lint "${WORK_ROOT}/passing-shellcheck" >"${WORK_ROOT}/passing.log" 2>&1; then
@@ -171,12 +171,12 @@ elif ! grep -q -- "-i 2 -d --" "${WORK_ROOT}/shfmt-invocation.log"; then
   fail "clean lint: expected shfmt -i 2 -d invocation"
 elif grep -Eq -- "(^| )gradlew( |$)" "${WORK_ROOT}/shfmt-invocation.log"; then
   fail "clean lint: gradlew must be excluded from shfmt"
-elif grep -Eq -- "(^| )validation/" "${WORK_ROOT}/shfmt-invocation.log"; then
-  fail "clean lint: validation/ scripts must be excluded from shfmt"
+elif ! grep -Eq -- "(^| )validation/" "${WORK_ROOT}/shfmt-invocation.log"; then
+  fail "clean lint: validation/ scripts must be included in shfmt"
 elif ! grep -q "OK: shellcheck -S error clean, shfmt clean" "${WORK_ROOT}/passing.log"; then
   fail "clean lint: success summary missing, got: $(cat "${WORK_ROOT}/passing.log")"
 else
-  pass "clean lint run passes, covers hooks + uninstall.command, and excludes gradlew/validation from shfmt"
+  pass "clean lint run passes, covers hooks + uninstall.command + validation/, and excludes gradlew from shfmt"
 fi
 
 # ---------- 7. warning ratchet fails when a file exceeds its baseline ceiling ----------
@@ -221,7 +221,7 @@ else
   pass "--list-files emits tracked shell scripts for Gradle input alignment"
 fi
 
-# ---------- 10. --format runs shfmt -w on managed scripts excluding gradlew & validation/ ----------
+# ---------- 10. --format runs shfmt -w on managed scripts (including validation/) excluding gradlew ----------
 TOTAL=$((TOTAL + 1))
 rm -f "${WORK_ROOT}/shfmt-invocation.log"
 if ! (cd "${REPO_ROOT}" && SHFMT_BIN="${WORK_ROOT}/passing-shfmt" bash "${LINT_SCRIPT}" --format) >"${WORK_ROOT}/format.log" 2>&1; then
@@ -230,10 +230,10 @@ elif ! grep -q -- "-i 2 -w --" "${WORK_ROOT}/shfmt-invocation.log"; then
   fail "--format: expected shfmt -i 2 -w invocation"
 elif grep -Eq -- "(^| )gradlew( |$)" "${WORK_ROOT}/shfmt-invocation.log"; then
   fail "--format: gradlew must be excluded from shfmt --format"
-elif grep -Eq -- "(^| )validation/" "${WORK_ROOT}/shfmt-invocation.log"; then
-  fail "--format: validation/ scripts must be excluded from shfmt --format"
+elif ! grep -Eq -- "(^| )validation/" "${WORK_ROOT}/shfmt-invocation.log"; then
+  fail "--format: validation/ scripts must be included in shfmt --format"
 else
-  pass "--format invokes shfmt -w on managed scripts excluding gradlew and validation/"
+  pass "--format invokes shfmt -w on managed scripts (including validation/) excluding gradlew"
 fi
 
 # ---------- 11. warning ratchet fails closed when actual count < baseline ceiling ----------
