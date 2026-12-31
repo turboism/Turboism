@@ -26,6 +26,66 @@
       "kind": "staticMethod",
       "optional": true
     },
+    "constraintMigrationHelperCollectDescendants": {
+      "alias": "cubism.deformer-lifecycle.constraint-migration-helper.collect-descendants",
+      "kind": "method",
+      "optional": true
+    },
+    "constraintMigrationHelperInstance": {
+      "alias": "cubism.deformer-lifecycle.constraint-migration-helper.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "constraintMigrationHelperMigrate": {
+      "alias": "cubism.deformer-lifecycle.constraint-migration-helper.migrate",
+      "kind": "method",
+      "optional": true
+    },
+    "copyableHelperReinit": {
+      "alias": "cubism.deformer-lifecycle.copyable-helper.reinit",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "deformerSourceDeformerChildren": {
+      "alias": "cubism.deformer-lifecycle.deformer-source.deformer-children",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationGuardCanDelete": {
+      "alias": "cubism.deformer-lifecycle.form-animation-guard.can-delete",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationGuardInstance": {
+      "alias": "cubism.deformer-lifecycle.form-animation-guard.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "keyformBindingSourceKeys": {
+      "alias": "cubism.deformer-lifecycle.keyform-binding-source.keys",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridSourceAddKey": {
+      "alias": "cubism.deformer-lifecycle.keyform-grid-source.add-key",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformUtilsAddKeys": {
+      "alias": "cubism.deformer-lifecycle.keyform-utils.add-keys",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformUtilsInstance": {
+      "alias": "cubism.deformer-lifecycle.keyform-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "keyformUtilsKeyParamInit": {
+      "alias": "cubism.deformer-lifecycle.keyform-utils.key-param.init",
+      "kind": "constructor",
+      "optional": true
+    },
     "modelHandlerClass": {
       "alias": "cubism.deformer-lifecycle.model-handler.class",
       "kind": "class",
@@ -34,6 +94,21 @@
     "modelHandlerDeleteAndReflect": {
       "alias": "cubism.deformer-lifecycle.model-handler.delete-and-reflect",
       "kind": "method",
+      "optional": true
+    },
+    "morphConstraintSetClear": {
+      "alias": "cubism.deformer-lifecycle.morph-constraint-set.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetUtilsAddMorphTarget": {
+      "alias": "cubism.deformer-lifecycle.morph-target-utils.add-morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetUtilsInstance": {
+      "alias": "cubism.deformer-lifecycle.morph-target-utils.instance",
+      "kind": "staticField",
       "optional": true
     },
     "paramUtilsAddRotationParamV50": {
@@ -49,6 +124,21 @@
     "paramUtilsInstance": {
       "alias": "cubism.deformer-lifecycle.param-utils.instance",
       "kind": "staticField",
+      "optional": true
+    },
+    "parameterControllableHandlerCreateUndoKeyformGridEdit": {
+      "alias": "cubism.deformer-lifecycle.parameter-controllable-handler.create-undo-keyform-grid-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceKeyformGridSource": {
+      "alias": "cubism.deformer-lifecycle.parameter-controllable-source.keyform-grid-source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceMorphTargetSet": {
+      "alias": "cubism.deformer-lifecycle.parameter-controllable-source.morph-target-set",
+      "kind": "method",
       "optional": true
     },
     "smartExpandHelperExpand": {

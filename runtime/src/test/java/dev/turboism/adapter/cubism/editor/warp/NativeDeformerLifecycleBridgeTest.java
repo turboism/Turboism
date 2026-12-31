@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -86,6 +87,7 @@ final class NativeDeformerLifecycleBridgeTest {
             final boolean is51OrLater = !version.startsWith("5.0.");
             final boolean is52OrLater = version.startsWith("5.2.") || version.startsWith("5.3.");
             final boolean is53OrLater = version.startsWith("5.3.");
+            final boolean is5304OrLater = version.equals("5.3.04") || version.equals("5.3.05");
 
             assertAllAliases(resolver, DeformerLifecycleVerificationManifest.AUTO_CREATE_ALIASES, is51OrLater, version);
             assertAllAliases(
@@ -97,6 +99,21 @@ final class NativeDeformerLifecycleBridgeTest {
             assertAllAliases(
                     resolver, DeformerLifecycleVerificationManifest.ROTATION_PARAM_V53_ALIASES, is53OrLater, version);
             assertAllAliases(resolver, DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_ALIASES, true, version);
+            assertAllAliases(
+                    resolver,
+                    DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_KEYFORM_V50_ALIASES,
+                    !is52OrLater,
+                    version);
+            assertAllAliases(
+                    resolver,
+                    DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_KEYFORM_V52_ALIASES,
+                    is52OrLater,
+                    version);
+            assertAllAliases(
+                    resolver,
+                    DeformerLifecycleVerificationManifest.DELETE_AND_REFLECT_BLENDSHAPE_V5304_ALIASES,
+                    is5304OrLater,
+                    version);
             assertAllAliases(
                     resolver,
                     DeformerLifecycleVerificationManifest.DELETE_EMPTY_DEFORMER_V51_ALIASES,
@@ -434,7 +451,9 @@ final class NativeDeformerLifecycleBridgeTest {
 
     @Test
     void deleteAndReflectExecutesInSingleUndoGroupAndReturnsAffectedChildrenAndReflectedParameters() {
-        final DeleteAndReflectFixture f = new DeleteAndReflectFixture();
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        f.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 0f, 30f));
+        f.targetDeformer.keyformGrid.putKeys("guid-param-y", List.of(-10f, 10f));
 
         final DeformerDeleteAndReflectResult result = NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
                 f.editorResolver,
@@ -447,10 +466,7 @@ final class NativeDeformerLifecycleBridgeTest {
                 f.model,
                 "WarpParent",
                 f.targetDeformer,
-                List.of(
-                        new ParameterId("ParamAngleX"),
-                        new ParameterId("ParamAngleX"),
-                        new ParameterId("ParamAngleY")));
+                List.of(new ParameterId("ParamIgnoredCallerInput")));
 
         assertEquals(new DeformerId("WarpParent"), result.deletedDeformerId());
         assertEquals(
@@ -465,8 +481,227 @@ final class NativeDeformerLifecycleBridgeTest {
         assertEquals(1, f.endEditCommits.get());
         assertEquals(1, f.modelHandler.deleteCalls.get());
         assertTrue(f.modelHandler.lastReflectFlag.get());
-        assertEquals(1, f.edit.addedUndoables.size());
+        // 3 child keyform-grid undos + 1 ModelHandler.a undo, all in the single edit group.
+        assertEquals(4, f.edit.addedUndoables.size());
         assertFalse(f.modelSource.deformers.contains(f.targetDeformer));
+        for (final FakeObject child : f.directChildren()) {
+            assertEquals(List.of(-30f, 0f, 30f), child.keyformGrid.keysFor("guid-param-x"));
+            assertEquals(List.of(-10f, 10f), child.keyformGrid.keysFor("guid-param-y"));
+        }
+    }
+
+    @Test
+    void deleteAndReflectV50TierPropagatesKeyformsViaAddKeyInSingleUndoGroup() {
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V50);
+        f.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 0f, 30f));
+        f.targetDeformer.keyformGrid.putKeys("guid-param-y", List.of(0f, 1f));
+
+        final DeformerDeleteAndReflectResult result = NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "WarpParent",
+                f.targetDeformer,
+                List.of());
+
+        assertEquals(
+                List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY")), result.reflectedParameters());
+        assertEquals(1, f.beginEditCalls.get());
+        assertEquals(1, f.endEditCommits.get());
+        assertEquals(1, f.modelHandler.deleteCalls.get());
+        assertEquals(0, FakeKeyformUtils.INSTANCE.addKeysCalls.get());
+        assertEquals(4, f.edit.addedUndoables.size());
+        for (final FakeObject child : f.directChildren()) {
+            assertEquals(List.of(-30f, 0f, 30f), child.keyformGrid.keysFor("guid-param-x"));
+            assertEquals(List.of(0f, 1f), child.keyformGrid.keysFor("guid-param-y"));
+        }
+    }
+
+    @Test
+    void deleteAndReflectV52TierPropagatesKeyformsViaKeyformUtilsInSingleUndoGroup() {
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V52);
+        f.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 30f));
+        f.targetDeformer.keyformGrid.putKeys("guid-param-y", List.of(-1f, 0f, 1f));
+
+        final DeformerDeleteAndReflectResult result = NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "WarpParent",
+                f.targetDeformer,
+                List.of());
+
+        assertEquals(
+                List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY")), result.reflectedParameters());
+        assertEquals(1, f.beginEditCalls.get());
+        assertEquals(1, f.endEditCommits.get());
+        assertEquals(3, FakeKeyformUtils.INSTANCE.addKeysCalls.get());
+        assertEquals(4, f.edit.addedUndoables.size());
+        for (final FakeObject child : f.directChildren()) {
+            assertEquals(List.of(-30f, 30f), child.keyformGrid.keysFor("guid-param-x"));
+            assertEquals(List.of(-1f, 0f, 1f), child.keyformGrid.keysFor("guid-param-y"));
+        }
+    }
+
+    @Test
+    void deleteAndReflectV5304TierPropagatesKeyformsBlendShapesAndWeightConstraintsInSingleUndoGroup() {
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        f.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 30f));
+        f.targetDeformer.morphTargetSet.morphTargets.add(new FakeMorphTarget(new FakeGuid("guid-param-bs"), 1.0f));
+        f.targetDeformer.morphTargetSet.constraints.entries.add("constraint:bs->x");
+
+        final DeformerDeleteAndReflectResult result = NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "WarpParent",
+                f.targetDeformer,
+                List.of());
+
+        assertEquals(
+                List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamBlendSmile")),
+                result.reflectedParameters());
+        assertEquals(1, f.beginEditCalls.get());
+        assertEquals(1, f.endEditCommits.get());
+        assertEquals(1, f.modelHandler.deleteCalls.get());
+        // Parent constraints were cleared while ModelHandler.a ran, then restored before migration.
+        assertTrue(f.modelHandler.parentConstraintsEmptyDuringDelete.get());
+        assertEquals(List.of("constraint:bs->x"), f.targetDeformer.morphTargetSet.constraints.entries);
+        // 3 child keyform undos + 3 morph target undos + 1 ModelHandler.a undo + 3 constraint migration undos = 10.
+        assertEquals(10, f.edit.addedUndoables.size());
+        for (final FakeObject child : f.directChildren()) {
+            assertEquals(List.of(-30f, 30f), child.keyformGrid.keysFor("guid-param-x"));
+            assertEquals(1, child.morphTargetSet.morphTargets.size());
+            assertEquals("guid-param-bs", child.morphTargetSet.morphTargets.get(0).parameterGuid.value);
+            assertEquals(1.0f, child.morphTargetSet.morphTargets.get(0).keyValue);
+            assertEquals(List.of("constraint:bs->x"), child.morphTargetSet.constraints.entries);
+        }
+    }
+
+    @Test
+    void deleteAndReflectProtectedByFormAnimationFailsBeforeOpeningTransaction() {
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        f.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 30f));
+        FakeFormAnimationGuard.INSTANCE.allowDelete.set(false);
+
+        final IllegalStateException ex = assertThrows(
+                IllegalStateException.class,
+                () -> NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                        f.editorResolver,
+                        f.lifecycleResolver,
+                        (id, m) -> {},
+                        f.coordinator,
+                        f::binding,
+                        "model-1",
+                        f.modelSource,
+                        f.model,
+                        "WarpParent",
+                        f.targetDeformer,
+                        List.of(new ParameterId("ParamAngleX"))));
+        assertTrue(ex.getMessage().contains("form animation"));
+        assertEquals(0, f.beginEditCalls.get());
+        assertEquals(0, f.modelHandler.deleteCalls.get());
+        assertTrue(f.modelSource.deformers.contains(f.targetDeformer));
+        for (final FakeObject child : f.directChildren()) {
+            assertTrue(child.keyformGrid.keysFor("guid-param-x").isEmpty());
+        }
+    }
+
+    @Test
+    void deleteAndReflectWithNoChildrenOrNoParentBindingsReturnsEmptyReflectedParameters() {
+        // Case 1: Parent has parameter bindings, but no direct children -> reflectedParameters must be empty.
+        final DeleteAndReflectFixture emptyChildrenFixture = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        emptyChildrenFixture.targetDeformer.keyformGrid.putKeys("guid-param-x", List.of(-30f, 30f));
+        emptyChildrenFixture.targetDeformer.directChildren.clear();
+        emptyChildrenFixture.modelSource.allObjects.removeIf(o -> o.parentDeformer == emptyChildrenFixture.targetDeformer);
+        emptyChildrenFixture.modelSource.deformers.removeIf(d -> d.parentDeformer == emptyChildrenFixture.targetDeformer);
+
+        final DeformerDeleteAndReflectResult emptyChildrenResult =
+                NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                        emptyChildrenFixture.editorResolver,
+                        emptyChildrenFixture.lifecycleResolver,
+                        (id, m) -> {},
+                        emptyChildrenFixture.coordinator,
+                        emptyChildrenFixture::binding,
+                        "model-1",
+                        emptyChildrenFixture.modelSource,
+                        emptyChildrenFixture.model,
+                        "WarpParent",
+                        emptyChildrenFixture.targetDeformer,
+                        List.of(new ParameterId("ParamAngleX")));
+        assertEquals(List.of(), emptyChildrenResult.affectedChildren());
+        assertEquals(List.of(), emptyChildrenResult.reflectedParameters());
+        assertEquals(1, emptyChildrenFixture.beginEditCalls.get());
+        assertEquals(1, emptyChildrenFixture.modelHandler.deleteCalls.get());
+
+        // Case 2: Parent has direct children, but no keyform bindings or morph targets -> reflectedParameters is empty.
+        final DeleteAndReflectFixture noBindingsFixture = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        final DeformerDeleteAndReflectResult noBindingsResult =
+                NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                        noBindingsFixture.editorResolver,
+                        noBindingsFixture.lifecycleResolver,
+                        (id, m) -> {},
+                        noBindingsFixture.coordinator,
+                        noBindingsFixture::binding,
+                        "model-1",
+                        noBindingsFixture.modelSource,
+                        noBindingsFixture.model,
+                        "WarpParent",
+                        noBindingsFixture.targetDeformer,
+                        List.of(new ParameterId("ParamAngleX")));
+        assertEquals(3, noBindingsResult.affectedChildren().size());
+        assertEquals(List.of(), noBindingsResult.reflectedParameters());
+    }
+
+    @Test
+    void deleteAndReflectV5304RestoresParentConstraintsInFinallyWhenModelHandlerThrows() {
+        final DeleteAndReflectFixture f = new DeleteAndReflectFixture(DeleteAndReflectTier.V5304);
+        f.targetDeformer.morphTargetSet.constraints.entries.add("constraint:bs->x");
+        f.modelHandler.failOnDelete.set(true);
+
+        assertThrows(
+                RuntimeException.class,
+                () -> NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                        f.editorResolver,
+                        f.lifecycleResolver,
+                        (id, m) -> {},
+                        f.coordinator,
+                        f::binding,
+                        "model-1",
+                        f.modelSource,
+                        f.model,
+                        "WarpParent",
+                        f.targetDeformer,
+                        List.of()));
+        assertTrue(f.modelHandler.parentConstraintsEmptyDuringDelete.get());
+        assertEquals(List.of("constraint:bs->x"), f.targetDeformer.morphTargetSet.constraints.entries);
+    }
+
+    private enum DeleteAndReflectTier {
+        V50("5.1.03"),
+        V52("5.3.03"),
+        V5304("5.3.05");
+
+        final String version;
+
+        DeleteAndReflectTier(final String version) {
+            this.version = version;
+        }
     }
 
     private static final class FakeGuid {
@@ -496,8 +731,242 @@ final class NativeDeformerLifecycleBridgeTest {
     private static final class FakeEdit {
         final List<Object> addedUndoables = new ArrayList<>();
 
-        public void addUndoable(final Object undoable) {
+        public boolean addUndoable(final Object undoable, final boolean merge) {
             addedUndoables.add(undoable);
+            return true;
+        }
+    }
+
+    private static final class FakeKeyformBindingSource {
+        final FakeGuid parameterGuid;
+        final List<Float> keys;
+
+        FakeKeyformBindingSource(final FakeGuid parameterGuid, final List<Float> keys) {
+            this.parameterGuid = parameterGuid;
+            this.keys = new ArrayList<>(keys);
+        }
+
+        public FakeGuid getParameterGuid() {
+            return parameterGuid;
+        }
+
+        public List<Float> getKeys() {
+            return List.copyOf(keys);
+        }
+    }
+
+    private static final class FakeKeyformGridSource {
+        final Map<String, FakeKeyformBindingSource> bindingsByGuid = new LinkedHashMap<>();
+
+        void putKeys(final String paramGuid, final List<Float> keys) {
+            bindingsByGuid.put(paramGuid, new FakeKeyformBindingSource(new FakeGuid(paramGuid), keys));
+        }
+
+        List<Float> keysFor(final String paramGuid) {
+            final FakeKeyformBindingSource b = bindingsByGuid.get(paramGuid);
+            return b == null ? List.of() : List.copyOf(b.keys);
+        }
+
+        public List<FakeKeyformBindingSource> getKeyformBindings() {
+            return List.copyOf(bindingsByGuid.values());
+        }
+
+        public void addKey(final float key, final FakeGuid paramGuid) {
+            final FakeKeyformBindingSource existing = bindingsByGuid.computeIfAbsent(
+                    paramGuid.value, g -> new FakeKeyformBindingSource(new FakeGuid(g), List.of()));
+            if (!existing.keys.contains(key)) {
+                existing.keys.add(key);
+            }
+        }
+    }
+
+    private static final class FakeParameterControllableHandler {
+        final AtomicInteger undoCalls = new AtomicInteger();
+
+        public Object createUndoForKeyformGridEdit(final String label) {
+            undoCalls.incrementAndGet();
+            return "grid-undo:" + label;
+        }
+    }
+
+    private static final class FakeMorphTarget {
+        final FakeGuid parameterGuid;
+        final Float keyValue;
+
+        FakeMorphTarget(final FakeGuid parameterGuid, final Float keyValue) {
+            this.parameterGuid = parameterGuid;
+            this.keyValue = keyValue;
+        }
+
+        public FakeGuid getParameterGuid() {
+            return parameterGuid;
+        }
+
+        public Float getKeyValue() {
+            return keyValue;
+        }
+    }
+
+    private static final class FakeConstraintSet {
+        final List<String> entries = new ArrayList<>();
+
+        public void clear() {
+            entries.clear();
+        }
+    }
+
+    private static final class FakeMorphTargetSet {
+        final List<FakeMorphTarget> morphTargets = new ArrayList<>();
+        final FakeConstraintSet constraints = new FakeConstraintSet();
+
+        public List<FakeMorphTarget> getMorphTargets() {
+            return List.copyOf(morphTargets);
+        }
+
+        public FakeConstraintSet getConstraints() {
+            return constraints;
+        }
+    }
+
+    private static final class FakeCopyHelper {
+        public static Object copy(final Object source, final Object ctx, final int mask, final Object marker) {
+            final FakeConstraintSet src = (FakeConstraintSet) source;
+            final FakeConstraintSet copy = new FakeConstraintSet();
+            copy.entries.addAll(src.entries);
+            return copy;
+        }
+
+        public static void reinit(
+                final Object target, final Object snapshot, final Object ctx, final int mask, final Object marker) {
+            final FakeConstraintSet dst = (FakeConstraintSet) target;
+            final FakeConstraintSet src = (FakeConstraintSet) snapshot;
+            dst.entries.clear();
+            dst.entries.addAll(src.entries);
+        }
+    }
+
+    private static final class FakeFormAnimationGuard {
+        public static final FakeFormAnimationGuard INSTANCE = new FakeFormAnimationGuard();
+        final AtomicBoolean allowDelete = new AtomicBoolean(true);
+
+        public boolean canDelete(final FakeModelSource modelSource, final List<?> sources) {
+            return allowDelete.get();
+        }
+    }
+
+    public static final class FakeKeyformParam {
+        final FakeGuid paramGuid;
+        final List<Float> keys;
+
+        public FakeKeyformParam(final FakeGuid paramGuid, final List<Float> keys) {
+            this.paramGuid = paramGuid;
+            this.keys = List.copyOf(keys);
+        }
+    }
+
+    private static final class FakeKeyformUtils {
+        public static final FakeKeyformUtils INSTANCE = new FakeKeyformUtils();
+        final AtomicInteger addKeysCalls = new AtomicInteger();
+
+        public void addKeys(final FakeObject target, final List<?> keyParams) {
+            addKeysCalls.incrementAndGet();
+            for (final Object raw : keyParams) {
+                final FakeKeyformParam param = (FakeKeyformParam) raw;
+                for (final Float key : param.keys) {
+                    target.keyformGrid.addKey(key, param.paramGuid);
+                }
+            }
+        }
+    }
+
+    private static final class FakeMorphTargetUtils {
+        public static final FakeMorphTargetUtils INSTANCE = new FakeMorphTargetUtils();
+
+        public FakeMorphTarget addMorphTarget(
+                final FakeModel model,
+                final FakeObject target,
+                final float keyValue,
+                final FakeGuid paramGuid,
+                final FakeEdit edit) {
+            final FakeMorphTarget created = new FakeMorphTarget(paramGuid, keyValue);
+            target.morphTargetSet.morphTargets.add(created);
+            edit.addUndoable("morph-undo:" + target.id.value + ":" + paramGuid.value, true);
+            return created;
+        }
+    }
+
+    private static final class FakeConstraintMigrationHelper {
+        public static final FakeConstraintMigrationHelper INSTANCE = new FakeConstraintMigrationHelper();
+
+        public Map<FakeObject, List<FakeDeformer>> collectDescendants(final FakeModel model, final List<?> deformers) {
+            final Map<FakeObject, List<FakeDeformer>> map = new LinkedHashMap<>();
+            for (final Object raw : deformers) {
+                final FakeDeformer deformer = (FakeDeformer) raw;
+                for (final FakeObject child : deformer.directChildren) {
+                    map.put(child, List.of(deformer));
+                }
+            }
+            return map;
+        }
+
+        public void migrate(final Map<?, ?> descendantMap, final List<?> priorityList, final FakeEdit edit) {
+            for (final Map.Entry<?, ?> entry : descendantMap.entrySet()) {
+                final FakeObject descendant = (FakeObject) entry.getKey();
+                final List<?> ancestors = (List<?>) entry.getValue();
+                for (final Object rawAncestor : ancestors) {
+                    final FakeDeformer ancestor = (FakeDeformer) rawAncestor;
+                    if (!ancestor.morphTargetSet.constraints.entries.isEmpty()) {
+                        descendant.morphTargetSet.constraints.entries.addAll(ancestor.morphTargetSet.constraints.entries);
+                        edit.addUndoable("constraint-undo:" + descendant.id.value, true);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final class FakeParameterSource {
+        final FakeGuid guid;
+        final FakeId id;
+
+        FakeParameterSource(final String guid, final String id) {
+            this.guid = new FakeGuid(guid);
+            this.id = new FakeId(id);
+        }
+
+        public FakeGuid getGuid() {
+            return guid;
+        }
+
+        public FakeId getId() {
+            return id;
+        }
+    }
+
+    private static final class FakeParameter {
+        final FakeParameterSource source;
+
+        FakeParameter(final String guid, final String id) {
+            this.source = new FakeParameterSource(guid, id);
+        }
+
+        public FakeParameterSource getSource() {
+            return source;
+        }
+    }
+
+    private static final class FakeParameterSet {
+        final List<FakeParameter> parameters = new ArrayList<>();
+
+        public List<FakeParameter> getParameters() {
+            return parameters;
+        }
+    }
+
+    private static final class FakeModel {
+        final FakeParameterSet parameterSet = new FakeParameterSet();
+
+        public FakeParameterSet getParameterSet() {
+            return parameterSet;
         }
     }
 
@@ -505,6 +974,9 @@ final class NativeDeformerLifecycleBridgeTest {
         final FakeId id;
         final FakeGuid guid;
         final FakeObject parentDeformer;
+        final FakeKeyformGridSource keyformGrid = new FakeKeyformGridSource();
+        final FakeParameterControllableHandler handler = new FakeParameterControllableHandler();
+        final FakeMorphTargetSet morphTargetSet = new FakeMorphTargetSet();
 
         FakeObject(final String id, final String guid, final FakeObject parentDeformer) {
             this.id = new FakeId(id);
@@ -523,6 +995,18 @@ final class NativeDeformerLifecycleBridgeTest {
         public FakeObject getTargetDeformerSource() {
             return parentDeformer;
         }
+
+        public FakeKeyformGridSource getKeyformGridSource() {
+            return keyformGrid;
+        }
+
+        public FakeParameterControllableHandler getHandler() {
+            return handler;
+        }
+
+        public FakeMorphTargetSet getMorphTargetSet() {
+            return morphTargetSet;
+        }
     }
 
     private static final class FakeDrawable extends FakeObject {
@@ -539,6 +1023,7 @@ final class NativeDeformerLifecycleBridgeTest {
 
     private static class FakeDeformer extends FakeObject {
         boolean lockedInHierarchy;
+        final List<FakeObject> directChildren = new ArrayList<>();
 
         FakeDeformer(
                 final String id, final String guid, final FakeObject parentDeformer, final boolean lockedInHierarchy) {
@@ -548,6 +1033,10 @@ final class NativeDeformerLifecycleBridgeTest {
 
         public boolean isLockedInHierarchy() {
             return lockedInHierarchy;
+        }
+
+        public List<FakeObject> getDeformerChildren() {
+            return List.copyOf(directChildren);
         }
     }
 
@@ -568,6 +1057,8 @@ final class NativeDeformerLifecycleBridgeTest {
         final FakeModelSource owner;
         final AtomicInteger deleteCalls = new AtomicInteger();
         final AtomicBoolean lastReflectFlag = new AtomicBoolean();
+        final AtomicBoolean parentConstraintsEmptyDuringDelete = new AtomicBoolean();
+        final AtomicBoolean failOnDelete = new AtomicBoolean();
 
         FakeModelHandler(final FakeModelSource owner) {
             this.owner = owner;
@@ -576,9 +1067,15 @@ final class NativeDeformerLifecycleBridgeTest {
         public Object deleteAndReflect(final List<?> sources, final Object model, final boolean reflect) {
             deleteCalls.incrementAndGet();
             lastReflectFlag.set(reflect);
+            if (!sources.isEmpty() && sources.get(0) instanceof FakeDeformer deformer) {
+                parentConstraintsEmptyDuringDelete.set(deformer.morphTargetSet.constraints.entries.isEmpty());
+            }
+            if (failOnDelete.get()) {
+                throw new IllegalStateException("Simulated ModelHandler.a failure");
+            }
             owner.deformers.removeAll(sources);
             owner.allObjects.removeAll(sources);
-            return new Object();
+            return "model-handler-undo";
         }
     }
 
@@ -605,8 +1102,11 @@ final class NativeDeformerLifecycleBridgeTest {
     private static final class DeleteAndReflectFixture implements EditorAuthoringTransactionCoordinator.Host {
         final FakeModelSource modelSource = new FakeModelSource();
         final FakeModelHandler modelHandler = modelSource.handler;
-        final Object model = new Object();
+        final FakeModel model = new FakeModel();
         final FakeDeformer targetDeformer = new FakeWarp("WarpParent", "guid-parent", null, false);
+        final FakeDrawable meshChild = new FakeDrawable("ArtMeshChild", "guid-mesh-child", targetDeformer);
+        final FakeWarp warpChild = new FakeWarp("WarpChild", "guid-warp-child", targetDeformer, false);
+        final FakeRotation rotChild = new FakeRotation("RotChild", "guid-rot-child", targetDeformer, false);
         final FakeEdit edit = new FakeEdit();
         final AtomicInteger beginEditCalls = new AtomicInteger();
         final AtomicInteger endEditCommits = new AtomicInteger();
@@ -616,42 +1116,127 @@ final class NativeDeformerLifecycleBridgeTest {
         int historyRev = 1;
 
         DeleteAndReflectFixture() {
-            final FakeWarp warpChild = new FakeWarp("WarpChild", "guid-warp-child", targetDeformer, false);
-            final FakeRotation rotChild = new FakeRotation("RotChild", "guid-rot-child", targetDeformer, false);
+            this(DeleteAndReflectTier.V5304);
+        }
+
+        DeleteAndReflectFixture(final DeleteAndReflectTier tier) {
+            FakeFormAnimationGuard.INSTANCE.allowDelete.set(true);
+            FakeKeyformUtils.INSTANCE.addKeysCalls.set(0);
+
             final FakeWarp unrelated = new FakeWarp("Unrelated", "guid-other", null, false);
-            final FakeDrawable meshChild = new FakeDrawable("ArtMeshChild", "guid-mesh-child", targetDeformer);
             final FakeDrawable meshOther = new FakeDrawable("ArtMeshOther", "guid-mesh-other", unrelated);
 
+            targetDeformer.directChildren.addAll(List.of(meshChild, warpChild, rotChild));
             modelSource.deformers.addAll(List.of(targetDeformer, warpChild, rotChild, unrelated));
             modelSource.allObjects.addAll(
                     List.of(targetDeformer, meshChild, warpChild, rotChild, unrelated, meshOther));
+            model.parameterSet.parameters.addAll(List.of(
+                    new FakeParameter("guid-param-x", "ParamAngleX"),
+                    new FakeParameter("guid-param-y", "ParamAngleY"),
+                    new FakeParameter("guid-param-bs", "ParamBlendSmile")));
 
             final ClassLoader cl = NativeDeformerLifecycleBridgeTest.class.getClassLoader();
+            final String guidDesc = "L" + EditorTestFixtures.internal(FakeGuid.class) + ";";
+            final String idDesc = "L" + EditorTestFixtures.internal(FakeId.class) + ";";
+            final String objDesc = "L" + EditorTestFixtures.internal(FakeObject.class) + ";";
+            final String handlerDesc = "L" + EditorTestFixtures.internal(FakeParameterControllableHandler.class) + ";";
+            final String gridDesc = "L" + EditorTestFixtures.internal(FakeKeyformGridSource.class) + ";";
+            final String morphSetDesc = "L" + EditorTestFixtures.internal(FakeMorphTargetSet.class) + ";";
+            final String constraintSetDesc = "L" + EditorTestFixtures.internal(FakeConstraintSet.class) + ";";
+            final String paramSetDesc = "L" + EditorTestFixtures.internal(FakeParameterSet.class) + ";";
+            final String paramSourceDesc = "L" + EditorTestFixtures.internal(FakeParameterSource.class) + ";";
+
             final List<StaticSelector> editorSelectors = List.of(
                     EditorTestFixtures.method(
                             "cubism.editor-model.parameter-controllable-source.id",
                             FakeObject.class,
                             "getId",
-                            "()L" + FakeId.class.getName().replace('.', '/') + ";"),
+                            "()" + idDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.id.value", FakeId.class, "getValue", "()Ljava/lang/String;"),
                     EditorTestFixtures.method(
                             "cubism.editor-model.parameter-controllable-source.guid",
                             FakeObject.class,
                             "getGuid",
-                            "()L" + FakeGuid.class.getName().replace('.', '/') + ";"),
+                            "()" + guidDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.guid.value", FakeGuid.class, "getValue", "()Ljava/lang/String;"),
                     EditorTestFixtures.method(
                             "cubism.editor-model.parameter-controllable-source.target-deformer-source",
                             FakeObject.class,
                             "getTargetDeformerSource",
-                            "()L" + FakeObject.class.getName().replace('.', '/') + ";"),
+                            "()" + objDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
                             FakeDeformer.class,
                             "isLockedInHierarchy",
                             "()Z"),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.parameter-controllable-source.handler",
+                            FakeObject.class,
+                            "getHandler",
+                            "()" + handlerDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.keyform-grid.bindings",
+                            FakeKeyformGridSource.class,
+                            "getKeyformBindings",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.keyform-binding.parameter-guid",
+                            FakeKeyformBindingSource.class,
+                            "getParameterGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.morph-target-set.morph-targets",
+                            FakeMorphTargetSet.class,
+                            "getMorphTargets",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.morph-target-set.constraints",
+                            FakeMorphTargetSet.class,
+                            "getConstraints",
+                            "()" + constraintSetDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.morph-target.parameter-guid",
+                            FakeMorphTarget.class,
+                            "getParameterGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.morph-target.key-value",
+                            FakeMorphTarget.class,
+                            "getKeyValue",
+                            "()Ljava/lang/Float;"),
+                    StaticSelector.staticMethod(
+                            "cubism.editor-model.copy-helper.copy",
+                            EditorTestFixtures.internal(FakeCopyHelper.class),
+                            "copy",
+                            "(Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;",
+                            StaticSelector.ACCESS_PUBLIC),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.model.parameter-set",
+                            FakeModel.class,
+                            "getParameterSet",
+                            "()" + paramSetDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.parameter-set.parameters",
+                            FakeParameterSet.class,
+                            "getParameters",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.parameter.source",
+                            FakeParameter.class,
+                            "getSource",
+                            "()" + paramSourceDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.parameter-source.guid",
+                            FakeParameterSource.class,
+                            "getGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.parameter-source.id",
+                            FakeParameterSource.class,
+                            "getId",
+                            "()" + idDesc),
                     EditorTestFixtures.method(
                             "cubism.editor-model.model-source.all-deformers",
                             FakeModelSource.class,
@@ -666,14 +1251,14 @@ final class NativeDeformerLifecycleBridgeTest {
                             "cubism.editor-model.model-source.handler",
                             FakeModelSource.class,
                             "getModelHandler",
-                            "()L" + FakeModelHandler.class.getName().replace('.', '/') + ";"),
+                            "()L" + EditorTestFixtures.internal(FakeModelHandler.class) + ";"),
                     EditorTestFixtures.method(
                             "cubism.editor-model.model-source.update-instances",
                             FakeModelSource.class,
                             "updateInstances",
                             "()V"),
                     EditorTestFixtures.method(
-                            "cubism.editor-model.undo.add", FakeEdit.class, "addUndoable", "(Ljava/lang/Object;)V"),
+                            "cubism.editor-model.undo.add", FakeEdit.class, "addUndoable", "(Ljava/lang/Object;Z)Z"),
                     StaticSelector.classSelector(
                             "cubism.editor-model.art-mesh-source.class",
                             EditorTestFixtures.internal(FakeDrawable.class)),
@@ -686,7 +1271,7 @@ final class NativeDeformerLifecycleBridgeTest {
                             "cubism.editor-model.art-path-source.class",
                             EditorTestFixtures.internal(FakeArtPath.class)));
             this.editorResolver = TestVerifiedResolvers.create(
-                    "5.3.05",
+                    tier.version,
                     "fixture-editor",
                     Set.of("cubism.editor-model.objects.read"),
                     Map.of(
@@ -695,7 +1280,12 @@ final class NativeDeformerLifecycleBridgeTest {
                     editorSelectors,
                     cl);
 
-            final List<StaticSelector> lifecycleSelectors = List.of(
+            final String guardInternal = EditorTestFixtures.internal(FakeFormAnimationGuard.class);
+            final String modelSourceDesc = "L" + EditorTestFixtures.internal(FakeModelSource.class) + ";";
+            final String modelDesc = "L" + EditorTestFixtures.internal(FakeModel.class) + ";";
+            final String editDesc = "L" + EditorTestFixtures.internal(FakeEdit.class) + ";";
+
+            final List<StaticSelector> lifecycleSelectors = new ArrayList<>(List.of(
                     StaticSelector.classSelector(
                             "cubism.deformer-lifecycle.model-handler.class",
                             EditorTestFixtures.internal(FakeModelHandler.class)),
@@ -715,9 +1305,130 @@ final class NativeDeformerLifecycleBridgeTest {
                             EditorTestFixtures.internal(Object.class)),
                     StaticSelector.classSelector(
                             "cubism.deformer-lifecycle.deformer-helper.delete-and-reflect",
-                            EditorTestFixtures.internal(Object.class)));
+                            EditorTestFixtures.internal(Object.class)),
+                    StaticSelector.classSelector("cubism.deformer-lifecycle.form-animation-guard.class", guardInternal),
+                    StaticSelector.field(
+                            "cubism.deformer-lifecycle.form-animation-guard.instance",
+                            guardInternal,
+                            "INSTANCE",
+                            "L" + guardInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.form-animation-guard.can-delete",
+                            FakeFormAnimationGuard.class,
+                            "canDelete",
+                            "(" + modelSourceDesc + "Ljava/util/List;)Z"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.deformer-source.deformer-children",
+                            FakeDeformer.class,
+                            "getDeformerChildren",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.parameter-controllable-source.keyform-grid-source",
+                            FakeObject.class,
+                            "getKeyformGridSource",
+                            "()" + gridDesc),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.parameter-controllable-handler.create-undo-keyform-grid-edit",
+                            FakeParameterControllableHandler.class,
+                            "createUndoForKeyformGridEdit",
+                            "(Ljava/lang/String;)Ljava/lang/Object;"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.keyform-binding-source.keys",
+                            FakeKeyformBindingSource.class,
+                            "getKeys",
+                            "()Ljava/util/List;")));
+
+            if (tier == DeleteAndReflectTier.V50) {
+                lifecycleSelectors.add(EditorTestFixtures.method(
+                        "cubism.deformer-lifecycle.keyform-grid-source.add-key",
+                        FakeKeyformGridSource.class,
+                        "addKey",
+                        "(F" + guidDesc + ")V"));
+            } else {
+                final String kuInternal = EditorTestFixtures.internal(FakeKeyformUtils.class);
+                final String kpInternal = EditorTestFixtures.internal(FakeKeyformParam.class);
+                lifecycleSelectors.addAll(List.of(
+                        StaticSelector.classSelector("cubism.deformer-lifecycle.keyform-utils.class", kuInternal),
+                        StaticSelector.field(
+                                "cubism.deformer-lifecycle.keyform-utils.instance",
+                                kuInternal,
+                                "INSTANCE",
+                                "L" + kuInternal + ";",
+                                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.keyform-utils.add-keys",
+                                FakeKeyformUtils.class,
+                                "addKeys",
+                                "(" + objDesc + "Ljava/util/List;)V"),
+                        StaticSelector.classSelector(
+                                "cubism.deformer-lifecycle.keyform-utils.key-param.class", kpInternal),
+                        StaticSelector.constructor(
+                                "cubism.deformer-lifecycle.keyform-utils.key-param.init",
+                                kpInternal,
+                                "(" + guidDesc + "Ljava/util/List;)V",
+                                StaticSelector.ACCESS_PUBLIC)));
+            }
+
+            if (tier == DeleteAndReflectTier.V5304) {
+                final String mtuInternal = EditorTestFixtures.internal(FakeMorphTargetUtils.class);
+                final String mtDesc = "L" + EditorTestFixtures.internal(FakeMorphTarget.class) + ";";
+                final String cmhInternal = EditorTestFixtures.internal(FakeConstraintMigrationHelper.class);
+                lifecycleSelectors.addAll(List.of(
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.parameter-controllable-source.morph-target-set",
+                                FakeObject.class,
+                                "getMorphTargetSet",
+                                "()" + morphSetDesc),
+                        StaticSelector.classSelector(
+                                "cubism.deformer-lifecycle.morph-target-utils.class", mtuInternal),
+                        StaticSelector.field(
+                                "cubism.deformer-lifecycle.morph-target-utils.instance",
+                                mtuInternal,
+                                "INSTANCE",
+                                "L" + mtuInternal + ";",
+                                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.morph-target-utils.add-morph-target",
+                                FakeMorphTargetUtils.class,
+                                "addMorphTarget",
+                                "(" + modelDesc + objDesc + "F" + guidDesc + editDesc + ")" + mtDesc),
+                        StaticSelector.classSelector(
+                                "cubism.deformer-lifecycle.morph-constraint-set.class",
+                                EditorTestFixtures.internal(FakeConstraintSet.class)),
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.morph-constraint-set.clear",
+                                FakeConstraintSet.class,
+                                "clear",
+                                "()V"),
+                        StaticSelector.staticMethod(
+                                "cubism.deformer-lifecycle.copyable-helper.reinit",
+                                EditorTestFixtures.internal(FakeCopyHelper.class),
+                                "reinit",
+                                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.classSelector(
+                                "cubism.deformer-lifecycle.constraint-migration-helper.class", cmhInternal),
+                        StaticSelector.field(
+                                "cubism.deformer-lifecycle.constraint-migration-helper.instance",
+                                cmhInternal,
+                                "INSTANCE",
+                                "L" + cmhInternal + ";",
+                                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.constraint-migration-helper.collect-descendants",
+                                FakeConstraintMigrationHelper.class,
+                                "collectDescendants",
+                                "(" + modelDesc + "Ljava/util/List;)Ljava/util/Map;"),
+                        EditorTestFixtures.method(
+                                "cubism.deformer-lifecycle.constraint-migration-helper.migrate",
+                                FakeConstraintMigrationHelper.class,
+                                "migrate",
+                                "(Ljava/util/Map;Ljava/util/List;" + editDesc + ")V")));
+            }
+
             this.lifecycleResolver = TestVerifiedResolvers.create(
-                    "5.3.05",
+                    tier.version,
                     "fixture-lifecycle",
                     Set.of("cubism.deformer.lifecycle.delete-and-reflect"),
                     Map.of(
@@ -727,6 +1438,10 @@ final class NativeDeformerLifecycleBridgeTest {
                                     .toList()),
                     lifecycleSelectors,
                     cl);
+        }
+
+        List<FakeObject> directChildren() {
+            return List.of(meshChild, warpChild, rotChild);
         }
 
         EditorAuthoringTransactionCoordinator.Binding binding() {
