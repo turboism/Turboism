@@ -529,15 +529,15 @@ final class BasicDataUndoDecoder {
         if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
         }
-        final boolean hasId = historyTarget.id().isPresent();
+        final var degradation = resolveDetailDegradation(historyTarget, changes, DIAGNOSTIC_TARGET_UNRESOLVED);
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 context.boundedLabel(label),
-                hasId ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                degradation.isEmpty() ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(historyTarget),
                 List.copyOf(changes),
                 Optional.empty(),
-                hasId ? Optional.empty() : Optional.of(DIAGNOSTIC_TARGET_UNRESOLVED)));
+                degradation));
     }
 
     static void compareString(

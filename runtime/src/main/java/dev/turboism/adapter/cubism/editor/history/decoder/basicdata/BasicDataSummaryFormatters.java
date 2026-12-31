@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.Basic
 import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog.OBJECT_CONTEXT;
 
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +39,8 @@ public final class BasicDataSummaryFormatters {
     }
 
     /**
-     * Appends a {@link HistoryChange} when {@code before} and {@code after} differ.
+     * Appends a {@link HistoryChange} when normalized {@code before} and {@code after} differ.
+     * Null, empty, and whitespace-only values are normalized to {@link Optional#empty()}.
      *
      * @param changes mutable list receiving the change entry
      * @param property property identifier
@@ -47,16 +49,55 @@ public final class BasicDataSummaryFormatters {
      */
     public static void addChangeIfDifferent(
             final List<HistoryChange> changes, final String property, final String before, final String after) {
-        if (before.equals(after)) {
+        final Optional<String> normalizedBefore = normalizeOptionalValue(before);
+        final Optional<String> normalizedAfter = normalizeOptionalValue(after);
+        if (normalizedBefore.equals(normalizedAfter)) {
             return;
         }
         changes.add(new HistoryChange(
                 HistoryChange.Operation.SET,
                 Optional.of(0),
                 Optional.of(property),
-                Optional.of(boundValue(before)),
-                Optional.of(boundValue(after)),
+                normalizedBefore,
+                normalizedAfter,
                 OBJECT_CONTEXT));
+    }
+
+    private static Optional<String> normalizeOptionalValue(final String value) {
+        return Optional.ofNullable(value)
+                .map(String::strip)
+                .filter(s -> !s.isEmpty())
+                .map(BasicDataSummaryFormatters::boundValue);
+    }
+
+    /**
+     * Resolves the degradation code for a finalized BasicData detail: missing target identity
+     * degrades with {@code targetUnresolvedCode}, while any non-relation {@code SET} change with
+     * an empty {@code after} or {@code before} degrades with the canonical value-unavailable code.
+     *
+     * @param target resolved history target
+     * @param changes finalized history changes
+     * @param targetUnresolvedCode diagnostic code when target identity is absent
+     * @return degradation code when detail must be {@code PARTIAL}, or empty for {@code FULL}
+     */
+    public static Optional<String> resolveDetailDegradation(
+            final HistoryTarget target, final List<HistoryChange> changes, final String targetUnresolvedCode) {
+        if (target.id().isEmpty()) {
+            return Optional.of(targetUnresolvedCode);
+        }
+        boolean missingBefore = false;
+        for (final HistoryChange change : changes) {
+            if (change.operation() == HistoryChange.Operation.SET
+                    && change.relation().isEmpty()) {
+                if (change.after().isEmpty()) {
+                    return Optional.of("history.after-value-unavailable");
+                }
+                if (change.before().isEmpty()) {
+                    missingBefore = true;
+                }
+            }
+        }
+        return missingBefore ? Optional.of("history.before-value-unavailable") : Optional.empty();
     }
 
     /**
