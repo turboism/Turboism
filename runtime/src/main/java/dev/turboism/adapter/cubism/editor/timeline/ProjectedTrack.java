@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.ow.MotionSyncBakeCommitTarget;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -36,7 +37,8 @@ import java.util.OptionalInt;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
-final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleScope.VetoGuarded {
+final class ProjectedTrack
+        implements AnimationTrack, MotionSyncBakeCommitTarget, DeferredSemanticLifecycleScope.VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final EditorAnimationTimelineAccess projector;
@@ -55,7 +57,7 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
     private final boolean repeat;
     private final boolean guide;
     private final List<AnimationTrack> children;
-    private final List<AnimationAttribute> attributes;
+    final List<AnimationAttribute> attributes;
     private final Optional<String> linkedModelGuid;
     private final Optional<String> linkedSceneGuid;
     private final Optional<String> textContent;
@@ -875,6 +877,16 @@ final class ProjectedTrack implements AnimationTrack, DeferredSemanticLifecycleS
     public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
             final MotionSyncSettings.TrackBakeRequest request) {
         return ProjectedTrackMotionSyncSupport.bakeMotionSyncAsync(this, request);
+    }
+
+    @Override
+    public int commitMotionSyncBake(
+            final Map<ParameterId, Map<Integer, Double>> parameterKeyframes,
+            final int startFrame,
+            final int frameCount,
+            final MotionSyncSettings.BakeOptions options) {
+        return ProjectedTrackMotionSyncSupport.commitMotionSyncBake(
+                this, parameterKeyframes, startFrame, frameCount, options);
     }
 
     void requireTextTrack() {

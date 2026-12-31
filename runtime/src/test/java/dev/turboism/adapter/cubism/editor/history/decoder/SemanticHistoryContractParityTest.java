@@ -1822,6 +1822,14 @@ class SemanticHistoryContractParityTest {
                 expectedSetAddRemove,
                 Set.copyOf(vocabulary.target("DEFORM_PATH").orElseThrow().operations()),
                 "DEFORM_PATH operations must match editor-history-operations.json");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.target("MORPH_TEXTURE").orElseThrow().operations()),
+                "MORPH_TEXTURE operations must match SwingMorphEditorUndoDecoder output");
+        assertEquals(
+                Set.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE),
+                Set.copyOf(vocabulary.property("textureIndex").orElseThrow().operations()),
+                "textureIndex operations must match SwingMorphEditorUndoDecoder output");
     }
 
     @Test

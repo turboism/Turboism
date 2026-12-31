@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorControl;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
 import dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver;
@@ -18,6 +20,9 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.CubismLogService;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -165,6 +170,38 @@ final class ServiceGateInstallerTest {
                 IllegalArgumentException.class,
                 () -> new ServiceGate(Registrable.class, "start", null, null, ServiceGate.Access.READ));
         assertThrows(NullPointerException.class, () -> new ServiceGate(null, "start", null, "test.start", null));
+    }
+
+    @Test
+    void pluginListenerServicesAreGatedWithExpectedPermissionAndWriteFencePolicies() {
+        final Set<Class<?>> registered = registeredApis().collect(java.util.stream.Collectors.toSet());
+        for (final Class<?> listenerApi : List.of(
+                CubismLogService.class,
+                ModelingGuideService.class,
+                DocumentArchiveExtensionService.class,
+                HostTableSurfaceService.class,
+                HostPanelSurfaceService.class)) {
+            assertTrue(
+                    registered.contains(listenerApi),
+                    "plugin-facing listener service must be registered in ServiceGateInstaller: "
+                            + listenerApi.getName());
+        }
+
+        final Map<String, ServiceGate> logRows = ServiceGateInstaller.admitTable(
+                CubismLogService.class, ServiceGateInstaller.rowsFor(CubismLogService.class));
+        assertEquals(
+                PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE,
+                logRows.get("subscribe").permissionId());
+        assertEquals(ServiceGate.Access.READ, logRows.get("subscribe").access());
+        assertEquals(
+                PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE, logRows.get("filter").permissionId());
+        assertEquals(ServiceGate.Access.READ, logRows.get("filter").access());
+        assertEquals(
+                PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE,
+                logRows.get("setFilter").permissionId());
+        assertEquals(ServiceGate.Access.WRITE, logRows.get("setFilter").access());
+        assertNull(logRows.get("isAvailable").permissionId());
+        assertEquals(ServiceGate.Access.READ, logRows.get("isAvailable").access());
     }
 
     // ------------------------------------------------------------------
