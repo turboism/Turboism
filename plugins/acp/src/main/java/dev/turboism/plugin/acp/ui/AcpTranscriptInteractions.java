@@ -33,7 +33,10 @@ final class AcpTranscriptInteractions {
     }
 
     void loadMarkdownImages(final TranscriptEntry entry) {
-        if (entry.attachment || entry.requestedImages.size() >= MAX_INLINE_MARKDOWN_IMAGES) return;
+        final java.nio.file.Path baseDirectory = window.attachmentBaseDirectory;
+        if (entry.attachment || baseDirectory == null || entry.requestedImages.size() >= MAX_INLINE_MARKDOWN_IMAGES) {
+            return;
+        }
         int scanStart = Math.min(entry.imageScanOffset, entry.content.length());
         while (scanStart > 0 && entry.content.charAt(scanStart - 1) != '\n') {
             scanStart--;
@@ -43,24 +46,12 @@ final class AcpTranscriptInteractions {
         while (images.find() && entry.requestedImages.size() < MAX_INLINE_MARKDOWN_IMAGES) {
             final String reference = images.group(1);
             if (!entry.requestedImages.add(reference)) continue;
-            final java.nio.file.Path path;
-            try {
-                java.nio.file.Path candidate = reference.startsWith("file:")
-                        ? java.nio.file.Path.of(java.net.URI.create(reference))
-                        : java.nio.file.Path.of(reference);
-                if (!candidate.isAbsolute()) {
-                    if (window.attachmentBaseDirectory == null || reference.contains("://")) continue;
-                    candidate =
-                            window.attachmentBaseDirectory.resolve(candidate).normalize();
-                }
-                path = candidate;
-            } catch (IllegalArgumentException failure) {
-                continue;
-            }
+            final java.nio.file.Path path = parseLocalMarkdownImageCandidate(baseDirectory, reference);
+            if (path == null) continue;
             new javax.swing.SwingWorker<LoadedInlineImage, Void>() {
                 @Override
                 protected LoadedInlineImage doInBackground() throws Exception {
-                    final AcpAttachment attachment = AcpAttachment.fromPath(path);
+                    final AcpAttachment attachment = AcpAttachment.fromPathWithin(baseDirectory, path);
                     return new LoadedInlineImage(attachment, attachment.preview());
                 }
 
@@ -90,6 +81,58 @@ final class AcpTranscriptInteractions {
             committedEnd--;
         }
         entry.imageScanOffset = committedEnd;
+    }
+
+    static java.nio.file.Path parseLocalMarkdownImageCandidate(
+            final java.nio.file.Path baseDirectory, final String reference) {
+        if (baseDirectory == null || reference == null || reference.isBlank()) return null;
+        if (reference.startsWith("\\\\") || reference.startsWith("//") || isDriveRelativePath(reference)) {
+            return null;
+        }
+        try {
+            final java.nio.file.Path candidate;
+            if (reference.regionMatches(true, 0, "file:", 0, 5)) {
+                final java.net.URI uri = java.net.URI.create(reference);
+                if (uri.isOpaque()
+                        || uri.getScheme() == null
+                        || !uri.getScheme().equalsIgnoreCase("file")
+                        || uri.getRawAuthority() != null
+                        || uri.getAuthority() != null
+                        || uri.getRawQuery() != null
+                        || uri.getQuery() != null
+                        || uri.getRawFragment() != null
+                        || uri.getFragment() != null) {
+                    return null;
+                }
+                candidate = java.nio.file.Path.of(uri);
+                final String resolvedText = candidate.toString();
+                if (resolvedText.startsWith("\\\\") || resolvedText.startsWith("//")) {
+                    return null;
+                }
+            } else {
+                if (reference.contains("://")) return null;
+                candidate = java.nio.file.Path.of(reference);
+            }
+            if (!candidate.isAbsolute()) {
+                final java.nio.file.Path normalizedBase =
+                        baseDirectory.toAbsolutePath().normalize();
+                final java.nio.file.Path resolved =
+                        normalizedBase.resolve(candidate).normalize();
+                if (!resolved.startsWith(normalizedBase)) return null;
+                return resolved;
+            }
+            return candidate.normalize();
+        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException failure) {
+            return null;
+        }
+    }
+
+    private static boolean isDriveRelativePath(final String reference) {
+        if (reference.length() < 2) return false;
+        final char drive = reference.charAt(0);
+        if (!((drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z'))) return false;
+        if (reference.charAt(1) != ':') return false;
+        return reference.length() == 2 || (reference.charAt(2) != '\\' && reference.charAt(2) != '/');
     }
 
     void appendAttachment(final AcpAttachment attachment, final boolean user) {
