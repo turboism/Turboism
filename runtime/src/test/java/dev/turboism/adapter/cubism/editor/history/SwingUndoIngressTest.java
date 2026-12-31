@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
@@ -1800,6 +1801,140 @@ final class SwingUndoIngressTest {
         assertEquals(
                 CubismOperation.UPDATE_EDITOR_UI_STATE,
                 SwingUndoIngress.resolveOperation("SWING.COMPOUND", oversizedCompound));
+    }
+
+    @Test
+    void compoundAndManagerShareExternalizedCombinationRulesAndEnforceSafetyGuards() {
+        // 1. Animation attribute + track folds to UPDATE_ANIMATION_ATTRIBUTE in both SWING.COMPOUND and SWING.MANAGER
+        final HistoryEntryDetail animCompound =
+                groupDetail("SWING.COMPOUND", false, detailWithTarget("MOVIE_ATTR"), detailWithTarget("MOVIE_TRACK"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("id-1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", animCompound));
+        final HistoryEntryDetail animManager =
+                groupDetail("SWING.MANAGER", false, detailWithTarget("ANIME_ATTR"), detailWithTarget("MOVIE_EFFECT"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("id-1")),
+                SwingUndoIngress.resolveEntry("SWING.MANAGER", animManager));
+
+        // 2. PART compositing / name + properties fold to UPDATE_PART_PROPERTIES
+        final HistoryEntryDetail partCompositingAndProps = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("PART", "Part_1", "useOffscreen", "false", "true"),
+                nativePropertyDetail("PART", "Part_1", "defaultOrder", "1", "2"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("Part_1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", partCompositingAndProps));
+
+        final HistoryEntryDetail partNameAndCompositing = groupDetail(
+                "SWING.MANAGER",
+                false,
+                nativePropertyDetail("PART", "Part_1", "name", "Old", "New"),
+                nativePropertyDetail("PART", "Part_1", "colorComposition", "NORMAL", "MULTIPLY"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("Part_1")),
+                SwingUndoIngress.resolveEntry("SWING.MANAGER", partNameAndCompositing));
+
+        // 3. ART_MESH clip masks / visible / locked + properties fold to UPDATE_DRAWABLE_PROPERTIES
+        final HistoryEntryDetail clipAndProps = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("ART_MESH", "Mesh_1", "clippingMasks", "[]", "[\"Mask_1\"]"),
+                nativePropertyDetail("ART_MESH", "Mesh_1", "culling", "false", "true"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Mesh_1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", clipAndProps));
+
+        final HistoryEntryDetail visibleAndLocked = groupDetail(
+                "SWING.MANAGER",
+                false,
+                nativePropertyDetail("ART_MESH", "Mesh_1", "visible", "true", "false"),
+                nativePropertyDetail("ART_MESH", "Mesh_1", "locked", "false", "true"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Mesh_1")),
+                SwingUndoIngress.resolveEntry("SWING.MANAGER", visibleAndLocked));
+
+        // 4. ART_PATH multi-field combinations fold to UPDATE_DRAWABLE_PROPERTIES
+        final HistoryEntryDetail artPathMultiField = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("ART_PATH", "Path_1", "opacity", "1.0", "0.5"),
+                nativePropertyDetail("ART_PATH", "Path_1", "brushGuid", "brush-a", "brush-b"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Path_1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", artPathMultiField));
+
+        // 5. Existing rotation deformer base angle + form combination behavior is preserved
+        final HistoryEntryDetail rotationFormCompound = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("ROTATION_DEFORMER", "Rot_1", "angle", "0.0", "15.0"),
+                nativePropertyDetail("ROTATION_DEFORMER", "Rot_1", "scale", "1.0", "1.2"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_ROTATION_DEFORMER_FORM, Optional.of("Rot_1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", rotationFormCompound));
+
+        // 6. Single-subject, single-target-type SET_HIERARCHY_PARENT folds safely, while cross-subject/type stays
+        // generic
+        final HistoryEntryDetail sameSubjectHierarchyFold = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("ART_MESH", "Mesh_1", "targetDeformer", "Warp_1", "Warp_2"),
+                nativePropertyDetail("ART_MESH", "Mesh_1", "culling", "false", "true"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Mesh_1")),
+                SwingUndoIngress.resolveEntry("SWING.COMPOUND", sameSubjectHierarchyFold));
+
+        final HistoryEntryDetail crossSubjectHierarchyFold = groupDetail(
+                "SWING.COMPOUND",
+                false,
+                nativePropertyDetail("ART_MESH", "Mesh_1", "targetDeformer", "Warp_1", "Warp_2"),
+                nativePropertyDetail("ART_MESH", "Mesh_1", "culling", "false", "true"),
+                nativePropertyDetail("ART_MESH", "Mesh_2", "culling", "false", "true"));
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", crossSubjectHierarchyFold));
+
+        // 7. Native-leaf-guarded REBIND_ARTMESH_TEXTURE_INPUT is blocked in Swing compound resolution
+        final HistoryEntryDetail removeTextureInput = new HistoryEntryDetail(
+                "Remove",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("MODEL_IMAGE_INPUT", Optional.of("Img_1"), Optional.of("Img_1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.REMOVE,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail addTextureInput = new HistoryEntryDetail(
+                "Add",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("MODEL_IMAGE_INPUT", Optional.of("Img_1"), Optional.of("Img_1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail textureRebindCompound =
+                groupDetail("SWING.COMPOUND", false, removeTextureInput, addTextureInput);
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", textureRebindCompound));
     }
 
     private static HistoryEntryDetail nativePropertyDetail(
