@@ -327,8 +327,7 @@ class AstGrepIgnoreRatchetTest(unittest.TestCase):
             errors = self.mod.check_ignore_ratchet(self.tempdir)
             self.assertTrue(
                 any(
-                    "ast-grep-ignore exemptions are forbidden for rule" in e
-                    and rule_id in e
+                    "ast-grep-ignore exemptions are forbidden for rule" in e and rule_id in e
                     for e in errors
                 ),
                 f"Expected zero-exemption error for {rule_id}, got: {errors}",
