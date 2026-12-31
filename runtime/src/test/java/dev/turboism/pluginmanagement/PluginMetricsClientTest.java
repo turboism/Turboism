@@ -69,9 +69,12 @@ final class PluginMetricsClientTest {
                 new PluginMetricsClient.MetricCounts(5L, 2L), snapshot.metrics().get("com.acme.demo"));
         assertTrue(snapshot.likedIds().contains("com.acme.demo"));
 
-        final PluginMetricsClient.MetricCounts afterDownload = client.recordDownload("com.acme.demo");
+        final PluginMetricsClient.MetricCounts afterDownload =
+                client.recordDownload("com.acme.demo", "1.2.3", "desktop-test-1");
         assertEquals(6L, afterDownload.downloads());
+        assertEquals("desktop-test-1", lastClientHeader.get());
         assertTrue(lastBody.get().contains("\"source\":\"client\""));
+        assertTrue(lastBody.get().contains("\"version\":\"1.2.3\""));
 
         lastClientHeader.set(null);
         final PluginMetricsClient.LikeToggleResult toggled = client.toggleLike("com.acme.demo", "desktop-test-1");
