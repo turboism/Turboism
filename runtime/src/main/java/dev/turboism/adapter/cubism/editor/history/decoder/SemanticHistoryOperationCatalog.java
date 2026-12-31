@@ -252,6 +252,7 @@ public final class SemanticHistoryOperationCatalog {
             object("ROTATION_DEFORMER", "keyformBindings", ValueKind.INTEGER),
             object("ROTATION_DEFORMER", "originalShape", ValueKind.TEXT),
             object("DEFORMER", "originalShape", ValueKind.TEXT),
+            object("MORPH_TARGET", "parameterGuid", ValueKind.TARGET_ID),
             object("MORPH_TARGET", "keyValue", ValueKind.NUMBER),
             object("MORPH_TARGET", "baseParameterMap", ValueKind.INTEGER),
             object("FORM_ANIMATION", "frame", ValueKind.TEXT),

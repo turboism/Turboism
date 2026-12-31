@@ -105,6 +105,37 @@ class DeformerToolGroupUndoWriterScanTest {
     }
 
     @Test
+    void keyformGridGroupOnDeformerWithoutOriginalShapeSkipsNoChangeChildAndStaysFull() {
+        final VerifiedMemberResolver resolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final GuideDouble g1 = new GuideDouble(new GuidDouble("kf-1"), 1.0f, "k1");
+        final GuideDouble g2 = new GuideDouble(new GuidDouble("kf-2"), 2.0f, "k2");
+        final List<Object> liveKeyforms = new ArrayList<>(List.of(g1, g2));
+        final WarpSourceDouble deformerWithoutOriginalShape = new WarpSourceDouble(
+                "warp-no-shape", "NoShapeWarp", liveKeyforms, new GridDouble(List.of("b1")), List.of());
+
+        final KeyFormGridEntry gridUndo = new KeyFormGridEntry(
+                deformerWithoutOriginalShape, List.of(g1), List.of(), new GridDouble(List.of()), null);
+        final ListEntry listUndo = new ListEntry("ListUndo", liveKeyforms, List.of(g1), null);
+        final GroupEntry innerGroup = new GroupEntry("Inner keyform grid edit", List.of(gridUndo, listUndo));
+        final DeformerOriginalShapeEntry emptyOriginalShapeUndo =
+                new DeformerOriginalShapeEntry(deformerWithoutOriginalShape, null, null);
+        final GroupEntry outerGroup =
+                new GroupEntry("Edit deformer keyform grid", List.of(innerGroup, emptyOriginalShapeUndo));
+
+        final HistoryEntryDetail detail = registry.decode(resolver, outerGroup, outerGroup.presentationName(), true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertTrue(detail.degradationCode().isEmpty(), "must not degrade to history.detail.group-partial");
+        final List<HistoryEntryDetail> outerChildren =
+                detail.group().orElseThrow().children();
+        assertEquals(1, outerChildren.size(), "null->null DeformerOriginalShapeUndo must be skipped as NO_CHANGE");
+        assertEquals(HistoryAction.DetailLevel.FULL, outerChildren.get(0).detailLevel());
+    }
+
+    @Test
     void groupWithEarlierDeformerEditAndTrailingAutoFaceSliderDecodesBothFull() {
         final VerifiedMemberResolver resolver = resolver(allSelectors());
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();

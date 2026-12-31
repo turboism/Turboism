@@ -2357,7 +2357,7 @@
       "name": "MORPH_TARGET_PARAM_REQUIRED_ALIASES",
       "type": "Set<String>",
       "javadoc": "Required selector aliases for morph target param history decoding.",
-      "values": [ "cubism.editor-history.semantic.morph-target-param.class", "cubism.editor-history.semantic.morph-target-param.old-value", "cubism.editor-history.semantic.morph-target-param.new-value" ]
+      "values": [ "cubism.editor-history.semantic.morph-target-param.class", "cubism.editor-history.semantic.morph-target-param.old-value", "cubism.editor-history.semantic.morph-target-param.new-value", "cubism.editor-history.semantic.morph-target-param.old-parameter-guid", "cubism.editor-history.semantic.morph-target-param.new-parameter-guid", "cubism.editor-model.guid.value" ]
     }, {
       "name": "MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES",
       "type": "Set<String>",
