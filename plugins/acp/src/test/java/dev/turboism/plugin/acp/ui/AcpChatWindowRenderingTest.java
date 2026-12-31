@@ -892,8 +892,10 @@ final class AcpChatWindowRenderingTest {
                 window.updateTool("command-1", "failed", "permission denied");
                 final var document = transcript.getStyledDocument();
                 final String expanded = transcriptText(transcript);
-                final var middle = document.getParagraphElement(expanded.indexOf("ls -la")).getAttributes();
-                final var end = document.getParagraphElement(expanded.indexOf("permission denied")).getAttributes();
+                final var middle =
+                        document.getParagraphElement(expanded.indexOf("ls -la")).getAttributes();
+                final var end = document.getParagraphElement(expanded.indexOf("permission denied"))
+                        .getAttributes();
                 assertFalse(middle.isDefined(AcpTranscriptEditorKit.TOOL_CARD_LAST));
                 assertTrue(end.isDefined(AcpTranscriptEditorKit.TOOL_CARD_LAST));
                 window.updateTool("command-1", "failed", "");

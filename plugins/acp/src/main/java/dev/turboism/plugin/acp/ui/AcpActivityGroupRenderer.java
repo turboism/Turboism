@@ -438,17 +438,18 @@ final class AcpActivityGroupRenderer {
                         if (toolLabel == null) StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
                         StyleConstants.setFontSize(titleStyle, TOOL_NAME_FONT_SIZE);
                     } else {
-                        StyleConstants.setForeground(titleStyle, TOOL_STATUS_FAILED.equals(entry.toolStatus)
-                                ? AcpWindowThemeSupport.statusColor(StatusTone.ERROR)
-                                : AcpWindowThemeSupport.secondaryForeground());
+                        StyleConstants.setForeground(
+                                titleStyle,
+                                TOOL_STATUS_FAILED.equals(entry.toolStatus)
+                                        ? AcpWindowThemeSupport.statusColor(StatusTone.ERROR)
+                                        : AcpWindowThemeSupport.secondaryForeground());
                     }
                     StyleConstants.setBold(titleStyle, entry.detailExpanded);
                     if (hasDetails) {
                         titleStyle.addAttribute(DISCLOSURE, entry);
                     }
-                    final String heading = cards || entry.toolStatus.isBlank()
-                            ? title
-                            : title + AGENT_SEPARATOR + entry.toolStatus;
+                    final String heading =
+                            cards || entry.toolStatus.isBlank() ? title : title + AGENT_SEPARATOR + entry.toolStatus;
                     document.insertString(cursor, heading, titleStyle);
                     cursor += heading.length();
                     document.insertString(cursor, "\n", titleStyle);
