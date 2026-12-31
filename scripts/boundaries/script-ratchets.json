@@ -5,25 +5,8 @@
   "managedRoots": [ "scripts/", "packaging/" ],
   "includedExtensions": [ ".py", ".sh" ],
   "excludedPathPrefixes": [ "scripts/test/" ],
-  "legacyFileLimits": {
-    "scripts/check_cubism_version_coverage.py": 1022,
-    "scripts/check_remote_hygiene.py": 1256,
-    "scripts/dev/cubism_symbol_map.py": 1040,
-    "scripts/preview/host_validation_containment.py": 1392,
-    "scripts/preview/host_validation_retention.py": 1198,
-    "scripts/preview/hvq/snapshot.py": 1259,
-    "scripts/preview/run-atlas-image-shadow-host-validation.sh": 1196
-  },
-  "legacyFunctionLimits": {
-    "scripts/check_cubism_version_coverage.py::check_cubism_version_coverage": 259,
-    "scripts/compat_matrix/model.py::build_matrix": 398,
-    "scripts/dev/axiomatic_design_matrix.py::validate_repository_matrix": 323,
-    "scripts/preview/host_validation.py::main": 344,
-    "scripts/preview/host_validation_dispatch.py::resolve_dispatch_argv": 346,
-    "scripts/preview/host_validation_official_core.py::finalize": 267,
-    "scripts/preview/hvq/snapshot.py::PreparedStore._capture": 382,
-    "scripts/preview/verify-cubism-performance-probe.py::self_test": 302
-  },
+  "legacyFileLimits": {},
+  "legacyFunctionLimits": {},
   "testFileRatchet": {
     "defaultMaxFileLines": 1000,
     "managedRoots": [ "scripts/test/" ],
