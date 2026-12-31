@@ -3,12 +3,13 @@ package dev.turboism.adapter.cubism.optimization;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.StaticSelectorVerifier;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,11 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.jar.JarFile;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.FieldVisitor;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Proves that a reviewed host member still exists with its exact JVM descriptor before a weave
@@ -145,12 +141,13 @@ public final class HostMemberVerifier {
     }
 
     /**
-     * Static bytecode member verifier backed by {@link ArtifactJarSession}.
+     * Static bytecode member verifier backed by {@link ArtifactJarSession} and
+     * {@link StaticSelectorVerifier#parseClassMetadata(byte[])}.
      *
-     * <p>Parses only class headers, field declarations, and method descriptors via ASM
-     * ({@code SKIP_CODE | SKIP_DEBUG | SKIP_FRAMES}), caching each inspected class for the lifetime
-     * of one preparation pass so multi-member checks never re-parse the same class bytes and never
-     * trigger JVM class loading or reflective constant-pool resolution.</p>
+     * <p>Parses only class headers, field declarations, and method descriptors directly from raw
+     * classfile bytes, caching each inspected class for the lifetime of one preparation pass so
+     * multi-member checks never re-parse the same class bytes and never trigger JVM class loading
+     * or reflective constant-pool resolution.</p>
      */
     public static final class BytecodeInspector {
 
@@ -160,7 +157,7 @@ public final class HostMemberVerifier {
 
         private final JarFile jar;
         private final ClassLoader fallbackLoader;
-        private final Map<String, ClassMembers> cache = new HashMap<>();
+        private final Map<String, StaticSelectorVerifier.ClassMetadata> cache = new HashMap<>();
 
         private BytecodeInspector(final JarFile jar, final ClassLoader fallbackLoader) {
             this.jar = Objects.requireNonNull(jar, "jar");
@@ -182,7 +179,7 @@ public final class HostMemberVerifier {
             Objects.requireNonNull(ownerInternalName, "ownerInternalName");
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(descriptor, "descriptor");
-            final ClassMembers root = inspect(ownerInternalName);
+            final StaticSelectorVerifier.ClassMetadata root = inspect(ownerInternalName);
             if (root == null) {
                 throw new NoSuchMethodException(toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + descriptor);
             }
@@ -191,30 +188,31 @@ public final class HostMemberVerifier {
             String currentName = ownerInternalName;
             final Set<String> visitedClasses = new HashSet<>();
             while (currentName != null && visitedClasses.add(currentName)) {
-                final ClassMembers members = currentName.equals(ownerInternalName) ? root : inspect(currentName);
+                final StaticSelectorVerifier.ClassMetadata members =
+                        currentName.equals(ownerInternalName) ? root : inspect(currentName);
                 if (members == null) {
                     break;
                 }
-                if (members.hasMethod(name, descriptor, isJdkInternalName(currentName))) {
+                if (hasMethod(members, name, descriptor, isJdkInternalName(currentName))) {
                     return;
                 }
-                for (final String iface : members.interfaces) {
+                for (final String iface : members.interfaces()) {
                     if (visitedInterfaces.add(iface)) {
                         interfaceQueue.addLast(iface);
                     }
                 }
-                currentName = members.superName;
+                currentName = members.superName();
             }
             while (!interfaceQueue.isEmpty()) {
                 final String ifaceName = interfaceQueue.removeFirst();
-                final ClassMembers ifaceMembers = inspect(ifaceName);
+                final StaticSelectorVerifier.ClassMetadata ifaceMembers = inspect(ifaceName);
                 if (ifaceMembers == null) {
                     continue;
                 }
-                if (ifaceMembers.hasMethod(name, descriptor, isJdkInternalName(ifaceName))) {
+                if (hasMethod(ifaceMembers, name, descriptor, isJdkInternalName(ifaceName))) {
                     return;
                 }
-                for (final String superIface : ifaceMembers.interfaces) {
+                for (final String superIface : ifaceMembers.interfaces()) {
                     if (visitedInterfaces.add(superIface)) {
                         interfaceQueue.addLast(superIface);
                     }
@@ -238,7 +236,7 @@ public final class HostMemberVerifier {
             Objects.requireNonNull(ownerInternalName, "ownerInternalName");
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(descriptor, "descriptor");
-            final ClassMembers root = inspect(ownerInternalName);
+            final StaticSelectorVerifier.ClassMetadata root = inspect(ownerInternalName);
             if (root == null) {
                 throw new NoSuchFieldException(
                         toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
@@ -246,19 +244,23 @@ public final class HostMemberVerifier {
             String currentName = ownerInternalName;
             final Set<String> visitedClasses = new HashSet<>();
             while (currentName != null && visitedClasses.add(currentName)) {
-                final ClassMembers members = currentName.equals(ownerInternalName) ? root : inspect(currentName);
+                final StaticSelectorVerifier.ClassMetadata members =
+                        currentName.equals(ownerInternalName) ? root : inspect(currentName);
                 if (members == null) {
                     break;
                 }
-                final String foundDescriptor = members.fields.get(name);
-                if (foundDescriptor != null) {
-                    if (foundDescriptor.equals(descriptor)) {
-                        return;
+                final List<StaticSelectorVerifier.MemberMetadata> declaredFields =
+                        members.fieldsByName().get(name);
+                if (declaredFields != null && !declaredFields.isEmpty()) {
+                    for (final StaticSelectorVerifier.MemberMetadata field : declaredFields) {
+                        if (descriptor.equals(field.descriptor())) {
+                            return;
+                        }
                     }
                     throw new NoSuchFieldException(
                             toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
                 }
-                currentName = members.superName;
+                currentName = members.superName();
             }
             throw new NoSuchFieldException(
                     toBinaryName(ownerInternalName) + MEMBER_SEPARATOR + name + FIELD_SEPARATOR + descriptor);
@@ -280,15 +282,15 @@ public final class HostMemberVerifier {
             Objects.requireNonNull(subclassInternalName, "subclassInternalName");
             Objects.requireNonNull(expectedSuperInternalName, "expectedSuperInternalName");
             Objects.requireNonNull(errorPrefix, "errorPrefix");
-            final ClassMembers members = inspect(subclassInternalName);
+            final StaticSelectorVerifier.ClassMetadata members = inspect(subclassInternalName);
             if (members == null
-                    || !expectedSuperInternalName.equals(members.superName)
-                    || (members.access & Opcodes.ACC_FINAL) == 0) {
+                    || !expectedSuperInternalName.equals(members.superName())
+                    || (members.accessFlags() & Modifier.FINAL) == 0) {
                 throw new IllegalStateException(errorPrefix + toBinaryName(subclassInternalName));
             }
         }
 
-        private ClassMembers inspect(final String internalName) throws IOException {
+        private StaticSelectorVerifier.ClassMetadata inspect(final String internalName) throws IOException {
             if (cache.containsKey(internalName)) {
                 return cache.get(internalName);
             }
@@ -297,7 +299,7 @@ public final class HostMemberVerifier {
                 cache.put(internalName, null);
                 return null;
             }
-            final ClassMembers parsed = parseMembers(bytes);
+            final StaticSelectorVerifier.ClassMetadata parsed = StaticSelectorVerifier.parseClassMetadata(bytes);
             cache.put(internalName, parsed);
             return parsed;
         }
@@ -323,56 +325,26 @@ public final class HostMemberVerifier {
             return null;
         }
 
-        private static ClassMembers parseMembers(final byte[] bytes) {
-            final int[] accessHolder = new int[1];
-            final String[] superHolder = new String[1];
-            final List<String> parsedInterfaces = new java.util.ArrayList<>();
-            final Map<String, Integer> methods = new HashMap<>();
-            final Map<String, String> fields = new HashMap<>();
-            final ClassReader reader = HostClassWriters.newClassReader(bytes);
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9) {
-                        @Override
-                        public void visit(
-                                final int version,
-                                final int access,
-                                final String name,
-                                final String signature,
-                                final String superName,
-                                final String[] interfaces) {
-                            accessHolder[0] = access;
-                            superHolder[0] = superName;
-                            if (interfaces != null) {
-                                Collections.addAll(parsedInterfaces, interfaces);
-                            }
-                        }
-
-                        @Override
-                        public FieldVisitor visitField(
-                                final int access,
-                                final String name,
-                                final String descriptor,
-                                final String signature,
-                                final Object value) {
-                            fields.put(name, descriptor);
-                            return null;
-                        }
-
-                        @Override
-                        public MethodVisitor visitMethod(
-                                final int access,
-                                final String name,
-                                final String descriptor,
-                                final String signature,
-                                final String[] exceptions) {
-                            if (!INIT_METHOD.equals(name) && !CLINIT_METHOD.equals(name)) {
-                                methods.put(name + descriptor, access);
-                            }
-                            return null;
-                        }
-                    },
-                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return new ClassMembers(accessHolder[0], superHolder[0], List.copyOf(parsedInterfaces), methods, fields);
+        private static boolean hasMethod(
+                final StaticSelectorVerifier.ClassMetadata members,
+                final String name,
+                final String descriptor,
+                final boolean jdkOwner) {
+            if (INIT_METHOD.equals(name) || CLINIT_METHOD.equals(name)) {
+                return false;
+            }
+            final List<StaticSelectorVerifier.MemberMetadata> candidates =
+                    members.methodsByName().get(name);
+            if (candidates == null || candidates.isEmpty()) {
+                return false;
+            }
+            for (final StaticSelectorVerifier.MemberMetadata candidate : candidates) {
+                if (descriptor.equals(candidate.descriptor())
+                        && (!jdkOwner || (candidate.accessFlags() & Modifier.PUBLIC) != 0)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static boolean isJdkInternalName(final String internalName) {
@@ -385,22 +357,6 @@ public final class HostMemberVerifier {
 
         private static String toBinaryName(final String internalName) {
             return internalName.replace('/', '.');
-        }
-
-        private record ClassMembers(
-                int access,
-                String superName,
-                List<String> interfaces,
-                Map<String, Integer> methods,
-                Map<String, String> fields) {
-
-            boolean hasMethod(final String name, final String descriptor, final boolean jdkOwner) {
-                final Integer access = methods.get(name + descriptor);
-                if (access == null) {
-                    return false;
-                }
-                return !jdkOwner || (access & Opcodes.ACC_PUBLIC) != 0;
-            }
         }
     }
 
