@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -20,12 +21,16 @@ import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultCellEditor;
 import javax.swing.DefaultComboBoxModel;
@@ -33,14 +38,15 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -73,6 +79,8 @@ public class ParameterSyncDialog extends JDialog {
     /** Column index for the member offset (editable in {@link SyncMode#RATIO}). */
     public static final int COL_OFFSET = 6;
 
+    private static final String ESCAPE_ACTION_KEY = "parameter-sync.close-on-escape";
+
     /** Active Cubism model. */
     private final CubismModel model;
     /** Synchronization rule set edited by this dialog. */
@@ -82,10 +90,14 @@ public class ParameterSyncDialog extends JDialog {
     /** Plugin localization bundle. */
     private final PluginLocalization i18n;
 
+    /** Root content container. */
+    private final JPanel content;
     /** Global enable checkbox. */
     private final JCheckBox globalEnabledCheck;
     /** Selected parameter count label. */
     private final JLabel countLabel;
+    /** Clear selection button. */
+    private final JButton clearSelectionButton;
     /** Named group selector combo box. */
     private final JComboBox<GroupOption> groupCombo;
     /** Active group enable checkbox. */
@@ -98,6 +110,12 @@ public class ParameterSyncDialog extends JDialog {
     private final JButton deleteGroupButton;
     /** Parameter search filter field. */
     private final JTextField searchField;
+    /** Inline validation error banner panel (hidden until a validation error occurs). */
+    private final JPanel validationBannerPanel;
+    /** Inline validation error message label. */
+    private final JLabel validationMessageLabel;
+    /** Dismiss button for the inline validation error banner. */
+    private final JButton dismissValidationButton;
 
     /** Table model backing the parameter table. */
     private final ParameterSyncTableModel tableModel;
@@ -153,7 +171,7 @@ public class ParameterSyncDialog extends JDialog {
         this.onSaveRules = onSaveRules;
         this.i18n = i18n;
 
-        final JPanel content = new JPanel(new BorderLayout(0, 10));
+        content = new JPanel(new BorderLayout(0, 10));
         content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         // ── Top Panel: Global Enable, Group Management Bar, and Search Filter ──
@@ -184,9 +202,9 @@ public class ParameterSyncDialog extends JDialog {
         countLabel.setFont(countLabel.getFont().deriveFont(Font.PLAIN));
         final JPanel countPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         countPanel.add(countLabel);
-        final JButton clearBtn = new JButton(i18n.text("dialog.btn.clear"));
-        clearBtn.addActionListener(e -> clearSelection());
-        countPanel.add(clearBtn);
+        clearSelectionButton = new JButton(i18n.text("dialog.btn.clear"));
+        clearSelectionButton.addActionListener(e -> promptAndClearSelection());
+        countPanel.add(clearSelectionButton);
         topPanel.add(countPanel, gbc);
 
         // Row 1: Named Sync Group Management Bar
@@ -210,7 +228,7 @@ public class ParameterSyncDialog extends JDialog {
                     final boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 if (value instanceof GroupOption option) {
-                    setText(option.displayLabel());
+                    setText(option.displayLabel(i18n.text("dialog.group.status.disabled")));
                 }
                 return this;
             }
@@ -220,6 +238,7 @@ public class ParameterSyncDialog extends JDialog {
                 return;
             }
             stopTableEditing();
+            clearValidationError();
             if (groupCombo.getSelectedItem() instanceof GroupOption option) {
                 selectedGroupId = option.id();
                 syncRowsFromSelectedGroup();
@@ -252,7 +271,7 @@ public class ParameterSyncDialog extends JDialog {
         groupActions.add(renameGroupButton);
 
         deleteGroupButton = new JButton(i18n.text("dialog.group.delete"));
-        deleteGroupButton.addActionListener(e -> deleteSelectedGroup());
+        deleteGroupButton.addActionListener(e -> promptAndDeleteSelectedGroup());
         groupActions.add(deleteGroupButton);
 
         groupBar.add(groupActions, BorderLayout.EAST);
@@ -271,16 +290,19 @@ public class ParameterSyncDialog extends JDialog {
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent e) {
+                clearValidationError();
                 tableModel.applyFilter(searchField.getText());
             }
 
             @Override
             public void removeUpdate(final DocumentEvent e) {
+                clearValidationError();
                 tableModel.applyFilter(searchField.getText());
             }
 
             @Override
             public void changedUpdate(final DocumentEvent e) {
+                clearValidationError();
                 tableModel.applyFilter(searchField.getText());
             }
         });
@@ -291,6 +313,7 @@ public class ParameterSyncDialog extends JDialog {
         tableModel = new ParameterSyncTableModel(i18n, new ParameterSyncTableModel.MemberEditListener() {
             @Override
             public void onMembershipToggled(final ParameterSyncTableModel.ParamRow row, final boolean checked) {
+                clearValidationError();
                 if (ruleSet != null) {
                     if (checked) {
                         final SyncRule targetRule = ensureSelectedGroup();
@@ -309,27 +332,59 @@ public class ParameterSyncDialog extends JDialog {
 
             @Override
             public void onMemberConfigUpdated(final ParameterSyncTableModel.ParamRow row) {
+                clearValidationError();
                 if (ruleSet != null && selectedGroupId != null) {
                     ruleSet.upsertRuleMember(selectedGroupId, row.toMember());
                     persist();
                 }
+            }
+
+            @Override
+            public void onInvalidNumericInput(
+                    final ParameterSyncTableModel.ParamRow row, final int columnIndex, final String rawInput) {
+                showValidationError(row, columnIndex);
             }
         });
         initRows(model, focusedParamId);
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
+        table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
         configureTableColumns();
 
         final JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setPreferredSize(new Dimension(780, 300));
         content.add(tableScroll, BorderLayout.CENTER);
 
+        final TurboismThemeTokens.BannerColors errorColors = TurboismThemeTokens.errorBanner();
+        validationBannerPanel = new JPanel(new BorderLayout(8, 0));
+        validationBannerPanel.setOpaque(true);
+        validationBannerPanel.setBackground(errorColors.background());
+        validationBannerPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(errorColors.border()), BorderFactory.createEmptyBorder(6, 10, 6, 8)));
+
+        validationMessageLabel = new JLabel();
+        validationMessageLabel.putClientProperty("html.disable", Boolean.TRUE);
+        validationMessageLabel.setForeground(errorColors.foreground());
+        validationBannerPanel.add(validationMessageLabel, BorderLayout.CENTER);
+
+        dismissValidationButton = new JButton(i18n.text("dialog.validation.dismiss"));
+        dismissValidationButton.setOpaque(true);
+        dismissValidationButton.setBackground(errorColors.background());
+        dismissValidationButton.setForeground(errorColors.foreground());
+        dismissValidationButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(errorColors.border()), BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+        dismissValidationButton.addActionListener(e -> clearValidationError());
+        validationBannerPanel.add(dismissValidationButton, BorderLayout.EAST);
+        validationBannerPanel.setVisible(false);
+        content.add(validationBannerPanel, BorderLayout.SOUTH);
+
         refreshGroupCombo();
         updateGroupControls();
         updateCountLabel();
 
         setContentPane(content);
+        bindEscapeKey();
         pack();
         setMinimumSize(new Dimension(760, 440));
         setLocationRelativeTo(null);
@@ -339,6 +394,11 @@ public class ParameterSyncDialog extends JDialog {
                     eventBus.subscribe(ParameterValueEvent.On.class, this::onParameterValueChanged);
         }
         addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(final java.awt.event.WindowEvent e) {
+                stopTableEditing();
+            }
+
             @Override
             public void windowClosed(final java.awt.event.WindowEvent e) {
                 closeSubscription();
@@ -387,8 +447,33 @@ public class ParameterSyncDialog extends JDialog {
 
     @Override
     public void dispose() {
+        stopTableEditing();
         closeSubscription();
         super.dispose();
+    }
+
+    private void bindEscapeKey() {
+        getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_ACTION_KEY);
+        getRootPane().getActionMap().put(ESCAPE_ACTION_KEY, new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent e) {
+                handleEscapeKey();
+            }
+        });
+    }
+
+    private void handleEscapeKey() {
+        if (table != null && table.isEditing()) {
+            final TableCellEditor editor = table.getCellEditor();
+            if (editor != null) {
+                editor.cancelCellEditing();
+            }
+            return;
+        }
+        stopTableEditing();
+        dispose();
     }
 
     private void closeSubscription() {
@@ -546,7 +631,59 @@ public class ParameterSyncDialog extends JDialog {
     }
 
     private void updateCountLabel() {
-        countLabel.setText(String.format(i18n.text("dialog.top.count"), tableModel.checkedCount()));
+        final int checked = tableModel.checkedCount();
+        countLabel.setText(String.format(i18n.text("dialog.top.count"), checked));
+        clearSelectionButton.setEnabled(checked > 0);
+    }
+
+    private void showValidationError(final ParameterSyncTableModel.ParamRow row, final int columnIndex) {
+        final String columnName = tableModel.getColumnName(columnIndex);
+        final String paramName = row != null ? row.displayName() : "";
+        final String message = formatLocalized("dialog.validation.invalid.number", columnName, paramName);
+        final TurboismThemeTokens.BannerColors colors = TurboismThemeTokens.errorBanner();
+        validationBannerPanel.setBackground(colors.background());
+        validationBannerPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border()), BorderFactory.createEmptyBorder(6, 10, 6, 8)));
+        validationMessageLabel.setForeground(colors.foreground());
+        validationMessageLabel.setText(message);
+        dismissValidationButton.setBackground(colors.background());
+        dismissValidationButton.setForeground(colors.foreground());
+        dismissValidationButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border()), BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+        validationBannerPanel.setVisible(true);
+        content.revalidate();
+        content.repaint();
+    }
+
+    private void clearValidationError() {
+        if (validationBannerPanel != null && validationBannerPanel.isVisible()) {
+            validationMessageLabel.setText("");
+            validationBannerPanel.setVisible(false);
+            content.revalidate();
+            content.repaint();
+        }
+    }
+
+    private String formatLocalized(final String key, final Object... args) {
+        final String template = i18n.text(key);
+        if (template == null) {
+            return "";
+        }
+        try {
+            return String.format(Locale.ROOT, template, args);
+        } catch (IllegalArgumentException ignored) {
+            return template;
+        }
+    }
+
+    private String activeGroupName() {
+        if (ruleSet != null && selectedGroupId != null) {
+            final Optional<SyncRule> current = ruleSet.findRule(selectedGroupId);
+            if (current.isPresent()) {
+                return current.get().name();
+            }
+        }
+        return i18n.text("dialog.group.default.name");
     }
 
     private void stopTableEditing() {
@@ -562,17 +699,16 @@ public class ParameterSyncDialog extends JDialog {
         stopTableEditing();
         final int nextIndex = ruleSet != null ? ruleSet.ruleCount() + 1 : 1;
         final String suggested = i18n.text("dialog.group.default.name") + " " + nextIndex;
-        final Object result = JOptionPane.showInputDialog(
-                this,
-                i18n.text("dialog.group.new.prompt"),
-                i18n.text("dialog.group.new.title"),
-                JOptionPane.PLAIN_MESSAGE,
-                null,
-                null,
-                suggested);
-        if (result instanceof String name && !name.isBlank()) {
-            createGroup(name.strip());
-        }
+        ParameterSyncPromptDialogs.showTextInputDialog(
+                        this,
+                        i18n.text("dialog.group.new.title"),
+                        i18n.text("dialog.group.new.prompt"),
+                        suggested,
+                        i18n.text("dialog.btn.confirm"),
+                        i18n.text("dialog.btn.cancel"),
+                        i18n.text("dialog.group.name.empty"))
+                .filter(name -> !name.isBlank())
+                .ifPresent(name -> createGroup(name.strip()));
     }
 
     private void promptAndRenameGroup() {
@@ -584,16 +720,60 @@ public class ParameterSyncDialog extends JDialog {
             return;
         }
         stopTableEditing();
-        final Object result = JOptionPane.showInputDialog(
+        ParameterSyncPromptDialogs.showTextInputDialog(
+                        this,
+                        i18n.text("dialog.group.rename.title"),
+                        i18n.text("dialog.group.rename.prompt"),
+                        current.get().name(),
+                        i18n.text("dialog.btn.confirm"),
+                        i18n.text("dialog.btn.cancel"),
+                        i18n.text("dialog.group.name.empty"))
+                .filter(name -> !name.isBlank())
+                .ifPresent(name -> renameSelectedGroup(name.strip()));
+    }
+
+    private void promptAndDeleteSelectedGroup() {
+        if (ruleSet == null || selectedGroupId == null) {
+            return;
+        }
+        stopTableEditing();
+        final Optional<SyncRule> current = ruleSet.findRule(selectedGroupId);
+        if (current.isEmpty()) {
+            return;
+        }
+        final SyncRule target = current.get();
+        final String message = formatLocalized(
+                "dialog.group.delete.confirm.message",
+                target.name(),
+                target.members().size());
+        final boolean confirmed = ParameterSyncPromptDialogs.showConfirmDialog(
                 this,
-                i18n.text("dialog.group.rename.prompt"),
-                i18n.text("dialog.group.rename.title"),
-                JOptionPane.PLAIN_MESSAGE,
-                null,
-                null,
-                current.get().name());
-        if (result instanceof String name && !name.isBlank()) {
-            renameSelectedGroup(name.strip());
+                i18n.text("dialog.group.delete.confirm.title"),
+                message,
+                i18n.text("dialog.group.delete.confirm.action"),
+                i18n.text("dialog.btn.cancel"),
+                true);
+        if (confirmed) {
+            deleteSelectedGroup();
+        }
+    }
+
+    private void promptAndClearSelection() {
+        stopTableEditing();
+        final int checked = tableModel.checkedCount();
+        if (checked <= 0) {
+            return;
+        }
+        final String message = formatLocalized("dialog.clear.confirm.message", activeGroupName(), checked);
+        final boolean confirmed = ParameterSyncPromptDialogs.showConfirmDialog(
+                this,
+                i18n.text("dialog.clear.confirm.title"),
+                message,
+                i18n.text("dialog.clear.confirm.action"),
+                i18n.text("dialog.btn.cancel"),
+                true);
+        if (confirmed) {
+            clearSelection();
         }
     }
 
@@ -608,6 +788,7 @@ public class ParameterSyncDialog extends JDialog {
             return null;
         }
         stopTableEditing();
+        clearValidationError();
         final SyncRule created = ruleSet.createRule(name);
         selectedGroupId = created.id();
         refreshGroupCombo();
@@ -629,6 +810,7 @@ public class ParameterSyncDialog extends JDialog {
             return false;
         }
         stopTableEditing();
+        clearValidationError();
         final Optional<SyncRule> renamed = ruleSet.renameRule(selectedGroupId, newName.strip());
         if (renamed.isEmpty()) {
             return false;
@@ -650,6 +832,7 @@ public class ParameterSyncDialog extends JDialog {
             return false;
         }
         stopTableEditing();
+        clearValidationError();
         if (!ruleSet.removeRule(selectedGroupId)) {
             return false;
         }
@@ -674,6 +857,7 @@ public class ParameterSyncDialog extends JDialog {
             return false;
         }
         stopTableEditing();
+        clearValidationError();
         selectedGroupId = ruleId.strip();
         refreshGroupCombo();
         syncRowsFromSelectedGroup();
@@ -693,6 +877,11 @@ public class ParameterSyncDialog extends JDialog {
 
     private void clearSelection() {
         stopTableEditing();
+        clearValidationError();
+        if (tableModel.checkedCount() <= 0) {
+            updateCountLabel();
+            return;
+        }
         tableModel.clearAllSelections();
         if (ruleSet != null && selectedGroupId != null) {
             ruleSet.updateRuleMembers(selectedGroupId, List.of());
@@ -789,9 +978,54 @@ public class ParameterSyncDialog extends JDialog {
         return deleteGroupButton;
     }
 
+    /**
+     * Returns the clear-selection button.
+     *
+     * @return the clear selection button
+     */
+    public JButton clearSelectionButton() {
+        return clearSelectionButton;
+    }
+
+    /**
+     * Returns the parameter search filter text field.
+     *
+     * @return the search filter field
+     */
+    public JTextField searchField() {
+        return searchField;
+    }
+
+    /**
+     * Returns the inline validation error banner panel.
+     *
+     * @return the validation banner panel
+     */
+    public JPanel validationBanner() {
+        return validationBannerPanel;
+    }
+
+    /**
+     * Returns the inline validation error message label.
+     *
+     * @return the validation message label
+     */
+    public JLabel validationMessageLabel() {
+        return validationMessageLabel;
+    }
+
+    /**
+     * Returns the dismiss button on the inline validation error banner.
+     *
+     * @return the dismiss validation button
+     */
+    public JButton dismissValidationButton() {
+        return dismissValidationButton;
+    }
+
     private record GroupOption(String id, String name, int memberCount, boolean enabled) {
-        String displayLabel() {
-            return enabled ? name + " (" + memberCount + ")" : name + " (" + memberCount + ") [OFF]";
+        String displayLabel(final String disabledTag) {
+            return enabled ? name + " (" + memberCount + ")" : name + " (" + memberCount + ") " + disabledTag;
         }
     }
 }
