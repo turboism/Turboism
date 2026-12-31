@@ -286,7 +286,37 @@ With `merge_queue` active under `ALLGREEN`:
   declared in `tooling/rulesets/main-ruleset.json` maps to a workflow job with
   an unfiltered `merge_group:` trigger, PR-only concurrency cancellation, and a
   job timeout within `check_response_timeout_minutes`, preventing new required
-  checks from stalling the merge queue.
+  checks from stalling the merge queue. Path-filtered PR-only checks such as
+  `Check plugin version bumps` (`.github/workflows/check-plugin-version-bumps.yml`)
+  intentionally stay outside `protect-main`'s `required_status_checks` because
+  they do not declare `merge_group:` and would stall queued entries.
+- **Automated read-only drift audit (`.github/workflows/audit-rulesets.yml`)**:
+  runs once daily on `schedule`, on manual `workflow_dispatch`, and on `push`
+  (`main`) or `pull_request` changes touching `tooling/rulesets/**`,
+  `scripts/sync_downstream_rulesets.py`, or `.github/workflows/audit-rulesets.yml`.
+  Every trigger runs `python3 scripts/sync_downstream_rulesets.py --main
+  --validate-config` and `python3 scripts/test/test_sync_downstream_rulesets.py`
+  offline. On `refs/heads/main` (`schedule`, `workflow_dispatch`, and `push`),
+  the workflow executes `python3 scripts/sync_downstream_rulesets.py --main
+  --mode audit` using only the standard `GITHUB_TOKEN` with top-level
+  `permissions: contents: read` (never storing admin tokens or running
+  `--mode apply` in CI) and fails the job if live drift (exit code `1`) or an
+  API error (exit code `2`) is detected.
+- **Manual admin reconciliation after an audit alert**:
+  1. Confirm `main` is green (`devCheck` and `scan reachable history`) before
+     enabling or updating `merge_queue`, so queued PRs are not evicted due to a
+     pre-existing failure on `main`.
+  2. Run `python3 scripts/sync_downstream_rulesets.py --main --mode audit`
+     locally to inspect the reported diff against `tooling/rulesets/main-ruleset.json`.
+  3. Reconcile `protect-main` (ID `26441981`) idempotently with an explicit
+     repository-admin token:
+     ```sh
+     GITHUB_TOKEN="<admin-token>" python3 scripts/sync_downstream_rulesets.py --main --mode apply
+     ```
+  4. Re-run `python3 scripts/sync_downstream_rulesets.py --main --mode audit`
+     (and optionally trigger `.github/workflows/audit-rulesets.yml` via
+     `workflow_dispatch`) to verify `[IN_SYNC] turboism/Turboism (ruleset_id=26441981)`
+     with exit code `0`.
 
 There are deliberately **no bypass actors**. Every account with write access is
 an administrator here, so a standing admin bypass would make the protection
