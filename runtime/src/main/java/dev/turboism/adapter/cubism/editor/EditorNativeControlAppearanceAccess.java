@@ -7,7 +7,10 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceWriteSelectorContract;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
@@ -242,9 +245,9 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             throw unavailable("Editor Part source collection is unavailable.");
         }
         return findSource(
-                "cubism.editor-model.part-source.class",
-                "cubism.editor-model.part-source.id",
-                "cubism.editor-model.part-id.value",
+                callSites.partSourceClass(),
+                callSites.partSourceId(),
+                callSites.partIdValue(),
                 "Cubism Part",
                 id,
                 sources);
@@ -256,9 +259,9 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             throw unavailable("Editor Deformer source collection is unavailable.");
         }
         return findSource(
-                "cubism.editor-model.deformer-source.class",
-                "cubism.editor-model.parameter-controllable-source.id",
-                "cubism.editor-model.id.value",
+                callSites.deformerSourceClass(),
+                callSites.parameterControllableSourceId(),
+                callSites.idValue(),
                 "Cubism Deformer",
                 id,
                 sources);
@@ -270,29 +273,27 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             throw unavailable("Editor ArtMesh source collection is unavailable.");
         }
         return findSource(
-                "cubism.editor-model.art-mesh-source.class",
-                "cubism.editor-model.parameter-controllable-source.id",
-                "cubism.editor-model.id.value",
+                callSites.artMeshSourceClass(),
+                callSites.parameterControllableSourceId(),
+                callSites.idValue(),
                 "Cubism ArtMesh",
                 id,
                 sources);
     }
 
     private Object findSource(
-            final String sourceClassAlias,
-            final String idMethodAlias,
-            final String idValueAlias,
+            final VerifiedClassCheck sourceClass,
+            final VerifiedMethodCallSite idMethod,
+            final VerifiedMethodCallSite idValue,
             final String label,
             final String id,
             final List<?> sources) {
         Object match = null;
         for (Object source : sources) {
-            if (!callSites.classByAlias(sourceClassAlias).isInstance(source)) {
+            if (!sourceClass.isInstance(source)) {
                 throw unavailable("Editor " + label + " source collection contains an invalid value.");
             }
-            final String candidate = text(callSites
-                    .methodByAlias(idValueAlias)
-                    .invoke(callSites.methodByAlias(idMethodAlias).invoke(source)));
+            final String candidate = text(idValue.invoke(idMethod.invoke(source)));
             if (match != null && candidate.equals(id)) {
                 throw unavailable("Editor " + label + " source identifiers are not unique.");
             }
@@ -360,7 +361,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             return new NativeLabelColorValue(type, customizedColor(labelColor));
         }
         for (PresetColor preset : PresetColor.values()) {
-            if (type == callSites.fieldByAlias(presetAlias(preset)).readStatic()) {
+            if (type == presetField(preset).readStatic()) {
                 return new NativeLabelColorValue(type, null);
             }
         }
@@ -376,7 +377,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
             return new NativeLabelColor.Custom(value.customColor());
         }
         for (PresetColor preset : PresetColor.values()) {
-            if (value.type() == callSites.fieldByAlias(presetAlias(preset)).readStatic()) {
+            if (value.type() == presetField(preset).readStatic()) {
                 return new NativeLabelColor.Preset(preset);
             }
         }
@@ -389,8 +390,7 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
                     callSites.labelColorTypeUndefinedField().readStatic(), null);
         }
         if (color instanceof NativeLabelColor.Preset preset) {
-            return new NativeLabelColorValue(
-                    callSites.fieldByAlias(presetAlias(preset.color())).readStatic(), null);
+            return new NativeLabelColorValue(presetField(preset.color()).readStatic(), null);
         }
         if (color instanceof NativeLabelColor.Custom custom) {
             return new NativeLabelColorValue(customType(), custom.color());
@@ -403,15 +403,15 @@ final class EditorNativeControlAppearanceAccess implements NativeLabelColorAutho
         return callSites.labelColorTypeCustomField().readStatic();
     }
 
-    private static String presetAlias(final PresetColor preset) {
+    private VerifiedFieldHandle presetField(final PresetColor preset) {
         return switch (preset) {
-            case RED -> "cubism.editor-model.label-color-type.red";
-            case ORANGE -> "cubism.editor-model.label-color-type.orange";
-            case YELLOW -> "cubism.editor-model.label-color-type.yellow";
-            case GREEN -> "cubism.editor-model.label-color-type.green";
-            case BLUE -> "cubism.editor-model.label-color-type.blue";
-            case PURPLE -> "cubism.editor-model.label-color-type.purple";
-            case GRAY -> "cubism.editor-model.label-color-type.gray";
+            case RED -> callSites.labelColorTypeRedField();
+            case ORANGE -> callSites.labelColorTypeOrangeField();
+            case YELLOW -> callSites.labelColorTypeYellowField();
+            case GREEN -> callSites.labelColorTypeGreenField();
+            case BLUE -> callSites.labelColorTypeBlueField();
+            case PURPLE -> callSites.labelColorTypePurpleField();
+            case GRAY -> callSites.labelColorTypeGrayField();
         };
     }
 

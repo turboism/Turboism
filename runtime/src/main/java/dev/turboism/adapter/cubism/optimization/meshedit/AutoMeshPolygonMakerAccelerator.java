@@ -2,10 +2,13 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.geom.Point2D;
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -29,18 +32,14 @@ public final class AutoMeshPolygonMakerAccelerator {
     private static final int DEFAULT_MAX_DISTANCE = 250;
     private static final int ZERO_DISTANCE = 0;
 
-    private static final String DIST_FLAG_FIELD = OptimizationMeshHostNames.DIST_FLAG_FIELD;
-    private static final String DIST_LABELS_FIELD = OptimizationMeshHostNames.DIST_LABELS_FIELD;
-    private static final String DIST_VALUES_FIELD = OptimizationMeshHostNames.DIST_VALUES_FIELD;
-    private static final String DIST_WIDTH_FIELD = OptimizationMeshHostNames.DIST_WIDTH_FIELD;
-    private static final String DIST_HEIGHT_FIELD = OptimizationMeshHostNames.DIST_HEIGHT_FIELD;
-    private static final String DIST_MAX_FIELD = OptimizationMeshHostNames.DIST_MAX_FIELD;
-
+    private static final String TABLE = "auto-mesh-polygon-maker";
     private static final String MAKER_LABEL_MAP_FIELD = OptimizationMeshHostNames.MAKER_LABEL_MAP_FIELD2;
-    private static final String LABEL_MAP_DATA_FIELD = OptimizationMeshHostNames.LABEL_MAP_DATA_FIELD;
-    private static final String LABEL_MAP_WIDTH_FIELD = OptimizationMeshHostNames.LABEL_MAP_WIDTH_FIELD;
-    private static final String LABEL_MAP_HEIGHT_FIELD = OptimizationMeshHostNames.LABEL_MAP_HEIGHT_FIELD;
-    private static final String LABEL_MAP_DIRTY_FIELD = OptimizationMeshHostNames.LABEL_MAP_DIRTY_FIELD;
+    private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
+    private static final MethodType OBJ_TO_BOOL = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType OBJ_TO_SHORTS = MethodType.methodType(short[].class, Object.class);
+    private static final MethodType OBJ_TO_BYTES = MethodType.methodType(byte[].class, Object.class);
+    private static final MethodType OBJ_BOOL_TO_VOID = MethodType.methodType(void.class, Object.class, boolean.class);
 
     private static final ReflectCaches.PerClassCache<DistanceMapBindings> DISTANCE_MAP_BINDINGS =
             ReflectCaches.perClass(type -> {
@@ -164,11 +163,11 @@ public final class AutoMeshPolygonMakerAccelerator {
             return false;
         }
         try {
-            final int width = bindings.widthField.getInt(distanceMap);
-            final int height = bindings.heightField.getInt(distanceMap);
-            final boolean propagateLabels = bindings.flagField.getBoolean(distanceMap);
-            final byte[] distances = (byte[]) bindings.distancesField.get(distanceMap);
-            final short[] labels = (short[]) bindings.labelsField.get(distanceMap);
+            final int width = (int) bindings.width.invokeExact(distanceMap);
+            final int height = (int) bindings.height.invokeExact(distanceMap);
+            final boolean propagateLabels = (boolean) bindings.flag.invokeExact(distanceMap);
+            final byte[] distances = (byte[]) bindings.distances.invokeExact(distanceMap);
+            final short[] labels = (short[]) bindings.labels.invokeExact(distanceMap);
             if (width <= 0 || height <= 0 || distances == null || labels == null) {
                 return false;
             }
@@ -237,7 +236,7 @@ public final class AutoMeshPolygonMakerAccelerator {
             return false;
         }
         try {
-            final Object labelMap = makerBindings.labelMapField.get(polygonMaker);
+            final Object labelMap = makerBindings.labelMap.invokeExact(polygonMaker);
             if (labelMap == null) {
                 return false;
             }
@@ -245,9 +244,9 @@ public final class AutoMeshPolygonMakerAccelerator {
             if (mapBindings == null) {
                 return false;
             }
-            final int mapWidth = mapBindings.widthField.getInt(labelMap);
-            final int mapHeight = mapBindings.heightField.getInt(labelMap);
-            final short[] data = (short[]) mapBindings.dataField.get(labelMap);
+            final int mapWidth = (int) mapBindings.width.invokeExact(labelMap);
+            final int mapHeight = (int) mapBindings.height.invokeExact(labelMap);
+            final short[] data = (short[]) mapBindings.data.invokeExact(labelMap);
             if (data == null || width > mapWidth || height > mapHeight) {
                 return false;
             }
@@ -350,7 +349,7 @@ public final class AutoMeshPolygonMakerAccelerator {
             }
 
             if (modified) {
-                mapBindings.dirtyField.setBoolean(labelMap, true);
+                mapBindings.dirty.invokeExact(labelMap, true);
             }
             return true;
         } catch (final Throwable failure) {
@@ -485,35 +484,37 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static DistanceMapBindings resolveDistanceMapBindings(final Class<?> type) {
         try {
-            final Field flagField = HostHandleBinder.declaredField(type, DIST_FLAG_FIELD);
-            final Field labelsField = HostHandleBinder.declaredField(type, DIST_LABELS_FIELD);
-            final Field distancesField = HostHandleBinder.declaredField(type, DIST_VALUES_FIELD);
-            final Field widthField = HostHandleBinder.declaredField(type, DIST_WIDTH_FIELD);
-            final Field heightField = HostHandleBinder.declaredField(type, DIST_HEIGHT_FIELD);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+            final MethodHandle flag = binder.getter(type, "distanceMap.flag", OBJ_TO_BOOL);
+            final MethodHandle labels = binder.getter(type, "distanceMap.labels", OBJ_TO_SHORTS);
+            final MethodHandle distances = binder.getter(type, "distanceMap.values", OBJ_TO_BYTES);
+            final MethodHandle width = binder.getter(type, "distanceMap.width", OBJ_TO_INT);
+            final MethodHandle height = binder.getter(type, "distanceMap.height", OBJ_TO_INT);
             int maxDist = DEFAULT_MAX_DISTANCE;
             try {
-                final Field maxField = HostHandleBinder.declaredField(type, DIST_MAX_FIELD);
-                maxDist = maxField.getInt(null);
-            } catch (final ReflectiveOperationException ignored) {
+                final MethodHandle maxHandle =
+                        binder.optionalGetter(type, "distanceMap.maxDistance", MethodType.methodType(int.class));
+                if (maxHandle != null) {
+                    maxDist = (int) maxHandle.invokeExact();
+                }
+            } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
                 // Keep default clamp when the host constant field is absent.
             }
-            if (flagField.getType() != boolean.class
-                    || labelsField.getType() != short[].class
-                    || distancesField.getType() != byte[].class
-                    || widthField.getType() != int.class
-                    || heightField.getType() != int.class) {
-                return null;
-            }
-            return new DistanceMapBindings(flagField, labelsField, distancesField, widthField, heightField, maxDist);
-        } catch (final ReflectiveOperationException failure) {
+            return new DistanceMapBindings(flag, labels, distances, width, height, maxDist);
+        } catch (final HostHandles.HostMemberRefused failure) {
             return null;
         }
     }
 
     private static PolygonMakerBindings resolvePolygonMakerBindings(final Class<?> type) {
         try {
-            final Field labelMapField = HostHandleBinder.declaredField(type, MAKER_LABEL_MAP_FIELD);
-            return new PolygonMakerBindings(labelMapField);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+            MethodHandle labelMap = binder.optionalGetter(type, "polygonMaker.labelMap", OBJ_TO_OBJ);
+            if (labelMap == null) {
+                labelMap = HostHandles.getter(HostHandleBinder.declaredField(type, MAKER_LABEL_MAP_FIELD), OBJ_TO_OBJ);
+            }
+            return new PolygonMakerBindings(labelMap);
         } catch (final ReflectiveOperationException failure) {
             return null;
         }
@@ -521,31 +522,26 @@ public final class AutoMeshPolygonMakerAccelerator {
 
     private static LabelMapBindings resolveLabelMapBindings(final Class<?> type) {
         try {
-            final Field dataField = HostHandleBinder.declaredField(type, LABEL_MAP_DATA_FIELD);
-            final Field widthField = HostHandleBinder.declaredField(type, LABEL_MAP_WIDTH_FIELD);
-            final Field heightField = HostHandleBinder.declaredField(type, LABEL_MAP_HEIGHT_FIELD);
-            final Field dirtyField = HostHandleBinder.declaredField(type, LABEL_MAP_DIRTY_FIELD);
-            if (dataField.getType() != short[].class
-                    || widthField.getType() != int.class
-                    || heightField.getType() != int.class
-                    || dirtyField.getType() != boolean.class) {
-                return null;
-            }
-            return new LabelMapBindings(dataField, widthField, heightField, dirtyField);
-        } catch (final ReflectiveOperationException failure) {
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, type.getClassLoader());
+            final MethodHandle data = binder.getter(type, "labelMap.data", OBJ_TO_SHORTS);
+            final MethodHandle width = binder.getter(type, "labelMap.width", OBJ_TO_INT);
+            final MethodHandle height = binder.getter(type, "labelMap.height", OBJ_TO_INT);
+            final MethodHandle dirty = binder.setter(type, "labelMap.dirty", OBJ_BOOL_TO_VOID);
+            return new LabelMapBindings(data, width, height, dirty);
+        } catch (final HostHandles.HostMemberRefused failure) {
             return null;
         }
     }
 
     private record DistanceMapBindings(
-            Field flagField,
-            Field labelsField,
-            Field distancesField,
-            Field widthField,
-            Field heightField,
+            MethodHandle flag,
+            MethodHandle labels,
+            MethodHandle distances,
+            MethodHandle width,
+            MethodHandle height,
             int maxDistance) {}
 
-    private record PolygonMakerBindings(Field labelMapField) {}
+    private record PolygonMakerBindings(MethodHandle labelMap) {}
 
-    private record LabelMapBindings(Field dataField, Field widthField, Field heightField, Field dirtyField) {}
+    private record LabelMapBindings(MethodHandle data, MethodHandle width, MethodHandle height, MethodHandle dirty) {}
 }

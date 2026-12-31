@@ -1,0 +1,272 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "layerInfo": "@graphics.psd.layer.k",
+    "psdReader": "@graphics.psd.b",
+    "dataReader": "@graphics.psd.d.a",
+    "psdDocument": "@graphics.psd.CPsdDocument",
+    "channelDecoder": "@graphics.psd.layer.b",
+    "channelDecoderCompanion": "@graphics.psd.layer.b.a",
+    "layer": {
+      "default": "@graphics.psd.layer.o",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "@graphics.psd.layer.n"
+        }
+      }
+    },
+    "layerEnum": {
+      "default": "@graphics.psd.layer.o.b",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "@graphics.psd.layer.n.b"
+        }
+      }
+    },
+    "meta": "@graphics.psd.layer.m",
+    "mask": "@graphics.psd.layer.l",
+    "ldRect": "@jp.live2d.type_editor.LDRect",
+    "chMeta": "@graphics.psd.layer.d",
+    "ldImage": "@jp.live2d.type_editor.image.LDImage",
+    "writableImage": {
+      "default": "@graphics.CWritableImage",
+      "optional": true
+    },
+    "colorType": {
+      "default": "@graphics.n",
+      "optional": true
+    },
+    "colorTypeCompanion": {
+      "default": "@graphics.n.a",
+      "optional": true
+    }
+  },
+  "bindings": {
+    "leafEnumValue": {
+      "owner": "@class:layerEnum",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/psd/layer/o$b;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics/psd/layer/n$b;"
+        }
+      }
+    },
+    "wrapperDataReader": {
+      "owner": "@class:psdReader",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/psd/d/a;"
+    },
+    "readerFlagC": {
+      "owner": "@class:psdReader",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Z"
+    },
+    "streamBytes": {
+      "owner": "@class:dataReader",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "[B"
+    },
+    "streamPosGet": {
+      "owner": "@class:dataReader",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "streamPosSet": {
+      "owner": "@class:dataReader",
+      "kind": "setter",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "layerInfoList": {
+      "owner": "@class:layerInfo",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/concurrent/CopyOnWriteArrayList;"
+    },
+    "readerPsdDoc": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/psd/CPsdDocument;"
+    },
+    "readerFlagD": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "readerSetFlagC": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Z)V"
+    },
+    "readerSetFlagD": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    },
+    "newPsdReader": {
+      "owner": "@class:psdReader",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "([BLcom/live2d/graphics/psd/CPsdDocument;)V"
+    },
+    "channelCompanionInstance": {
+      "owner": "@class:channelDecoder",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/psd/layer/b$a;"
+    },
+    "decodeChannels": {
+      "owner": "@class:channelDecoderCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;Lcom/live2d/graphics/psd/layer/o;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics/psd/b;Lcom/live2d/graphics/psd/layer/n;)V"
+        }
+      }
+    },
+    "assembleLayer": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;)V"
+    },
+    "layerWidth": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "m",
+      "descriptor": "()I"
+    },
+    "layerHeight": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "n",
+      "descriptor": "()I"
+    },
+    "layerChannelCount": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "o",
+      "descriptor": "()I"
+    },
+    "layerType": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/o$b;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "()Lcom/live2d/graphics/psd/layer/n$b;"
+        }
+      }
+    },
+    "layerMetaGetter": {
+      "owner": "@class:layer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/m;"
+    },
+    "metaChannelList": {
+      "owner": "@class:meta",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljava/util/ArrayList;"
+    },
+    "metaMaskInfo": {
+      "owner": "@class:meta",
+      "kind": "virtual",
+      "member": "n",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/l;"
+    },
+    "maskRect": {
+      "owner": "@class:mask",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljp/live2d/type_editor/LDRect;"
+    },
+    "channelIsMask": {
+      "owner": "@class:chMeta",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Z"
+    },
+    "channelDataLength": {
+      "owner": "@class:chMeta",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I"
+    },
+    "newLdImage": {
+      "owner": "@class:ldImage",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)V"
+    },
+    "layerLdImageGet": {
+      "owner": "@class:layer",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Ljp/live2d/type_editor/image/LDImage;"
+    },
+    "layerLdImageSet": {
+      "owner": "@class:layer",
+      "kind": "setter",
+      "member": "c",
+      "descriptor": "Ljp/live2d/type_editor/image/LDImage;"
+    },
+    "ldImageBuf": {
+      "owner": "@class:ldImage",
+      "kind": "getter",
+      "member": "image",
+      "descriptor": "Ljava/awt/image/BufferedImage;"
+    },
+    "newWritableFromBuffered": {
+      "owner": "@class:writableImage",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)V",
+      "optional": true
+    },
+    "createFit": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "createFit",
+      "descriptor": "(IILcom/live2d/graphics/n;)Lcom/live2d/graphics/CWritableImage;",
+      "optional": true
+    },
+    "getJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;",
+      "optional": true
+    },
+    "colorTypeCompanionInstance": {
+      "owner": "@class:colorType",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/n$a;",
+      "optional": true
+    },
+    "colorTypeA": {
+      "owner": "@class:colorTypeCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/n;",
+      "optional": true
+    }
+  }
+}

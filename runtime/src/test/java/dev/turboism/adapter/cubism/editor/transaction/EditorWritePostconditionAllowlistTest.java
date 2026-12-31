@@ -268,11 +268,36 @@ class EditorWritePostconditionAllowlistTest {
 
     @Test
     void everyDirectEditModeBeginCallerIsAllowlistedAndVerifiesReadback() throws IOException {
+        final Path javaRoot = repositoryRoot().resolve("runtime/src/main/java");
+        final Map<Path, Set<String>> bundleBeginAccessors = new java.util.HashMap<>();
+        for (final dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.BundleDescriptor bundle :
+                dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.all()) {
+            for (final dev.turboism.mapping.verification.GeneratedCallSiteBundleRegistry.EntryDescriptor entry :
+                    bundle.entries()) {
+                if ("cubism.editor-model.edit-mode-base.begin".equals(entry.alias())) {
+                    final Path pkgDir = javaRoot.resolve(bundle.packageName().replace('.', '/'));
+                    bundleBeginAccessors
+                            .computeIfAbsent(pkgDir, ignored -> new TreeSet<>())
+                            .add(entry.name());
+                }
+            }
+        }
         final Set<String> callers = new TreeSet<>();
         final List<String> violations = new ArrayList<>();
         for (final Path file : productionJavaFiles()) {
             final String source = Files.readString(file);
-            if (!source.contains("cubism.editor-model.edit-mode-base.begin")) continue;
+            boolean invokesDirectEditModeBegin = source.contains("cubism.editor-model.edit-mode-base.begin");
+            if (!invokesDirectEditModeBegin) {
+                for (final String accessor : bundleBeginAccessors.getOrDefault(file.getParent(), Set.of())) {
+                    if (Pattern.compile("\\." + Pattern.quote(accessor) + "\\(\\)\\s*\\.invoke\\s*\\(")
+                            .matcher(source)
+                            .find()) {
+                        invokesDirectEditModeBegin = true;
+                        break;
+                    }
+                }
+            }
+            if (!invokesDirectEditModeBegin) continue;
             final String simpleName = file.getFileName().toString().replace(".java", "");
             callers.add(simpleName);
             if ("EditorTimelineAccessCore".equals(simpleName)) {

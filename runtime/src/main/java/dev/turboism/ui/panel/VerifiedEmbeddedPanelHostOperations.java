@@ -5,7 +5,6 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
-import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
@@ -61,7 +60,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private static final String PALETTE_GET_NAME_METHOD = "getName";
     private static final String PALETTE_GET_PANEL_METHOD = hostSymbol("cpmPalette.getPanel");
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedUiPanelCallSites callSites;
     private final DockTreeTraversal traversal;
     private final NativeWorkspaceDockOperations dockOps;
     private final NativeWindowMenuBridge windowMenuBridge;
@@ -147,7 +146,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             final EditorUiActionRouter actionRouter,
             final Supplier<Locale> locale,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, "resolver");
+        this.callSites = GeneratedUiPanelCallSites.bind(resolver);
         final GeneratedEmbeddedPanelHostCallSites hostCallSites = GeneratedEmbeddedPanelHostCallSites.bind(resolver);
         this.traversal = new DockTreeTraversal(resolver);
         this.dockOps = new NativeWorkspaceDockOperations(
@@ -261,7 +261,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             requireActiveHost(expectedGeneration);
             final NativeDock dock = dockOps.resolveDock();
             pruneEmptyBoxes(dockOps.requireWorkspaceRootComponent(dock));
-            resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP, dock.paletteManager());
+            callSites.paletteManagerVerifyCleanup().invoke(dock.paletteManager());
             dockOps.refresh(dock);
         });
     }
@@ -526,7 +526,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             if (widget instanceof JComponent swing) {
                 return swing;
             }
-            final Object component = resolver.invoke(UiEmbeddedPanelAliases.WIDGET_JCOMPONENT, widget);
+            final Object component = callSites.widgetJcomponent().invoke(widget);
             if (!(component instanceof JComponent swing)) {
                 throw new IllegalStateException("Cubism palette widget JComponent is unavailable");
             }
@@ -684,7 +684,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
         final NativeDock dock = dockOps.resolveDock();
         final String nativeId = CUSTOM_PALETTE_PREFIX + descriptor.pluginId() + ":" + descriptor.contributionId();
-        final Object paletteId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, nativeId);
+        final Object paletteId = callSites.paletteIdCreate().construct(nativeId);
         final boolean alreadyRegistered = dockOps.isPaletteRegistered(dock, paletteId);
         final NativePanel panel = dockOps.resolveOrCreatePalette(dock, nativeId, descriptor.title());
         final Object palette = panel.palette();

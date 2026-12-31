@@ -182,7 +182,7 @@ class CoreLogWindowTest {
     }
 
     @Test
-    void copyShowsConfirmationStartsTimerAndHandlesClipboardExceptionsSafely() throws Exception {
+    void copyShowsConfirmationClearsOnSubsequentEventsAndHandlesClipboardExceptionsSafely() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "log dialog requires a display");
         final RuntimeLogReader reader = () -> new RuntimeLogReader.Snapshot(Optional.empty(), Optional.empty(), LINES);
         final List<String> copied = new ArrayList<>();
@@ -194,19 +194,30 @@ class CoreLogWindowTest {
                     invoke(successWindow, "refresh", boolean.class, true);
                     final JButton copyButton = (JButton) get(successWindow, "copyButton");
                     final JLabel copyStatus = (JLabel) get(successWindow, "copyStatusLabel");
+                    final JTextField keyword = (JTextField) get(successWindow, "keyword");
 
                     copyButton.doClick();
                     assertEquals(1, copied.size());
                     assertTrue(copied.get(0).contains("disk nearly full"));
                     assertEquals("logs.copy.success", copyStatus.getText());
-                    assertTrue(successWindow.copyFeedbackTimerRunning());
+
+                    // Changing filter clears stale copy feedback without relying on a Swing timer.
+                    keyword.setText("disk");
+                    assertEquals(" ", copyStatus.getText());
+
+                    // Window deactivation (focus loss) also clears copy feedback.
+                    copyButton.doClick();
+                    assertEquals("logs.copy.success", copyStatus.getText());
+                    for (var listener : dialog.getWindowListeners()) {
+                        listener.windowDeactivated(
+                                new java.awt.event.WindowEvent(dialog, java.awt.event.WindowEvent.WINDOW_DEACTIVATED));
+                    }
+                    assertEquals(" ", copyStatus.getText());
                 } finally {
                     dialog.dispose();
                 }
             });
             successWindow.close();
-            assertFalse(
-                    successWindow.copyFeedbackTimerRunning(), "close() must stop the copy-feedback timer immediately");
         } finally {
             successWindow.close();
             SwingUtilities.invokeAndWait(() -> {});

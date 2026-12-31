@@ -96,6 +96,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EditorCommandResolverFactory editorCommandExtendedResolverFactory;
     private final ShapeCopyPasteResolverFactory shapeCopyPasteResolverFactory;
     private final EditorCommandResolverFactory deformBrushResolverFactory;
+    private final EditorCommandResolverFactory tempSnapshotResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final CanvasOverlayResolverFactory canvasOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
@@ -149,6 +150,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.editorCommandExtendedResolverFactory = builder.editorCommandExtendedResolverFactory;
         this.shapeCopyPasteResolverFactory = builder.shapeCopyPasteResolverFactory;
         this.deformBrushResolverFactory = builder.deformBrushResolverFactory;
+        this.tempSnapshotResolverFactory = builder.tempSnapshotResolverFactory;
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = builder.dockMaintenance;
         this.appearanceProviderFactory = builder.appearanceProviderFactory;
@@ -201,6 +203,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 slice -> resolverForSlice(slice, SliceRegistry.SHAPE_COPY_PASTE.resolverFactory());
         private EditorCommandResolverFactory deformBrushResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.DEFORM_BRUSH.resolverFactory());
+        private EditorCommandResolverFactory tempSnapshotResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.TEMP_SNAPSHOT.resolverFactory());
         private dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance =
                 new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator();
         private AppearanceProviderFactory appearanceProviderFactory =
@@ -592,6 +596,13 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         "deform-brush",
                         evidence.deformBrush(),
                         sliceSupplier(deformBrushResolverFactory));
+                final Future<TimedValue<EditorCommandSliceResolution>> tempSnapshotFuture = submitOptionalSlice(
+                        lane,
+                        parentScope,
+                        submitted,
+                        "temp-snapshot",
+                        evidence.tempSnapshot(),
+                        sliceSupplier(tempSnapshotResolverFactory));
                 final Future<TimedValue<OverlayMaterial>> overlayFuture = submitOptionalOverlay(
                         lane,
                         parentScope,
@@ -663,6 +674,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         awaitEditorCommandSlice(shapeCopyPasteFuture, wiringTimeline, "shapeCopyPaste");
                 final VerifiedMemberResolver deformBrush =
                         awaitEditorCommandSlice(deformBrushFuture, wiringTimeline, "deformBrush");
+                final VerifiedMemberResolver tempSnapshot =
+                        awaitEditorCommandSlice(tempSnapshotFuture, wiringTimeline, "tempSnapshot");
                 final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
                 final CanvasOverlayMaterial canvasOverlay =
                         awaitStep(canvasOverlayFuture, wiringTimeline, "canvasOverlay");
@@ -673,6 +686,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         && !editorCommandResolvers.hasAny()
                         && shapeCopyPaste == null
                         && deformBrush == null
+                        && tempSnapshot == null
                         && overlay == null
                         && canvasOverlay == null
                         && workspace == null
@@ -702,6 +716,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         editorCommandResolvers,
                         shapeCopyPaste,
                         deformBrush,
+                        tempSnapshot,
                         overlay,
                         canvasOverlay,
                         appearanceProvider,
@@ -816,6 +831,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final EditorCommandResolvers editorCommandResolvers,
             final VerifiedMemberResolver shapeCopyPaste,
             final VerifiedMemberResolver deformBrush,
+            final VerifiedMemberResolver tempSnapshot,
             final OverlayMaterial overlay,
             final CanvasOverlayMaterial canvasOverlay,
             final AppearanceHostProvider appearanceProvider,
@@ -836,26 +852,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         dev.turboism.ui.panel.NativeFloatingFrameDisposeBridge.Handler cleanupFloatingDispose = null;
         dev.turboism.ui.panel.NativeFloatingTabCloseBridge.Handler cleanupFloatingTabClose = null;
         try {
-            if (panel != null) {
-                if (SwingUtilities.isEventDispatchThread()) {
-                    // Resource preload and host presentation sampling are optional and must never
-                    // perform their guarded work on a direct EDT ingress. The panel remains healthy
-                    // with the explicit text fallback for this direct-EDT connection.
-                    dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                            "embedded-panels", "Native icon preload skipped on the EDT; using text fallback");
-                } else {
-                    try {
-                        resourceOwner = resourceOwnerFactory.create(panel, adapters);
-                    } catch (RuntimeException | LinkageError optionalFailure) {
-                        closeAfterFailure(optionalFailure, resourceOwner);
-                        resourceOwner = null;
-                        dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                                "embedded-panels",
-                                "Native icon resources unavailable; retaining healthy text fallback",
-                                optionalFailure);
-                    }
-                }
-            }
+            resourceOwner = VerifiedHostAdapterWiringSupport.loadOptionalUiResources(
+                    panel != null, () -> resourceOwnerFactory.create(panel, adapters));
             final RuntimeHostAdapters installedAdapters = resourceOwner == null
                     ? adapters
                     : RuntimeHostAdapters.withUiResources(adapters, resourceOwner.sdkView());
@@ -907,15 +905,10 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             connectMark = wiringStep(connectTimeline, "panelBridges", connectMark);
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "host-bind", "Host connection build timeline:" + connectTimeline);
-            final List<VerifiedMemberResolver> uiResolvers = new ArrayList<>();
-            if (resolver != null) uiResolvers.add(resolver);
-            if (toolbar != null && toolbar.resolver() != null) uiResolvers.add(toolbar.resolver());
-            if (panel != null && panel.resolver() != null) uiResolvers.add(panel.resolver());
-            if (topMenu != null && topMenu.resolver() != null) uiResolvers.add(topMenu.resolver());
-            if (controlAppearance != null) uiResolvers.add(controlAppearance);
-            if (overlay != null && overlay.resolver() != null) uiResolvers.add(overlay.resolver());
-            if (canvasOverlay != null && canvasOverlay.resolver() != null) uiResolvers.add(canvasOverlay.resolver());
-            final List<VerifiedMemberResolver> boundEditorUiResolvers = List.copyOf(uiResolvers);
+            final var panelRes = panel == null ? null : panel.resolver();
+            final List<VerifiedMemberResolver> boundEditorUiResolvers =
+                    VerifiedHostAdapterWiringSupport.collectBoundEditorUiResolvers(
+                            resolver, toolbar, panelRes, topMenu, controlAppearance, overlay, canvasOverlay);
             return new HostAdapterConnection() {
                 @Override
                 public List<VerifiedMemberResolver> editorUiResolvers() {
@@ -940,6 +933,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 @Override
                 public Optional<VerifiedMemberResolver> deformBrushResolver() {
                     return Optional.ofNullable(deformBrush);
+                }
+
+                @Override
+                public Optional<VerifiedMemberResolver> tempSnapshotResolver() {
+                    return Optional.ofNullable(tempSnapshot);
                 }
 
                 @Override

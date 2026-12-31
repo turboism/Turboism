@@ -12,7 +12,6 @@ import java.util.Objects;
 final class PaletteIconCatalog {
 
     static final String ICON_WARP_DEFORMER = "native:WARP_DEFORMER";
-    static final String ICON_ART_MESH = "native:ART_MESH";
     static final String ICON_PART = "native:PART";
     static final String ICON_PROJECT = "native:PROJECT";
     static final String ICON_PARAM = "native:PARAMETER";

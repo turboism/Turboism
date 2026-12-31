@@ -309,7 +309,7 @@ final class McpConnectionWindowTest {
     }
 
     @Test
-    void copyShowsInlineFeedbackRestartsTimerHandlesErrorsAndStopsTimerOnCloseAndDispose() throws Exception {
+    void copyShowsInlineFeedbackClearsOnSubsequentEventsAndHandlesErrorsSafely() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             final List<String> copied = new ArrayList<>();
@@ -336,33 +336,38 @@ final class McpConnectionWindowTest {
                 assertEquals(List.of("http://127.0.0.1:43123/mcp"), copied);
                 assertEquals("status.endpoint-copied", feedback.getText());
                 assertTrue(logger.messages().contains("MCP address copied by explicit user action"));
-                assertTrue(window.copyFeedbackTimerRunning());
 
-                // Rapid subsequent click on Stdio tab updates message and keeps the single timer active
+                // Switching tabs clears stale feedback; clicking copy updates feedback immediately.
                 clientTabs.setSelectedIndex(3);
+                assertEquals(" ", feedback.getText());
                 copyClientConfig.doClick();
                 assertEquals(2, copied.size());
                 assertEquals(STDIO_CONFIG, copied.get(1));
                 assertEquals("status.client-config-copied", feedback.getText());
                 assertTrue(logger.messages().contains("MCP client config copied by explicit user action"));
-                assertTrue(window.copyFeedbackTimerRunning());
 
                 copyPrompt.doClick();
                 assertEquals(3, copied.size());
                 assertEquals("status.agent-prompt-copied", feedback.getText());
                 assertTrue(logger.messages().contains("MCP agent prompt copied by explicit user action"));
-                assertTrue(window.copyFeedbackTimerRunning());
 
-                // Closing the window stops the timer and clears the feedback label
-                frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
-                assertFalse(window.copyFeedbackTimerRunning());
+                // Focus loss clears feedback cleanly without any timer.
+                for (var listener : frame.getWindowListeners()) {
+                    listener.windowDeactivated(new WindowEvent(frame, WindowEvent.WINDOW_DEACTIVATED));
+                }
                 assertEquals(" ", feedback.getText());
 
-                // Starting timer again and disposing stops it cleanly
+                // Closing the window clears the feedback label.
                 copyEndpoint.doClick();
-                assertTrue(window.copyFeedbackTimerRunning());
+                assertEquals("status.endpoint-copied", feedback.getText());
+                frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
+                assertEquals(" ", feedback.getText());
+
+                // Disposing also clears the feedback label cleanly.
+                copyEndpoint.doClick();
+                assertEquals("status.endpoint-copied", feedback.getText());
                 window.dispose();
-                assertFalse(window.copyFeedbackTimerRunning());
+                assertEquals(" ", feedback.getText());
             } finally {
                 window.dispose();
             }
@@ -390,10 +395,8 @@ final class McpConnectionWindowTest {
 
                     copyEndpoint.doClick();
                     assertEquals("status.copy-failed", feedback.getText());
-                    assertTrue(window.copyFeedbackTimerRunning());
                 } finally {
                     window.dispose();
-                    assertFalse(window.copyFeedbackTimerRunning());
                 }
             });
         }

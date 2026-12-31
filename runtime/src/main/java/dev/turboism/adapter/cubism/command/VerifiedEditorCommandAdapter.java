@@ -17,6 +17,8 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
@@ -736,6 +738,33 @@ public final class VerifiedEditorCommandAdapter
     }
 
     /**
+     * Delegate for starting the external-application WebSocket server from parameterized commands,
+     * decoupling {@code adapter.cubism.command} from {@code adapter.cubism.externalapp}.
+     */
+    @FunctionalInterface
+    public interface ExternalAppStartDelegate {
+
+        /**
+         * Starts the external-application WebSocket server with {@code config} through the
+         * session's unified external-app link lifecycle and synchronization path.
+         *
+         * @param config the requested external-application WebSocket server configuration
+         * @return the external-application operation result
+         */
+        ExternalAppOperationResult start(ExternalAppLinkConfig config);
+    }
+
+    /**
+     * Binds the session-owned {@link ExternalAppStartDelegate} for parameterized external-application
+     * settings commands.
+     *
+     * @param delegate the session external-app start delegate
+     */
+    public void bindExternalAppStartDelegate(final ExternalAppStartDelegate delegate) {
+        state.bindExternalAppStartDelegate(delegate);
+    }
+
+    /**
      * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameterized
      * parameter-group settings commands.
      *
@@ -885,83 +914,52 @@ public final class VerifiedEditorCommandAdapter
 
     @Override
     public EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
-        Objects.requireNonNull(request, "request");
-        if (resolver == null) {
-            return new EditorModelingStatisticsResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
-                    Optional.empty());
-        }
-        if (!request.command().supports(resolver.cubismVersion())) {
-            return new EditorModelingStatisticsResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
-                    Optional.empty());
-        }
-        try {
-            final VerifiedTypedEditorCommandOperations operations = typedOperations();
-            return onEdt(() -> operations.executeModelingStatistics(request));
-        } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
-            return new EditorModelingStatisticsResult(
-                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
-                    Optional.empty());
-        } catch (RuntimeException exception) {
-            reportFailure(request.commandId(), exception);
-            return new EditorModelingStatisticsResult(
-                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
-        }
+        return executeTypedQuery(
+                request,
+                ops -> ops.executeModelingStatistics(request),
+                result -> new EditorModelingStatisticsResult(result, Optional.empty()));
     }
 
     @Override
     public EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
-        Objects.requireNonNull(request, "request");
-        if (resolver == null) {
-            return new EditorDeformerValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
-                    Optional.empty());
-        }
-        if (!request.command().supports(resolver.cubismVersion())) {
-            return new EditorDeformerValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
-                    Optional.empty());
-        }
-        try {
-            final VerifiedTypedEditorCommandOperations operations = typedOperations();
-            return onEdt(() -> operations.executeDeformerValidation(request));
-        } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
-            return new EditorDeformerValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
-                    Optional.empty());
-        } catch (RuntimeException exception) {
-            reportFailure(request.commandId(), exception);
-            return new EditorDeformerValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
-        }
+        return executeTypedQuery(
+                request,
+                ops -> ops.executeDeformerValidation(request),
+                result -> new EditorDeformerValidationResult(result, Optional.empty()));
     }
 
     @Override
     public EditorParameterMappingValidationResult executeParameterMappingValidation(
             final EditorValidateParameterMappingDialogRequest request) {
+        return executeTypedQuery(
+                request,
+                ops -> ops.executeParameterMappingValidation(request),
+                result -> new EditorParameterMappingValidationResult(result, Optional.empty()));
+    }
+
+    private <R> R executeTypedQuery(
+            final EditorParameterizedRequest request,
+            final java.util.function.Function<VerifiedTypedEditorCommandOperations, R> action,
+            final java.util.function.Function<EditorCommandResult, R> fallbackFactory) {
         Objects.requireNonNull(request, "request");
         if (resolver == null) {
-            return new EditorParameterMappingValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
-                    Optional.empty());
+            return fallbackFactory.apply(
+                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()));
         }
         if (!request.command().supports(resolver.cubismVersion())) {
-            return new EditorParameterMappingValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
-                    Optional.empty());
+            return fallbackFactory.apply(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()));
         }
         try {
             final VerifiedTypedEditorCommandOperations operations = typedOperations();
-            return onEdt(() -> operations.executeParameterMappingValidation(request));
+            return onEdt(() -> action.apply(operations));
         } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
-            return new EditorParameterMappingValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
-                    Optional.empty());
+            return fallbackFactory.apply(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()));
         } catch (RuntimeException exception) {
             reportFailure(request.commandId(), exception);
-            return new EditorParameterMappingValidationResult(
-                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
+            return fallbackFactory.apply(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()));
         }
     }
 

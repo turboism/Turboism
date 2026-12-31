@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -600,12 +601,9 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         requireColorChannels(requested);
         requireColorSupportVersion(modelSource);
         final Object form = core.deformerForm(value.instance());
-        final Object hostColor = handles()
-                .methodByAlias(
-                        multiply
-                                ? "cubism.editor-model.deformer-form.multiply-color"
-                                : "cubism.editor-model.deformer-form.screen-color")
-                .invoke(form);
+        final VerifiedMethodCallSite colorGetter =
+                multiply ? handles().deformerFormMultiplyColor() : handles().deformerFormScreenColor();
+        final Object hostColor = colorGetter.invoke(form);
         if (hostColor == null) throw unavailable("Editor Deformer color is unavailable.");
         if (sameColor(hostColor, requested)) return;
         writeInspector(
@@ -637,21 +635,14 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cubism ArtMesh is absent from the active model: " + requested.value()));
-        final Object current = handles()
-                .methodByAlias(
-                        targetA
-                                ? "cubism.editor-model.glue-source.target-art-mesh-a"
-                                : "cubism.editor-model.glue-source.target-art-mesh-b")
-                .invoke(value.source());
+        final VerifiedMethodCallSite readHandle =
+                targetA ? handles().glueSourceTargetArtMeshA() : handles().glueSourceTargetArtMeshB();
+        final VerifiedMethodCallSite writeHandle =
+                targetA ? handles().glueSourceSetTargetArtMeshA() : handles().glueSourceSetTargetArtMeshB();
+        final Object current = readHandle.invoke(value.source());
         if (current == targetSource) return;
         final Object targetGuid = handles().artMeshSourceGuid().invoke(targetSource);
         final Object originalGuid = handles().artMeshSourceGuid().invoke(current);
-        final String readAlias = targetA
-                ? "cubism.editor-model.glue-source.target-art-mesh-a"
-                : "cubism.editor-model.glue-source.target-art-mesh-b";
-        final String writeAlias = targetA
-                ? "cubism.editor-model.glue-source.set-target-art-mesh-a"
-                : "cubism.editor-model.glue-source.set-target-art-mesh-b";
         writeGlueContribution(
                 identity,
                 modelSource,
@@ -662,10 +653,10 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 targetA ? "drawableA" : "drawableB",
                 core.objectId(current),
                 requested.value(),
-                () -> handles().methodByAlias(writeAlias).invoke(value.source(), targetGuid),
-                () -> handles().methodByAlias(readAlias).invoke(value.source()) == targetSource,
-                () -> handles().methodByAlias(writeAlias).invoke(value.source(), originalGuid),
-                () -> handles().methodByAlias(readAlias).invoke(value.source()) == current);
+                () -> writeHandle.invoke(value.source(), targetGuid),
+                () -> readHandle.invoke(value.source()) == targetSource,
+                () -> writeHandle.invoke(value.source(), originalGuid),
+                () -> readHandle.invoke(value.source()) == current);
     }
 
     void writeGlueContribution(

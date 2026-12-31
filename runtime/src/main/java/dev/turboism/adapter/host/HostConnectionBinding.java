@@ -108,6 +108,7 @@ final class HostConnectionBinding {
         bindNativeEditIngress(editorUiGeneration, candidate);
         bindSwingUndoIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
+        final var externalAppLinkService = bindExternalAppLink(candidate);
         final var editorCommands = candidate.editorCommands();
         if (editorCommands
                 instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
@@ -129,6 +130,9 @@ final class HostConnectionBinding {
                             dev.turboism.sdk.cubism.command.EditorCommandResult.Status.REJECTED, commandId),
                     action,
                     result -> result != null && result.executed()));
+            if (externalAppLinkService != null) {
+                verifiedCommands.bindExternalAppStartDelegate(externalAppLinkService::start);
+            }
         }
         coordinators.dynamicEditorCommands().connect(editorCommands);
         coordinators.editorObjectLifecycle().clipboardEvents().connect(editorCommands.available());
@@ -138,9 +142,9 @@ final class HostConnectionBinding {
         bindControlAppearance(candidate);
         bindPhysicsAuthoring(candidate);
         bindExpressionPose(candidate);
-        bindExternalAppLink(candidate);
         bindShapeCopyPaste(candidate);
         bindDeformBrush(candidate);
+        bindTempSnapshots(candidate);
     }
 
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
@@ -186,13 +190,14 @@ final class HostConnectionBinding {
         }
     }
 
-    private void bindExternalAppLink(final HostAdapterConnection candidate) {
+    private dev.turboism.adapter.cubism.externalapp.RuntimeExternalAppLinkService bindExternalAppLink(
+            final HostAdapterConnection candidate) {
         final VerifiedMemberResolver externalResolver;
         try {
             externalResolver = candidate.externalAppIntegrationResolver();
         } catch (IllegalStateException unavailable) {
             coordinators.dynamicExternalAppLink().deactivate();
-            return;
+            return null;
         }
         final var service = new dev.turboism.adapter.cubism.externalapp.RuntimeExternalAppLinkService(
                 externalResolver,
@@ -211,6 +216,7 @@ final class HostConnectionBinding {
                                     : FAILURE_SEPARATOR + callbackFailure.getMessage()));
         }
         coordinators.dynamicExternalAppLink().connect(service);
+        return service;
     }
 
     private void bindShapeCopyPaste(final HostAdapterConnection candidate) {
@@ -250,6 +256,17 @@ final class HostConnectionBinding {
         final var service = new dev.turboism.adapter.cubism.deformbrush.RuntimeDeformBrushService(
                 deformBrushResolverOpt.orElseThrow());
         coordinators.dynamicDeformBrush().connect(service);
+    }
+
+    private void bindTempSnapshots(final HostAdapterConnection candidate) {
+        final Optional<VerifiedMemberResolver> tempSnapshotResolverOpt = candidate.tempSnapshotResolver();
+        if (tempSnapshotResolverOpt.isEmpty()) {
+            coordinators.dynamicTempSnapshots().deactivate();
+            return;
+        }
+        final var service = new dev.turboism.adapter.cubism.tempsnapshot.RuntimeModelingTempSnapshotService(
+                tempSnapshotResolverOpt.orElseThrow());
+        coordinators.dynamicTempSnapshots().connect(service);
     }
 
     private static dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService.TransactionLifecyclePort
@@ -968,7 +985,8 @@ final class HostConnectionBinding {
                         evidence.editorCommandExport(),
                         evidence.editorCommandExtended(),
                         evidence.shapeCopyPaste(),
-                        evidence.deformBrush())
+                        evidence.deformBrush(),
+                        evidence.tempSnapshot())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

@@ -5,16 +5,21 @@ import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.jar.JarFile;
 
@@ -65,9 +70,18 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private final T contract;
     private final BridgeLayer bridge;
     private final List<WeaveTarget> registered = new ArrayList<>();
-    private final Set<ClassFileTransformer> registrations = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<ClassFileTransformer, ClassFileTransformer> registeredTransformers = new IdentityHashMap<>();
+    private final Set<String> pendingLazyOwners = ConcurrentHashMap.newKeySet();
+    private final Set<String> wovenLazyOwners = ConcurrentHashMap.newKeySet();
+    private final Set<ClassFileTransformer> transformersWithLazyTargets =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Object lazyLock = new Object();
     private volatile PreparedTargets prePreparedTargets;
-    private boolean closed;
+    private volatile boolean eagerRetransformFinished;
+    private volatile boolean lazyFailed;
+    private volatile boolean effectsConfirmed;
+    private volatile Runnable lazyFailureCallback;
+    private volatile boolean closed;
     private boolean restored;
 
     private VerifiedInstall(final WeaveSpec<T> spec, final InstallContext context, final T contract) throws Exception {
@@ -259,12 +273,23 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         }
     }
 
+    /** Registers a callback invoked when a lazy load-time weave fails verification. */
+    void setLazyFailureCallback(final Runnable callback) {
+        this.lazyFailureCallback = callback;
+    }
+
     /** Closes and resets handle state so a failed batched retransform can replay this hook alone. */
     public synchronized void resetAfterBatchRollback() {
         close();
         prePreparedTargets = null;
         registered.clear();
-        registrations.clear();
+        registeredTransformers.clear();
+        pendingLazyOwners.clear();
+        wovenLazyOwners.clear();
+        transformersWithLazyTargets.clear();
+        eagerRetransformFinished = false;
+        lazyFailed = false;
+        effectsConfirmed = false;
         closed = false;
         restored = false;
     }
@@ -355,28 +380,53 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         HostSlotRegistry.ensureCellResolverPublished();
         bridge.install();
         final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
+        final Map<ClassFileTransformer, Map<String, WeaveTarget>> lazyTargetsByTransformer = new IdentityHashMap<>();
+        final Map<ClassFileTransformer, Integer> targetCountByTransformer = new IdentityHashMap<>();
         final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final WeaveTarget target : registered) {
+            final ClassFileTransformer original = target.transformer();
+            targetCountByTransformer.merge(original, 1, Integer::sum);
             if (target.type() != null) {
                 targetNamesByTransformer
-                        .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
+                        .computeIfAbsent(original, ignored -> new LinkedHashSet<>())
                         .add(WeaveTarget.internalName(target.type()));
+            }
+            if (target.isLazyLoadTarget()) {
+                final String internalName = target.targetInternalName();
+                targetNamesByTransformer
+                        .computeIfAbsent(original, ignored -> new LinkedHashSet<>())
+                        .add(internalName);
+                lazyTargetsByTransformer
+                        .computeIfAbsent(original, ignored -> new LinkedHashMap<>())
+                        .put(internalName, target);
+                pendingLazyOwners.add(internalName);
+                transformersWithLazyTargets.add(original);
             }
             if (!target.observedInternalNames().isEmpty()) {
                 targetNamesByTransformer
-                        .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
+                        .computeIfAbsent(original, ignored -> new LinkedHashSet<>())
                         .addAll(target.observedInternalNames());
             }
-            if (target.type() == null && target.observedInternalNames().isEmpty()) {
-                wildcardTransformers.add(target.transformer());
+            if (target.type() == null
+                    && !target.isLazyLoadTarget()
+                    && target.observedInternalNames().isEmpty()) {
+                wildcardTransformers.add(original);
             }
         }
         for (final WeaveTarget target : registered) {
             final ClassFileTransformer original = target.transformer();
-            if (registrations.add(original)) {
+            if (!registeredTransformers.containsKey(original)) {
+                final Map<String, WeaveTarget> lazyTargets = lazyTargetsByTransformer.get(original);
+                final ClassFileTransformer toRegister = lazyTargets != null && !lazyTargets.isEmpty()
+                        ? new LazyWeaveTransformer(
+                                original,
+                                Map.copyOf(lazyTargets),
+                                targetCountByTransformer.getOrDefault(original, 0) == 1)
+                        : original;
+                registeredTransformers.put(original, toRegister);
                 final Set<String> targetNames =
                         wildcardTransformers.contains(original) ? Set.of() : targetNamesByTransformer.get(original);
-                HookInstrumentation.addTargetedTransformer(instrumentation, original, true, targetNames);
+                HookInstrumentation.addTargetedTransformer(instrumentation, toRegister, true, targetNames);
             }
         }
         // A target may declare no class of its own: a guard transformer observes the classes it is
@@ -421,16 +471,55 @@ public final class VerifiedInstall<T> implements AutoCloseable {
 
     /**
      * Verifies every target's weave proof and confirms post-weave effects after retransformation.
+     * When the hook declares lazy load-time targets that have not loaded yet, already-loaded targets
+     * are verified immediately and full post-check/effect confirmation completes once every lazy
+     * target loads and passes verification.
      *
      * @throws Exception if the operation fails
      */
     public void finishAfterRetransform() throws Exception {
         final long verifyStartedAt = System.nanoTime();
-        verifyWeave();
+        final boolean confirmNow;
+        synchronized (lazyLock) {
+            eagerRetransformFinished = true;
+            if (lazyFailed) {
+                throw new IllegalStateException(spec.feature() + " lazy load-time weave failed");
+            }
+            if (pendingLazyOwners.isEmpty()) {
+                verifyWeave();
+                confirmNow = !effectsConfirmed;
+                effectsConfirmed = true;
+            } else {
+                verifyEagerTargets();
+                confirmNow = false;
+            }
+        }
         HookInstallCostProbe.recordStep("verifyMs", System.nanoTime() - verifyStartedAt);
-        final long effectsStartedAt = System.nanoTime();
-        spec.effects().confirmed(this);
-        HookInstallCostProbe.recordStep("effectsMs", System.nanoTime() - effectsStartedAt);
+        if (confirmNow) {
+            final long effectsStartedAt = System.nanoTime();
+            spec.effects().confirmed(this);
+            HookInstallCostProbe.recordStep("effectsMs", System.nanoTime() - effectsStartedAt);
+        }
+    }
+
+    private void verifyEagerTargets() {
+        for (final WeaveTarget target : registered) {
+            if (target.isLazyLoadTarget()) {
+                continue;
+            }
+            final String failure = target.failure().get();
+            if (failure != null) {
+                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: " + failure);
+            }
+            if (transformersWithLazyTargets.contains(target.transformer())) {
+                continue;
+            }
+            final int matches = target.matches().getAsInt();
+            if (target.expectedMatches() >= 0 && matches != target.expectedMatches()) {
+                throw new IllegalStateException(spec.feature() + " rewrite was not admitted: matched " + matches
+                        + " site(s) in " + target.displayName() + ", expected " + target.expectedMatches());
+            }
+        }
     }
 
     private void verifyWeave() {
@@ -442,12 +531,189 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             final int matches = target.matches().getAsInt();
             if (target.expectedMatches() >= 0 && matches != target.expectedMatches()) {
                 throw new IllegalStateException(spec.feature() + " rewrite was not admitted: matched " + matches
-                        + " site(s) in " + target.type().getName() + ", expected " + target.expectedMatches());
+                        + " site(s) in " + target.displayName() + ", expected " + target.expectedMatches());
             }
         }
         final String unproven = spec.plan().postCheck().unsatisfied(registered);
         if (unproven != null) {
             throw new IllegalStateException(spec.feature() + " post-check failed: " + unproven);
+        }
+    }
+
+    private void failLazyWeave(final String className, final String detail, final Throwable cause) {
+        lazyFailed = true;
+        pendingLazyOwners.clear();
+        RuntimeDiagnostics.error(
+                "bootstrap", spec.feature() + " lazy load-time weave failed for " + className + ": " + detail, cause);
+        try {
+            spec.effects().withdrawn(this);
+        } catch (Throwable withdrawalFailure) {
+            FatalErrors.rethrowIfFatal(withdrawalFailure);
+            RuntimeDiagnostics.error(
+                    "bootstrap",
+                    spec.feature() + " lazy failure effect withdrawal failed for " + className,
+                    withdrawalFailure);
+        }
+        final Runnable callback = lazyFailureCallback;
+        if (callback != null) {
+            try {
+                callback.run();
+            } catch (Throwable callbackFailure) {
+                FatalErrors.rethrowIfFatal(callbackFailure);
+                RuntimeDiagnostics.error(
+                        "bootstrap",
+                        spec.feature() + " lazy failure capability revocation failed for " + className,
+                        callbackFailure);
+            }
+        }
+    }
+
+    /**
+     * Wraps a transformer that covers one or more unloaded lazy targets so first-load weaving runs
+     * match-count and post-weave verification fail-closed without triggering eager class loading.
+     */
+    private final class LazyWeaveTransformer implements ClassFileTransformer {
+
+        private final ClassFileTransformer delegate;
+        private final Map<String, WeaveTarget> lazyTargetsByOwner;
+        private final boolean singleTargetForTransformer;
+
+        private LazyWeaveTransformer(
+                final ClassFileTransformer delegate,
+                final Map<String, WeaveTarget> lazyTargetsByOwner,
+                final boolean singleTargetForTransformer) {
+            this.delegate = delegate;
+            this.lazyTargetsByOwner = lazyTargetsByOwner;
+            this.singleTargetForTransformer = singleTargetForTransformer;
+        }
+
+        @Override
+        public byte[] transform(
+                final ClassLoader loader,
+                final String className,
+                final Class<?> classBeingRedefined,
+                final ProtectionDomain protectionDomain,
+                final byte[] classfileBuffer)
+                throws IllegalClassFormatException {
+            return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+        }
+
+        @Override
+        public byte[] transform(
+                final Module module,
+                final ClassLoader loader,
+                final String className,
+                final Class<?> classBeingRedefined,
+                final ProtectionDomain protectionDomain,
+                final byte[] classfileBuffer)
+                throws IllegalClassFormatException {
+            if (lazyFailed || closed) {
+                return null;
+            }
+            final WeaveTarget lazyTarget = className == null ? null : lazyTargetsByOwner.get(className);
+            if (lazyTarget == null) {
+                return invokeDelegate(
+                        module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+            }
+            synchronized (lazyLock) {
+                if (lazyFailed || closed) {
+                    return null;
+                }
+                if (!pendingLazyOwners.contains(className)) {
+                    return invokeDelegate(
+                            module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                }
+                final int beforeMatches = lazyTarget.matches().getAsInt();
+                final byte[] transformed;
+                try {
+                    transformed = invokeDelegate(
+                            module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    failLazyWeave(
+                            className, "transformer threw " + failure.getClass().getSimpleName(), failure);
+                    return null;
+                }
+                final String failureMessage = lazyTarget.failure().get();
+                if (failureMessage != null) {
+                    failLazyWeave(className, "rewrite was not admitted: " + failureMessage, null);
+                    return null;
+                }
+                final int afterMatches = lazyTarget.matches().getAsInt();
+                final int expected = lazyTarget.expectedMatches();
+                if (expected > 0) {
+                    if (transformed == null) {
+                        failLazyWeave(
+                                className,
+                                "rewrite returned null bytecode for " + lazyTarget.displayName() + ", expected "
+                                        + expected + " match(es)",
+                                null);
+                        return null;
+                    }
+                    if (afterMatches <= beforeMatches) {
+                        failLazyWeave(
+                                className,
+                                "rewrite did not match in " + lazyTarget.displayName() + " (matches=" + afterMatches
+                                        + ", expected=" + expected + ")",
+                                null);
+                        return null;
+                    }
+                    if (afterMatches > expected) {
+                        failLazyWeave(
+                                className,
+                                "matched " + afterMatches + " site(s) in " + lazyTarget.displayName() + ", expected "
+                                        + expected,
+                                null);
+                        return null;
+                    }
+                    if (singleTargetForTransformer && afterMatches != expected) {
+                        failLazyWeave(
+                                className,
+                                "matched " + afterMatches + " site(s) in " + lazyTarget.displayName() + ", expected "
+                                        + expected,
+                                null);
+                        return null;
+                    }
+                } else if (expected == 0 && afterMatches != 0) {
+                    failLazyWeave(
+                            className,
+                            "matched " + afterMatches + " site(s) in " + lazyTarget.displayName() + ", expected 0",
+                            null);
+                    return null;
+                }
+                pendingLazyOwners.remove(className);
+                if (transformed != null) {
+                    wovenLazyOwners.add(className);
+                }
+                if (pendingLazyOwners.isEmpty() && eagerRetransformFinished) {
+                    try {
+                        verifyWeave();
+                        spec.effects().confirmed(VerifiedInstall.this);
+                        effectsConfirmed = true;
+                    } catch (Throwable verificationFailure) {
+                        FatalErrors.rethrowIfFatal(verificationFailure);
+                        wovenLazyOwners.remove(className);
+                        failLazyWeave(className, verificationFailure.getMessage(), verificationFailure);
+                        return null;
+                    }
+                }
+                return transformed;
+            }
+        }
+
+        private byte[] invokeDelegate(
+                final Module module,
+                final ClassLoader loader,
+                final String className,
+                final Class<?> classBeingRedefined,
+                final ProtectionDomain protectionDomain,
+                final byte[] classfileBuffer)
+                throws IllegalClassFormatException {
+            if (module != null) {
+                return delegate.transform(
+                        module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+            }
+            return delegate.transform(loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
         }
     }
 
@@ -467,7 +733,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         if (BatchRetransform.isRestoreBatchActive() && removed == null && withdrawn == null) {
             final Set<Class<?>> owners = collectRestoreOwners();
             if (owners.isEmpty()) {
-                restored = registrations.isEmpty();
+                restored = registeredTransformers.isEmpty();
                 final Throwable bridgeFailure = attempt(bridge::close);
                 closed = true;
                 return bridgeFailure;
@@ -477,7 +743,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                     owners,
                     () -> {
                         synchronized (VerifiedInstall.this) {
-                            restored = registrations.isEmpty();
+                            restored = registeredTransformers.isEmpty();
                             final Throwable bridgeFailure = attempt(bridge::close);
                             closed = true;
                             if (bridgeFailure != null) {
@@ -509,10 +775,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         Collections.reverse(reverse);
         Throwable failure = null;
         for (final WeaveTarget target : reverse) {
-            final ClassFileTransformer transformer = target.transformer();
-            if (!registrations.contains(transformer)) continue;
-            final Throwable removal = attempt(() -> remove(transformer));
-            if (removal == null) registrations.remove(transformer);
+            final ClassFileTransformer original = target.transformer();
+            final ClassFileTransformer registeredTransformer = registeredTransformers.get(original);
+            if (registeredTransformer == null) continue;
+            final Throwable removal = attempt(() -> remove(registeredTransformer));
+            if (removal == null) registeredTransformers.remove(original);
             failure = FatalErrors.mergeForCleanup(failure, removal);
         }
         if (failure != null) {
@@ -549,19 +816,27 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 owners.add(target.type());
             }
         }
+        if (!wovenLazyOwners.isEmpty()) {
+            final Set<String> binaryNames = new LinkedHashSet<>(wovenLazyOwners.size());
+            for (final String internalName : wovenLazyOwners) {
+                binaryNames.add(internalName.replace('/', '.'));
+            }
+            final LoadedClassIndex fresh = LoadedClassIndex.captureFresh(context.instrumentation());
+            owners.addAll(fresh.select(binaryNames, context.hostLoader()));
+        }
         return owners;
     }
 
     private void restoreOriginalDefinitions() throws Exception {
         final Set<Class<?>> owners = collectRestoreOwners();
         if (owners.isEmpty()) {
-            restored = registrations.isEmpty();
+            restored = registeredTransformers.isEmpty();
             return;
         }
         final Class<?>[] targets = owners.toArray(Class<?>[]::new);
         final Throwable batchFailure = attempt(() -> context.instrumentation().retransformClasses(targets));
         if (batchFailure == null) {
-            restored = registrations.isEmpty();
+            restored = registeredTransformers.isEmpty();
             return;
         }
         if (targets.length == 1) {

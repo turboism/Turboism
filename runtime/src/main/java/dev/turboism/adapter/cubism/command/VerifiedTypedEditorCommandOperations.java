@@ -1032,11 +1032,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         return state.requireSupport();
     }
 
-    /**
-     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
-     *
-     * @param events the session PSD texture replace lifecycle publisher
-     */
     void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         bindPsdTextureReplaceLifecycleEvents(events, null);
     }
@@ -1050,6 +1045,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
+    }
+
+    void bindExternalAppStartDelegate(final VerifiedEditorCommandAdapter.ExternalAppStartDelegate delegate) {
+        state.bindExternalAppStartDelegate(delegate);
     }
 
     void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
