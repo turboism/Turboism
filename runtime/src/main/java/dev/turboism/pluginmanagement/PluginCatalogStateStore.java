@@ -38,12 +38,6 @@ public final class PluginCatalogStateStore {
     /** Relative path below Turboism home for the v2 catalog state file. */
     public static final String RELATIVE_PATH = "state/runtime/plugin-management/catalog-state.json";
 
-    /**
-     * Suffix of the single bounded recovery image kept when the stored document can no longer be
-     * read as the current schema. Rewritten rather than appended, so retention is exactly one.
-     */
-    static final String RECOVERY_SUFFIX = RecoveryBackups.SUFFIX;
-
     private static final long MAX_STATE_FILE_BYTES = 16L * 1024L * 1024L;
     private static final java.util.Set<String> STATE_FIELDS = java.util.Set.of(
             "schemaVersion",

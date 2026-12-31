@@ -198,21 +198,16 @@ public final class VerifiedAnimationBakingInstaller implements AutoCloseable {
     private static List<WeaveTarget> targets(final AnimationBakingTarget target, final WeaveSource source)
             throws Exception {
         final List<String> owners = target.rewrittenOwners();
-        final List<Class<?>> loadedClasses = new ArrayList<>(owners.size());
         final Map<String, byte[]> references = new LinkedHashMap<>();
         for (final String internalName : owners) {
-            final Class<?> loaded = source.load(internalName);
-            loadedClasses.add(loaded);
-            references.put(internalName, source.referenceBytes(loaded));
+            references.put(internalName, source.referenceBytes(internalName));
         }
         final AnimationBakingTransformer transformer = new AnimationBakingTransformer(
                 source.loader(), source.artifact(), references, target, buildComposedShapes(references, target));
-        final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
-        for (int index = 0; index < loadedClasses.size(); index++) {
-            final String internalName = owners.get(index);
-            final Class<?> loaded = loadedClasses.get(index);
-            weaveTargets.add(WeaveTarget.single(
-                    loaded, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
+        final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
+        for (final String internalName : owners) {
+            weaveTargets.add(source.target(
+                    internalName, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
         }
         return weaveTargets;
     }

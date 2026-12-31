@@ -453,18 +453,6 @@
     "CMD_SATOU_EXPORT_MODEL": {
       "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
     },
-    "CMD_SAVE_TEMP_SNAP_SHOT_0": {
-      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
-    },
-    "CMD_SAVE_TEMP_SNAP_SHOT_1": {
-      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
-    },
-    "CMD_SAVE_TEMP_SNAP_SHOT_2": {
-      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
-    },
-    "CMD_SAVE_TEMP_SNAP_SHOT_3": {
-      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
-    },
     "CMD_SCALE_MAX_TAB_TABBOX": {
       "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
     },
@@ -578,18 +566,6 @@
     },
     "CMD_SHOW_PARAMETER_BOOKMARK_FOR_TOP_DRAWABLE": {
       "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
-    },
-    "CMD_SHOW_TEMP_SNAP_SHOT_0": {
-      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
-    },
-    "CMD_SHOW_TEMP_SNAP_SHOT_1": {
-      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
-    },
-    "CMD_SHOW_TEMP_SNAP_SHOT_2": {
-      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
-    },
-    "CMD_SHOW_TEMP_SNAP_SHOT_3": {
-      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
     },
     "CMD_SHOW_VERTEX_ID": {
       "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."

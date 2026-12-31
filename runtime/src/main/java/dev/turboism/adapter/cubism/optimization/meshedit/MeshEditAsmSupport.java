@@ -19,10 +19,7 @@ final class MeshEditAsmSupport {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final int ASM_API = Opcodes.ASM9;
-    static final int STATUS_TRUE = 1;
-    static final int STATUS_FALSE = 0;
 
-    static final String OBJECT_INTERNAL = "java/lang/Object";
     static final String OBJECT_DESC = "Ljava/lang/Object;";
     private static final String MESHEDIT_BRIDGE_PREFIX = "dev/turboism/adapter/cubism/optimization/meshedit/";
 

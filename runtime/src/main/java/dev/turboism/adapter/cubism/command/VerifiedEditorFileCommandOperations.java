@@ -338,22 +338,11 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String PART_PACKAGE_EXPORT_LABEL = "Cubism part package export";
     static final String PART_PACKAGE_IMPORT_LABEL = "Cubism part package import";
 
-    static final String MODEL_CURRENT_INSTANCE = "cubism.editor-model.model-source.current-instance";
     static final String TRACK_SOURCE_GUID = "cubism.editor-model.track-source.guid";
     static final String TRACK_SOURCE_NAME = "cubism.editor-model.track-source.name";
     static final String GUID_VALUE = "cubism.editor-model.guid.value";
-    static final String UNDO_FACTORY_INSTANCE = "cubism.editor-model.undo.local-simple-factory-instance";
-    static final String UNDO_FACTORY_CREATE = "cubism.editor-model.undo.local-simple-factory-create";
-    static final String UNDO_ADD = "cubism.editor-model.undo.add";
-    static final String APP_COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    static final String UPDATE_PART_PALETTE = "cubism.editor-model.complete-pack.update-part-palette";
-    static final String UPDATE_DEFORMER_PALETTE = "cubism.editor-model.complete-pack.update-deformer-palette";
-    static final String UPDATE_PARAMETER_PALETTE = "cubism.editor-model.complete-pack.update-parameter";
-    static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
     static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
-    static final String CSV_MODEL_IDS_LABEL = "Turboism CSV Import Model IDs";
     static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
-    static final String CSV_PARAM_IDS_LABEL = "Turboism CSV Import Parameter IDs";
     static final String DEFAULT_TEMPLATE_BASE_NAME = "template";
     static final String TEMPLATE_THUMBNAIL_FILE = "thumbnail.png";
 

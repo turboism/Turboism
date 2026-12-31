@@ -92,7 +92,6 @@ final class AcpChatWindowConstants {
     static final String NEW_SESSION_TITLE_KEY = "button.new-session";
     static final AcpChatWindow.AgentItem CUSTOM_ITEM = new AcpChatWindow.AgentItem(AgentCatalog.CUSTOM_AGENT_ID, null);
     static final int SESSION_CELL_HEIGHT = 58;
-    static final int SESSION_TEXT_PADDING = 11;
     static final int CONVERSATION_ARC = 40;
     static final int CONVERSATION_INSET = 9;
     static final String PROMPT_HINT = "composer.message-hint";

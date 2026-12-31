@@ -3370,6 +3370,8 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
             "    return hashlib.sha256(path.read_bytes()).hexdigest()\n\n"
             "def strip_java_comments(text: str) -> str:\n"
             "    return text\n\n"
+            "def mask_java_source(text: str):\n"
+            "    return text, []\n\n"
             "def read_json(path: Path):\n"
             "    return json.loads(path.read_text(encoding='utf-8'))\n"
         ),
@@ -3380,6 +3382,7 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     )
     assert "turboism_dev.hashing" in res.stdout, res.stdout
     assert "turboism_dev.java_source" in res.stdout, res.stdout
+    assert "mask_java_source" in res.stdout, res.stdout
     assert "turboism_dev.json_io" in res.stdout, res.stdout
 
     # Preview scripts are enforced by shared-utils just like other production scripts.

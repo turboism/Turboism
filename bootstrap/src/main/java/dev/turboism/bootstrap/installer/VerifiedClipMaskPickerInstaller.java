@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerBridge;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerTarget;
@@ -115,23 +114,18 @@ public final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstal
     private static List<WeaveTarget> targets(final ClipMaskPickerTarget target, final WeaveSource source)
             throws Exception {
         for (final ClipMaskPickerTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         for (final ClipMaskPickerTarget.FieldDep dep : target.fieldDependencies()) {
-            HostMemberVerifier.requireField(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyField(dep.owner(), dep.name(), dep.descriptor());
         }
         final List<String> owners = target.rewrittenOwners();
-        final List<Class<?>> loadedOwners = new ArrayList<>(owners.size());
-        for (final String owner : owners) {
-            loadedOwners.add(source.load(owner));
-        }
         final ClipMaskPickerTransformer transformer =
                 new ClipMaskPickerTransformer(source.loader(), source.artifact(), target);
         final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
-        for (int i = 0; i < owners.size(); i++) {
-            final String owner = owners.get(i);
-            weaveTargets.add(WeaveTarget.single(
-                    loadedOwners.get(i), transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
+        for (final String owner : owners) {
+            weaveTargets.add(
+                    source.target(owner, transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
         }
         return weaveTargets;
     }

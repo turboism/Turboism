@@ -38,17 +38,7 @@ import java.util.Optional;
  */
 public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolver, AutoCloseable {
 
-    private static final String MODELING_EXTENSION_OWNER = "cubism.editor-model.editable-mesh-extension.owner";
-    private static final String MESH_EDIT_DATA_CLASS = "cubism.editor-model.mesh-edit-data.class";
-    private static final String MESH_EDIT_DATA_SOURCE = MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_SOURCE;
-    private static final String MESH_EDIT_DATA_EDITABLE_MESH =
-            MeshToolSessionSelectorContract.ARTMESH_EDIT_DATA_STAGING;
-    private static final String ART_MESH_SOURCE_CLASS = MeshToolSessionSelectorContract.ARTMESH_SOURCE_CLASS;
-    private static final String SOURCE_ID = MeshToolSessionSelectorContract.ARTMESH_SOURCE_ID;
     private static final String ID_VALUE = MeshToolSessionSelectorContract.ID_VALUE;
-    private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String EDITABLE_MESH_EXTENSION_CLASS = "cubism.editor-model.editable-mesh-extension.class";
-    private static final String EDITABLE_MESH_EXTENSION_MESH = "cubism.editor-model.editable-mesh-extension.mesh";
 
     /** Index of the first declared argument in the bridge's token-and-receiver-prefixed array. */
     private static final int FIRST_DECLARED_ARGUMENT = 2;

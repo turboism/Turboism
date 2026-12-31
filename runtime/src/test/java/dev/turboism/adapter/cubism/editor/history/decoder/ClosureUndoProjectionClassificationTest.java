@@ -315,7 +315,7 @@ class ClosureUndoProjectionClassificationTest {
                                 null,
                                 "EDITOR_OBJECT",
                                 "labelColor",
-                                CubismOperation.UPDATE_DRAWABLE_PROPERTIES),
+                                CubismOperation.EXECUTE_EDITOR_COMMAND),
                         rule(
                                 "auto-yure-edit-manager-config-lambda",
                                 NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
@@ -378,7 +378,7 @@ class ClosureUndoProjectionClassificationTest {
                 "editor-object",
                 null,
                 "labelColor",
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+                CubismOperation.EXECUTE_EDITOR_COMMAND);
 
         assertStage2Classified(
                 decode(

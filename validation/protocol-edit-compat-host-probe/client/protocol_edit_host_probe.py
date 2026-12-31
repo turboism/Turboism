@@ -54,25 +54,71 @@ NATIVE_VERSION = "1.0.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 KNOWN_OBJECT_TYPES = {
-    "Part", "ArtMesh", "WarpDeformer", "RotationDeformer", "ArtPath", "Glue",
+    "Part",
+    "ArtMesh",
+    "WarpDeformer",
+    "RotationDeformer",
+    "ArtPath",
+    "Glue",
 }
 KNOWN_ERROR_CODES = {
-    "InvalidJson", "UnsupportedVersion", "MethodNotFound", "InvalidType",
-    "InvalidData", "InvalidParameter", "InvalidModel", "InvalidDocument",
-    "InvalidView", "PluginNotRegistered", "InvalidEditOperation", "NoError",
+    "InvalidJson",
+    "UnsupportedVersion",
+    "MethodNotFound",
+    "InvalidType",
+    "InvalidData",
+    "InvalidParameter",
+    "InvalidModel",
+    "InvalidDocument",
+    "InvalidView",
+    "PluginNotRegistered",
+    "InvalidEditOperation",
+    "NoError",
 }
 
 PRE_53_HOST_VERSIONS = {
-    "5000", "5001", "5002", "5003", "5004", "5005", "5006",
-    "5100", "5101", "5102", "5103",
-    "5200", "5201", "5202", "5203",
-    "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-    "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-    "5.2.00", "5.2.01", "5.2.02", "5.2.03",
+    "5000",
+    "5001",
+    "5002",
+    "5003",
+    "5004",
+    "5005",
+    "5006",
+    "5100",
+    "5101",
+    "5102",
+    "5103",
+    "5200",
+    "5201",
+    "5202",
+    "5203",
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
 }
 HOST_53_VERSIONS = {
-    "5300", "5301", "5302", "5303", "5304",
-    "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04",
+    "5300",
+    "5301",
+    "5302",
+    "5303",
+    "5304",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
 }
 
 
@@ -236,9 +282,7 @@ class WebSocket:
             mask = self._read_exact(4) if masked else b""
             payload = self._read_exact(length) if length else b""
             if masked:
-                payload = bytes(
-                    byte ^ mask[index % 4] for index, byte in enumerate(payload)
-                )
+                payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
             if opcode == 0x8:
                 self._closed = True
                 try:
@@ -250,9 +294,7 @@ class WebSocket:
                 if len(payload) >= 2:
                     code = struct.unpack(">H", payload[:2])[0]
                     reason = payload[2:126].decode("utf-8", "replace")
-                raise WsClosed(
-                    f"peer sent a close frame code={code} reason={reason!r}"
-                )
+                raise WsClosed(f"peer sent a close frame code={code} reason={reason!r}")
             if opcode == 0x9:
                 self._send_frame(0xA, payload)
                 continue
@@ -294,9 +336,7 @@ class Frame:
         self.request_id = raw.get("RequestId")
         self.data = raw.get("Data")
         self.error = None
-        if isinstance(self.data, dict) and isinstance(
-            self.data.get("ErrorType"), str
-        ):
+        if isinstance(self.data, dict) and isinstance(self.data.get("ErrorType"), str):
             self.error = self.data["ErrorType"]
 
     @property
@@ -377,9 +417,7 @@ class Connection:
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise TimeoutError(
-                    f"{self.label}: no response to {method} within {timeout:.0f}s"
-                )
+                raise TimeoutError(f"{self.label}: no response to {method} within {timeout:.0f}s")
             frame = parse_frame(self.ws.recv_message(remaining))
             if frame.request_id == request_id and frame.type in ("Response", "Error"):
                 return frame
@@ -418,9 +456,7 @@ class Connection:
             else:
                 self.stray_frames.append(frame)
             if len(self.stray_frames) + len(self.events) > 64:
-                raise ValidationFailure(
-                    f"{self.label}: more than 64 stray frames while pumping"
-                )
+                raise ValidationFailure(f"{self.label}: more than 64 stray frames while pumping")
 
     def close(self) -> None:
         self.ws.close()
@@ -437,10 +473,7 @@ def connect(host: str, port: int, timeout: float, label: str) -> Connection:
 
 def sanitize(value: Any) -> str:
     text = str(value)
-    return "".join(
-        ch if 32 <= ord(ch) < 127 and ch not in "\\=\"" else "_"
-        for ch in text
-    )
+    return "".join(ch if 32 <= ord(ch) < 127 and ch not in '\\="' else "_" for ch in text)
 
 
 def publish_atomic(path: Path, content: str) -> None:
@@ -515,12 +548,15 @@ class Probe:
         request_type: str = "Request",
     ) -> Frame:
         frame = conn.call(
-            method, data if data is not None else {}, version,
-            self.call_timeout, request_type=request_type)
+            method,
+            data if data is not None else {},
+            version,
+            self.call_timeout,
+            request_type=request_type,
+        )
         if expect == "response" and not frame.is_response:
             raise ValidationFailure(
-                f"{conn.label} {method}: expected Response, got {frame.type} "
-                f"error={frame.error}"
+                f"{conn.label} {method}: expected Response, got {frame.type} error={frame.error}"
             )
         if expect == "error" and not frame.is_error:
             raise ValidationFailure(
@@ -531,8 +567,11 @@ class Probe:
 
     def register(self, conn: Connection, token: str, name: str) -> str:
         frame = self.call(
-            conn, "RegisterPlugin", {"Token": token, "Name": name},
-            version=NATIVE_VERSION, expect="response",
+            conn,
+            "RegisterPlugin",
+            {"Token": token, "Name": name},
+            version=NATIVE_VERSION,
+            expect="response",
         )
         returned = frame.data_object().get("Token")
         if not isinstance(returned, str) or not returned:
@@ -543,9 +582,7 @@ class Probe:
         deadline = time.monotonic() + self.approval_timeout
         polls = 0
         while True:
-            frame = self.call(
-                conn, "GetIsApproval", {}, version=NATIVE_VERSION, expect="response"
-            )
+            frame = self.call(conn, "GetIsApproval", {}, version=NATIVE_VERSION, expect="response")
             polls += 1
             result = frame.result_flag()
             if result is not True and result is not False:
@@ -568,9 +605,7 @@ class Probe:
             polls += 1
             result = frame.result_flag()
             if result is not True and result is not False:
-                raise ValidationFailure(
-                    "GetIsEditApproval response lacks a boolean Result"
-                )
+                raise ValidationFailure("GetIsEditApproval response lacks a boolean Result")
             if result is expected:
                 self.observe(f"is-edit-approval.await.{expected}.polls", polls)
                 return True
@@ -593,18 +628,14 @@ class Probe:
     # -- model discovery ----------------------------------------------------
 
     def parameter_structure(self, conn: Connection, model_uid: str) -> dict[str, Any]:
-        frame = self.call(
-            conn, "GetParameterStructure", {"ModelUID": model_uid}, expect="response"
-        )
+        frame = self.call(conn, "GetParameterStructure", {"ModelUID": model_uid}, expect="response")
         structure = frame.data_object().get("ParameterStructure")
         if not isinstance(structure, dict):
             raise ValidationFailure("GetParameterStructure lacks a ParameterStructure object")
         return structure
 
     def part_structure(self, conn: Connection, model_uid: str) -> dict[str, Any]:
-        frame = self.call(
-            conn, "GetPartStructure", {"ModelUID": model_uid}, expect="response"
-        )
+        frame = self.call(conn, "GetPartStructure", {"ModelUID": model_uid}, expect="response")
         structure = frame.data_object().get("PartStructure")
         if not isinstance(structure, dict):
             raise ValidationFailure("GetPartStructure lacks a PartStructure object")
@@ -627,9 +658,7 @@ class Probe:
                 found.extend(Probe._walk_tree(child))
         return found
 
-    def pick_rename_target(
-        self, conn: Connection, model_uid: str
-    ) -> tuple[str, str, str]:
+    def pick_rename_target(self, conn: Connection, model_uid: str) -> tuple[str, str, str]:
         """Returns (method, id, original_name) for a rename-back-safe target."""
         structure = self.parameter_structure(conn, model_uid)
         entries = self._walk_entries(structure)
@@ -647,9 +676,7 @@ class Probe:
                 return str(node["Id"])
         return None
 
-    def first_parameter_id(
-        self, conn: Connection, model_uid: str
-    ) -> Optional[str]:
+    def first_parameter_id(self, conn: Connection, model_uid: str) -> Optional[str]:
         for entry in self._walk_entries(self.parameter_structure(conn, model_uid)):
             if entry.get("EntryType") == "Parameter" and entry.get("Id"):
                 return str(entry["Id"])
@@ -664,8 +691,8 @@ class Probe:
         if mesh is None:
             return None
         frame = self.call(
-            conn, "GetParameterKeys",
-            {"ModelUID": model_uid, "ObjectId": mesh}, expect="response")
+            conn, "GetParameterKeys", {"ModelUID": model_uid, "ObjectId": mesh}, expect="response"
+        )
         for row in frame.data_object().get("Parameters") or []:
             values = row.get("KeyValues") if isinstance(row, dict) else None
             if isinstance(values, list) and len(values) >= 2:
@@ -758,9 +785,7 @@ class Probe:
                 time.sleep(1.0)
 
     def current_model_uid(self, conn: Connection) -> str:
-        frame = self.call(
-            conn, "GetCurrentModelUID", {}, version=NATIVE_VERSION, expect="response"
-        )
+        frame = self.call(conn, "GetCurrentModelUID", {}, version=NATIVE_VERSION, expect="response")
         uid = frame.data_object().get("ModelUID")
         if uid is None:
             self.observe("current-model-uid.absent", True)
@@ -778,8 +803,9 @@ class Probe:
         started = time.monotonic()
         begin = self.call(conn1, "EditBegin", {}, expect="response")
         elapsed_ms = int((time.monotonic() - started) * 1000)
-        self.check("s1.edit-begin.result", begin.result_flag() is True,
-                   f"data={begin.data_object()}")
+        self.check(
+            "s1.edit-begin.result", begin.result_flag() is True, f"data={begin.data_object()}"
+        )
         self.observe("s1.edit-begin.ms", elapsed_ms)
 
         conn2 = self.connect_retry("conn2")
@@ -787,23 +813,29 @@ class Probe:
         self.register(conn2, token, "TurboismProtocolProbe")
         self.await_plugin_approval(conn2)
         second = self.call(conn2, "EditBegin", {}, expect="response")
-        self.check("s1.second-begin.rejected", second.result_flag() is False,
-                   f"data={second.data_object()}")
+        self.check(
+            "s1.second-begin.rejected",
+            second.result_flag() is False,
+            f"data={second.data_object()}",
+        )
         stolen = self.call(
-            conn2, "EditParameter",
-            {"ModelUID": uid, "Id": "__probe__", "Name": "x"}, expect="any")
-        self.check("s1.non-owner.gated",
-                   stolen.is_error and stolen.error == "InvalidEditOperation",
-                   self.describe(stolen))
+            conn2, "EditParameter", {"ModelUID": uid, "Id": "__probe__", "Name": "x"}, expect="any"
+        )
+        self.check(
+            "s1.non-owner.gated",
+            stolen.is_error and stolen.error == "InvalidEditOperation",
+            self.describe(stolen),
+        )
         # NOTE: conn2.EditEnd is deliberately NOT sent here. The bridge resolves
         # EditEnd against the global session owner, so a non-owner EditEnd would
         # cancel conn1's session. The non-owner EditEnd shape is asserted later
         # (s6) once no session is open.
 
-        owner_read = self.call(
-            conn1, "GetParameterStructure", {"ModelUID": uid}, expect="response")
-        self.check("s1.owner.read-while-open",
-                   isinstance(owner_read.data_object().get("ParameterStructure"), dict))
+        owner_read = self.call(conn1, "GetParameterStructure", {"ModelUID": uid}, expect="response")
+        self.check(
+            "s1.owner.read-while-open",
+            isinstance(owner_read.data_object().get("ParameterStructure"), dict),
+        )
         return conn2
 
     # -- S2: cancellation restores -------------------------------------------
@@ -812,31 +844,31 @@ class Probe:
         method, target_id, original_name = self.pick_rename_target(conn1, uid)
         marker = "turboism-probe-cancel"
         rename = self.call(
-            conn1, method,
-            {"ModelUID": uid, "Id": target_id, "Name": marker}, expect="response")
-        self.check("s2.rename.result", rename.result_flag() is True,
-                   f"data={rename.data_object()}")
+            conn1, method, {"ModelUID": uid, "Id": target_id, "Name": marker}, expect="response"
+        )
+        self.check("s2.rename.result", rename.result_flag() is True, f"data={rename.data_object()}")
         renamed = self.rename_visible(conn1, uid, method, target_id, marker)
         self.check("s2.rename.visible", renamed)
-        subscribe = self.call(
-            conn1, "NotifyUndoCancel", {"Enabled": True}, expect="response")
-        self.check("s2.notify-undo-cancel.subscribe",
-                   subscribe.data_object().get("Accepted") is True,
-                   f"data={subscribe.data_object()}")
+        subscribe = self.call(conn1, "NotifyUndoCancel", {"Enabled": True}, expect="response")
+        self.check(
+            "s2.notify-undo-cancel.subscribe",
+            subscribe.data_object().get("Accepted") is True,
+            f"data={subscribe.data_object()}",
+        )
         events_before = len(conn1.events)
-        end = self.call(
-            conn1, "EditEnd", {"Cancel": True}, expect="response")
-        self.check("s2.edit-end-cancel.result", end.result_flag() is True,
-                   f"data={end.data_object()}")
+        end = self.call(conn1, "EditEnd", {"Cancel": True}, expect="response")
+        self.check(
+            "s2.edit-end-cancel.result", end.result_flag() is True, f"data={end.data_object()}"
+        )
         # The bridge pushes Type=Event/NotifyUndoCancel when the engine session
         # ends host-side. Whether a client-initiated cancel triggers that push
         # is an observation, not a contract assertion.
         self.observe(
             "s2.undo-cancel-event",
-            any(e.method == "NotifyUndoCancel" for e in conn1.events[events_before:]))
+            any(e.method == "NotifyUndoCancel" for e in conn1.events[events_before:]),
+        )
         restored = self.rename_visible(conn1, uid, method, target_id, original_name)
-        self.check("s2.cancel.restored", restored,
-                   f"expectedName={original_name}")
+        self.check("s2.cancel.restored", restored, f"expectedName={original_name}")
 
     def rename_visible(
         self, conn1: Connection, uid: str, method: str, target_id: str, name: str
@@ -856,29 +888,28 @@ class Probe:
         begin = self.call(conn1, "EditBegin", {}, expect="response")
         self.check("s3.edit-begin.result", begin.result_flag() is True)
         rename = self.call(
-            conn1, method,
-            {"ModelUID": uid, "Id": target_id, "Name": marker}, expect="response")
+            conn1, method, {"ModelUID": uid, "Id": target_id, "Name": marker}, expect="response"
+        )
         self.check("s3.rename.result", rename.result_flag() is True)
         end = self.call(conn1, "EditEnd", {}, expect="response")
-        self.check("s3.edit-end.result", end.result_flag() is True,
-                   f"data={end.data_object()}")
-        self.check("s3.commit.readback",
-                   self.rename_visible(conn1, uid, method, target_id, marker))
+        self.check("s3.edit-end.result", end.result_flag() is True, f"data={end.data_object()}")
+        self.check("s3.commit.readback", self.rename_visible(conn1, uid, method, target_id, marker))
         # Restore the fixture: the revert is a second committed rename, so the
         # observable state returns to the original name without touching files.
         cleanup_ok = True
         try:
             self.call(conn1, "EditBegin", {}, expect="response")
             self.call(
-                conn1, method,
+                conn1,
+                method,
                 {"ModelUID": uid, "Id": target_id, "Name": original_name},
-                expect="response")
+                expect="response",
+            )
             self.call(conn1, "EditEnd", {}, expect="response")
         except (ValidationFailure, WsClosed, TimeoutError):
             cleanup_ok = False
         restored = self.rename_visible(conn1, uid, method, target_id, original_name)
-        self.check("s3.fixture.restored", cleanup_ok and restored,
-                   f"expectedName={original_name}")
+        self.check("s3.fixture.restored", cleanup_ok and restored, f"expectedName={original_name}")
 
     # -- S4: semantic edge cases ----------------------------------------------
 
@@ -886,61 +917,99 @@ class Probe:
         self.call(conn1, "EditBegin", {}, expect="response")
         try:
             missing = self.call(
-                conn1, "DeleteParameter",
-                {"ModelUID": uid, "Id": "__turboism_probe_missing__"}, expect="any")
-            self.check("s4.delete-parameter.missing", self.typed_rejection(missing),
-                       self.describe(missing))
+                conn1,
+                "DeleteParameter",
+                {"ModelUID": uid, "Id": "__turboism_probe_missing__"},
+                expect="any",
+            )
+            self.check(
+                "s4.delete-parameter.missing", self.typed_rejection(missing), self.describe(missing)
+            )
             missing_group = self.call(
-                conn1, "DeleteParameterGroup",
-                {"ModelUID": uid, "Id": "__turboism_probe_missing__"}, expect="any")
-            self.check("s4.delete-parameter-group.missing",
-                       self.typed_rejection(missing_group), self.describe(missing_group))
+                conn1,
+                "DeleteParameterGroup",
+                {"ModelUID": uid, "Id": "__turboism_probe_missing__"},
+                expect="any",
+            )
+            self.check(
+                "s4.delete-parameter-group.missing",
+                self.typed_rejection(missing_group),
+                self.describe(missing_group),
+            )
             # Wrongly-typed required fields must fail InvalidData. Note: the
             # bridge treats a wrongly-typed *optional* flag (ForceOverwrite) as
             # absent by payload design — that policy is asserted in s4.flag-type.
             bad_number = self.call(
-                conn1, "MoveParameterKey",
-                {"ModelUID": uid, "ParameterId": "__turboism_probe_missing__",
-                 "FromValue": "zero", "ToValue": 1},
-                expect="any")
-            self.check("s4.from-value.type", bad_number.error == "InvalidData",
-                       f"error={bad_number.error}")
+                conn1,
+                "MoveParameterKey",
+                {
+                    "ModelUID": uid,
+                    "ParameterId": "__turboism_probe_missing__",
+                    "FromValue": "zero",
+                    "ToValue": 1,
+                },
+                expect="any",
+            )
+            self.check(
+                "s4.from-value.type", bad_number.error == "InvalidData", f"error={bad_number.error}"
+            )
             bad_flag = self.call(
-                conn1, "MoveParameterKey",
-                {"ModelUID": uid, "ParameterId": "__turboism_probe_missing__",
-                 "FromValue": 0, "ToValue": 1, "ForceOverwrite": "yes"},
-                expect="any")
-            self.check("s4.force-overwrite.typed", self.typed_rejection(bad_flag),
-                       self.describe(bad_flag))
+                conn1,
+                "MoveParameterKey",
+                {
+                    "ModelUID": uid,
+                    "ParameterId": "__turboism_probe_missing__",
+                    "FromValue": 0,
+                    "ToValue": 1,
+                    "ForceOverwrite": "yes",
+                },
+                expect="any",
+            )
+            self.check(
+                "s4.force-overwrite.typed", self.typed_rejection(bad_flag), self.describe(bad_flag)
+            )
             bad_id = self.call(
-                conn1, "EditParameter",
-                {"ModelUID": uid, "Id": 123, "Name": "x"}, expect="any")
-            self.check("s4.id.type", bad_id.error == "InvalidData",
-                       f"error={bad_id.error}")
+                conn1, "EditParameter", {"ModelUID": uid, "Id": 123, "Name": "x"}, expect="any"
+            )
+            self.check("s4.id.type", bad_id.error == "InvalidData", f"error={bad_id.error}")
             loose = self.call(
-                conn1, "DeleteParameterKey",
-                {"ModelUID": uid, "ParameterId": "__turboism_probe_missing__",
-                 "Strict": False},
-                expect="any")
-            self.check("s4.delete-parameter-key.loose",
-                       self.typed_rejection(loose), self.describe(loose))
+                conn1,
+                "DeleteParameterKey",
+                {"ModelUID": uid, "ParameterId": "__turboism_probe_missing__", "Strict": False},
+                expect="any",
+            )
+            self.check(
+                "s4.delete-parameter-key.loose", self.typed_rejection(loose), self.describe(loose)
+            )
             # Occupied-slot move with ForceOverwrite=false must be refused
             # without overwriting; requires a parameter carrying >=2 keys.
             occupied = self.pick_occupied_key_pair(conn1, uid)
             if occupied is None:
-                self.check("s4.move-occupied.refused", True,
-                           "skipped: no parameter with two keys in fixture")
+                self.check(
+                    "s4.move-occupied.refused",
+                    True,
+                    "skipped: no parameter with two keys in fixture",
+                )
                 self.observe("s4.move-occupied.skipped", True)
             else:
                 parameter_id, from_value, to_value = occupied
                 refused = self.call(
-                    conn1, "MoveParameterKey",
-                    {"ModelUID": uid, "ParameterId": parameter_id,
-                     "FromValue": from_value, "ToValue": to_value,
-                     "ForceOverwrite": False},
-                    expect="any")
-                self.check("s4.move-occupied.refused",
-                           self.typed_rejection(refused), self.describe(refused))
+                    conn1,
+                    "MoveParameterKey",
+                    {
+                        "ModelUID": uid,
+                        "ParameterId": parameter_id,
+                        "FromValue": from_value,
+                        "ToValue": to_value,
+                        "ForceOverwrite": False,
+                    },
+                    expect="any",
+                )
+                self.check(
+                    "s4.move-occupied.refused",
+                    self.typed_rejection(refused),
+                    self.describe(refused),
+                )
         finally:
             self.call(conn1, "EditEnd", {"Cancel": True}, expect="response")
 
@@ -961,27 +1030,33 @@ class Probe:
     def matrix_reads(self, conn1: Connection, uid: str) -> None:
         structure = self.parameter_structure(conn1, uid)
         entries = self._walk_entries(structure)
-        self.check("s5.parameter-structure",
-                   isinstance(structure.get("Name"), str)
-                   and isinstance(structure.get("Id"), str)
-                   and isinstance(structure.get("Entries"), list)
-                   and len(entries) > 0,
-                   f"entries={len(entries)}")
+        self.check(
+            "s5.parameter-structure",
+            isinstance(structure.get("Name"), str)
+            and isinstance(structure.get("Id"), str)
+            and isinstance(structure.get("Entries"), list)
+            and len(entries) > 0,
+            f"entries={len(entries)}",
+        )
 
         part = self.part_structure(conn1, uid)
         nodes = self._walk_tree(part)
-        self.check("s5.part-structure",
-                   isinstance(part.get("Name"), str) and part.get("Type") == "Part"
-                   and isinstance(part.get("Children"), list) and len(nodes) > 1,
-                   f"nodes={len(nodes)}")
+        self.check(
+            "s5.part-structure",
+            isinstance(part.get("Name"), str)
+            and part.get("Type") == "Part"
+            and isinstance(part.get("Children"), list)
+            and len(nodes) > 1,
+            f"nodes={len(nodes)}",
+        )
         self.observe("s5.part-structure.nodes", len(nodes))
 
-        deformer = self.call(
-            conn1, "GetDeformerStructure", {"ModelUID": uid}, expect="response")
+        deformer = self.call(conn1, "GetDeformerStructure", {"ModelUID": uid}, expect="response")
         deformer_root = deformer.data_object().get("DeformerStructure")
-        self.check("s5.deformer-structure",
-                   isinstance(deformer_root, dict)
-                   and isinstance(deformer_root.get("Children"), list))
+        self.check(
+            "s5.deformer-structure",
+            isinstance(deformer_root, dict) and isinstance(deformer_root.get("Children"), list),
+        )
 
         mesh_id = self.first_art_mesh(conn1, uid)
         if mesh_id is not None:
@@ -990,107 +1065,107 @@ class Probe:
             # (spec 046 field-level fail-closed); mirror that expectation.
             if not extended_object_readers_supported(self.host_version):
                 obj = self.call(
-                    conn1, "GetObject", {"ModelUID": uid, "Id": mesh_id},
-                    expect="error")
+                    conn1, "GetObject", {"ModelUID": uid, "Id": mesh_id}, expect="error"
+                )
                 refused = "InvalidEditOperation" in str(obj.error or "")
-                self.check("s5.get-object", refused,
-                           f"typed-unavailable error={obj.error}")
+                self.check("s5.get-object", refused, f"typed-unavailable error={obj.error}")
             else:
                 obj = self.call(
-                    conn1, "GetObject", {"ModelUID": uid, "Id": mesh_id},
-                    expect="response")
+                    conn1, "GetObject", {"ModelUID": uid, "Id": mesh_id}, expect="response"
+                )
                 obj_data = obj.data_object()
                 detail = obj_data.get("Data") if isinstance(obj_data.get("Data"), dict) else {}
-                self.check("s5.get-object",
-                           obj_data.get("Result") is True
-                           and obj_data.get("Type") in KNOWN_OBJECT_TYPES
-                           and detail.get("Id") == mesh_id,
-                           f"type={obj_data.get('Type')}")
+                self.check(
+                    "s5.get-object",
+                    obj_data.get("Result") is True
+                    and obj_data.get("Type") in KNOWN_OBJECT_TYPES
+                    and detail.get("Id") == mesh_id,
+                    f"type={obj_data.get('Type')}",
+                )
         else:
             self.check("s5.get-object", False, "no ArtMesh in fixture")
 
         missing = self.call(
-            conn1, "GetObject",
-            {"ModelUID": uid, "Id": "__turboism_probe_missing__"}, expect="any")
-        self.check("s5.get-object.missing", self.typed_rejection(missing),
-                   self.describe(missing))
+            conn1, "GetObject", {"ModelUID": uid, "Id": "__turboism_probe_missing__"}, expect="any"
+        )
+        self.check("s5.get-object.missing", self.typed_rejection(missing), self.describe(missing))
 
         if mesh_id is not None:
             keys = self.call(
-                conn1, "GetParameterKeys",
-                {"ModelUID": uid, "ObjectId": mesh_id}, expect="response")
-            self.check("s5.parameter-keys",
-                       isinstance(keys.data_object().get("Parameters"), list))
-        selected = self.call(
-            conn1, "GetSelectedObjects", {"ModelUID": uid}, expect="response")
-        self.check("s5.selected-objects",
-                   isinstance(selected.data_object().get("Ids"), list))
+                conn1, "GetParameterKeys", {"ModelUID": uid, "ObjectId": mesh_id}, expect="response"
+            )
+            self.check("s5.parameter-keys", isinstance(keys.data_object().get("Parameters"), list))
+        selected = self.call(conn1, "GetSelectedObjects", {"ModelUID": uid}, expect="response")
+        self.check("s5.selected-objects", isinstance(selected.data_object().get("Ids"), list))
 
         parameter_id = self.first_parameter_id(conn1, uid)
         if parameter_id is not None:
             by_keys = self.call(
-                conn1, "GetObjectsByParameterKeys",
+                conn1,
+                "GetObjectsByParameterKeys",
                 {"ModelUID": uid, "ParameterId": parameter_id, "KeyValue": 0},
-                expect="any")
-            self.check("s5.objects-by-parameter-keys",
-                       (by_keys.is_response
-                        and isinstance(by_keys.data_object().get("Ids"), list))
-                       or self.typed_rejection(by_keys),
-                       self.describe(by_keys))
+                expect="any",
+            )
+            self.check(
+                "s5.objects-by-parameter-keys",
+                (by_keys.is_response and isinstance(by_keys.data_object().get("Ids"), list))
+                or self.typed_rejection(by_keys),
+                self.describe(by_keys),
+            )
         else:
-            self.check("s5.objects-by-parameter-keys", False,
-                       "no Parameter in fixture")
+            self.check("s5.objects-by-parameter-keys", False, "no Parameter in fixture")
 
     # -- S6: negative / fail-closed ----------------------------------------------
 
     def matrix_negative(
-        self, conn1: Connection, conn2: Connection,
-        conns: list[Connection], token: str, uid: str
+        self, conn1: Connection, conn2: Connection, conns: list[Connection], token: str, uid: str
     ) -> None:
         conn3 = self.connect_retry("conn3")
         conns.append(conn3)
         unregistered = self.call(conn3, "EditBegin", {}, expect="any")
-        self.check("s6.unregistered.edit-begin",
-                   unregistered.error == "PluginNotRegistered",
-                   self.describe(unregistered))
-        pre_reg = self.call(
-            conn3, "GetIsApproval", {}, version=NATIVE_VERSION, expect="any")
-        self.check("s6.unregistered.is-approval",
-                   pre_reg.result_flag() is False
-                   or pre_reg.error == "PluginNotRegistered",
-                   self.describe(pre_reg))
+        self.check(
+            "s6.unregistered.edit-begin",
+            unregistered.error == "PluginNotRegistered",
+            self.describe(unregistered),
+        )
+        pre_reg = self.call(conn3, "GetIsApproval", {}, version=NATIVE_VERSION, expect="any")
+        self.check(
+            "s6.unregistered.is-approval",
+            pre_reg.result_flag() is False or pre_reg.error == "PluginNotRegistered",
+            self.describe(pre_reg),
+        )
 
-        low_version = self.call(
-            conn1, "EditBegin", {}, version="1.0.0", expect="any")
-        self.check("s6.low-version", low_version.error == "UnsupportedVersion",
-                   f"error={low_version.error}")
-        alive = self.call(
-            conn1, "GetIsEditApproval", {}, expect="any")
-        self.check("s6.low-version.connection-alive",
-                   isinstance(alive.result_flag(), bool))
+        low_version = self.call(conn1, "EditBegin", {}, version="1.0.0", expect="any")
+        self.check(
+            "s6.low-version",
+            low_version.error == "UnsupportedVersion",
+            f"error={low_version.error}",
+        )
+        alive = self.call(conn1, "GetIsEditApproval", {}, expect="any")
+        self.check("s6.low-version.connection-alive", isinstance(alive.result_flag(), bool))
 
         wrong_type = self.call(
-            conn1, "EditBegin", {}, version=EDIT_VERSION,
-            request_type="Response", expect="any")
-        self.check("s6.wrong-type", wrong_type.error == "InvalidType",
-                   f"error={wrong_type.error}")
+            conn1, "EditBegin", {}, version=EDIT_VERSION, request_type="Response", expect="any"
+        )
+        self.check("s6.wrong-type", wrong_type.error == "InvalidType", f"error={wrong_type.error}")
 
         # Payload-level negatives use methods reachable without session
         # ownership so the InvalidData gate itself is what gets exercised.
-        missing_field = self.call(
-            conn1, "GetParameterStructure", {}, expect="any")
-        self.check("s6.missing-field", missing_field.error == "InvalidData",
-                   f"error={missing_field.error}")
-        non_object = self.call(
-            conn1, "EditBegin", "not-an-object", expect="any")
-        self.check("s6.non-object-data", non_object.error == "InvalidData",
-                   f"error={non_object.error}")
+        missing_field = self.call(conn1, "GetParameterStructure", {}, expect="any")
+        self.check(
+            "s6.missing-field", missing_field.error == "InvalidData", f"error={missing_field.error}"
+        )
+        non_object = self.call(conn1, "EditBegin", "not-an-object", expect="any")
+        self.check(
+            "s6.non-object-data", non_object.error == "InvalidData", f"error={non_object.error}"
+        )
 
         # Non-owner EditEnd with no session open: the bridge resolves EditEnd
         # against the global owner, so this must return Result=false.
         orphan_end = self.call(conn2, "EditEnd", {}, expect="any")
-        self.check("s6.non-owner.edit-end", orphan_end.result_flag() is False,
-                   self.describe(orphan_end))
+        self.check(
+            "s6.non-owner.edit-end", orphan_end.result_flag() is False, self.describe(orphan_end)
+        )
 
         conn4 = self.connect_retry("conn4")
         conns.append(conn4)
@@ -1104,45 +1179,47 @@ class Probe:
         finally:
             self.set_approval_mode("approve")
             self.await_edit_approval(conn1, True)
-        self.check("s6.edit-approval.denied",
-                   denied.error == "InvalidEditOperation",
-                   self.describe(denied))
-        self.check("s6.edit-approval.latched",
-                   latched.error == "InvalidEditOperation",
-                   self.describe(latched))
+        self.check(
+            "s6.edit-approval.denied", denied.error == "InvalidEditOperation", self.describe(denied)
+        )
+        self.check(
+            "s6.edit-approval.latched",
+            latched.error == "InvalidEditOperation",
+            self.describe(latched),
+        )
 
         structure = self.parameter_structure(conn1, uid)
-        self.check("s6.no-mutation",
-                   isinstance(structure.get("Entries"), list))
+        self.check("s6.no-mutation", isinstance(structure.get("Entries"), list))
 
     # -- R: native 1.0.x regression -------------------------------------------
 
     def matrix_regression(self, conn1: Connection, uid: str) -> None:
-        api = self.call(
-            conn1, "GetAPIVersion", {}, version=NATIVE_VERSION, expect="response")
+        api = self.call(conn1, "GetAPIVersion", {}, version=NATIVE_VERSION, expect="response")
         self.check("r.get-api-version", True)
         self.observe("r.get-api-version.data", api.data_object())
 
         doc = self.call(
-            conn1, "GetCurrentDocumentUID", {}, version=NATIVE_VERSION,
-            expect="response")
+            conn1, "GetCurrentDocumentUID", {}, version=NATIVE_VERSION, expect="response"
+        )
         self.check("r.get-current-document-uid", True)
         self.observe("r.get-current-document-uid.data", doc.data_object())
 
         model = self.call(
-            conn1, "GetCurrentModelUID", {}, version=NATIVE_VERSION,
-            expect="response")
-        self.check("r.get-current-model-uid",
-                   model.data_object().get("ModelUID") == uid,
-                   f"data={model.data_object()}")
+            conn1, "GetCurrentModelUID", {}, version=NATIVE_VERSION, expect="response"
+        )
+        self.check(
+            "r.get-current-model-uid",
+            model.data_object().get("ModelUID") == uid,
+            f"data={model.data_object()}",
+        )
 
         parameters_data = {"ModelUID": uid}
         doc_uid = doc.data_object().get("DocumentUID")
         if isinstance(doc_uid, str) and doc_uid:
             parameters_data["DocumentUID"] = doc_uid
         parameters = self.call(
-            conn1, "GetParameters", parameters_data,
-            version=NATIVE_VERSION, expect="response")
+            conn1, "GetParameters", parameters_data, version=NATIVE_VERSION, expect="response"
+        )
         rows = parameters.data_object().get("Parameters")
         self.check("r.get-parameters", isinstance(rows, list))
         self.observe("r.get-parameters.count", len(rows) if isinstance(rows, list) else -1)
@@ -1150,9 +1227,12 @@ class Probe:
         writable = None
         if isinstance(rows, list):
             for row in rows:
-                if (isinstance(row, dict) and isinstance(row.get("Id"), str)
-                        and isinstance(row.get("Value"), (int, float))
-                        and not isinstance(row.get("Value"), bool)):
+                if (
+                    isinstance(row, dict)
+                    and isinstance(row.get("Id"), str)
+                    and isinstance(row.get("Value"), (int, float))
+                    and not isinstance(row.get("Value"), bool)
+                ):
                     writable = row
                     break
             if writable is None and rows and isinstance(rows[0], dict):
@@ -1167,9 +1247,12 @@ class Probe:
                 # own Default back: a faithful, no-op-equivalent write that
                 # exercises SetParameterValues without perturbing the model.
                 for row in rows:
-                    if (isinstance(row, dict) and isinstance(row.get("Id"), str)
-                            and isinstance(row.get("Default"), (int, float))
-                            and not isinstance(row.get("Default"), bool)):
+                    if (
+                        isinstance(row, dict)
+                        and isinstance(row.get("Id"), str)
+                        and isinstance(row.get("Default"), (int, float))
+                        and not isinstance(row.get("Default"), bool)
+                    ):
                         writable = dict(row)
                         writable["Value"] = row["Default"]
                         break
@@ -1177,38 +1260,51 @@ class Probe:
                     self.observe("r.get-parameters.rows", sanitize(rows)[:600])
         if writable is not None:
             write = self.call(
-                conn1, "SetParameterValues",
-                {"ModelUID": uid,
-                 "Parameters": [{"Id": writable["Id"], "Value": writable["Value"]}]},
-                version=NATIVE_VERSION, expect="response")
-            self.check("r.set-parameter-values", True,
-                       f"data={write.data_object()}")
+                conn1,
+                "SetParameterValues",
+                {
+                    "ModelUID": uid,
+                    "Parameters": [{"Id": writable["Id"], "Value": writable["Value"]}],
+                },
+                version=NATIVE_VERSION,
+                expect="response",
+            )
+            self.check("r.set-parameter-values", True, f"data={write.data_object()}")
         else:
-            self.check("r.set-parameter-values", False,
-                       "no writable parameter row in GetParameters response")
+            self.check(
+                "r.set-parameter-values",
+                False,
+                "no writable parameter row in GetParameters response",
+            )
 
         groups = self.call(
-            conn1, "GetParameterGroups", {"ModelUID": uid},
-            version=NATIVE_VERSION, expect="response")
+            conn1,
+            "GetParameterGroups",
+            {"ModelUID": uid},
+            version=NATIVE_VERSION,
+            expect="response",
+        )
         self.check("r.get-parameter-groups", True)
-        self.observe("r.get-parameter-groups.data.keys",
-                     sorted(groups.data_object().keys()))
+        self.observe("r.get-parameter-groups.data.keys", sorted(groups.data_object().keys()))
 
         subscribe = self.call(
-            conn1, "NotifyChangeEditMode", {"Enabled": True},
-            version=NATIVE_VERSION, expect="any")
-        self.check("r.notify-change-edit-mode.subscribe",
-                   subscribe.is_response or subscribe.error in KNOWN_ERROR_CODES,
-                   self.describe(subscribe))
+            conn1, "NotifyChangeEditMode", {"Enabled": True}, version=NATIVE_VERSION, expect="any"
+        )
+        self.check(
+            "r.notify-change-edit-mode.subscribe",
+            subscribe.is_response or subscribe.error in KNOWN_ERROR_CODES,
+            self.describe(subscribe),
+        )
         unsubscribe = self.call(
-            conn1, "NotifyChangeEditMode", {"Enabled": False},
-            version=NATIVE_VERSION, expect="any")
-        self.check("r.notify-change-edit-mode.unsubscribe",
-                   unsubscribe.is_response or unsubscribe.error in KNOWN_ERROR_CODES,
-                   self.describe(unsubscribe))
+            conn1, "NotifyChangeEditMode", {"Enabled": False}, version=NATIVE_VERSION, expect="any"
+        )
+        self.check(
+            "r.notify-change-edit-mode.unsubscribe",
+            unsubscribe.is_response or unsubscribe.error in KNOWN_ERROR_CODES,
+            self.describe(unsubscribe),
+        )
 
-        approval = self.call(
-            conn1, "GetIsApproval", {}, version=NATIVE_VERSION, expect="response")
+        approval = self.call(conn1, "GetIsApproval", {}, version=NATIVE_VERSION, expect="response")
         self.check("r.get-is-approval", approval.result_flag() is True)
 
 

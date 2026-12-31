@@ -194,9 +194,7 @@ def run_benchmark(args: argparse.Namespace) -> dict:
     runtime_cp = (
         args.classpath
         if args.classpath
-        else resolve_runtime_classpath(
-            args.java_home, args.gradle_init_script, args.offline
-        )
+        else resolve_runtime_classpath(args.java_home, args.gradle_init_script, args.offline)
     )
 
     with tempfile.TemporaryDirectory(prefix="kernel-runtime-startup-") as work:

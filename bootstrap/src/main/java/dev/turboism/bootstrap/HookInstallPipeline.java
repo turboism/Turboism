@@ -765,6 +765,7 @@ final class HookInstallPipeline {
                 throw new IllegalStateException("Hook preparation failed", prePrepareFailure);
             }
             for (DeferredWeave weave : pending.deferred()) {
+                weave.setLazyFailureCallback(() -> disableHookCapabilities(pending.contributor(), environment));
                 batchTargets.addAll(weave.prepareAndRegister());
             }
             return true;
@@ -814,6 +815,7 @@ final class HookInstallPipeline {
         }
         try {
             for (DeferredWeave weave : pending.deferred()) {
+                weave.setLazyFailureCallback(() -> disableHookCapabilities(pending.contributor(), environment));
                 weave.weave();
             }
             for (Runnable callback : pending.afterWeave()) {

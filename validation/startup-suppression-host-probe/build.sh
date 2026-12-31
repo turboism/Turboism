@@ -8,4 +8,5 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../shared/probe-build.sh"
 
 probe_build_plugin_jar validation/startup-suppression-host-probe \
   build/startup-suppression-host-validation-exerciser.jar \
+  validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java \
   validation/startup-suppression-host-probe/src/dev/turboism/validation/startup/StartupSuppressionHostValidationPlugin.java
