@@ -21,6 +21,7 @@ from direct_nmt_launcher_common import (
 
 
 def regular(path, owner):
+    """Handle regular for path, owner."""
     if (
         path.is_symlink()
         or not path.is_file()
@@ -31,6 +32,7 @@ def regular(path, owner):
 
 
 def capture(task, evidence, prefix, expected_task):
+    """Handle capture for task, evidence, prefix."""
     task = Path(task).resolve(strict=True)
     evidence = Path(evidence).resolve(strict=True)
     prefix = Path(prefix).resolve(strict=True)

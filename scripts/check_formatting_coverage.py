@@ -287,6 +287,7 @@ def find_all_uncovered_paths(
 
 
 def git_tracked_files(root: Path) -> list[str]:
+    """Handle git tracked files for root."""
     result = subprocess.run(
         ["git", "ls-files", "-z"],
         cwd=root,
@@ -298,6 +299,7 @@ def git_tracked_files(root: Path) -> list[str]:
 
 
 def detect_posix_shebang_paths(root: Path, tracked_paths: list[str]) -> set[str]:
+    """Handle detect posix shebang paths for root, tracked_paths."""
     found: set[str] = set()
     for rel in tracked_paths:
         if rel.endswith(SHELL_LINT_ACTIVE_EXTENSIONS):
@@ -341,6 +343,7 @@ def list_tracked_formatting_inputs(
 
 
 def main(root: Path = ROOT, argv: list[str] | None = None) -> int:
+    """CLI entry point for check_formatting_coverage.py."""
     args = sys.argv[1:] if argv is None else argv
     tracked = git_tracked_files(root)
     shebang_shells = detect_posix_shebang_paths(root, tracked)

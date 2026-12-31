@@ -259,6 +259,7 @@ def propagated_pack(
     derived = derive_pack(base_pack, record, version, family, family_packs=candidates)
 
     def retag_entry_source(entry: dict) -> dict:
+        """Handle retag entry source for entry."""
         entry = dict(entry)
         source = entry.get("source")
         if isinstance(source, str):
@@ -511,6 +512,7 @@ def propagation_matrix(resolver=None) -> dict:
         jars: dict[str, JarIndex | None] = {}
 
         def jar_for(name: str, version=version, jars=jars):
+            """Handle jar for for name, version, jars."""
             if name not in jars:
                 path = REF_DIR / version / name
                 jars[name] = JarIndex(path) if path.is_file() else None
@@ -532,6 +534,7 @@ CELL_CODES = {
 
 
 def print_matrix(rows: dict[str, dict[str, dict]]) -> None:
+    """Handle print matrix for rows."""
     header_versions = [v[2:] for v in ALL_VERSIONS]  # 5.x.y -> x.y
     print("legend: V=verified E=extendable P=propagatable B=blocked X=conflict -=no-artifact")
     print(" " * 28 + "".join(f"{h:>7}" for h in header_versions))
@@ -573,6 +576,7 @@ def print_matrix(rows: dict[str, dict[str, dict]]) -> None:
 
 
 def propagate_main(argv: list[str]) -> int:
+    """Handle propagate main for argv."""
     parser = argparse.ArgumentParser(
         prog="cubism_version_matrix.py propagate",
         description="Extrapolate verified records across Cubism versions.",

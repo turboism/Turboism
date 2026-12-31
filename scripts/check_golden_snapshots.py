@@ -50,6 +50,7 @@ def require_verified_provenance(case: dict, case_id: str) -> None:
 
 
 def validate() -> None:
+    """Handle validate."""
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
     cases = manifest["snapshots"]
     if not isinstance(cases, list) or not cases:
@@ -117,6 +118,7 @@ def validate() -> None:
 
 
 def main() -> int:
+    """CLI entry point for check_golden_snapshots.py."""
     try:
         validate()
         return 0

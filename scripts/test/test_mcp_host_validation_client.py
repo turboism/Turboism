@@ -810,6 +810,9 @@ class McpHostValidationClientTest(unittest.TestCase):
             directory = Path(temp)
             client = directory / CLIENT_PATH.name
             shutil.copy(CLIENT_PATH, client)
+            shutil.copytree(
+                CLIENT_PATH.parent / "mcp_host_validation", directory / "mcp_host_validation"
+            )
             table = directory / "reviewed-releases.json"
             shutil.copy(REPO_ROOT / "compatibility/cubism/reviewed-releases.json", table)
             command = [

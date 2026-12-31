@@ -62,6 +62,7 @@ INLINE_FQN = re.compile(r"(?<![\w$.])(dev\s*\.\s*turboism(?:\s*\.\s*(?:[A-Za-z_$
 
 
 def read_project_graph(path: Path) -> dict[str, dict[str, list[str]]]:
+    """Read project graph."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("format") != PROJECT_GRAPH_FORMAT:
         raise ValueError(f"unexpected project graph format: {payload.get('format')!r}")
@@ -85,6 +86,7 @@ def read_project_graph(path: Path) -> dict[str, dict[str, list[str]]]:
 
 
 def top_package(package: str) -> str:
+    """Handle top package for package."""
     parts = package.split(".")
     return ".".join(parts[:3]) if len(parts) >= 3 else package
 
@@ -131,15 +133,18 @@ class RuntimeGraph:
         return None
 
     def nodes(self) -> set[str]:
+        """Handle nodes."""
         return set(self.packages)
 
     def adjacency(self) -> dict[str, set[str]]:
+        """Handle adjacency."""
         adjacency: dict[str, set[str]] = collections.defaultdict(set)
         for source, target in self.edges:
             adjacency[source].add(target)
         return adjacency
 
     def top_edges(self) -> list[list[str]]:
+        """Handle top edges."""
         pairs = {
             (top_package(source), top_package(target))
             for (source, target) in self.edges
@@ -148,9 +153,11 @@ class RuntimeGraph:
         return [[source, target] for source, target in sorted(pairs)]
 
     def top_packages(self) -> list[str]:
+        """Handle top packages."""
         return sorted({top_package(package) for package in self.packages})
 
     def cycles(self, granularity: str) -> list[list[str]]:
+        """Handle cycles for granularity."""
         if granularity == "top":
             adjacency: dict[str, set[str]] = collections.defaultdict(set)
             for source, target in self.top_edges():
@@ -174,6 +181,7 @@ def strongly_connected_cycles(adjacency: dict[str, set[str]]) -> list[list[str]]
     counter = [0]
 
     def visit(node: str) -> None:
+        """Handle visit for node."""
         index[node] = low[node] = counter[0]
         counter[0] += 1
         stack.append(node)
@@ -225,6 +233,7 @@ def build(
     graph: RuntimeGraph,
     plugin_graphs: dict[str, RuntimeGraph] | None = None,
 ) -> dict:
+    """Handle build for project_graph, graph, plugin_graphs."""
     return {
         "format": FORMAT,
         "modules": {module: project_graph[module] for module in sorted(project_graph)},
@@ -249,6 +258,7 @@ def report(
     graph: RuntimeGraph,
     plugin_graphs: dict[str, RuntimeGraph] | None = None,
 ) -> None:
+    """Handle report for project_graph, graph, plugin_graphs."""
     print("== module graph (production configurations only) ==")
     production = {
         "api",
@@ -298,6 +308,7 @@ def report(
         print(f"{count:6d}  {package}")
 
     def dump(title: str, cycles: list[list[str]]) -> None:
+        """Handle dump for title, cycles."""
         print(f"\n== {title}: {len(cycles)} ==")
         for cycle in cycles:
             print(f"[{len(cycle)}] " + ", ".join(cycle))
@@ -315,6 +326,7 @@ def report(
 
 
 def describe_drift(committed: dict, observed: dict) -> list[str]:
+    """Handle describe drift for committed, observed."""
     messages = []
     committed_modules = set(committed.get("modules", {}))
     observed_modules = set(observed.get("modules", {}))
@@ -380,6 +392,7 @@ def describe_drift(committed: dict, observed: dict) -> list[str]:
 
 
 def main() -> int:
+    """CLI entry point for dependency_inventory.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--project-graph", required=True, help="JSON written by dependencyInventoryRaw"

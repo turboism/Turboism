@@ -46,6 +46,7 @@ RECORD_TOKENS = {
 
 
 def substitute(value, values: dict):
+    """Handle substitute for value, values."""
     if isinstance(value, str):
         if value in values:
             return values[value]
@@ -61,6 +62,7 @@ def substitute(value, values: dict):
 
 
 def encode(document: dict) -> bytes:
+    """Handle encode for document."""
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
@@ -70,6 +72,7 @@ def encode_evidence(document: dict) -> bytes:
 
 
 def record_name(family: str, version: str) -> str:
+    """Record name."""
     suffix = EDITOR_MODEL_RECORD_FAMILY if family == EDITOR_MODEL_FAMILY else family
     return f"cubism-{version}-{suffix}.json"
 
@@ -170,6 +173,7 @@ def load_evidence(root: Path, records: dict) -> dict[str, dict[str, bytes]]:
 
 
 def load_records(root: Path) -> dict:
+    """Load records."""
     record_dir = root / "build/generated/verification"
     records = {
         p.name: (p.read_bytes(), json.loads(p.read_bytes())) for p in record_dir.glob("*.json")
@@ -180,6 +184,7 @@ def load_records(root: Path) -> dict:
 
 
 def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
+    """Handle render for root."""
     versions = [
         r["version"] for r in load_releases(root / "compatibility/cubism/reviewed-releases.json")
     ]
@@ -278,12 +283,14 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
 
 
 def expand(spec: str, versions: list[str]) -> list[str]:
+    """Handle expand for spec, versions."""
     from materialize_verification_records import expand_ranges
 
     return expand_ranges(spec, versions)
 
 
 def main() -> int:
+    """CLI entry point for materialize_draft_contracts.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--check-against", type=Path, help="reference repository root")

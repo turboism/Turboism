@@ -43,6 +43,7 @@ def phase_state(path):
 
 
 def query_pointer(timeout):
+    """Handle query pointer for timeout."""
     result = subprocess.run(
         ["xdotool", "getmouselocation", "--shell"],
         capture_output=True,
@@ -76,6 +77,7 @@ def collect(
     clock=time,
     state_reader=phase_state,
 ):
+    """Handle collect for probe, output, task_id."""
     if not 0 < duration <= 300 or not 0.02 <= interval <= 1 or not 1 <= limit <= 5000:
         raise ValueError("invalid bounds")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
@@ -87,6 +89,7 @@ def collect(
     with output.open("x", encoding="utf-8") as stream:
 
         def emit(record):
+            """Handle emit for record."""
             stream.write(json.dumps(dict(task_id=task_id, **record), sort_keys=True) + "\n")
             stream.flush()
 
@@ -96,6 +99,7 @@ def collect(
         size = 0
 
         def read_state():
+            """Read state."""
             nonlocal identity, size
             state, current, length = state_reader(probe)
             if identity is not None and (current != identity or length < size):
@@ -164,6 +168,7 @@ def collect(
 
 
 def main():
+    """CLI entry point for history-pointer-observer.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task-id", required=True)
     args = parser.parse_args()

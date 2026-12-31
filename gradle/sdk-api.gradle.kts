@@ -120,6 +120,7 @@ val checkSdkApiCompatibilitySelfTest by
             "scripts/sdk_api_since.py",
             "scripts/turboism_dev/versions.py",
             "scripts/test/test_sdk_api_compatibility.py",
+            fileTree("scripts/test/sdk_api_compatibility_tests") { include("*.py") },
             sdkApiRetirementsManifest,
             sdkApiCompatPolicy,
             cubismReviewedReleases,

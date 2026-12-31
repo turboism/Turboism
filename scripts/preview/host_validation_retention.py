@@ -43,6 +43,7 @@ KINDS = {"prefix", "environment", "logs", "prepared", "staging"}
 
 
 def read_json(path: Path) -> Any:
+    """Read json."""
     checked_path(path)
     if path.stat().st_uid != os.getuid() or not path.is_file():
         raise queue.QueueError(f"unsafe metadata: {path}")
@@ -50,6 +51,7 @@ def read_json(path: Path) -> Any:
 
 
 def policy(root: Path) -> dict[str, Any]:
+    """Handle policy for root."""
     path = root / "retention-policy.json"
     result = dict(DEFAULT_POLICY)
     if path.exists() or path.is_symlink():
@@ -62,19 +64,9 @@ def policy(root: Path) -> dict[str, Any]:
     for field in ("enabled", "writersMigrated"):
         if type(result[field]) is not bool:
             raise queue.QueueError(f"{field} must be boolean")
-    for field in (
-        "successDays",
-        "failureDays",
-        "preparedDays",
-        "stagingHours",
-        "logDays",
-        "minFreeGiB",
-    ):
-        if (
-            type(result[field]) not in (int, float)
-            or not math.isfinite(result[field])
-            or result[field] <= 0
-        ):
+    for field in "successDays failureDays preparedDays stagingHours logDays minFreeGiB".split():
+        val = result[field]
+        if type(val) not in (int, float) or not math.isfinite(val) or val <= 0:
             raise queue.QueueError(f"{field} must be finite and positive")
     if result["logDays"] < max(result["successDays"], result["failureDays"]):
         raise queue.QueueError("log retention must cover environment retention")
@@ -84,6 +76,7 @@ def policy(root: Path) -> dict[str, Any]:
 
 
 def check_space(root: Path, extra_paths: tuple[Path, ...] = (), *, probe=shutil.disk_usage) -> None:
+    """Check space."""
     minimum = policy(root)["minFreeGiB"] * 1024**3
     for path in (root, *extra_paths):
         checked_path(path)
@@ -96,6 +89,7 @@ def check_space(root: Path, extra_paths: tuple[Path, ...] = (), *, probe=shutil.
 
 
 def root_identity(root: Path) -> list[int]:
+    """Handle root identity for root."""
     checked_path(root)
     info = root.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -106,13 +100,13 @@ def root_identity(root: Path) -> list[int]:
 @contextlib.contextmanager
 def copied_database(database: Path):
     """Read a stable DB/WAL pair without SQLite creating live -shm/-wal files.
-
     A writer/checkpoint racing the copy causes bounded retry, never an immutable
     read of a live database (which would silently ignore committed WAL records).
     """
     names = [database, database.with_name(database.name + "-wal")]
 
     def signature(path):
+        """Handle signature for path."""
         checked_path(path)
         try:
             info = path.stat()
@@ -194,13 +188,16 @@ class Snapshot:
             self.db.close()
 
     def jobs(self, job_id=None):
+        """Handle jobs for job_id."""
         return [row for row in self.job_rows if job_id is None or row["job_id"] == job_id]
 
     def events(self, job_id=None):
+        """Handle events for job_id."""
         return [row for row in self.event_rows if job_id is None or row["job_id"] == job_id]
 
 
 def describe(snapshot: Snapshot, prepared_id: str) -> dict[str, Any]:
+    """Handle describe for snapshot, prepared_id."""
     if not re.fullmatch(r"[a-f0-9]{64}", prepared_id):
         raise queue.QueueError("invalid prepared identity")
     path = snapshot.root / "prepared" / prepared_id / "prepared.json"
@@ -221,6 +218,7 @@ def describe(snapshot: Snapshot, prepared_id: str) -> dict[str, Any]:
 
 
 def safe_outcome(snapshot: Snapshot, job: dict[str, Any]) -> dict[str, Any]:
+    """Handle safe outcome for snapshot, job."""
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", job["job_id"]):
         raise queue.QueueError("invalid job identity")
     if job["state"] in queue.ADMINISTRATIVE:
@@ -309,6 +307,7 @@ def walk_manifest(path: Path, *, links: bool = True) -> dict[str, list[Any]]:
 def entry(
     kind: str, object_id: str, paths: list[Path], expires: float, context: dict[str, Any]
 ) -> dict[str, Any]:
+    """Handle entry for kind, object_id, paths."""
     manifests = {str(p): walk_manifest(p) for p in paths}
     size = sum(v[3] for tree in manifests.values() for v in tree.values() if v[0] == stat.S_IFREG)
     result = {
@@ -326,6 +325,7 @@ def entry(
 
 
 def protected_source_paths(snapshot: Snapshot) -> tuple[list[Path], list[dict[str, str]]]:
+    """Handle protected source paths for snapshot."""
     paths = [snapshot.root]
     # Approved spec 041 change (operator, 2026-09-17): recycled prepared inputs
     # referenced only by terminal jobs are reported, not protection failures.
@@ -356,12 +356,14 @@ def protected_source_paths(snapshot: Snapshot) -> tuple[list[Path], list[dict[st
 
 
 def overlap(left: Path, right: Path) -> bool:
+    """Handle overlap for left, right."""
     return left == right or left in right.parents or right in left.parents
 
 
 def task_layout(
     snapshot: Snapshot, job: dict[str, Any], descriptor: dict[str, Any], outcome: dict[str, Any]
 ):
+    """Handle task layout for snapshot, job, descriptor."""
     paths = layout(descriptor, snapshot.root / "prepared" / job["prepared_id"], job)
     task = paths["task"]
     if outcome.get("details", {}).get("taskDir") != str(task):
@@ -386,7 +388,6 @@ def durable_task_path(snapshot: Snapshot, job: dict[str, Any]) -> Path:
     task_dir = details.get("taskDir") if isinstance(details, dict) else None
     if type(task_dir) is not str or not task_dir:
         raise queue.QueueError("durable outcome has no task directory")
-
     record = snapshot.objects.get(("job", job["job_id"]))
     if record is None:
         raise queue.QueueError("durable task directory is not retention-bound")
@@ -402,7 +403,6 @@ def durable_task_path(snapshot: Snapshot, job: dict[str, Any]) -> Path:
         )
     ):
         raise queue.QueueError("durable task directory binding conflicts")
-
     task = checked_path(Path(task_dir))
     if task.exists() or task.is_symlink():
         if task.is_symlink() or not task.is_dir():
@@ -429,6 +429,7 @@ def task_path_for_overlap(snapshot: Snapshot, root: Path, job: dict[str, Any]) -
 
 
 def plan(root: Path | None = None, *, now: float | None = None) -> dict[str, Any]:
+    """Handle plan for root."""
     root = queue.account_root() if root is None else root
     now = time.time() if now is None else now
     if not math.isfinite(now):
@@ -666,6 +667,7 @@ def plan(root: Path | None = None, *, now: float | None = None) -> dict[str, Any
 
 @contextlib.contextmanager
 def parent_fd(path: Path) -> Iterator[tuple[int, str]]:
+    """Handle parent fd for path."""
     checked_path(path)
     fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -682,6 +684,7 @@ def remove_manifest(path: Path, manifest: dict[str, list[Any]]) -> None:
     """fd-relative removal, never shutil traversal through an ancestor or Wine link."""
 
     def remove(fd: int, name: str, relative: str):
+        """Handle remove for fd, name, relative."""
         expected = manifest[relative]
         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
         current = [
@@ -876,13 +879,12 @@ def ensure_archive(root: Path, item: dict[str, Any]) -> dict[str, Any]:
         )
         with tarfile.open(temporary, "r:gz") as tar:
             for member in tar:
-                if (
-                    not member.isfile()
-                    or Path(member.name).is_absolute()
-                    or ".." in Path(member.name).parts
-                ):
+                mp = Path(member.name)
+                if not member.isfile() or mp.is_absolute() or ".." in mp.parts:
                     raise queue.QueueError("unsafe evidence archive member")
                 stream = tar.extractfile(member)
+                if stream is None:
+                    raise queue.QueueError("unreadable evidence archive member")
                 while stream.read(1024 * 1024):
                     pass
         hashes[name] = queue.file_digest(temporary)
@@ -902,6 +904,7 @@ def ensure_archive(root: Path, item: dict[str, Any]) -> dict[str, Any]:
 
 
 def verify_core_archive(root: Path, job_id: str, verdict: str) -> dict[str, Any]:
+    """Verify core archive."""
     directory = checked_path(root / "jobs" / job_id / "retention-archive")
     record = read_json(directory / "manifest.json")
     if record.get("job") != job_id or record.get("verdict") != verdict:
@@ -918,6 +921,7 @@ def verify_core_archive(root: Path, job_id: str, verdict: str) -> dict[str, Any]
 
 
 def mutate_hold(root: Path, action: str, job_id: str, reason: str) -> dict[str, Any]:
+    """Handle mutate hold for root, action, job_id."""
     if not reason.strip() or len(reason) > 2048:
         raise queue.QueueError("a bounded nonempty operator reason is required")
     store = queue.Store(root)
@@ -981,6 +985,7 @@ def mutate_hold(root: Path, action: str, job_id: str, reason: str) -> dict[str, 
 def apply(
     report: dict[str, Any], approval: str, root: Path | None = None, *, now=None, busy=None
 ) -> dict[str, Any]:
+    """Handle apply for report, approval, root."""
     root = queue.account_root() if root is None else root
     body = dict(report)
     digest = body.pop("planDigest", None)
@@ -1131,16 +1136,7 @@ def inventory(root: Path) -> dict[str, Any]:
                     }
                 )
                 directories.remove(name)
-            elif name in {
-                "pfx",
-                "turboism-home",
-                "home",
-                "evidence",
-                "agents",
-                "plugins",
-                "artifacts",
-                ".git",
-            }:
+            elif name in "pfx turboism-home home evidence agents plugins artifacts .git".split():
                 directories.remove(name)
     return {
         "schemaVersion": 1,
@@ -1152,6 +1148,7 @@ def inventory(root: Path) -> dict[str, Any]:
 
 
 def add_parser(commands) -> None:
+    """Handle add parser for commands."""
     gc = commands.add_parser("gc", help="inspect/collect expired managed validation artifacts")
     modes = gc.add_subparsers(dest="gc_command", required=True)
     modes.add_parser("plan", help="read-only JSON plan; no registration, migration or deletion")
@@ -1170,6 +1167,7 @@ def add_parser(commands) -> None:
 
 
 def main(args, *, root: Path | None = None) -> int:
+    """CLI entry point for host_validation_retention.py."""
     root = queue.account_root() if root is None else root
     if args.gc_command == "inventory":
         result = inventory(args.legacy_root)

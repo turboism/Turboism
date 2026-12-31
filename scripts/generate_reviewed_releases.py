@@ -32,6 +32,7 @@ RANGE_OUTPUTS = {
 
 
 def render(root: Path) -> dict[Path, str]:
+    """Handle render for root."""
     releases = load_releases(root / SOURCE_RELATIVE)
     dependencies = load_dependencies(root / SOURCE_RELATIVE)
     dep_lines = []
@@ -244,6 +245,7 @@ public final class ReviewedVersions {
 
 
 def check(root: Path) -> list[str]:
+    """Handle check for root."""
     return [
         f"{path}: generated output differs from reviewed-releases.json; run python3 scripts/generate_reviewed_releases.py"
         for path, content in render(root).items()
@@ -252,6 +254,7 @@ def check(root: Path) -> list[str]:
 
 
 def main() -> int:
+    """CLI entry point for generate_reviewed_releases.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--check", action="store_true")

@@ -36,6 +36,8 @@ from .store import Store, retry_transient_lock
 
 
 class Worker:
+    """Worker representation."""
+
     def __init__(self, store: Store, backend: Any | None = None):
         self.store = store
         self.backend = RunnerBackend() if backend is None else backend
@@ -45,6 +47,7 @@ class Worker:
         # Keep their admission valid while they finish, without ever rerunning.
         # Attempt rows whose recorded identity is dead are finished/failed and
         # their displays and Xvfb processes are released.
+        """Handle reconcile."""
         for job in self.store.jobs():
             xvfb_pid = job["xvfb_pid"]
             if job["state"] not in RUNNING:
@@ -90,6 +93,7 @@ class Worker:
                     # still awaits a writable database; keep scanning siblings.
 
     def finish(self, job: dict[str, Any]) -> None:
+        """Handle finish for job."""
         directory = self.store.root / "jobs" / job["job_id"]
         try:
             evidence = durable_outcome(self.store, job)
@@ -112,10 +116,11 @@ class Worker:
             retry_transient_lock(lambda: self.store.quarantine(job["job_id"], reason))
 
     def _worker_status(self, running: dict[int, dict[str, Any]], max_slots: int) -> None:
+        worker_identity = process_identity(os.getpid()) or {}
         atomic_json(
             self.store.root / "worker.json",
             {
-                **process_identity(os.getpid()),
+                **worker_identity,
                 "slots": [
                     {
                         "jobId": attempt["job"]["job_id"],
@@ -128,6 +133,7 @@ class Worker:
         )
 
     def serve(self, *, stop: Any | None = None, max_jobs: int | None = None) -> None:
+        """Handle serve."""
         count = 0
         running: dict[int, dict[str, Any]] = {}
         try:
@@ -137,6 +143,7 @@ class Worker:
         max_slots = min(MAX_SLOTS, max(1, max_slots))
 
         def stopped() -> bool:
+            """Handle stopped."""
             return stop is not None and stop.is_set()
 
         with FileLock(self.store.root / "worker.lock") as worker_lock:
@@ -205,6 +212,8 @@ class Worker:
                                         if job is None:
                                             break
                                         try:
+                                            if worker_lock.fd is None:
+                                                raise QueueError("worker lock descriptor missing")
                                             attempt = self.spawn(job, gate, worker_lock.fd)
                                         except BaseException as failure:
                                             reason = f"attempt interrupted: {failure}"
@@ -228,9 +237,9 @@ class Worker:
                             if source is listener:
                                 listener.recv(4096)
                             else:
-                                attempt = running.pop(sentinels[source], None)
-                                if attempt is not None:
-                                    self.reap(attempt)
+                                completed = running.pop(sentinels[source], None)
+                                if completed is not None:
+                                    self.reap(completed)
                         self._worker_status(running, max_slots)
                 finally:
                     socket_path.unlink(missing_ok=True)
@@ -257,7 +266,7 @@ class Worker:
             process.start()
             child.close()
             identity = json.loads(parent.recv(4096))
-            if identity != process_identity(process.pid):
+            if process.pid is None or identity != process_identity(process.pid):
                 raise QueueError("child handshake identity mismatch")
             retry_transient_lock(
                 lambda: self.store.acknowledge(job["job_id"], job["attempt_id"], identity)
@@ -312,6 +321,7 @@ class Worker:
 
 
 def worker_online(store: Store | Path) -> bool:
+    """Handle worker online for store."""
     root = store if isinstance(store, Path) else store.root
     try:
         record = json.loads((root / "worker.json").read_text())
@@ -324,6 +334,7 @@ def worker_online(store: Store | Path) -> bool:
 
 
 def recover(store: Store, job_id: str, reason: str | None = None) -> dict[str, Any]:
+    """Handle recover for store, job_id, reason."""
     job = store.jobs(job_id)[0]
     report: dict[str, Any] = {"safe": False, "jobId": job_id, "state": job["state"]}
     if reason is not None and not reason.strip():

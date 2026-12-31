@@ -15,6 +15,8 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Process:
+    """Process representation."""
+
     pid: int
     parent: int
     started: int
@@ -27,6 +29,7 @@ class Process:
 def read_process(
     pid: int, proc: Path = Path("/proc"), read_environment: bool = True
 ) -> Process | None:
+    """Read process."""
     directory = proc / str(pid)
     uid = None
     stat = None
@@ -77,10 +80,12 @@ def read_process(
 
 
 def normalized(value: str | bytes) -> Path:
+    """Handle normalized for value."""
     return Path(os.fsdecode(value)).resolve()
 
 
 def tagged(process: Process, task: Path) -> bool:
+    """Handle tagged for process, task."""
     prefix = (task / "prefix").resolve()
     for item in process.environment:
         key, separator, value = item.partition(b"=")
@@ -98,6 +103,7 @@ def tagged(process: Process, task: Path) -> bool:
 def owned_processes(
     task: Path, proc: Path = Path("/proc"), self_pid: int | None = None, uid: int | None = None
 ) -> dict[int, Process]:
+    """Handle owned processes for task, proc, self_pid."""
     task = task.resolve()
     uid = os.getuid() if uid is None else uid
     self_pid = os.getpid() if self_pid is None else self_pid
@@ -147,6 +153,7 @@ def owned_processes(
 
 
 def properties(path: Path) -> dict[str, str]:
+    """Handle properties for path."""
     return dict(
         line.split("=", 1)
         for line in path.read_text().splitlines()
@@ -155,6 +162,7 @@ def properties(path: Path) -> dict[str, str]:
 
 
 def digest(path: Path) -> str:
+    """Handle digest for path."""
     value = hashlib.sha256()
     with path.open("rb") as source:
         for block in iter(lambda: source.read(65536), b""):
@@ -188,6 +196,7 @@ TASK_INSTALL_DIRECTORIES = {
 
 
 def verify_task(task: Path) -> None:
+    """Verify task."""
     if (
         not task.is_absolute()
         or task.is_symlink()
@@ -215,6 +224,7 @@ def verify_task(task: Path) -> None:
 
 def send_verified(process: Process, kind: int) -> None:
     # pidfds bind the signal to one process incarnation. Never downgrade to kill(pid).
+    """Handle send verified for process, kind."""
     descriptor = None
     try:
         descriptor = os.pidfd_open(process.pid, 0)
@@ -232,10 +242,11 @@ def send_verified(process: Process, kind: int) -> None:
 
 
 def clean(task: Path) -> dict[str, str]:
+    """Handle clean for task."""
     verify_task(task)
     if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
         raise RuntimeError("pidfd identity-safe signalling unavailable; no raw-PID fallback")
-    seen = set()
+    seen: set[tuple[int, int, signal.Signals]] = set()
     known: dict[tuple[int, int], Process] = {}
     for kind, seconds in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
         deadline = time.monotonic() + seconds
@@ -283,6 +294,7 @@ def clean(task: Path) -> dict[str, str]:
 
 def main(arguments: list[str]) -> int:
     # Same first two argument roles as the existing runner cleanup seam.
+    """CLI entry point for host-task-processes.py."""
     pid_file, wine_prefix = Path(arguments[0]).absolute(), Path(arguments[1]).absolute()
     task = wine_prefix.parent.parent
     if wine_prefix != task / "prefix/pfx" or pid_file != task / "evidence/wrapper.pid":

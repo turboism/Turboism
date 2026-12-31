@@ -57,6 +57,7 @@ def checked_path(path: Path, *, missing: bool = False) -> os.stat_result | None:
 
 
 def regular(path: Path, limit: int) -> os.stat_result:
+    """Handle regular for path, limit."""
     attributes = checked_path(path)
     if (
         attributes is None
@@ -69,6 +70,7 @@ def regular(path: Path, limit: int) -> os.stat_result:
 
 
 def read_bytes(path: Path, limit: int = MAX_DOCUMENT) -> bytes:
+    """Read bytes."""
     before = regular(path, limit)
     with path.open("rb") as source:
         data = source.read(limit + 1)
@@ -84,7 +86,10 @@ def read_bytes(path: Path, limit: int = MAX_DOCUMENT) -> bytes:
 
 
 def strict_json(data: bytes) -> dict:
+    """Handle strict json for data."""
+
     def unique(pairs):
+        """Handle unique for pairs."""
         result = {}
         for key, value in pairs:
             if key in result:
@@ -106,14 +111,17 @@ def strict_json(data: bytes) -> dict:
 
 
 def document(path: Path, limit: int = MAX_DOCUMENT) -> dict:
+    """Handle document for path, limit."""
     return strict_json(read_bytes(path, limit))
 
 
 def integer(value, maximum: int, minimum: int = 0) -> bool:
+    """Handle integer for value, maximum, minimum."""
     return type(value) is int and minimum <= value <= maximum
 
 
 def path_name(name: str) -> None:
+    """Handle path name for name."""
     if (
         not isinstance(name, str)
         or len(name) > 240
@@ -129,6 +137,7 @@ def path_name(name: str) -> None:
 
 
 def sha_file(path: Path, limit: int = MAX_FILE) -> str:
+    """Handle sha file for path, limit."""
     regular(path, limit)
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -142,6 +151,7 @@ def sha_file(path: Path, limit: int = MAX_FILE) -> str:
 
 
 def openssl(arguments: list[str], *, data: bytes | None = None) -> bytes:
+    """Handle openssl for arguments."""
     try:
         result = subprocess.run(
             ["openssl", *arguments], input=data, capture_output=True, timeout=30
@@ -157,6 +167,7 @@ def openssl(arguments: list[str], *, data: bytes | None = None) -> bytes:
 def sign(
     manifest: bytes, key_id: str, private_key: Path, trusted_keys: Path, temporary: Path
 ) -> bytes:
+    """Handle sign for manifest, key_id, private_key."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key_id) or len(key_id) > 64:
         raise ReleaseError("Invalid signing key ID")
     keyring = document(trusted_keys, 16384)
@@ -233,12 +244,14 @@ def sign(
 
 
 def jar_identity(path: Path, identity: dict) -> None:
+    """Handle jar identity for path, identity."""
     with zipfile.ZipFile(path) as jar:
         names = jar.namelist()
         if len(names) != len(set(names)):
             raise ReleaseError("Agent contains duplicate archive entries")
 
         def text(name):
+            """Handle text for name."""
             info = jar.getinfo(name)
             if info.file_size > 16384:
                 raise ReleaseError("Agent identity metadata too large")
@@ -279,6 +292,7 @@ def jar_identity(path: Path, identity: dict) -> None:
 
 
 def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Path, identity: dict):
+    """Validate inputs."""
     require_version(identity["version"], identity["channel"])
     if not identity["version"].isascii():
         raise ReleaseError("Release version must use ASCII digits")
@@ -393,6 +407,7 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
 
 
 def unpack(archive: Path, owned: dict, excluded: list[str], temporary: Path, identity: dict):
+    """Handle unpack for archive, owned, excluded."""
     entries: list[dict] = []
     sources: dict[str, Path] = {}
     with zipfile.ZipFile(archive) as zipped:
@@ -495,6 +510,7 @@ def generate(
     minimum_updater: str,
     output: Path,
 ) -> dict:
+    """Handle generate."""
     if len(minimum_updater) > 128 or not re.fullmatch(
         r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:[-+][0-9A-Za-z.-]+)?", minimum_updater
     ):
@@ -572,6 +588,7 @@ def generate(
 
 
 def main() -> int:
+    """CLI entry point for framework_update.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     for name in (
         "candidate",

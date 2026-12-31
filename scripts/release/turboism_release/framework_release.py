@@ -74,6 +74,7 @@ PLUGIN_JAR = re.compile(r"plugins/[a-z0-9-]+\.jar\Z")
 
 
 def require(condition, message):
+    """Handle require for condition, message."""
     if not condition:
         raise ReleaseError(message)
 
@@ -126,6 +127,7 @@ def signing_identity(identity: dict) -> dict:
 
 
 def archive_for(dist: Path, version: str) -> Path:
+    """Archive for."""
     archive = Path(dist) / f"turboism-{version}.zip"
     require(
         archive.is_file() and not archive.is_symlink(),
@@ -173,6 +175,7 @@ def shipped_activation(archive: Path) -> tuple[dict, dict]:
 
 
 def signing_keyring(keyring: dict, key_id: str) -> dict:
+    """Handle signing keyring for keyring, key_id."""
     require(
         isinstance(key_id, str) and KEY_ID.fullmatch(key_id) is not None,
         "invalid signing key id",
@@ -410,6 +413,7 @@ def _generate(
 
 
 def documents_for(documents: Path, version: str) -> tuple[bytes, bytes]:
+    """Handle documents for for documents, version."""
     prefix = f"turboism-{version}"
     root = Path(documents)
     manifest = read_bytes(root / f"{prefix}-manifest.json", MAX_DOCUMENT)
@@ -418,6 +422,7 @@ def documents_for(documents: Path, version: str) -> tuple[bytes, bytes]:
 
 
 def verify_signature(manifest: bytes, envelope: dict, public_spki: str) -> None:
+    """Verify signature."""
     signature = envelope.get("signature")
     if not isinstance(signature, str):
         raise ReleaseError("signature envelope has no signature")

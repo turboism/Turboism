@@ -39,19 +39,23 @@ def pep440_version(version: str) -> str:
 
 
 def format_artifact_name(pattern: str, version: str) -> str:
+    """Format artifact name."""
     return pattern.format(version=version, pep440_version=pep440_version(version))
 
 
 def legacy_layout(dist: Path, version: str) -> bool:
+    """Handle legacy layout for dist, version."""
     if any((dist / name.format(version=version)).exists() for name in PRODUCT_PRIMARY[1:]):
         return False
     return any((dist / name.format(version=version)).exists() for name in LEGACY_PRODUCT_PRIMARY)
 
 
 def product_primary(dist: Path, version: str) -> tuple[str, ...]:
+    """Handle product primary for dist, version."""
     return LEGACY_PRODUCT_PRIMARY if legacy_layout(dist, version) else PRODUCT_PRIMARY
 
 
 def portable_archives(dist: Path, version: str) -> list[Path]:
+    """Handle portable archives for dist, version."""
     suffixes = ("-full", "-thin") if legacy_layout(dist, version) else ("",)
     return [dist / f"turboism-{version}{suffix}.zip" for suffix in suffixes]

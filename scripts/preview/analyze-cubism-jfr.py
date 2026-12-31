@@ -15,10 +15,12 @@ end = end_ms / 1000.0
 
 
 def epoch(value: str) -> float:
+    """Handle epoch for value."""
     return dt.datetime.fromisoformat(value).timestamp()
 
 
 def events(kind: str):
+    """Handle events for kind."""
     raw = subprocess.check_output(
         ["jfr", "print", "--json", "--events", kind, recording], text=True
     )
@@ -26,14 +28,15 @@ def events(kind: str):
 
 
 def frame_name(frame):
+    """Handle frame name for frame."""
     method = frame.get("method", {})
     owner = method.get("type", {}).get("name", "?").replace("/", ".")
     return f"{owner}.{method.get('name', '?')}"
 
 
-samples = collections.Counter()
-stacks = collections.Counter()
-threads = collections.Counter()
+samples: collections.Counter[str] = collections.Counter()
+stacks: collections.Counter[str] = collections.Counter()
+threads: collections.Counter[str] = collections.Counter()
 for kind in ("jdk.ExecutionSample", "jdk.NativeMethodSample"):
     for event in events(kind):
         values = event["values"]

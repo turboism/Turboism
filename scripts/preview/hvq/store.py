@@ -37,6 +37,8 @@ from .hostos import HostOs
 
 
 class Store:
+    """Store representation."""
+
     def __init__(self, root: Path | None = None):
         self.production = root is None or root.absolute() == common.account_root()
         self.root = private_directory(common.account_root() if root is None else root)
@@ -115,6 +117,7 @@ class Store:
         return db
 
     def close(self) -> None:
+        """Handle close."""
         if self._anchor is not None:
             self._anchor.close()
             self._anchor = None
@@ -127,6 +130,7 @@ class Store:
 
     @contextlib.contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
+        """Handle connection."""
         db = sqlite3.connect(self.database, timeout=30, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA synchronous=FULL")
@@ -137,6 +141,7 @@ class Store:
 
     @contextlib.contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Handle transaction."""
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -148,6 +153,7 @@ class Store:
 
     @staticmethod
     def event(db: sqlite3.Connection, job: str | None, kind: str, **payload: Any) -> None:
+        """Handle event for db, job, kind."""
         db.execute(
             "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
             (job, kind, canonical_json(payload), time.time()),
@@ -156,6 +162,7 @@ class Store:
     def submit(
         self, prepared_id: str, digest: str, request_key: str, timeout_seconds: int = 1800
     ) -> dict[str, Any]:
+        """Handle submit for prepared_id, digest, request_key."""
         if not request_key or len(request_key) > 128 or "\0" in request_key:
             raise QueueError("request id must contain 1..128 non-NUL characters")
         if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86400:
@@ -209,6 +216,7 @@ class Store:
                 return dict(db.execute("SELECT * FROM jobs WHERE job_id=?", (job,)).fetchone())
 
     def jobs(self, job_id: str | None = None) -> list[dict[str, Any]]:
+        """Handle jobs for job_id."""
         with self.connection() as db:
             if job_id is None:
                 rows = db.execute("SELECT * FROM jobs ORDER BY sequence").fetchall()
@@ -229,12 +237,15 @@ class Store:
                 if not is_retryable_read_error(failure) or attempt == attempts - 1:
                     raise
                 time.sleep(min(30.0, 5.0 * (attempt + 1)))
+        raise QueueError("retry attempts must be positive")
 
     def host(self) -> dict[str, Any]:
+        """Handle host."""
         with self.connection() as db:
             return dict(db.execute("SELECT * FROM host WHERE singleton=1").fetchone())
 
     def external_busy(self, pids: list[int]) -> None:
+        """Handle external busy for pids."""
         with self.transaction() as db:
             row = db.execute("SELECT state,reason FROM host WHERE singleton=1").fetchone()
             if row["state"] not in {"idle", "external-busy"}:
@@ -246,6 +257,7 @@ class Store:
                 self.event(db, None, state, reason=reason)
 
     def active_run_ids(self) -> set[str]:
+        """Handle active run ids."""
         with self.connection() as db:
             rows = db.execute(
                 "SELECT run_id FROM jobs WHERE state IN ('starting','running')"
@@ -294,6 +306,7 @@ class Store:
         self.event(db, job_id, kind, **payload)
 
     def claim(self) -> dict[str, Any] | None:
+        """Handle claim."""
         spawned: list[str] = []
         try:
             with self.transaction() as db:
@@ -350,6 +363,7 @@ class Store:
                             skipped += 1
                             continue
                         return self._begin_claim(db, job)
+                    assert resources is not None
                     if version in running_versions or (
                         running and GLOBAL_RESOURCES & set(resources)
                     ):
@@ -446,6 +460,7 @@ class Store:
         return dict(db.execute("SELECT * FROM jobs WHERE job_id=?", (job["job_id"],)).fetchone())
 
     def acknowledge(self, job_id: str, attempt_id: str, identity: dict[str, Any]) -> None:
+        """Handle acknowledge for job_id, attempt_id, identity."""
         if not identity_alive(identity) or identity["uid"] != os.getuid():
             raise QueueError("supervisor identity mismatch")
         with self.transaction() as db:
@@ -467,6 +482,7 @@ class Store:
             )
 
     def cancel(self, job_id: str) -> dict[str, Any]:
+        """Handle cancel for job_id."""
         with self.transaction() as db:
             row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if row is None:
@@ -481,6 +497,7 @@ class Store:
         return self.jobs(job_id)[0]
 
     def quarantine(self, job_id: str, reason: str) -> None:
+        """Handle quarantine for job_id, reason."""
         with self.transaction() as db:
             row = db.execute("SELECT state,reason FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if row is None or row["state"] not in ACTIVE:
@@ -499,6 +516,7 @@ class Store:
 
     @staticmethod
     def validate_completion(row: Any, state: str, evidence: dict[str, Any]) -> None:
+        """Validate completion."""
         if (
             not isinstance(evidence, dict)
             or type(evidence.get("schemaVersion")) is not int
@@ -533,6 +551,7 @@ class Store:
         *,
         recovery_reason: str | None = None,
     ) -> None:
+        """Handle complete for job_id, state, evidence."""
         with self.transaction() as db:
             row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             if row is None or row["state"] not in ACTIVE:
@@ -597,6 +616,7 @@ class Store:
         treating its own committed write as a validation failure."""
 
         def commit() -> None:
+            """Handle commit."""
             try:
                 self.complete(job_id, state, evidence, recovery_reason=recovery_reason)
             except QueueError as failure:
@@ -610,6 +630,7 @@ class Store:
         retry_transient_lock(commit, attempts=attempts)
 
     def events(self, after: int = 0, job_id: str | None = None) -> list[dict[str, Any]]:
+        """Handle events for after, job_id."""
         with self.connection() as db:
             rows = db.execute(
                 """SELECT * FROM events WHERE event_id>? AND (? IS NULL OR job_id=?)

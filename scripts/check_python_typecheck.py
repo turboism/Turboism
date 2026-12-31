@@ -4,10 +4,10 @@
 Runs pinned ``mypy==2.4.1`` against every active Python script across
 ``scripts/`` (excluding ``scripts/test/**`` and ``test_*.py``), ``packaging/``,
 ``plugins/``, and ``testing/`` (matching ``ACTIVE_FORMAT_DIRS`` in
-``scripts/check_python_lint.py``). All active directories except legacy
-``scripts/preview/`` are strictly enforced at zero errors, while legacy debt in
-``scripts/preview/`` is pinned to exact per-file ceilings in
-``scripts/test/python-typecheck-ratchet-allowlist.json``.
+``scripts/check_python_lint.py``). Every active directory (including
+``scripts/preview/``) is strictly enforced at zero errors, with
+``scripts/test/python-typecheck-ratchet-allowlist.json`` locked at an empty
+``entries`` object.
 
 The pinned mypy release keeps diagnostics identical across machines — a missing or different
 mypy version, corrupt baseline, unexempted error, exceeded ceiling, or stale ceiling fails
@@ -43,7 +43,7 @@ DEFAULT_BASELINE_REL = "scripts/test/python-typecheck-ratchet-allowlist.json"
 ACTIVE_TYPECHECK_DIRS: tuple[str, ...] = tuple(
     rel_dir for rel_dir in ACTIVE_FORMAT_DIRS if rel_dir != "validation/"
 )
-ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ("scripts/preview/",)
+ALLOWED_RATCHET_PREFIXES: tuple[str, ...] = ()
 MYPY_ERROR_LINE_RE = re.compile(r"^([^:\n]+):(?:\d+:)?(?:\d+:)?\s*error:")
 
 
@@ -182,7 +182,7 @@ def write_ratchet_baseline(baseline_path: Path, updated: dict[str, int]) -> None
     raw = json.loads(baseline_path.read_text(encoding="utf-8"))
     raw["entries"] = {path: {"maxErrors": updated[path]} for path in sorted(updated)}
     baseline_path.write_text(
-        json.dumps(raw, indent=2, ensure_ascii=False),
+        json.dumps(raw, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 

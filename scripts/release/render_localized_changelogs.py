@@ -53,11 +53,13 @@ def sections(text):
 
 
 def load_notes(version):
+    """Load notes."""
     path = NOTES_DIR / f"{version}.json"
     return read_json(path) if path.exists() else None
 
 
 def render(lang, check=False):
+    """Handle render for lang, check."""
     target = ROOT / LOCALE_CHANGELOGS[lang]
     committed = target.read_text(encoding="utf-8")
     committed_header, committed_sections = sections(committed)
@@ -117,6 +119,7 @@ def render(lang, check=False):
 
 
 def main():
+    """CLI entry point for render_localized_changelogs.py."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

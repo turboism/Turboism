@@ -22,6 +22,7 @@ preview_root="$repo_root/build/preview/$worktree_id"
 mcp_jars=("$repo_root"/build/worktree/"$worktree_id"/mcp/libs/mcp-*.jar)
 probe_jar="$repo_root/build/mcp-host-validation-probe.jar"
 client="$repo_root/scripts/preview/mcp-host-validation-client.py"
+client_pkg="$repo_root/scripts/preview/mcp_host_validation"
 readme="$repo_root/scripts/preview/README-mcp-validation.md"
 
 [ -f "$preview_root/turboism-agent.jar" ] ||
@@ -42,18 +43,23 @@ readme="$repo_root/scripts/preview/README-mcp-validation.md"
   echo "error: MCP validation client not found: $client" >&2
   exit 1
 }
+[ -d "$client_pkg" ] || {
+  echo "error: MCP validation client package not found: $client_pkg" >&2
+  exit 1
+}
 [ -f "$readme" ] || {
   echo "error: MCP validation README not found: $readme" >&2
   exit 1
 }
 
 preview_bundle_safe_remove_tree "$bundle_root" "$repo_root/build"
-mkdir -p "$bundle_root/plugins" "$bundle_root/client"
+mkdir -p "$bundle_root/plugins" "$bundle_root/client/mcp_host_validation"
 cp "$preview_root/turboism-agent.jar" "$bundle_root/turboism-agent.jar"
 cp "${mcp_jars[0]}" "$bundle_root/plugins/mcp.jar"
 cp "$probe_jar" "$bundle_root/plugins/mcp-host-validation-probe.jar"
 cp "$client" "$bundle_root/client/mcp-host-validation-client.py"
 chmod 700 "$bundle_root/client/mcp-host-validation-client.py"
+cp "$client_pkg"/*.py "$bundle_root/client/mcp_host_validation/"
 cp "$readme" "$bundle_root/README.md"
 
 (
@@ -63,6 +69,7 @@ cp "$readme" "$bundle_root/README.md"
     plugins/mcp.jar \
     plugins/mcp-host-validation-probe.jar \
     client/mcp-host-validation-client.py \
+    client/mcp_host_validation/*.py \
     README.md >SHA256SUMS.txt
 )
 

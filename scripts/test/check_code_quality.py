@@ -183,17 +183,17 @@ from turboism_dev.java_source import (  # noqa: E402, F401
 # Python docstring ratchet ceiling table lives directly in this entry-point module so
 # `--tighten-ratchet` can update it in place.
 PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
-    "<root>": 183,
+    "<root>": 0,
     "artwork": 3,
     "compat_matrix": 15,
-    "dev": 110,
+    "dev": 0,
     "monitor": 13,
-    "packaging": 50,
+    "packaging": 49,
     "plugins": 22,
-    "preview": 340,
+    "preview": 0,
     "python_sdk_gen": 0,
     "python_sdk_template": 0,
-    "release": 180,
+    "release": 0,
     "reviewed_releases": 32,
     "sdk-api": 0,
     "testing": 51,

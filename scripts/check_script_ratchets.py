@@ -15,7 +15,7 @@ import ast
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,16 @@ DEFAULT_CONFIG_RELPATH = "scripts/boundaries/script-ratchets.json"
 
 
 @dataclass(frozen=True)
+class TestFileRatchetConfig:
+    """Validated file-size ratchet policy for test scripts (e.g. ``scripts/test/``)."""
+
+    default_max_file_lines: int
+    managed_roots: tuple[str, ...]
+    included_extensions: tuple[str, ...]
+    legacy_file_limits: dict[str, int]
+
+
+@dataclass(frozen=True)
 class ScriptRatchetConfig:
     """Validated ratchet policy loaded from ``scripts/boundaries/script-ratchets.json``."""
 
@@ -40,6 +50,7 @@ class ScriptRatchetConfig:
     excluded_path_prefixes: tuple[str, ...]
     legacy_file_limits: dict[str, int]
     legacy_function_limits: dict[str, int]
+    test_file_ratchet: TestFileRatchetConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ class RatchetEvaluation:
     stale: list[str]
     tightened_file_limits: dict[str, int]
     tightened_function_limits: dict[str, int]
+    tightened_test_file_limits: dict[str, int] = field(default_factory=dict)
 
 
 def _require_positive_int(raw: Any, field_name: str) -> int:
@@ -168,6 +180,34 @@ def load_ratchet_config(config_path: Path) -> ScriptRatchetConfig:
         managed_roots=managed_roots,
         require_separator=True,
     )
+    test_file_ratchet: TestFileRatchetConfig | None = None
+    raw_test_ratchet = raw.get("testFileRatchet")
+    if raw_test_ratchet is not None:
+        if not isinstance(raw_test_ratchet, dict):
+            raise ValueError("testFileRatchet must be a JSON object")
+        test_default_max = _require_positive_int(
+            raw_test_ratchet.get("defaultMaxFileLines"), "testFileRatchet.defaultMaxFileLines"
+        )
+        test_roots = _require_managed_roots(
+            raw_test_ratchet.get("managedRoots"), "testFileRatchet.managedRoots"
+        )
+        test_exts = _require_string_tuple(
+            raw_test_ratchet.get("includedExtensions"),
+            "testFileRatchet.includedExtensions",
+            require_dot=True,
+        )
+        test_legacy_limits = _require_legacy_limits(
+            raw_test_ratchet.get("legacyFileLimits"),
+            "testFileRatchet.legacyFileLimits",
+            default_limit=test_default_max,
+            managed_roots=test_roots,
+        )
+        test_file_ratchet = TestFileRatchetConfig(
+            default_max_file_lines=test_default_max,
+            managed_roots=test_roots,
+            included_extensions=test_exts,
+            legacy_file_limits=test_legacy_limits,
+        )
     return ScriptRatchetConfig(
         default_max_file_lines=default_max_file_lines,
         default_max_function_lines=default_max_function_lines,
@@ -176,6 +216,7 @@ def load_ratchet_config(config_path: Path) -> ScriptRatchetConfig:
         excluded_path_prefixes=excluded_path_prefixes,
         legacy_file_limits=legacy_file_limits,
         legacy_function_limits=legacy_function_limits,
+        test_file_ratchet=test_file_ratchet,
     )
 
 
@@ -203,6 +244,77 @@ def _discover_script_files(root: Path, config: ScriptRatchetConfig) -> list[tupl
                 continue
             discovered[rel_path] = path
     return sorted(discovered.items())
+
+
+def _discover_test_script_files(
+    root: Path, test_config: TestFileRatchetConfig
+) -> list[tuple[str, Path]]:
+    discovered: dict[str, Path] = {}
+    for managed_root in test_config.managed_roots:
+        base_dir = root / managed_root.rstrip("/")
+        if not base_dir.is_dir():
+            continue
+        for path in sorted(base_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in test_config.included_extensions:
+                continue
+            if "__pycache__" in path.parts:
+                continue
+            rel_path = path.relative_to(root).as_posix()
+            discovered[rel_path] = path
+    return sorted(discovered.items())
+
+
+def _evaluate_test_file_ratchet(
+    root: Path,
+    test_config: TestFileRatchetConfig,
+    regressions: list[str],
+    stale: list[str],
+) -> dict[str, int]:
+    tightened: dict[str, int] = {}
+    seen_files: set[str] = set()
+    for rel_path, file_path in _discover_test_script_files(root, test_config):
+        seen_files.add(rel_path)
+        try:
+            source = file_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            regressions.append(f"{rel_path}: failed to read file: {exc}")
+            continue
+        line_count = len(source.splitlines())
+        legacy_limit = test_config.legacy_file_limits.get(rel_path)
+        file_limit = (
+            legacy_limit if legacy_limit is not None else test_config.default_max_file_lines
+        )
+        if line_count > file_limit:
+            kind = (
+                "legacy test file ceiling"
+                if legacy_limit is not None
+                else "testFileRatchet.defaultMaxFileLines"
+            )
+            regressions.append(
+                f"{rel_path}: {line_count} lines exceeds {kind} ({file_limit}); "
+                "split oversized test modules along TestCase boundaries instead of growing monoliths"
+            )
+        elif legacy_limit is not None:
+            if line_count <= test_config.default_max_file_lines:
+                stale.append(
+                    f"{rel_path}: {line_count} lines is now within testFileRatchet.defaultMaxFileLines "
+                    f"({test_config.default_max_file_lines}); remove stale entry from "
+                    "testFileRatchet.legacyFileLimits or run --tighten-ratchet"
+                )
+            elif line_count < legacy_limit:
+                stale.append(
+                    f"{rel_path}: {line_count} lines is below legacy test file ceiling "
+                    f"({legacy_limit}); lower limit to {line_count} or run --tighten-ratchet"
+                )
+                tightened[rel_path] = line_count
+            else:
+                tightened[rel_path] = line_count
+    for stale_file in sorted(set(test_config.legacy_file_limits) - seen_files):
+        stale.append(
+            f"testFileRatchet.legacyFileLimits[{stale_file!r}]: file no longer exists; "
+            "remove stale entry or run --tighten-ratchet"
+        )
+    return dict(sorted(tightened.items()))
 
 
 def _collect_python_function_spans(source: str, rel_path: str) -> dict[str, int]:
@@ -481,11 +593,18 @@ def evaluate_script_ratchets(root: Path, config_path: Path) -> RatchetEvaluation
             "remove stale entry or run --tighten-ratchet"
         )
 
+    tightened_test_file_limits: dict[str, int] = {}
+    if config.test_file_ratchet is not None:
+        tightened_test_file_limits = _evaluate_test_file_ratchet(
+            root, config.test_file_ratchet, regressions, stale
+        )
+
     return RatchetEvaluation(
         regressions=regressions,
         stale=stale,
         tightened_file_limits=dict(sorted(tightened_file_limits.items())),
         tightened_function_limits=dict(sorted(tightened_function_limits.items())),
+        tightened_test_file_limits=tightened_test_file_limits,
     )
 
 
@@ -501,15 +620,15 @@ def _format_inline_string_array(values: tuple[str, ...]) -> str:
     return "[ " + ", ".join(json.dumps(item) for item in values) + " ]"
 
 
-def _format_limits_object(limits: dict[str, int]) -> list[str]:
+def _format_limits_object(limits: dict[str, int], *, indent: str = "  ") -> list[str]:
     if not limits:
         return ["{}"]
     lines = ["{"]
     items = sorted(limits.items())
     for idx, (key, value) in enumerate(items):
         comma = "," if idx + 1 < len(items) else ""
-        lines.append(f"    {json.dumps(key)}: {value}{comma}")
-    lines.append("  }")
+        lines.append(f"{indent}  {json.dumps(key)}: {value}{comma}")
+    lines.append(f"{indent}}}")
     return lines
 
 
@@ -519,10 +638,12 @@ def write_ratchet_config(
     *,
     legacy_file_limits: dict[str, int],
     legacy_function_limits: dict[str, int],
+    legacy_test_file_limits: dict[str, int] | None = None,
 ) -> None:
     """Write a tightened ratchet config JSON matching Spotless Jackson formatting."""
     file_limit_lines = _format_limits_object(legacy_file_limits)
     fn_limit_lines = _format_limits_object(legacy_function_limits)
+    has_test_ratchet = config.test_file_ratchet is not None
     lines = [
         "{",
         f'  "schemaVersion": {SCHEMA_VERSION},',
@@ -538,7 +659,30 @@ def write_ratchet_config(
     if len(file_limit_lines) == 1:
         lines[-1] += ","
     lines.append(f'  "legacyFunctionLimits": {fn_limit_lines[0]}')
-    lines.extend(fn_limit_lines[1:])
+    if len(fn_limit_lines) > 1:
+        lines.extend(fn_limit_lines[1:-1])
+        lines.append(f"{fn_limit_lines[-1]}," if has_test_ratchet else fn_limit_lines[-1])
+    elif has_test_ratchet:
+        lines[-1] += ","
+    if config.test_file_ratchet is not None:
+        test_cfg = config.test_file_ratchet
+        effective_test_limits = (
+            legacy_test_file_limits
+            if legacy_test_file_limits is not None
+            else test_cfg.legacy_file_limits
+        )
+        test_limit_lines = _format_limits_object(effective_test_limits, indent="    ")
+        lines.extend(
+            [
+                '  "testFileRatchet": {',
+                f'    "defaultMaxFileLines": {test_cfg.default_max_file_lines},',
+                f'    "managedRoots": {_format_inline_string_array(test_cfg.managed_roots)},',
+                f'    "includedExtensions": {_format_inline_string_array(test_cfg.included_extensions)},',
+                f'    "legacyFileLimits": {test_limit_lines[0]}',
+                *test_limit_lines[1:],
+                "  }",
+            ]
+        )
     lines.append("}")
     config_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -603,6 +747,7 @@ def main(argv: list[str] | None = None) -> int:
                 config,
                 legacy_file_limits=evaluation.tightened_file_limits,
                 legacy_function_limits=evaluation.tightened_function_limits,
+                legacy_test_file_limits=evaluation.tightened_test_file_limits,
             )
             print(
                 f"checkScriptRatchets: TIGHTENED {config_path} "

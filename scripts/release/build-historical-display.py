@@ -15,6 +15,7 @@ BASE = "e68698ecb9e93e9210b9ff63983456eff67189a9"
 
 
 def main():
+    """CLI entry point for build-historical-display.py."""
     spec = importlib.util.spec_from_file_location(
         "historical_extract", ROOT / "scripts/release/extract-release-notes.py"
     )

@@ -376,6 +376,58 @@ class CheckScriptRatchetsTest(unittest.TestCase):
             "Gradle checkScriptRatchets fileTree inputs must match script-ratchets.json managedRoots",
         )
 
+    def test_enforces_test_file_ratchet_blocks_growth_and_tightens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=20,
+                default_max_function_lines=10,
+                extra={
+                    "testFileRatchet": {
+                        "defaultMaxFileLines": 10,
+                        "managedRoots": ["scripts/test/"],
+                        "includedExtensions": [".py"],
+                        "legacyFileLimits": {"scripts/test/test_legacy.py": 15},
+                    }
+                },
+            )
+            new_oversized = root / "scripts" / "test" / "test_new_big.py"
+            new_oversized.parent.mkdir(parents=True, exist_ok=True)
+            new_oversized.write_text(
+                "\n".join(f"X_{i} = {i}" for i in range(11)) + "\n", encoding="utf-8"
+            )
+            legacy = root / "scripts" / "test" / "test_legacy.py"
+            legacy.write_text("\n".join(f"L_{i} = {i}" for i in range(15)) + "\n", encoding="utf-8")
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scripts/test/test_new_big.py", violations[0])
+            self.assertIn("testFileRatchet.defaultMaxFileLines (10)", violations[0])
+
+            # Remove new oversized file and grow legacy test file by 1 line -> must fail closed.
+            new_oversized.unlink()
+            legacy.write_text("\n".join(f"L_{i} = {i}" for i in range(16)) + "\n", encoding="utf-8")
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("legacy test file ceiling (15)", violations[0])
+
+            # Shrink legacy test file to 12 lines -> flagged as stale and tightened by --tighten-ratchet.
+            legacy.write_text("\n".join(f"L_{i} = {i}" for i in range(12)) + "\n", encoding="utf-8")
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("below legacy test file ceiling (15)", violations[0])
+            self.assertEqual(
+                ratchets.main(["--root", str(root), "--config", str(cfg), "--tighten-ratchet"]),
+                0,
+            )
+            updated = json.loads(cfg.read_text(encoding="utf-8"))
+            self.assertEqual(
+                updated["testFileRatchet"]["legacyFileLimits"],
+                {"scripts/test/test_legacy.py": 12},
+            )
+            self.assertEqual(ratchets.check_script_ratchets(root, cfg), [])
+
 
 if __name__ == "__main__":
     unittest.main()

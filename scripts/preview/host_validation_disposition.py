@@ -15,21 +15,16 @@ accepted.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
-import math
 import os
 import re
 import sqlite3
 import stat
 import sys
 import time
-import unicodedata
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import host_validation_queue as queue
 import host_validation_retention as retention
@@ -119,11 +114,11 @@ def _identity(raw: Any, source: str) -> dict[str, Any]:
         raise queue.QueueError(f"{source} identity has invalid field types")
     identity = {"pid": pid, "startTicks": parsed_ticks, "bootId": raw.get("bootId"), "uid": uid}
     if (
-        identity["pid"] <= 0
-        or identity["startTicks"] < 0
+        pid <= 0
+        or parsed_ticks < 0
         or not isinstance(identity["bootId"], str)
         or not JOB_ID.fullmatch(identity["bootId"])
-        or identity["uid"] != HostOs.current_uid()
+        or uid != HostOs.current_uid()
     ):
         raise queue.QueueError(f"{source} identity is invalid")
     return identity
@@ -634,116 +629,17 @@ def inspect(root: Path, job_id: str, *, busy: Any = None) -> dict[str, Any]:
 def _evaluate_release(
     view: Any, current_boot: str, *, busy: Any, worker: str, missing: list[str]
 ) -> dict[str, Any]:
-    """Host-scoped classification for the cross-boot release: the quarantined
-    marker may be lifted only when it names a verified cross-boot orphan, every
-    other live queue record is itself a verified cross-boot orphan or an
-    audited administrative/terminal row, and nothing else can still be active.
-    """
-    host = view.host_row
-    blockers: list[dict[str, str]] = []
-    orphans: list[dict[str, Any]] = []
-    audited = {row["job_id"] for row in view.event_rows if row["kind"] == EVENT_KIND}
-    unverifiable: list[str] = []
-    for row in view.job_rows:
-        if row["state"] in queue.ADMINISTRATIVE:
-            try:
-                _bound_audit(view, row)
-            except Rejected:
-                unverifiable.append(row["job_id"])
-            continue
-        if row["state"] in queue.TERMINAL:
-            if row["job_id"] in audited:
-                unverifiable.append(row["job_id"])
-            continue
-        if row["state"] == "queued":
-            unverifiable.append(row["job_id"])
-            continue
-        assessment = _assess(view, row, current_boot)
-        if assessment["blockers"]:
-            unverifiable.append(row["job_id"])
-        else:
-            orphans.append({"job": row, "assessment": assessment})
-    if unverifiable:
-        blockers.append(
-            _block(
-                "CURRENT_OR_UNKNOWN_ACTIVITY",
-                "queued or unverifiable active records: " + ",".join(sorted(unverifiable)),
-            )
-        )
-    if host["state"] != "quarantined" or not host["job_id"]:
-        blockers.append(
-            _block(
-                "HOST_QUARANTINE_NOT_ORPHAN",
-                f"host is {host['state']} with job_id={host['job_id']}",
-            )
-        )
-    elif host["job_id"] not in {orphan["job"]["job_id"] for orphan in orphans}:
-        blockers.append(
-            _block(
-                "HOST_QUARANTINE_NOT_ORPHAN",
-                f"host marker job {host['job_id']} is not a verified cross-boot orphan",
-            )
-        )
-    if worker != "offline":
-        blockers.append(_block("WORKER_ACTIVE_OR_LOCKED", f"worker is {worker}"))
-    if missing:
-        blockers.append(
-            _block(
-                "WORKER_ACTIVE_OR_LOCKED",
-                "coordination locks are missing or unsafe: " + ",".join(missing),
-            )
-        )
-    try:
-        externals = busy()
-    except (queue.QueueError, OSError) as failure:
-        externals = []
-        blockers.append(
-            _block("CURRENT_OR_UNKNOWN_ACTIVITY", f"cannot inspect host processes: {failure}")
-        )
-    if externals:
-        blockers.append(
-            _block(
-                "CURRENT_OR_UNKNOWN_ACTIVITY",
-                "external host session(s): " + ",".join(map(str, externals)),
-            )
-        )
-    report = {
-        "operation": RELEASE_KIND,
-        "canConfirm": False,
-        "blockers": blockers,
-        "jobs": [orphan["job"]["job_id"] for orphan in orphans],
-        "host": {"state": host["state"], "jobId": host["job_id"], "reason": host["reason"]},
-        "worker": worker,
-        "externalSessions": externals,
-        "verificationAccepted": False,
-    }
-    if not blockers:
-        report["canConfirm"] = True
-        report["approvalDigest"] = queue.digest_json(_release_facts(view, orphans, current_boot))
-    return {"report": report, "orphans": orphans}
+    """Delegate host-wide cross-boot release evaluation to the release submodule."""
+    import host_validation_disposition_release as _release
+
+    return _release._evaluate_release(view, current_boot, busy=busy, worker=worker, missing=missing)
 
 
-def _release_facts(view: Any, orphans: list[dict[str, Any]], current_boot: str) -> dict[str, Any]:
-    """Stable approval inputs for one all-cross-boot release; the quarantined
-    host row and every orphan's single-disposition facts are bound together."""
-    host = view.host_row
-    return {
-        "schemaVersion": SCHEMA_VERSION,
-        "operation": RELEASE_KIND,
-        "rootIdentity": view.identity,
-        "currentBootId": current_boot,
-        "host": {"state": host["state"], "jobId": host["job_id"], "reason": host["reason"]},
-        "orphans": [
-            _approval_facts(
-                view,
-                orphan["job"],
-                current_boot,
-                orphan["assessment"]["historicalBootId"],
-                orphan["assessment"]["closure"],
-            )
-            for orphan in orphans
-        ],
-    }
+def _release_facts(view: Any, current_boot: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Delegate release approval-fact assembly to the release submodule."""
+    import host_validation_disposition_release as _release
+
+    return _release._release_facts(view, current_boot, entries)
 
 
 AUDIT_KEYS = frozenset(
@@ -792,312 +688,75 @@ RELEASE_AUDIT_KEYS = frozenset(
 
 
 def _number(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    import host_validation_disposition_audit as _audit
+
+    return _audit._number(value)
 
 
 def _valid_reason(value: Any) -> bool:
-    """The stored operator reason must still satisfy the normal form applied at
-    confirmation time; no coercion, no lossy re-normalization."""
-    return (
-        type(value) is str
-        and value == value.strip()
-        and 0 < len(value) <= MAX_REASON
-        and not any(unicodedata.category(character) == "Cc" for character in value)
-    )
+    import host_validation_disposition_audit as _audit
+
+    return _audit._valid_reason(value)
 
 
 def _refusal(job_id: str, code: str, detail: str) -> Rejected:
-    return Rejected(
-        {
-            "schemaVersion": SCHEMA_VERSION,
-            "jobId": job_id,
-            "blockers": [_block(code, detail)],
-            "disposition": DISPOSITION,
-            "verificationAccepted": False,
-        }
-    )
+    import host_validation_disposition_audit as _audit
+
+    return _audit._refusal(job_id, code, detail)
 
 
 def _stable_inventory(value: Any) -> Any:
-    """Drop the volatile `device` member of metadata records. st_dev is a
-    kernel-assigned mount identifier that is reassigned across reboots and can
-    differ between mounts of one filesystem; the durable binding is the
-    (inode, type, size, sha256) tuple."""
-    if isinstance(value, dict):
-        return {key: _stable_inventory(item) for key, item in value.items() if key != "device"}
-    if isinstance(value, list):
-        return [_stable_inventory(item) for item in value]
-    return value
+    import host_validation_disposition_audit as _audit
+
+    return _audit._stable_inventory(value)
 
 
-def _bound_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
-    """Structural validation of the unique audit bound to an administrative
-    row: the fixed protocol payload must still agree with the live row and
-    with this queue root's durable inode. This is the scan-level bar for
-    treating an `abandoned` row as administrative rather than activity; a row
-    without a bound audit is never admitted as a disposition fact.
+def _bound_audit(view: Any, job: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    import host_validation_disposition_audit as _audit
 
-    st_dev is reassigned at every boot, so root identity binds the directory
-    inode only; evidence re-derivation remains the stricter replay bar in
-    _verify_audit.
-    """
-
-    def refuse(code: str, detail: str) -> Rejected:
-        return _refusal(job["job_id"], code, detail)
-
-    audits = [
-        row
-        for row in view.event_rows
-        if row["job_id"] == job["job_id"] and row["kind"] == EVENT_KIND
-    ]
-    if len(audits) != 1:
-        raise refuse("IDENTITY_INVALID", "administrative state lacks a unique audit")
-    try:
-        payload = json.loads(audits[0]["payload"])
-    except (ValueError, TypeError) as failure:
-        raise refuse(
-            "IDENTITY_INVALID", f"administrative audit is unreadable: {failure}"
-        ) from failure
-    valid = (
-        isinstance(payload, dict)
-        and set(payload) == AUDIT_KEYS
-        and type(payload["schemaVersion"]) is int
-        and payload["schemaVersion"] == SCHEMA_VERSION
-        and type(payload["disposition"]) is str
-        and payload["disposition"] == DISPOSITION
-        and type(payload["toState"]) is str
-        and payload["toState"] == queue.ADMINISTRATIVE_STATE
-        and type(payload["fromState"]) is str
-        and payload["fromState"] in queue.ACTIVE
-        and type(payload["preservation"]) is str
-        and payload["preservation"] == PRESERVATION
-        and payload["verificationAccepted"] is False
-        and type(payload["operatorUid"]) is int
-        and payload["operatorUid"] == HostOs.current_uid()
-        and type(payload["jobId"]) is str
-        and JOB_ID.fullmatch(payload["jobId"]) is not None
-        and type(payload["attemptId"]) is str
-        and JOB_ID.fullmatch(payload["attemptId"]) is not None
-        and type(payload["runId"]) is str
-        and RUN_ID.fullmatch(payload["runId"]) is not None
-        and type(payload["preparedDigest"]) is str
-        and APPROVAL.fullmatch(payload["preparedDigest"]) is not None
-        and type(payload["approvalDigest"]) is str
-        and APPROVAL.fullmatch(payload["approvalDigest"]) is not None
-        and type(payload["historicalBootId"]) is str
-        and JOB_ID.fullmatch(payload["historicalBootId"]) is not None
-        and type(payload["currentBootId"]) is str
-        and JOB_ID.fullmatch(payload["currentBootId"]) is not None
-        and payload["historicalBootId"] != payload["currentBootId"]
-        and _number(payload["recordedAt"])
-        and (payload["previousReason"] is None or type(payload["previousReason"]) is str)
-        and (payload["previousUpdatedAt"] is None or _number(payload["previousUpdatedAt"]))
-        and _valid_reason(payload["reason"])
-        and isinstance(payload["evidenceInventory"], dict)
-        and type(payload["rootIdentity"]) is list
-        and len(payload["rootIdentity"]) == 2
-        and all(type(part) is int for part in payload["rootIdentity"])
-        and payload["rootIdentity"][1] == view.identity[1]
-    )
-    if not valid:
-        raise refuse("IDENTITY_INVALID", "administrative audit fails protocol validation")
-    bound = (
-        payload["jobId"] == job["job_id"]
-        and payload["attemptId"] == job["attempt_id"]
-        and payload["runId"] == job["run_id"]
-        and payload["preparedDigest"] == job["digest"]
-        and job["digest"] == job["prepared_id"]
-        and job["state"] == queue.ADMINISTRATIVE_STATE
-        and job["reason"] == payload["reason"]
-        and job["updated_at"] == payload["recordedAt"]
-    )
-    if not bound:
-        raise refuse("IDENTITY_INVALID", "administrative row disagrees with its audit")
-    return payload, audits[0]
+    return _audit._bound_audit(view, job)
 
 
 def _verify_audit(view: Any, job: dict[str, Any]) -> dict[str, Any]:
-    """Strict read-only validation of the unique audit bound to an
-    administrative row.
+    import host_validation_disposition_audit as _audit
 
-    Beyond _bound_audit's structural binding, the preserved evidence must
-    still recompute to the inventory recorded at confirmation (modulo volatile
-    kernel device numbers) and the digest must re-derive from the approved
-    facts (host already idle and unowned, this audit excluded). Used for
-    identical-request replay.
-    """
-
-    def refuse(code: str, detail: str) -> Rejected:
-        return _refusal(job["job_id"], code, detail)
-
-    payload, audit = _bound_audit(view, job)
-    try:
-        supervisor = _identity(json.loads(job["identity_json"] or "null"), "supervisor")
-        descriptor = retention.describe(view, job["prepared_id"])
-        closure = _closure(view, job, payload["historicalBootId"], supervisor, descriptor)
-    except (
-        queue.QueueError,
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        _FinalVerdictPresent,
-        _SnapshotDrift,
-    ) as failure:
-        raise refuse(
-            "IDENTITY_INVALID", f"preserved evidence can no longer be verified: {failure}"
-        ) from failure
-    if _stable_inventory(closure) != _stable_inventory(payload["evidenceInventory"]):
-        raise refuse("IDENTITY_INVALID", "audit inventory no longer matches preserved evidence")
-    as_approved = {
-        **job,
-        "state": payload["fromState"],
-        "reason": payload["previousReason"],
-        "updated_at": payload["previousUpdatedAt"],
-    }
-    # The approved digest covered the stored inventory verbatim; the live
-    # closure was just proven equal to it modulo volatile device numbers.
-    facts = _approval_facts(
-        view,
-        as_approved,
-        payload["currentBootId"],
-        payload["historicalBootId"],
-        payload["evidenceInventory"],
-        exclude=frozenset({audit["event_id"]}),
-        host=APPROVED_HOST,
-        root_identity=payload["rootIdentity"],
-    )
-    if queue.digest_json(facts) != payload["approvalDigest"]:
-        raise refuse("IDENTITY_INVALID", "audit digest no longer re-derives from stable facts")
-    return payload
+    return _audit._verify_audit(view, job)
 
 
 def _replay(view: Any, job: dict[str, Any], approval: str, reason: str) -> dict[str, Any]:
-    """Read-only replay of an identical committed confirmation; a receipt can
-    never be upgraded into a verification result."""
-    payload = _verify_audit(view, job)
-    if payload["approvalDigest"] != approval or payload["reason"] != reason:
-        raise _refusal(
-            job["job_id"],
-            "CONFLICTING_CONFIRMATION",
-            "request conflicts with the committed disposition",
-        )
-    return {**payload, "replayed": True}
+    import host_validation_disposition_audit as _audit
+
+    return _audit._replay(view, job, approval, reason)
 
 
 def _normalize_reason(reason: Any) -> str:
-    if not isinstance(reason, str):
-        raise queue.QueueError("an operator reason is required")
-    normalized = reason.strip()
-    if not normalized or len(normalized) > MAX_REASON:
-        raise queue.QueueError("reason must be nonempty and at most 2048 characters")
-    if any(unicodedata.category(character) == "Cc" for character in normalized):
-        raise queue.QueueError("reason must not contain control characters")
-    return normalized
+    import host_validation_disposition_audit as _audit
+
+    return _audit._normalize_reason(reason)
 
 
-@contextlib.contextmanager
-def _existing_lock(path: Path) -> Iterator[int]:
-    """Acquire an already-created coordination lock; never recreates or
-    silently adopts a replacement."""
-    checked_path(path)
-    fd = os.open(path, os.O_RDWR | HostOs.NO_FOLLOW | os.O_NONBLOCK)
-    try:
-        info = os.fstat(fd)
-        current = path.lstat()
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or not _owned_by_operator(info)
-            or not _owner_only_mode(info)
-            or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino)
-        ):
-            raise queue.QueueError(f"coordination lock is missing or replaced: {path.name}")
-        try:
-            HostOs.try_lock(fd, exclusive=True)
-        except BlockingIOError as failure:
-            raise queue.QueueBusy(f"already owned: {path.name}") from failure
-        current = path.lstat()
-        if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
-            raise queue.QueueError(
-                f"coordination lock was replaced during acquisition: {path.name}"
-            )
-        yield fd
-    finally:
-        os.close(fd)
+def _existing_lock(path: Path) -> Any:
+    import host_validation_disposition_audit as _audit
+
+    return _audit._existing_lock(path)
 
 
 def _verify_held(locks: tuple[tuple[Path, int], ...]) -> None:
-    """The descriptors actually held must still be the live coordination
-    files at the decision and commit boundaries."""
-    for path, fd in locks:
-        info = os.fstat(fd)
-        try:
-            current = path.lstat()
-        except FileNotFoundError as failure:
-            raise queue.QueueError(f"held coordination lock vanished: {path.name}") from failure
-        if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
-            raise queue.QueueError(f"held coordination lock was replaced: {path.name}")
+    import host_validation_disposition_audit as _audit
+
+    _audit._verify_held(locks)
 
 
 def _open_existing(root: Path) -> sqlite3.Connection:
-    """Attach to the pinned existing database file; mode=rw can never create."""
-    database = checked_path(root / "queue.sqlite3")
-    pin = os.open(database, os.O_RDWR | HostOs.NO_FOLLOW | os.O_NONBLOCK)
-    try:
-        pinned = os.fstat(pin)
-        if not stat.S_ISREG(pinned.st_mode) or not _owned_by_operator(pinned):
-            raise queue.QueueError("unsafe queue database")
-        try:
-            db = sqlite3.connect(
-                f"file:{quote(str(database))}?mode=rw", uri=True, timeout=30, isolation_level=None
-            )
-        except sqlite3.Error as failure:
-            raise queue.QueueError(f"queue database cannot be opened: {failure}") from failure
-        try:
-            current = database.stat()
-            if (current.st_dev, current.st_ino) != (pinned.st_dev, pinned.st_ino):
-                raise queue.QueueError("queue database was replaced")
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA synchronous=FULL")
-            mode = db.execute("PRAGMA journal_mode").fetchone()
-            if mode is None or mode[0] != "wal":
-                raise queue.QueueError("queue is not in its managed WAL mode")
-            version = db.execute("SELECT version FROM metadata").fetchone()
-            if version is None or version[0] != queue.SCHEMA:
-                raise queue.QueueError("unsupported queue schema; migration required")
-            tables = {
-                row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            }
-            if not {"jobs", "host", "events", "retention_objects", "metadata"} <= tables:
-                raise queue.QueueError("queue schema is incomplete")
-        except BaseException:
-            db.close()
-            raise
-        return db
-    finally:
-        os.close(pin)
+    import host_validation_disposition_audit as _audit
+
+    return _audit._open_existing(root)
 
 
-class _LiveView:
-    """Thin read adapter over an existing locked connection; never writes."""
+def _LiveView(root: Path, db: sqlite3.Connection) -> Any:
+    import host_validation_disposition_audit as _audit
 
-    validate_completion = staticmethod(queue.Store.validate_completion)
-
-    def __init__(self, root: Path, db: sqlite3.Connection):
-        self.root = root
-        self.identity = retention.root_identity(root)
-        self.job_rows = [dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY sequence")]
-        self.host_row = dict(db.execute("SELECT * FROM host WHERE singleton=1").fetchone())
-        self.event_rows = [
-            dict(row) for row in db.execute("SELECT * FROM events ORDER BY event_id")
-        ]
-        self.objects = {
-            (row["kind"], row["object_id"]): dict(row)
-            for row in db.execute("SELECT * FROM retention_objects")
-        }
-
-    def jobs(self, job_id: str | None = None) -> list[dict[str, Any]]:
-        return [row for row in self.job_rows if job_id is None or row["job_id"] == job_id]
+    return _audit._LiveView(root, db)
 
 
 def confirm(
@@ -1217,284 +876,31 @@ def confirm(
         return {**payload, "replayed": False}
 
 
-def _refusal_release(
-    job_id: str, code: str, detail: str, host_release: dict[str, Any] | None = None
-) -> Rejected:
-    report = {
-        "schemaVersion": SCHEMA_VERSION,
-        "jobId": job_id,
-        "operation": RELEASE_KIND,
-        "blockers": [_block(code, detail)],
-        "verificationAccepted": False,
-    }
-    if host_release is not None:
-        report["hostRelease"] = host_release
-    return Rejected(report)
+def _refusal_release(job_id: str, code: str, detail: str) -> Rejected:
+    """Delegate release refusal construction to the release submodule."""
+    import host_validation_disposition_release as _release
+
+    return _release._refusal_release(job_id, code, detail)
 
 
 def _replay_release(view: Any, job: dict[str, Any], approval: str, reason: str) -> dict[str, Any]:
-    """Read-only replay of an identical committed all-cross-boot release; the
-    stored release event plus the still-bound job audits are the receipt."""
-    candidates = []
-    for row in view.event_rows:
-        if row["kind"] != RELEASE_KIND:
-            continue
-        try:
-            payload = json.loads(row["payload"])
-        except (ValueError, TypeError):
-            continue
-        if isinstance(payload, dict) and payload.get("approvalDigest") == approval:
-            candidates.append(payload)
-    if len(candidates) != 1:
-        raise _refusal_release(
-            job["job_id"],
-            "IDENTITY_INVALID",
-            "administrative row lacks a unique matching release audit",
-        )
-    payload = candidates[0]
-    valid = (
-        set(payload) == RELEASE_AUDIT_KEYS
-        and type(payload["schemaVersion"]) is int
-        and payload["schemaVersion"] == SCHEMA_VERSION
-        and payload["operation"] == RELEASE_KIND
-        and payload["previousState"] == "quarantined"
-        and type(payload["previousJobId"]) is str
-        and JOB_ID.fullmatch(payload["previousJobId"]) is not None
-        and type(payload["previousReason"]) is str
-        and payload["toState"] == "idle"
-        and type(payload["operatorUid"]) is int
-        and payload["operatorUid"] == HostOs.current_uid()
-        and _number(payload["recordedAt"])
-        and _valid_reason(payload["reason"])
-        and APPROVAL.fullmatch(payload["approvalDigest"]) is not None
-        and type(payload["currentBootId"]) is str
-        and JOB_ID.fullmatch(payload["currentBootId"]) is not None
-        and type(payload["rootIdentity"]) is list
-        and len(payload["rootIdentity"]) == 2
-        and all(type(part) is int for part in payload["rootIdentity"])
-        and payload["rootIdentity"][1] == view.identity[1]
-        and payload["verificationAccepted"] is False
-        and type(payload["jobIds"]) is list
-        and payload["jobIds"]
-        and len(payload["jobIds"]) == len(set(payload["jobIds"]))
-        and all(
-            type(member) is str and JOB_ID.fullmatch(member) is not None
-            for member in payload["jobIds"]
-        )
-    )
-    if not valid:
-        raise _refusal_release(
-            job["job_id"], "IDENTITY_INVALID", "release audit fails protocol validation"
-        )
-    if job["job_id"] not in payload["jobIds"]:
-        raise _refusal_release(
-            job["job_id"],
-            "CONFLICTING_CONFIRMATION",
-            "request conflicts with the committed release",
-        )
-    if payload["reason"] != reason:
-        raise _refusal_release(
-            job["job_id"],
-            "CONFLICTING_CONFIRMATION",
-            "request conflicts with the committed release",
-        )
-    if view.host_row["state"] != "idle" or view.host_row["job_id"] is not None:
-        raise _refusal_release(
-            job["job_id"], "IDENTITY_INVALID", "release audit disagrees with the live host row"
-        )
-    rows = {row["job_id"]: row for row in view.job_rows}
-    receipts = []
-    for member in payload["jobIds"]:
-        row = rows.get(member)
-        if row is None or row["state"] not in queue.ADMINISTRATIVE:
-            raise _refusal_release(
-                job["job_id"],
-                "IDENTITY_INVALID",
-                f"released job {member} is not administratively closed",
-            )
-        audit = _bound_audit(view, row)[0]
-        if audit["approvalDigest"] != approval:
-            raise _refusal_release(
-                job["job_id"],
-                "IDENTITY_INVALID",
-                f"released job {member} carries a different approval",
-            )
-        receipts.append(audit)
-    return {**payload, "receipts": receipts, "replayed": True}
+    """Delegate release replay verification to the release submodule."""
+    import host_validation_disposition_release as _release
+
+    return _release._replay_release(view, job, approval, reason)
 
 
 def confirm_release(
     root: Path, job_id: str, approval: str, reason: Any, *, busy: Any = None
 ) -> dict[str, Any]:
-    """Atomically register every verified cross-boot orphan as abandoned and
-    release the host quarantine their markers caused, in one transaction."""
-    busy = queue.external_sessions if busy is None else busy
-    normalized = _normalize_reason(reason)
-    if not isinstance(approval, str) or not APPROVAL.fullmatch(approval):
-        raise queue.QueueError("approval must be the exact digest from the reviewed report")
-    snapshot = retention.Snapshot(root)
-    rows = snapshot.jobs(job_id)
-    if not rows:
-        raise queue.QueueError("unknown job id")
-    job = rows[0]
-    if job["state"] in queue.ADMINISTRATIVE:
-        return _replay_release(snapshot, job, approval, normalized)
-    preview = inspect(root, job_id, busy=busy)
-    release = preview.get("hostRelease")
-    if release is None:
-        preview.setdefault("blockers", []).append(
-            _block("HOST_QUARANTINE_NOT_ORPHAN", "host is not quarantined by a cross-boot orphan")
-        )
-        preview["canConfirm"] = False
-        raise Rejected(preview)
-    if not release["canConfirm"]:
-        preview["canConfirm"] = False
-        raise Rejected(preview)
-    if release["approvalDigest"] != approval:
-        raise _refusal_release(
-            job_id, "SNAPSHOT_CHANGED", "approval does not match current facts", release
-        )
-    if _locks_missing(root):
-        raise _refusal_release(
-            job_id, "WORKER_ACTIVE_OR_LOCKED", "coordination locks are missing", release
-        )
-    # Lock order: worker -> storage(exclusive) -> admission -> transaction.
-    # Disposition never recreates a vanished coordination file.
-    with (
-        _existing_lock(root / "worker.lock") as worker_fd,
-        _existing_lock(root / "storage.lock") as storage_fd,
-        _existing_lock(root / "admission.lock") as admission_fd,
-    ):
-        held = (
-            (root / "worker.lock", worker_fd),
-            (root / "storage.lock", storage_fd),
-            (root / "admission.lock", admission_fd),
-        )
-        db = _open_existing(root)
-        try:
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                live = _LiveView(root, db)
-                row = live.jobs(job_id)[0]
-                if row["state"] in queue.ADMINISTRATIVE:
-                    db.execute("ROLLBACK")
-                    return _replay_release(live, row, approval, normalized)
-                _verify_held(held)
-                current_boot = _current_boot()
-                outcome = _evaluate_release(
-                    live,
-                    current_boot,
-                    busy=busy,
-                    worker=_worker_status(root),
-                    missing=_locks_missing(root),
-                )
-                release = outcome["report"]
-                if not release["canConfirm"]:
-                    raise _refusal_release(
-                        job_id,
-                        "CURRENT_OR_UNKNOWN_ACTIVITY",
-                        "release conditions changed before commit",
-                        release,
-                    )
-                if release["approvalDigest"] != approval:
-                    raise _refusal_release(
-                        job_id, "SNAPSHOT_CHANGED", "approved facts changed before commit", release
-                    )
-                if job_id not in release["jobs"]:
-                    raise _refusal_release(
-                        job_id,
-                        "IDENTITY_INVALID",
-                        "job is not one of the verified cross-boot orphans",
-                        release,
-                    )
-                recorded_at = time.time()
-                receipts = []
-                for orphan in outcome["orphans"]:
-                    target, assessment = orphan["job"], orphan["assessment"]
-                    payload = {
-                        "schemaVersion": SCHEMA_VERSION,
-                        "disposition": DISPOSITION,
-                        "jobId": target["job_id"],
-                        "attemptId": target["attempt_id"],
-                        "runId": target["run_id"],
-                        "preparedDigest": target["digest"],
-                        "fromState": target["state"],
-                        "previousReason": target["reason"],
-                        "previousUpdatedAt": target["updated_at"],
-                        "toState": queue.ADMINISTRATIVE_STATE,
-                        "operatorUid": HostOs.current_uid(),
-                        "recordedAt": recorded_at,
-                        "reason": normalized,
-                        "approvalDigest": approval,
-                        "historicalBootId": assessment["historicalBootId"],
-                        "currentBootId": current_boot,
-                        "rootIdentity": live.identity,
-                        "evidenceInventory": assessment["closure"],
-                        "preservation": PRESERVATION,
-                        "verificationAccepted": False,
-                    }
-                    updated = db.execute(
-                        "UPDATE jobs SET state=?,reason=?,updated_at=? WHERE job_id=? AND state=?",
-                        (
-                            queue.ADMINISTRATIVE_STATE,
-                            normalized,
-                            recorded_at,
-                            target["job_id"],
-                            target["state"],
-                        ),
-                    )
-                    if updated.rowcount != 1:
-                        raise queue.QueueError("target changed during disposition")
-                    db.execute(
-                        "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                        (target["job_id"], EVENT_KIND, queue.canonical_json(payload), recorded_at),
-                    )
-                    receipts.append(payload)
-                host = live.host_row
-                released = db.execute(
-                    "UPDATE host SET state='idle',job_id=NULL,reason='' WHERE singleton=1 "
-                    "AND state='quarantined' AND job_id=?",
-                    (host["job_id"],),
-                )
-                if released.rowcount != 1:
-                    raise queue.QueueError("host marker changed during release")
-                release_payload = {
-                    "schemaVersion": SCHEMA_VERSION,
-                    "operation": RELEASE_KIND,
-                    "jobIds": [receipt["jobId"] for receipt in receipts],
-                    "previousState": host["state"],
-                    "previousJobId": host["job_id"],
-                    "previousReason": host["reason"],
-                    "toState": "idle",
-                    "operatorUid": HostOs.current_uid(),
-                    "recordedAt": recorded_at,
-                    "reason": normalized,
-                    "approvalDigest": approval,
-                    "currentBootId": current_boot,
-                    "rootIdentity": live.identity,
-                    "verificationAccepted": False,
-                }
-                db.execute(
-                    "INSERT INTO events(job_id,kind,payload,created_at) VALUES(?,?,?,?)",
-                    (
-                        host["job_id"],
-                        RELEASE_KIND,
-                        queue.canonical_json(release_payload),
-                        recorded_at,
-                    ),
-                )
-                _verify_held(held)
-                db.execute("COMMIT")
-            except BaseException:
-                if db.in_transaction:
-                    db.execute("ROLLBACK")
-                raise
-        finally:
-            db.close()
-        return {**release_payload, "receipts": receipts, "replayed": False}
+    """Atomically register every verified cross-boot orphan as abandoned and release host quarantine."""
+    import host_validation_disposition_release as _release
+
+    return _release.confirm_release(root, job_id, approval, reason, busy=busy)
 
 
 def cli(args: Any, *, root: Path | None = None) -> int:
+    """Handle cli for args."""
     root = queue.account_root() if root is None else root
     release_job = getattr(args, "confirm_release_job", None)
     job_id = args.inspect_job or args.confirm_job or release_job
