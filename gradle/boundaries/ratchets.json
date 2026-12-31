@@ -434,7 +434,7 @@
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
         "cubism/optimization/animation/AnimationMethodEmitters.java": 1146,
         "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1227,
-        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1446,
+        "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1443,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderTransformer.java": 1228,
         "cubism/optimization/baking/AnimationBakingBridge.java": 1188,
@@ -513,7 +513,7 @@
     "distribution": { },
     "exportsettings": {
       "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1158,
+        "ProtectedExportHardener.java": 1156,
         "ProtectedExportOrchestrator.java": 1399,
         "ProtectedExportStaging.java": 1632,
         "RuntimeExportSettingsAuthority.java": 1159,
@@ -575,8 +575,8 @@
       "legacyFileLimits": {
         "FrameworkUpdatesWindow.java": 1454,
         "KeybindingsWindow.java": 1453,
-        "PluginManagementWindows.java": 1152,
-        "PluginMarketWindow.java": 1179,
+        "PluginManagementWindows.java": 1146,
+        "PluginMarketWindow.java": 1177,
         "PluginSettingsWindow.java": 1152,
         "ProfileTransferController.java": 1002,
         "market/MarketDetailPresenter.java": 1238,
