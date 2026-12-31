@@ -977,13 +977,6 @@ final class McpParameterizedCommandRegistry {
         }
     }
 
-    private static String optionalString(final Map<String, Object> arguments, final String key) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return null;
-        }
-        return McpHistoryCommandDomain.requiredString(arguments, key);
-    }
-
     static boolean optionalBoolean(final Map<String, Object> arguments, final String key, final boolean defaultValue) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return defaultValue;

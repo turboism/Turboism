@@ -120,13 +120,12 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
     private static List<WeaveTarget> targets(final String cubismVersion, final WeaveSource source) throws Exception {
         final String renderSystemOwner = ClipMaskDeduplicationTarget.renderSystemOwner(cubismVersion);
         final String renderMethodDescriptor = ClipMaskDeduplicationTarget.renderMethodDescriptor(cubismVersion);
-        final Class<?> target = source.load(renderSystemOwner);
         final Map<String, byte[]> references = new LinkedHashMap<>();
-        references.put(renderSystemOwner, source.referenceBytes(target));
+        references.put(renderSystemOwner, source.referenceBytes(renderSystemOwner));
         final ClipMaskDeduplicationTransformer transformer = new ClipMaskDeduplicationTransformer(
                 source.loader(), source.artifact(), renderSystemOwner, renderMethodDescriptor, references);
-        return List.of(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::sites, transformer::failure));
+        return List.of(source.target(
+                renderSystemOwner, transformer, EXPECTED_MATCHES, transformer::sites, transformer::failure));
     }
 
     /** Publishes the dedupe slots and then the scissor sub-mode's, in that order. */

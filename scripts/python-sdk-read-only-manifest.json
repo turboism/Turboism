@@ -199,6 +199,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "tempSnapshots",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "templates",
     "readOnly": true
   }, {
@@ -4358,22 +4362,6 @@
     "method": "visibleInHierarchy",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateAll",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateChildPoints",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateDeformers",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
-    "method": "validateWarp",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "autoRefreshAvailable",
     "readOnly": true
@@ -4392,6 +4380,22 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "positions",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateAll",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateChildPoints",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateDeformers",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateWarp",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Deformers",
@@ -5020,6 +5024,30 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "updateModelImageLayerInputs",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "hide",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "save",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "show",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "state",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/tempsnapshot/ModelingTempSnapshotService",
+    "method": "toggle",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/MorphTarget",

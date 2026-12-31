@@ -7,7 +7,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -29,23 +31,48 @@ class TaskbarAttentionTest {
     }
 
     @Test
-    void flashTogglesTheWindowIconAndRestoresItOnStop() throws Exception {
+    void requestAppliesStaticAlertIconAndRestoresOnActivationOrStop() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
+            final AtomicLong clock = new AtomicLong(1_000_000_000L);
             final JFrame frame = new JFrame("attention");
-            final TaskbarAttention attention = new TaskbarAttention();
+            final TaskbarAttention attention = new TaskbarAttention(clock::get);
             final BufferedImage base = solid(ICON_SIZE);
             try {
                 frame.setIconImage(base);
                 attention.request(frame);
                 assertTrue(attention.isFlashing());
-                assertNotSame(base, frame.getIconImage(), "The first step must show the alert icon");
+                assertNotSame(base, frame.getIconImage(), "Request must show the static alert icon");
 
-                attention.tick();
-                assertSame(base, frame.getIconImage());
-                attention.tick();
+                // Activation within the grace window keeps the badge active.
+                clock.addAndGet(100_000_000L);
+                for (var listener : frame.getWindowListeners()) {
+                    listener.windowActivated(new WindowEvent(frame, WindowEvent.WINDOW_ACTIVATED));
+                }
+                assertTrue(attention.isFlashing());
                 assertNotSame(base, frame.getIconImage());
 
+                // Activation after the grace window clears attention and restores the base icon.
+                clock.addAndGet(300_000_000L);
+                for (var listener : frame.getWindowListeners()) {
+                    listener.windowActivated(new WindowEvent(frame, WindowEvent.WINDOW_ACTIVATED));
+                }
+                assertFalse(attention.isFlashing());
+                assertSame(base, frame.getIconImage(), "Window activation must restore the untouched icon");
+
+                // Closing the window also restores the base icon.
+                attention.request(frame);
+                assertTrue(attention.isFlashing());
+                assertNotSame(base, frame.getIconImage());
+                for (var listener : frame.getWindowListeners()) {
+                    listener.windowClosing(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
+                }
+                assertFalse(attention.isFlashing());
+                assertSame(base, frame.getIconImage(), "Window closing must restore the untouched icon");
+
+                // Explicit stop restores the base icon.
+                attention.request(frame);
+                assertTrue(attention.isFlashing());
                 attention.stop();
                 assertFalse(attention.isFlashing());
                 assertSame(base, frame.getIconImage(), "Stopping must restore the untouched icon");

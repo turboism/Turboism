@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
@@ -168,75 +167,69 @@ public final class VerifiedEditDragResponsivenessInstaller implements AutoClosea
     private static List<WeaveTarget> targets(final EditDragResponsivenessTarget target, final WeaveSource source)
             throws Exception {
         verifyDependencies(source);
-        final List<Class<?>> loadedClasses =
-                new ArrayList<>(target.targetClasses().size());
         final Map<String, byte[]> references = new LinkedHashMap<>();
         for (final String internalName : target.targetClasses()) {
-            final Class<?> loaded = source.load(internalName);
-            loadedClasses.add(loaded);
-            references.put(internalName, source.referenceBytes(loaded));
+            references.put(internalName, source.referenceBytes(internalName));
         }
         final byte[] widgetRef = references.get(EditDragResponsivenessTarget.WIDGET_OWNER);
         final List<String> cursorComposedShape =
                 widgetRef == null ? null : InputPathElisionTransformer.composedCursorShape(widgetRef);
         final EditDragResponsivenessTransformer transformer = new EditDragResponsivenessTransformer(
                 source.loader(), source.artifact(), references, target, cursorComposedShape);
-        final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
-        for (int index = 0; index < loadedClasses.size(); index++) {
-            final String internalName = target.targetClasses().get(index);
-            final Class<?> loaded = loadedClasses.get(index);
-            weaveTargets.add(WeaveTarget.single(
-                    loaded, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
+        final List<WeaveTarget> weaveTargets =
+                new ArrayList<>(target.targetClasses().size());
+        for (final String internalName : target.targetClasses()) {
+            weaveTargets.add(source.target(
+                    internalName, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
         }
         return weaveTargets;
     }
 
     private static void verifyDependencies(final WeaveSource source) throws Exception {
-        source.load(EditDragResponsivenessTarget.CANVAS_WIDGET_OWNER);
-        final Class<?> displayClass = source.load(EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER);
-        HostMemberVerifier.requireField(
-                displayClass,
+        source.verifyClass(EditDragResponsivenessTarget.CANVAS_WIDGET_OWNER);
+        source.verifyField(
+                EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                 EditDragResponsivenessTarget.DISPLAY_CANVAS_FIELD,
                 EditDragResponsivenessTarget.DISPLAY_CANVAS_FIELD_DESCRIPTOR);
-        final Class<?> listenerClass = source.load(EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER);
-        HostMemberVerifier.requireMethod(
-                listenerClass,
+        final String listenerOwner = EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER;
+        source.verifyMethod(
+                listenerOwner,
                 EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD,
                 EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR);
-        HostMemberVerifier.requireField(
-                listenerClass,
+        source.verifyField(
+                listenerOwner,
                 EditDragResponsivenessTarget.LISTENER_DELEGATE_FIELD,
                 EditDragResponsivenessTarget.LISTENER_DELEGATE_DESCRIPTOR);
-        HostMemberVerifier.requireField(
-                listenerClass,
+        source.verifyField(
+                listenerOwner,
                 EditDragResponsivenessTarget.LISTENER_SESSION_FIELD,
                 EditDragResponsivenessTarget.LISTENER_SESSION_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.MOUSE_DELEGATE_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.MOUSE_DELEGATE_OWNER,
                 EditDragResponsivenessTarget.DELEGATE_WIDGET_METHOD,
                 EditDragResponsivenessTarget.DELEGATE_WIDGET_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.WIDGET_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.WIDGET_OWNER,
                 EditDragResponsivenessTarget.GET_COMPONENT_METHOD,
                 EditDragResponsivenessTarget.GET_COMPONENT_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.CURSOR_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.CURSOR_OWNER,
                 EditDragResponsivenessTarget.GET_CURSOR_METHOD,
                 EditDragResponsivenessTarget.GET_CURSOR_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
                 EditDragResponsivenessTarget.UPDATE_METHOD,
                 EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER,
                 EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
                 EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER,
                 EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
                 EditDragResponsivenessTarget.VOID_DESCRIPTOR);
-        HostMemberVerifier.requireMethod(
-                source.load(EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER),
+        source.verifyMethod(
+                EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER,
                 EditDragResponsivenessTarget.UPDATE_METHOD,
                 EditDragResponsivenessTarget.UPDATE_DEFORMER_DESCRIPTOR);
     }

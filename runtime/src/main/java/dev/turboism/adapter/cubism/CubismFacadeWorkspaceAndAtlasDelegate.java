@@ -274,6 +274,58 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
         };
     }
 
+    dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService tempSnapshots() {
+        facade.requireActiveScope();
+        final dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService delegate = facade.tempSnapshots;
+        return new dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService() {
+            private void requireRead(final String op) {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.MODEL_READ_PERMISSION, op);
+            }
+
+            private void requireWrite(final String op) {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, op);
+            }
+
+            @Override
+            public boolean isAvailable() {
+                requireRead("tempSnapshots.isAvailable");
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotState state() {
+                requireRead("tempSnapshots.state");
+                return delegate.state();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult save(final int slotIndex) {
+                requireWrite("tempSnapshots.save");
+                return delegate.save(slotIndex);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult show(final int slotIndex) {
+                requireWrite("tempSnapshots.show");
+                return delegate.show(slotIndex);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult toggle(final int slotIndex) {
+                requireWrite("tempSnapshots.toggle");
+                return delegate.toggle(slotIndex);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult hide() {
+                requireWrite("tempSnapshots.hide");
+                return delegate.hide();
+            }
+        };
+    }
+
     dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService textureAtlasPolygonLayouts() {
         facade.requireActiveScope();
         if (!(facade.textureAtlasLayouts
@@ -453,5 +505,21 @@ final class CubismFacadeWorkspaceAndAtlasDelegate {
                                 && result.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED);
             }
         };
+    }
+
+    static dev.turboism.sdk.cubism.CubismRuntimeSnapshot emptyRuntimeSnapshot() {
+        return new dev.turboism.sdk.cubism.CubismRuntimeSnapshot(
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new dev.turboism.sdk.cubism.SelectionSnapshot(
+                        CubismFacadeImpl.EMPTY_SELECTION.selectedObjectIds(),
+                        CubismFacadeImpl.EMPTY_SELECTION.activeParameterId(),
+                        CubismFacadeImpl.EMPTY_SELECTION.activeArtMeshId(),
+                        CubismFacadeImpl.EMPTY_SELECTION.activeDeformerId()),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
     }
 }
