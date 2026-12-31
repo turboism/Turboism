@@ -448,6 +448,38 @@ final class RuntimeScreenshotCaptureServiceTest {
         return new dev.turboism.sdk.cubism.model.CubismRenderedPixels(width, height, argb);
     }
 
+    @Test
+    void encodeRenderedPixelsPngUsesFastPngEncoderDirectlyWithBitExactParity() throws Exception {
+        final int width = 10;
+        final int height = 7;
+        final int[] argb = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                final int a = (x == 0 && y == 0) ? 0x00 : ((x * 23 + y * 37) & 0xFF);
+                argb[y * width + x] = (a << 24) | ((x * 19 & 0xFF) << 16) | ((y * 29 & 0xFF) << 8) | 0x5A;
+            }
+        }
+        final var rendered = new dev.turboism.sdk.cubism.model.CubismRenderedPixels(width, height, argb);
+        final byte[] encoded = SharedScreenshotCaptureEngine.encodeRenderedPixelsPng(rendered);
+        final byte[] fastExpected =
+                dev.turboism.adapter.cubism.optimization.FastPngEncoder.encodeArgbToBytes(argb, width, height);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                fastExpected, encoded, "screenshot capture should encode ARGB directly via FastPngEncoder");
+
+        final java.awt.image.BufferedImage decoded =
+                javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(encoded));
+        final java.awt.image.BufferedImage fallbackDecoded =
+                javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                        SharedScreenshotCaptureEngine.encodeRenderedPixelsFallbackPng(argb, width, height)));
+        assertEquals(width, decoded.getWidth());
+        assertEquals(height, decoded.getHeight());
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                assertEquals(fallbackDecoded.getRGB(x, y), decoded.getRGB(x, y));
+            }
+        }
+    }
+
     private static byte[] png() {
         return java.util.Base64.getDecoder()
                 .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");

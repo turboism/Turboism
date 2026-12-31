@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -420,6 +421,78 @@ public final class FastPngEncoder {
     }
 
     /**
+     * Encodes a rectangular region of packed {@code 0xAARRGGBB} pixels directly into a standalone
+     * PNG byte array without copying the cropped scanlines first.
+     *
+     * @param pixels packed ARGB pixel buffer containing the source region
+     * @param offset index of the top-left pixel of the region in {@code pixels}
+     * @param scanlineStride number of {@code int} elements between consecutive source rows
+     * @param width region width in pixels
+     * @param height region height in pixels
+     * @return complete encoded PNG byte payload
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeArgbToBytes(
+            final int[] pixels, final int offset, final int scanlineStride, final int width, final int height)
+            throws IOException {
+        return encodeArgbToBytes(pixels, offset, scanlineStride, width, height, true, false);
+    }
+
+    /**
+     * Encodes a rectangular region of packed {@code 0xAARRGGBB} pixels directly into a standalone
+     * PNG byte array with explicit strip-parallelism and cooperative interruption controls.
+     *
+     * @param pixels packed ARGB pixel buffer containing the source region
+     * @param offset index of the top-left pixel of the region in {@code pixels}
+     * @param scanlineStride number of {@code int} elements between consecutive source rows
+     * @param width region width in pixels
+     * @param height region height in pixels
+     * @param allowParallelStrips {@code true} to allow parallel strip compression when eligible
+     * @param checkInterrupt {@code true} to abort cooperatively when the current thread is interrupted
+     * @return complete encoded PNG byte payload, or {@code null} when interrupted
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeArgbToBytes(
+            final int[] pixels,
+            final int offset,
+            final int scanlineStride,
+            final int width,
+            final int height,
+            final boolean allowParallelStrips,
+            final boolean checkInterrupt)
+            throws IOException {
+        validateArgbRegion(pixels, offset, scanlineStride, width, height);
+        return encodePngBytes(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, offset + y * scanlineStride, width, row),
+                allowParallelStrips,
+                checkInterrupt);
+    }
+
+    private static void validateArgbRegion(
+            final int[] pixels, final int offset, final int scanlineStride, final int width, final int height) {
+        Objects.requireNonNull(pixels, "pixels");
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("width and height must be positive: " + width + "x" + height);
+        }
+        if (offset < 0) {
+            throw new IllegalArgumentException("offset must be non-negative: " + offset);
+        }
+        if (scanlineStride < width) {
+            throw new IllegalArgumentException(
+                    "scanlineStride (" + scanlineStride + ") must be >= width (" + width + ")");
+        }
+        final long requiredLength = (long) offset + (long) (height - 1) * scanlineStride + width;
+        if (requiredLength > pixels.length) {
+            throw new IllegalArgumentException(
+                    "pixel buffer too small: length=" + pixels.length + ", required=" + requiredLength);
+        }
+    }
+
+    /**
      * Encodes RGBA scanlines produced by a strip-scoped {@link StripRowEncoderFactory} directly
      * into a standalone PNG byte array.
      *
@@ -518,6 +591,26 @@ public final class FastPngEncoder {
                 PNG_COLOR_TYPE_RGBA,
                 BYTES_PER_PIXEL,
                 (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
+                output);
+    }
+
+    /**
+     * Encodes packed {@code 0x00RRGGBB} pixels directly into a PNG stream (color type 2, RGB).
+     *
+     * @param pixels packed RGB pixels in row-major order
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param output target stream receiving PNG bytes
+     * @throws IOException if writing to {@code output} fails
+     */
+    public static void encodeIntRgbToStream(
+            final int[] pixels, final int width, final int height, final OutputStream output) throws IOException {
+        writePngChunks(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGB,
+                RGB_BYTES_PER_PIXEL,
+                (y, row) -> fillIntRgbSubFilteredRow(pixels, y * width, width, row),
                 output);
     }
 

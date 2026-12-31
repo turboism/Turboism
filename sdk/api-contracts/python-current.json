@@ -117332,6 +117332,259 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {}
+        },
+        "LosslessPngEncoder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "encode_argb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "offset"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scanline_stride"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "write_argb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "SdkWritableStream",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "write_rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rgb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "SdkWritableStream",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "LosslessPngEncoder.Provider": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "encode_argb": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "offset"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scanline_stride"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "write_argb": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "SdkWritableStream",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "write_rgb": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rgb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "SdkWritableStream",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         }
       },
       "constants": {
@@ -117343,6 +117596,9 @@
         },
         "LineTooLongException": {
           "annotation": null
+        },
+        "Provider": {
+          "annotation": null
         }
       },
       "exports": [
@@ -117352,6 +117608,8 @@
         "InputSizeLimitException",
         "Line",
         "LineTooLongException",
+        "LosslessPngEncoder",
+        "Provider",
         "SdkEnum",
         "SdkException",
         "SdkObject",

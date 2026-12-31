@@ -431,6 +431,88 @@ final class FastPngEncoderParityTest {
         }
     }
 
+    @Test
+    void stridedArgbCropMatchesImageIoAndPreservesZeroAlphaRgb() throws IOException {
+        final int fullWidth = 37;
+        final int fullHeight = 29;
+        final int[] pixels = new int[fullWidth * fullHeight];
+        final Random rng = new Random(0x57A1D3D1L);
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = rng.nextInt();
+        }
+        // Explicitly include zero-alpha non-zero-RGB, semi-transparent, and opaque edge pixels.
+        pixels[3 * fullWidth + 5] = 0x00123456;
+        pixels[3 * fullWidth + 6] = 0x80ABCDEF;
+        pixels[3 * fullWidth + 7] = 0xFF654321;
+
+        final int[][] crops = {
+            {0, 0, fullWidth, fullHeight},
+            {5, 3, 17, 13},
+            {0, 0, 11, 9},
+            {fullWidth - 8, fullHeight - 7, 8, 7},
+            {4, 10, 15, 1},
+        };
+        for (final int[] crop : crops) {
+            final int x = crop[0];
+            final int y = crop[1];
+            final int w = crop[2];
+            final int h = crop[3];
+            final int offset = y * fullWidth + x;
+
+            final byte[] fastBytes = FastPngEncoder.encodeArgbToBytes(pixels, offset, fullWidth, w, h);
+            final BufferedImage expectedImg = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            expectedImg.setRGB(0, 0, w, h, pixels, offset, fullWidth);
+            final ByteArrayOutputStream refOut = new ByteArrayOutputStream();
+            assertTrue(ImageIO.write(expectedImg, "png", refOut));
+
+            final BufferedImage fastDecoded = ImageIO.read(new ByteArrayInputStream(fastBytes));
+            final BufferedImage refDecoded = ImageIO.read(new ByteArrayInputStream(refOut.toByteArray()));
+            assertEquals(w, fastDecoded.getWidth());
+            assertEquals(h, fastDecoded.getHeight());
+            for (int row = 0; row < h; row++) {
+                for (int col = 0; col < w; col++) {
+                    assertEquals(
+                            refDecoded.getRGB(col, row),
+                            fastDecoded.getRGB(col, row),
+                            "crop (" + x + "," + y + "," + w + "," + h + ") mismatch at (" + col + "," + row + ")");
+                }
+            }
+        }
+
+        assertThrows(
+                IllegalArgumentException.class, () -> FastPngEncoder.encodeArgbToBytes(pixels, -1, fullWidth, 4, 4));
+        assertThrows(IllegalArgumentException.class, () -> FastPngEncoder.encodeArgbToBytes(pixels, 0, 3, 4, 4));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> FastPngEncoder.encodeArgbToBytes(pixels, pixels.length - 2, fullWidth, 4, 1));
+    }
+
+    @Test
+    void runtimeServiceLoaderBindsLosslessPngEncoderToFastPngEncoder() throws IOException {
+        final int width = 16;
+        final int height = 12;
+        final int[] pixels = new int[width * height];
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = ((i * 17 & 0xFF) << 24) | ((i * 31 & 0xFF) << 16) | ((i * 47 & 0xFF) << 8) | (i & 0xFF);
+        }
+
+        final byte[] viaSdkCrop = dev.turboism.sdk.io.LosslessPngEncoder.encodeArgb(pixels, 2 * width + 3, width, 9, 7);
+        final byte[] viaFastCrop = FastPngEncoder.encodeArgbToBytes(pixels, 2 * width + 3, width, 9, 7);
+        assertArrayEquals(viaFastCrop, viaSdkCrop, "SDK LosslessPngEncoder must delegate to FastPngEncoder in runtime");
+
+        final ByteArrayOutputStream sdkArgbStream = new ByteArrayOutputStream();
+        dev.turboism.sdk.io.LosslessPngEncoder.writeArgb(pixels, width, height, sdkArgbStream);
+        final ByteArrayOutputStream fastArgbStream = new ByteArrayOutputStream();
+        FastPngEncoder.encodeArgbToStream(pixels, width, height, fastArgbStream);
+        assertArrayEquals(fastArgbStream.toByteArray(), sdkArgbStream.toByteArray());
+
+        final ByteArrayOutputStream sdkRgbStream = new ByteArrayOutputStream();
+        dev.turboism.sdk.io.LosslessPngEncoder.writeRgb(pixels, width, height, sdkRgbStream);
+        final ByteArrayOutputStream fastRgbStream = new ByteArrayOutputStream();
+        FastPngEncoder.encodeIntRgbToStream(pixels, width, height, fastRgbStream);
+        assertArrayEquals(fastRgbStream.toByteArray(), sdkRgbStream.toByteArray());
+    }
+
     private static void assertSubimageRejected(final BufferedImage image, final String label) throws IOException {
         assertFalse(FastPngEncoder.isLosslessSupported(image), "isLosslessSupported: " + label);
         assertNull(FastPngEncoder.encodeLosslessIfSupported(image), "encodeLosslessIfSupported: " + label);

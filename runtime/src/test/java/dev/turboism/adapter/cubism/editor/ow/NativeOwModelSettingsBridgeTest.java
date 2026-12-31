@@ -519,6 +519,82 @@ final class NativeOwModelSettingsBridgeTest {
                 () -> bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0)));
     }
 
+    @Test
+    void extendTextureEdgeColorReloadsGpuTextureInMemoryWithoutDiskReread(@TempDir final Path tempDir)
+            throws Exception {
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        final Path texPng = writeTestPng(texturesDir.resolve("tex_00.png"), 0x00112233);
+        final List<String> events = new ArrayList<>();
+        resetTextureHostFakes(events);
+
+        final FakeModel model = new FakeModel(null, events);
+        model.getTextures().set(0, new FakeTexture("textures/tex_00.png", events));
+        final FakeV2Project project =
+                new FakeV2Project(model, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, new Object(), null, null);
+        final NativeOwModelSettingsBridge bridge =
+                new NativeOwModelSettingsBridge(() -> session, profile, textureHostClassLoader(profile, true));
+
+        final TextureEdgeColorExtendResult result =
+                bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0, 6));
+        assertTrue(result.supported());
+        assertTrue(result.reloadedGpuTexture());
+        assertEquals(6, result.extendPixels());
+        assertEquals(
+                List.of(
+                        "edgeColor.extend:6",
+                        "writableImage.fromBufferedImage:type=" + BufferedImage.TYPE_INT_ARGB + ",rgb00=0xFF445566",
+                        "imageResource.init:mask=6",
+                        "gpuTexture.loadTexture",
+                        "gpuTexture.reinitTexture",
+                        "model.updateModel",
+                        "project.setDirty:true"),
+                events);
+        final BufferedImage written = ImageIO.read(texPng.toFile());
+        assertEquals(0xFF445566, written.getRGB(0, 0));
+    }
+
+    @Test
+    void writePngAtomicallyUsesFastEncoderAndFallsBackForUnsupportedTypes(@TempDir final Path tempDir)
+            throws Exception {
+        final Path argbPath = tempDir.resolve("argb.png");
+        final BufferedImage argb = new BufferedImage(6, 5, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 6; x++) {
+                argb.setRGB(x, y, ((0x30 * (y + 1)) << 24) | (x * 40 << 16) | (y * 50 << 8) | 0x77);
+            }
+        }
+        NativeOwModelSettingsBridge.writePngAtomically(argbPath, argb);
+        final byte[] writtenBytes = Files.readAllBytes(argbPath);
+        final byte[] fastExpected =
+                dev.turboism.adapter.cubism.optimization.FastPngEncoder.encodeLosslessIfSupported(argb);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                fastExpected, writtenBytes, "writePngAtomically should use FastPngEncoder for TYPE_INT_ARGB");
+
+        final Path grayPath = tempDir.resolve("gray.png");
+        final BufferedImage gray = new BufferedImage(5, 4, BufferedImage.TYPE_BYTE_GRAY);
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 5; x++) {
+                final int v = (x * 35 + y * 25) & 0xFF;
+                gray.setRGB(x, y, (0xFF << 24) | (v << 16) | (v << 8) | v);
+            }
+        }
+        NativeOwModelSettingsBridge.writePngAtomically(grayPath, gray);
+        final BufferedImage decodedGray = ImageIO.read(grayPath.toFile());
+        assertNotNull(decodedGray);
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 5; x++) {
+                assertEquals(gray.getRGB(x, y), decodedGray.getRGB(x, y));
+            }
+        }
+        // Verify no leftover temp files remain.
+        try (var entries = Files.list(tempDir)) {
+            assertEquals(2L, entries.count());
+        }
+    }
+
     private static Path writeTestPng(final Path target, final int argbPixel) throws Exception {
         Files.createDirectories(target.getParent());
         final BufferedImage img = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
@@ -535,6 +611,11 @@ final class NativeOwModelSettingsBridgeTest {
     }
 
     private static ClassLoader textureHostClassLoader(final OwModelSettingsHostProfile profile) {
+        return textureHostClassLoader(profile, false);
+    }
+
+    private static ClassLoader textureHostClassLoader(
+            final OwModelSettingsHostProfile profile, final boolean includeWritableImageBufferedImageCtor) {
         final Map<String, Class<?>> mapping = new LinkedHashMap<>();
         if (profile.edgeColorHelperClass() != null) {
             mapping.put(profile.edgeColorHelperClass(), FakeEdgeColorHelper.class);
@@ -544,7 +625,9 @@ final class NativeOwModelSettingsBridgeTest {
         bytecode.put(
                 "kotlin.jvm.internal.DefaultConstructorMarker",
                 syntheticEmptyClassBytes("kotlin/jvm/internal/DefaultConstructorMarker"));
-        bytecode.put("com.live2d.graphics.CWritableImage", syntheticWritableImageBytes());
+        bytecode.put(
+                "com.live2d.graphics.CWritableImage",
+                syntheticWritableImageBytes(includeWritableImageBufferedImageCtor));
         bytecode.put("com.live2d.graphics.CWritableImage$b", syntheticWritableImageCompanionBytes());
         bytecode.put("com.live2d.graphics.CImageResource", syntheticImageResourceBytes());
         return new ClassLoader(NativeOwModelSettingsBridgeTest.class.getClassLoader()) {
@@ -586,9 +669,10 @@ final class NativeOwModelSettingsBridgeTest {
         return cw.toByteArray();
     }
 
-    private static byte[] syntheticWritableImageBytes() {
+    private static byte[] syntheticWritableImageBytes(final boolean includeBufferedImageCtor) {
         final String owner = "com/live2d/graphics/CWritableImage";
         final String companion = "com/live2d/graphics/CWritableImage$b";
+        final String sink = TextureHostEventSink.class.getName().replace('.', '/');
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
         final FieldVisitor fv = cw.visitField(
@@ -614,6 +698,23 @@ final class NativeOwModelSettingsBridgeTest {
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+        if (includeBufferedImageCtor) {
+            final MethodVisitor imgInit =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/awt/image/BufferedImage;)V", null, null);
+            imgInit.visitCode();
+            imgInit.visitVarInsn(Opcodes.ALOAD, 0);
+            imgInit.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            imgInit.visitVarInsn(Opcodes.ALOAD, 1);
+            imgInit.visitMethodInsn(
+                    Opcodes.INVOKESTATIC,
+                    sink,
+                    "onWritableImageFromBufferedImage",
+                    "(Ljava/awt/image/BufferedImage;)V",
+                    false);
+            imgInit.visitInsn(Opcodes.RETURN);
+            imgInit.visitMaxs(0, 0);
+            imgInit.visitEnd();
+        }
         cw.visitEnd();
         return cw.toByteArray();
     }
@@ -687,6 +788,14 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add(
                         "writableImage.load:" + file.toPath().toAbsolutePath().normalize());
+            }
+        }
+
+        public static void onWritableImageFromBufferedImage(final BufferedImage image) {
+            assertNotNull(image);
+            if (events != null) {
+                events.add(String.format(
+                        "writableImage.fromBufferedImage:type=%d,rgb00=0x%08X", image.getType(), image.getRGB(0, 0)));
             }
         }
 
