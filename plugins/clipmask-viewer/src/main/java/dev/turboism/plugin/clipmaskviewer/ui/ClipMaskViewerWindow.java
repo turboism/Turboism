@@ -30,8 +30,6 @@ import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -50,8 +48,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -61,14 +57,11 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
-import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableRowSorter;
 
 /**
@@ -253,8 +246,8 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         graphPanel.setShowUnrelated(false);
         maskModel = new ClipMaskTableModels.MaskPrimaryTableModel(state, localization);
         userModel = new ClipMaskTableModels.UserPrimaryTableModel(state, localization);
-        maskTable = buildTable(maskModel);
-        userTable = buildTable(userModel);
+        maskTable = ClipMaskViewerTables.buildTable(maskModel);
+        userTable = ClipMaskViewerTables.buildTable(userModel);
         wireTableInteractions(maskTable, true);
         wireTableInteractions(userTable, false);
 
@@ -435,7 +428,8 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
             final ClipMaskRecord record = currentSelectedRecord();
             if (record != null && record.hasMasks()) {
                 final JPopupMenu popup = new JPopupMenu();
-                populateRemoveMaskItems(popup, record);
+                ClipMaskViewerContextMenus.populateRemoveMaskItems(
+                        popup, state, record, coordinator.isEditingAvailable(), this::removeSingleMask);
                 popup.show(removeMaskButton, 0, -popup.getPreferredSize().height);
             }
         });
@@ -837,152 +831,55 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     }
 
     private void wireTableInteractions(final JTable table, final boolean maskPrimary) {
-        table.getSelectionModel().addListSelectionListener(event -> {
-            if (event.getValueIsAdjusting() || selectionGuard.isApplyingExternalSelection()) {
-                return;
-            }
-            final String guid = maskPrimary ? selectedMaskTableGuid() : selectedUserTableGuid();
-            if (guid != null) {
-                onViewerSelectedGuid(guid, focusViewportCheckBox.isSelected());
-            } else {
-                activeSelectedGuid = null;
-                updateSelectionActionStates();
-            }
-        });
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(final MouseEvent event) {
-                maybeShowTablePopup(event);
-            }
+        ClipMaskViewerTables.wireInteractions(
+                table,
+                selectionGuard,
+                maskPrimary ? this::selectedMaskTableGuid : this::selectedUserTableGuid,
+                modelRow -> maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow)),
+                new ClipMaskViewerTables.InteractionCallbacks() {
+                    @Override
+                    public void onRowSelected(final String guid) {
+                        onViewerSelectedGuid(guid, focusViewportCheckBox.isSelected());
+                    }
 
-            @Override
-            public void mouseReleased(final MouseEvent event) {
-                maybeShowTablePopup(event);
-            }
+                    @Override
+                    public void onSelectionCleared() {
+                        activeSelectedGuid = null;
+                        updateSelectionActionStates();
+                    }
 
-            @Override
-            public void mouseClicked(final MouseEvent event) {
-                if (SwingUtilities.isRightMouseButton(event) || event.getClickCount() != 2) {
-                    return;
-                }
-                final int viewRow = table.rowAtPoint(event.getPoint());
-                if (viewRow < 0) {
-                    return;
-                }
-                final int modelRow = table.convertRowIndexToModel(viewRow);
-                final String guid =
-                        maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow));
-                if (guid != null) {
-                    onViewerSelectedGuid(guid, true);
-                }
-            }
+                    @Override
+                    public void onRowDoubleClicked(final String guid) {
+                        onViewerSelectedGuid(guid, true);
+                    }
 
-            private void maybeShowTablePopup(final MouseEvent event) {
-                if (!event.isPopupTrigger()) {
-                    return;
-                }
-                final int viewRow = table.rowAtPoint(event.getPoint());
-                if (viewRow < 0) {
-                    return;
-                }
-                selectionGuard.runSuppressed(() -> table.setRowSelectionInterval(viewRow, viewRow));
-                final int modelRow = table.convertRowIndexToModel(viewRow);
-                final String guid =
-                        maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow));
-                if (guid == null) {
-                    return;
-                }
-                activeSelectedGuid = guid;
-                updateSelectionActionStates();
-                final ClipMaskRecord record = state.byGuid().get(guid);
-                final JPopupMenu menu = buildContextMenu(guid, record);
-                menu.show(table, event.getX(), event.getY());
-            }
-        });
+                    @Override
+                    public void onRowPopup(final String guid, final JTable sourceTable, final int x, final int y) {
+                        activeSelectedGuid = guid;
+                        updateSelectionActionStates();
+                        final ClipMaskRecord record = state.byGuid().get(guid);
+                        final JPopupMenu menu = buildContextMenu(guid, record);
+                        menu.show(sourceTable, x, y);
+                    }
+                });
     }
 
     private JPopupMenu buildContextMenu(final String guid, final ClipMaskRecord record) {
-        final JPopupMenu menu = new JPopupMenu();
-        final boolean selectionAvailable = coordinator.isSelectionAvailable();
-        final boolean editingAvailable = coordinator.isEditingAvailable();
-
-        final JMenuItem selectItem = new JMenuItem(localization.text("action.select.in.editor"));
-        selectItem.setEnabled(selectionAvailable);
-        selectItem.addActionListener(ignored -> onViewerSelectedGuid(guid, false));
-        menu.add(selectItem);
-
-        final JMenuItem focusItem = new JMenuItem(localization.text("action.select.focus"));
-        focusItem.setEnabled(selectionAvailable);
-        focusItem.addActionListener(ignored -> onViewerSelectedGuid(guid, true));
-        menu.add(focusItem);
-
-        final List<ClipMaskRecord> users = state.maskUsers().getOrDefault(guid, List.of());
-        if (!users.isEmpty()) {
-            final JMenuItem selectUsersItem = new JMenuItem(localization.text("action.select.users"));
-            selectUsersItem.setEnabled(selectionAvailable);
-            selectUsersItem.addActionListener(ignored -> selectMaskUsers(guid, focusViewportCheckBox.isSelected()));
-            menu.add(selectUsersItem);
-        }
-
-        final ClipMaskAnalyzer.OrderConflictGroup conflictGroup = findConflictGroupContaining(guid);
-        if (conflictGroup != null) {
-            final JMenuItem selectConflictItem = new JMenuItem(localization.text("action.select.conflicts"));
-            selectConflictItem.setEnabled(selectionAvailable);
-            selectConflictItem.addActionListener(
-                    ignored -> selectConflictGroupArtMeshes(conflictGroup, focusViewportCheckBox.isSelected()));
-            menu.add(selectConflictItem);
-        }
-
-        if (record != null && record.hasMasks()) {
-            menu.addSeparator();
-            final JMenu removeMenu = new JMenu(localization.text("menu.remove.mask"));
-            removeMenu.setEnabled(editingAvailable);
-            populateRemoveMaskItems(removeMenu, record);
-            menu.add(removeMenu);
-
-            final JMenuItem invertItem = new JMenuItem(localization.text("action.toggle.invert"));
-            invertItem.setEnabled(editingAvailable);
-            invertItem.addActionListener(ignored -> toggleInvertedMask(record));
-            menu.add(invertItem);
-
-            final JMenuItem clearItem = new JMenuItem(localization.text("action.clear.masks"));
-            clearItem.setEnabled(editingAvailable);
-            clearItem.addActionListener(ignored -> clearAllMasks(record));
-            menu.add(clearItem);
-        }
-
-        menu.addSeparator();
-        final JMenuItem copyItem = new JMenuItem(localization.text("action.copy.guid"));
-        copyItem.addActionListener(ignored -> copyGuid(guid));
-        menu.add(copyItem);
-        return menu;
-    }
-
-    private void populateRemoveMaskItems(final javax.swing.JComponent container, final ClipMaskRecord record) {
-        final boolean editingAvailable = coordinator.isEditingAvailable();
-        for (String maskGuid : record.orderedMaskGuids()) {
-            final ClipMaskRecord maskRecord = state.byGuid().get(maskGuid);
-            final String label =
-                    maskRecord != null ? maskRecord.displayName() : ClipMaskRecordAdapter.shortGuid(maskGuid);
-            final JMenuItem item = new JMenuItem(label);
-            item.setEnabled(editingAvailable);
-            item.addActionListener(ignored -> removeSingleMask(record, maskGuid));
-            container.add(item);
-        }
-    }
-
-    private ClipMaskAnalyzer.OrderConflictGroup findConflictGroupContaining(final String guid) {
-        if (guid == null) {
-            return null;
-        }
-        for (ClipMaskAnalyzer.OrderConflictGroup group : state.orderConflictGroups()) {
-            for (ClipMaskRecord member : group.members()) {
-                if (guid.equals(member.guid())) {
-                    return group;
-                }
-            }
-        }
-        return null;
+        return ClipMaskViewerContextMenus.buildContextMenu(
+                state,
+                localization,
+                guid,
+                record,
+                coordinator.isSelectionAvailable(),
+                coordinator.isEditingAvailable(),
+                new ClipMaskViewerContextMenus.Actions(
+                        this::onViewerSelectedGuid,
+                        selectedGuid -> selectMaskUsers(selectedGuid, focusViewportCheckBox.isSelected()),
+                        group -> selectConflictGroupArtMeshes(group, focusViewportCheckBox.isSelected()),
+                        this::removeSingleMask,
+                        this::toggleInvertedMask,
+                        this::clearAllMasks,
+                        this::copyGuid));
     }
 
     private String currentSelectedGuid() {
@@ -1063,47 +960,5 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         if (previous != null) {
             previous.close();
         }
-    }
-
-    private JTable buildTable(final javax.swing.table.AbstractTableModel model) {
-        final JTable table = new JTable(model);
-        table.setRowHeight(22);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        table.getTableHeader().setReorderingAllowed(false);
-        final TableCellRenderer baseRenderer = table.getDefaultRenderer(Object.class);
-        final DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
-            @Override
-            public Component getTableCellRendererComponent(
-                    final JTable table,
-                    final Object value,
-                    final boolean isSelected,
-                    final boolean hasFocus,
-                    final int row,
-                    final int column) {
-                final Component component =
-                        baseRenderer.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-                if (!isSelected
-                        && model instanceof ClipMaskTableModels.MaskPrimaryTableModel mask
-                        && mask.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
-                } else if (!isSelected
-                        && model instanceof ClipMaskTableModels.UserPrimaryTableModel user
-                        && user.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
-                }
-                return component;
-            }
-        };
-        renderer.setVerticalAlignment(JLabel.TOP);
-        table.getColumnModel().getColumn(0).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(1).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(2).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(3).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(0).setPreferredWidth(200);
-        table.getColumnModel().getColumn(1).setPreferredWidth(120);
-        table.getColumnModel().getColumn(2).setPreferredWidth(90);
-        table.getColumnModel().getColumn(3).setPreferredWidth(490);
-        return table;
     }
 }
