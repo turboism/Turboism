@@ -286,6 +286,7 @@ def render_bundle_java_source(
 
 def render_registry_java_source(bundles: list[BundleSpec]) -> str:
     """Render the central GeneratedCallSiteBundleRegistry for static & 21-JAR verification."""
+    by_resource = {bundle.resource_name: bundle for bundle in bundles}
     lines: list[str] = [
         f"package {REGISTRY_PACKAGE};",
         "",
@@ -313,9 +314,16 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
         "    /** One generated handle entry inside a call-site bundle. */",
         "    public record EntryDescriptor(String name, String alias, HandleKind kind, boolean optional) {}",
         "",
+        "    /** One composed sub-table entry inside a composite call-site bundle. */",
+        "    public record SubTableDescriptor(String name, String resourceName, String qualifiedClassName) {}",
+        "",
         "    /** Metadata for one generated call-site bundle class. */",
         "    public record BundleDescriptor(",
-        "            String resourceName, String packageName, String className, List<EntryDescriptor> entries) {",
+        "            String resourceName,",
+        "            String packageName,",
+        "            String className,",
+        "            List<EntryDescriptor> entries,",
+        "            List<SubTableDescriptor> subTables) {",
         "        /** @return fully-qualified Java class name */",
         "        public String qualifiedClassName() {",
         '            return packageName + "." + className;',
@@ -344,7 +352,7 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
                 ]
             )
             if not bundle.entries:
-                lines.append("                List.of());")
+                lines.append("                List.of(),")
             else:
                 lines.append("                List.of(")
                 for e_idx, entry in enumerate(bundle.entries):
@@ -353,6 +361,19 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
                     lines.append(
                         f'                        new EntryDescriptor("{escape_java(entry.name)}", '
                         f'"{escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
+                    )
+                lines.append("                ),")
+            if not bundle.sub_tables:
+                lines.append("                List.of());")
+            else:
+                lines.append("                List.of(")
+                for s_idx, sub_ref in enumerate(bundle.sub_tables):
+                    s_comma = "," if s_idx + 1 < len(bundle.sub_tables) else ""
+                    child = by_resource[sub_ref.resource_name]
+                    child_fqcn = f"{child.package_name}.{child.class_name}"
+                    lines.append(
+                        f'                        new SubTableDescriptor("{escape_java(sub_ref.name)}", '
+                        f'"{escape_java(sub_ref.resource_name)}", "{escape_java(child_fqcn)}"){s_comma}'
                     )
                 lines.append("                ));")
             lines.append("    }")
