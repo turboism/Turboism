@@ -17,7 +17,7 @@ from turboism_dev.paths import repo_root
 ROOT = repo_root()
 
 from cubism_core_api import InventoryError
-from cubism_core_selector_policy import (  # noqa: E402
+from cubism_core_selector_policy import (
     classify_selector_roster,
     compact_json,
     load_json,

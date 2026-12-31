@@ -365,10 +365,14 @@ final class SwingUndoDecoderSupport {
             case "mv-attr-pt" -> formatMvAttrPt(resolver, group, value);
             case "mv-attr-f" -> formatMvAttrF(resolver, group, value);
             case "text-layer" -> formatTextLayer(resolver, group, value, depth);
+            case "draw-data" -> formatDrawData(resolver, group, value, depth);
+            case "mv-attr" -> formatMvAttr(resolver, group, value, depth);
+            case "mv-track" -> formatMvTrack(resolver, group, value, depth);
+            case "basic-morph" -> formatBasicMorph(resolver, group, value);
             default -> {
                 for (final StaticSelector selector : group.members().values()) {
-                    final Optional<String> formatted =
-                            readSummaryMember(resolver, selector, value).flatMap(SwingUndoDecoderSupport::formatScalar);
+                    final Optional<String> formatted = readSummaryMember(resolver, selector, value)
+                            .flatMap(memberValue -> formatValue(resolver, memberValue, depth + 1));
                     if (formatted.isPresent()) {
                         yield formatted;
                     }
@@ -741,6 +745,76 @@ final class SwingUndoDecoderSupport {
                 verticalLine.orElse(unknown),
                 fillColor.orElse(unknown),
                 drawColor.orElse(unknown)));
+    }
+
+    private static Optional<String> formatDrawData(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> drawDataId = readSummaryMember(resolver, group, "draw-data-id", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> drawOrder = readSummaryMember(resolver, group, "draw-order", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(order -> Integer.toString(order.intValue()));
+        final Optional<String> targetBaseDataId = readSummaryMember(resolver, group, "target-base-data-id", value)
+                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        if (drawDataId.isEmpty() && drawOrder.isEmpty() && targetBaseDataId.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "DRAW_DATA_SUMMARY",
+                drawDataId.orElse(unknown),
+                drawOrder.orElse(unknown),
+                targetBaseDataId.orElse(unknown)));
+    }
+
+    private static Optional<String> formatMvAttr(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> name = readSummaryText(resolver, group, "name", value);
+        final Optional<String> id =
+                readSummaryMember(resolver, group, "id", value).flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> keyFrames =
+                readKeyFrameCount(resolver, group, value).map(count -> Integer.toString(count));
+        if (name.isEmpty() && id.isEmpty() && keyFrames.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "MV_ATTR_SUMMARY", name.orElse(unknown), id.orElse(unknown), keyFrames.orElse(unknown)));
+    }
+
+    private static Optional<String> formatMvTrack(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> name = readSummaryText(resolver, group, "name", value);
+        final Optional<String> id =
+                readSummaryMember(resolver, group, "id", value).flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> start = readSummaryMember(resolver, group, "start", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(n -> Integer.toString(n.intValue()));
+        final Optional<String> duration = readSummaryMember(resolver, group, "duration", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(n -> Integer.toString(n.intValue()));
+        if (name.isEmpty() && id.isEmpty() && start.isEmpty() && duration.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "MV_TRACK_SUMMARY",
+                name.orElse(unknown),
+                id.orElse(unknown),
+                start.orElse(unknown),
+                duration.orElse(unknown)));
+    }
+
+    private static Optional<String> formatBasicMorph(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        return readSummaryMember(resolver, group, "point-count", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(count ->
+                        HistoryVocabulary.encodeValueToken("BASIC_MORPH_SUMMARY", Integer.toString(count.intValue())));
     }
 
     private static Optional<Double> readFiniteNumber(

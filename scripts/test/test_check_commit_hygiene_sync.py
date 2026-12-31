@@ -20,7 +20,7 @@ _SCRIPTS_DIR = str(ROOT / "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-import check_commit_hygiene_sync as cchs  # noqa: E402
+import check_commit_hygiene_sync as cchs
 
 
 def run_git(repo: Path, *args: str) -> str:

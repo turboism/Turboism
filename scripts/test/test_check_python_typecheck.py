@@ -271,6 +271,129 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             "Gradle checkPythonTypecheck fileTree inputs must match ACTIVE_TYPECHECK_DIRS",
         )
 
+    def test_scope_test_fails_closed_on_new_errors_and_overflow(self) -> None:
+        """--scope test enforces scripts/test/** against its independent fail-closed ratchet."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "scripts/clean.py", '"""Clean."""\n\ndef ok() -> int:\n    return 1\n')
+            _write(
+                root,
+                "scripts/test/test_sample.py",
+                '"""Sample test."""\n\ndef broken() -> int:\n    return "bad"\n',
+            )
+            _write(
+                root,
+                typecheck.DEFAULT_TEST_BASELINE_REL,
+                json.dumps({"schemaVersion": 1, "entries": {}}, indent=2) + "\n",
+            )
+            # Unexempted error in scripts/test/ fails closed.
+            res = _run_checker(root, "--scope", "test")
+            self.assertEqual(res.returncode, 1, f"expected failure:\n{res.stdout}\n{res.stderr}")
+            self.assertIn("unexempted mypy error(s) in scripts/test/test_sample.py", res.stderr)
+
+            # Recording exact ceiling passes.
+            _write(
+                root,
+                typecheck.DEFAULT_TEST_BASELINE_REL,
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": {"scripts/test/test_sample.py": {"maxErrors": 1}},
+                    },
+                    indent=2,
+                )
+                + "\n",
+            )
+            ok = _run_checker(root, "--scope", "test")
+            self.assertEqual(ok.returncode, 0, f"expected pass:\n{ok.stdout}\n{ok.stderr}")
+            self.assertIn("1 ratcheted errors across 1 legacy files", ok.stdout)
+
+            # Adding a second error exceeds the ceiling and fails closed.
+            _write(
+                root,
+                "scripts/test/test_sample.py",
+                '"""Sample test."""\n\n'
+                'def broken() -> int:\n    return "bad"\n\n'
+                'def also_broken() -> int:\n    return "worse"\n',
+            )
+            overflow = _run_checker(root, "--scope", "test")
+            self.assertEqual(overflow.returncode, 1)
+            self.assertIn(
+                "mypy error count regressed in scripts/test/test_sample.py: 2 > allowed 1",
+                overflow.stderr,
+            )
+
+            # Non-test paths are rejected in the test baseline.
+            _write(
+                root,
+                typecheck.DEFAULT_TEST_BASELINE_REL,
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": {"scripts/clean.py": {"maxErrors": 1}},
+                    },
+                    indent=2,
+                )
+                + "\n",
+            )
+            forbidden = _run_checker(root, "--scope", "test")
+            self.assertEqual(forbidden.returncode, 1)
+            self.assertIn("outside allowed legacy directories", forbidden.stderr)
+
+    def test_scope_test_stale_ceiling_and_tighten_ratchet(self) -> None:
+        """--scope test flags stale ceilings and --tighten-ratchet removes zeroed entries."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "scripts/test/test_clean.py",
+                '"""Clean test."""\n\ndef ok() -> int:\n    return 1\n',
+            )
+            baseline = _write(
+                root,
+                typecheck.DEFAULT_TEST_BASELINE_REL,
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": {"scripts/test/test_clean.py": {"maxErrors": 1}},
+                    },
+                    indent=2,
+                )
+                + "\n",
+            )
+            stale = _run_checker(root, "--scope", "test")
+            self.assertEqual(stale.returncode, 1)
+            self.assertIn("stale ratchet ceiling for scripts/test/test_clean.py", stale.stderr)
+
+            tightened = _run_checker(root, "--scope", "test", "--tighten-ratchet")
+            self.assertEqual(
+                tightened.returncode,
+                0,
+                f"expected tighten pass:\n{tightened.stdout}\n{tightened.stderr}",
+            )
+            self.assertEqual(json.loads(baseline.read_text(encoding="utf-8"))["entries"], {})
+
+    def test_gradle_registers_check_python_test_typecheck_in_dev_check(self) -> None:
+        """checkPythonTestTypecheck must be wired in code-quality.gradle.kts and gradle/gates.txt."""
+        gradle_text = (ROOT / "gradle/verification/code-quality.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(
+            r'tasks\.register<Exec>\("checkPythonTestTypecheck"\)\s*\{(?P<body>.*?)\n\}',
+            gradle_text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match, "checkPythonTestTypecheck task not found")
+        assert match is not None
+        body = match.group("body")
+        self.assertIn(f'"{typecheck.DEFAULT_TEST_BASELINE_REL}"', body)
+        self.assertIn(
+            'commandLine("python3", "scripts/check_python_typecheck.py", "--scope", "test")', body
+        )
+
+        gates_text = (ROOT / "gradle/gates.txt").read_text(encoding="utf-8")
+        self.assertIn("member devCheck checkPythonTestTypecheck", gates_text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,7 @@ ASSEMBLE = PACKAGE / "assemble-release.sh"
 
 
 def run_gate(*extra: str) -> subprocess.CompletedProcess:
+    """Invoke ``check_plugin_sections.py`` with optional extra CLI arguments."""
     return subprocess.run(
         [sys.executable, str(GATE), *extra],
         text=True,
@@ -37,6 +38,7 @@ def run_gate(*extra: str) -> subprocess.CompletedProcess:
 def check(
     name: str, result: subprocess.CompletedProcess, expect_success: bool, expect_text: str
 ) -> bool:
+    """Verify a self-test gate invocation's exit status and expected diagnostic substring."""
     combined = result.stdout + result.stderr
     if expect_success:
         ok = result.returncode == 0
@@ -57,6 +59,7 @@ def check(
 
 
 def main() -> int:
+    """Run the plugin-sections gate self-test scenarios and return 0 on success."""
     results: list[bool] = []
     with tempfile.TemporaryDirectory(prefix="turboism-plugin-sections-selftest-") as temp:
         work = Path(temp)

@@ -37,6 +37,7 @@ class ReleaseCheckError(Exception):
 
 
 def read_source(root: Path, relative: Path | None = None) -> str:
+    """Read a UTF-8 source file relative to ``root`` or raise ``ReleaseCheckError``."""
     path = root / relative if relative is not None else root
     try:
         return path.read_text(encoding="utf-8")
@@ -47,6 +48,7 @@ def read_source(root: Path, relative: Path | None = None) -> str:
 
 
 def admitted_versions(root: Path) -> set[str]:
+    """Return the set of admitted Cubism Editor versions from the reviewed releases table."""
     try:
         return {release["version"] for release in load_releases(root / RELEASES)}
     except ValueError as exc:
@@ -54,6 +56,7 @@ def admitted_versions(root: Path) -> set[str]:
 
 
 def parse_dotted(token: str) -> tuple[int, int]:
+    """Parse a dotted Cubism Editor version string or raise ``ReleaseCheckError``."""
     try:
         return parse_cubism_version(token)
     except ValueError as exc:
@@ -61,6 +64,7 @@ def parse_dotted(token: str) -> tuple[int, int]:
 
 
 def compact_to_dotted(token: str) -> str:
+    """Convert a compact 4-digit Cubism version token to dotted notation."""
     try:
         return _compact_to_dotted(token)
     except ValueError as exc:
