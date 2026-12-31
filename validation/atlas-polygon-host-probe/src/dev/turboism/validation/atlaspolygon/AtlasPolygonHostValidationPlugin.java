@@ -157,7 +157,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         }
         writeResult(phase, startedNanos);
         try {
-            Thread.sleep(3_000L);
+            awaitDelayMillis(3_000L);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -319,7 +319,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             } catch (Exception failure) {
                 lastFailure = failure;
             }
-            Thread.sleep(1_000L);
+            awaitDelayMillis(1_000L);
         }
         throw new IllegalStateException("No active model within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
     }
@@ -337,7 +337,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 logger.info("ATLAS_POLYGON_HOOK_READY");
                 return;
             }
-            Thread.sleep(2_000L);
+            awaitDelayMillis(2_000L);
         }
         logger.warn("ATLAS_POLYGON_HOOK_WAIT_TIMEOUT");
     }
@@ -418,7 +418,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 logger.info("ATLAS_POLYGON_WAIT label=editor windows="
                         + onHostThread(AtlasPolygonHostValidationPlugin::describeWindows));
             }
-            Thread.sleep(1_500L);
+            awaitDelayMillis(1_500L);
         }
         throw new IllegalStateException("Atlas editor window never appeared.");
     }
@@ -498,7 +498,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (invocation != null) {
                 return invocation;
             }
-            Thread.sleep(1_000L);
+            awaitDelayMillis(1_000L);
         }
         logger.warn("ATLAS_POLYGON_INVOCATION_TIMEOUT tail=" + abbrev(tail));
         return new Invocation(label, null, null, null, null, null, false, false);
@@ -665,7 +665,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (dialog != null) {
                 return dialog;
             }
-            Thread.sleep(500L);
+            awaitDelayMillis(500L);
         }
         return null;
     }
@@ -736,7 +736,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (onHostThread(this::findAtlasEditorWindow) == null) {
                 return;
             }
-            Thread.sleep(1_000L);
+            awaitDelayMillis(1_000L);
         }
         logger.warn("ATLAS_POLYGON_EDITOR_CLOSE_TIMEOUT after commit");
     }
@@ -761,7 +761,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 savedSha = current;
                 break;
             }
-            Thread.sleep(2_000L);
+            awaitDelayMillis(2_000L);
         }
         if (savedSha == null) {
             logger.warn("ATLAS_POLYGON_SAVE_TIMEOUT fixture=" + fixture);
@@ -999,7 +999,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private void pressShortcut(final int key) throws Exception {
         if (invokeMenuShortcut(key)) {
             logger.info("ATLAS_POLYGON_SHORTCUT strategy=menu key=" + KeyEvent.getKeyText(key));
-            Thread.sleep(500L);
+            awaitDelayMillis(500L);
             return;
         }
         logger.info("ATLAS_POLYGON_SHORTCUT strategy=robot key=" + KeyEvent.getKeyText(key));
@@ -1014,7 +1014,12 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 robot.keyRelease(KeyEvent.VK_CONTROL);
             }
         }
-        Thread.sleep(500L);
+        awaitDelayMillis(500L);
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) return;
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     private boolean invokeMenuShortcut(final int key) throws Exception {

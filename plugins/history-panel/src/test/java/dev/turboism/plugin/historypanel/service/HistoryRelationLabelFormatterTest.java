@@ -487,6 +487,165 @@ class HistoryRelationLabelFormatterTest {
                 .isEmpty());
     }
 
+    @Test
+    void formatsGroupedSameTypeAndMixedTypeRelationsWithSharedIconRules() {
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final HistoryTarget meshA = target("ART_MESH", "mesh-a", "A");
+        final HistoryTarget meshB = target("ART_MESH", "mesh-b", "B");
+        final HistoryTarget warpC = target("WARP_DEFORMER", "warp-c", "C");
+        final HistoryTarget oldPart = target("PART", "part-old", "OldPart");
+        final HistoryTarget newPart = target("PART", "part-new", "NewPart");
+        final HistoryTarget targetWarp = target("WARP_DEFORMER", "warp-parent", "ParentWarp");
+
+        final UiInlineLabel sameTypePartJoin = formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        targetEndpoint(oldPart),
+                                        targetEndpoint(newPart)),
+                                meshA),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(newPart)),
+                                meshB)))
+                .orElseThrow();
+        assertEquals("图形网格图标 A, B 加入 部件图标 NewPart", sameTypePartJoin.fallbackText());
+        assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.PART), icons(sameTypePartJoin));
+
+        final UiInlineLabel mixedTypeDeformerSet = formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.DEFORMER_PARENT,
+                                        rootEndpoint(),
+                                        targetEndpoint(targetWarp)),
+                                meshA),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.DEFORMER_PARENT,
+                                        rootEndpoint(),
+                                        targetEndpoint(targetWarp)),
+                                warpC)))
+                .orElseThrow();
+        assertEquals("A, C 设置为 弯曲变形器图标 ParentWarp 的子级", mixedTypeDeformerSet.fallbackText());
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(mixedTypeDeformerSet));
+    }
+
+    @Test
+    void formatsGroupedRelationsWithKoreanParticleFromLastChildName() {
+        final HistoryRelationLabelFormatter koreanFormatter =
+                new HistoryRelationLabelFormatter(catalog("messages_ko.properties", Locale.KOREAN));
+        final HistoryTarget parent = target("PART", "part-c", "C");
+
+        final UiInlineLabel endsWithBatchim = koreanFormatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(parent)),
+                                target("ART_MESH", "mesh-a", "A")),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(parent)),
+                                target("ART_MESH", "mesh-b", "점"))))
+                .orElseThrow();
+        final UiInlineLabel endsWithoutBatchim = koreanFormatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(parent)),
+                                target("ART_MESH", "mesh-b", "점")),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(parent)),
+                                target("ART_MESH", "mesh-a", "A"))))
+                .orElseThrow();
+
+        assertEquals("아트메쉬 아이콘 A, 점을 파트 아이콘 C에 추가", endsWithBatchim.fallbackText());
+        assertEquals("아트메쉬 아이콘 점, A를 파트 아이콘 C에 추가", endsWithoutBatchim.fallbackText());
+    }
+
+    @Test
+    void rejectsInconsistentOrOverflowingGroupedRelations() {
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final HistoryTarget meshA = target("ART_MESH", "mesh-a", "A");
+        final HistoryTarget meshB = target("ART_MESH", "mesh-b", "B");
+        final HistoryTarget part1 = target("PART", "part-1", "Part 1");
+        final HistoryTarget part2 = target("PART", "part-2", "Part 2");
+        final HistoryTarget warp = target("WARP_DEFORMER", "warp-1", "Warp 1");
+
+        // Mismatched parent identity.
+        assertTrue(formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(part1)),
+                                meshA),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(part2)),
+                                meshB)))
+                .isEmpty());
+
+        // Mismatched transition direction (JOIN vs DETACH).
+        assertTrue(formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(part1)),
+                                meshA),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        targetEndpoint(part1),
+                                        rootEndpoint()),
+                                meshB)))
+                .isEmpty());
+
+        // Mismatched relation kind (PART_MEMBERSHIP vs DEFORMER_PARENT).
+        assertTrue(formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        rootEndpoint(),
+                                        targetEndpoint(part1)),
+                                meshA),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.DEFORMER_PARENT,
+                                        rootEndpoint(),
+                                        targetEndpoint(warp)),
+                                meshB)))
+                .isEmpty());
+
+        // Overflowing UiInlineLabel bounds must fail safely with Optional.empty().
+        final List<HistoryRelationLabelFormatter.RelationEntry> overflowing = new java.util.ArrayList<>();
+        final String longName = "X".repeat(250);
+        for (int index = 0; index < 25; index++) {
+            overflowing.add(new HistoryRelationLabelFormatter.RelationEntry(
+                    relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(part1)),
+                    target("ART_MESH", "mesh-" + index, longName)));
+        }
+        assertTrue(formatter.formatGroup(overflowing).isEmpty());
+    }
+
     private static HistoryRelationChange relation(
             final HistoryRelationChange.Kind kind,
             final HistoryRelationChange.Endpoint before,

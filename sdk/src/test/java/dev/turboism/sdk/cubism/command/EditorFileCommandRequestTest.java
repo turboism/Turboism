@@ -119,6 +119,29 @@ class EditorFileCommandRequestTest {
                 Optional.of(embeddedOpts));
         assertEquals(Optional.of(embeddedOpts), embeddedReq.options());
 
+        // Valid EXPORT_PHYSICS_SETTINGS options
+        EditorFileCommandOptions.PhysicsSettingsExportOptions physicsDefaults =
+                EditorFileCommandOptions.PhysicsSettingsExportOptions.defaults();
+        assertFalse(physicsDefaults.ignorePhysicsFps());
+        assertTrue(physicsDefaults.supports(EditorFileCommand.EXPORT_PHYSICS_SETTINGS));
+        assertFalse(physicsDefaults.supports(EditorFileCommand.EXPORT_MOTION));
+        EditorFileCommandOptions.PhysicsSettingsExportOptions physicsIgnoreFps =
+                new EditorFileCommandOptions.PhysicsSettingsExportOptions(true);
+        assertTrue(physicsIgnoreFps.ignorePhysicsFps());
+        EditorFileCommandRequest physicsReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                write,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(physicsIgnoreFps));
+        assertEquals(Optional.of(physicsIgnoreFps), physicsReq.options());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MOTION,
+                        write,
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        Optional.of(physicsIgnoreFps)));
+
         // Valid EXPORT_MOTION options
         EditorMotionExportOptions motionOpts = EditorMotionExportOptions.defaults();
         EditorFileCommandRequest motionReq = new EditorFileCommandRequest(

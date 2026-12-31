@@ -344,17 +344,23 @@ def probe_host_mapping_findings(root: Path) -> list[str]:
         if len(parts) < 2:
             continue
         probe_dir = parts[1]
-        build_rel = f"validation/{probe_dir}/build.sh"
-        build_path = root / build_rel
-        if not build_path.is_file():
+        probe_root = root / "validation" / probe_dir
+        existing_builds = sorted(
+            p.relative_to(root).as_posix()
+            for p in (*probe_root.glob("build*.sh"), probe_root / "run.sh")
+            if p.is_file()
+        )
+        if not existing_builds:
             violations.append(
-                f"{relative}: imports {PROBE_HOST_MAPPING_IMPORT} but {build_rel} is missing"
+                f"{relative}: imports {PROBE_HOST_MAPPING_IMPORT} but validation/{probe_dir}/build.sh is missing"
             )
             continue
-        build_text = build_path.read_text(encoding="utf-8")
-        if PROBE_HOST_MAPPING_SOURCE not in build_text:
+        if not any(
+            PROBE_HOST_MAPPING_SOURCE in (root / b).read_text(encoding="utf-8")
+            for b in existing_builds
+        ):
             violations.append(
-                f"{build_rel}: probe references ProbeHostMappingResolver in {relative} "
+                f"{existing_builds[0]}: probe references ProbeHostMappingResolver in {relative} "
                 f"but does not compile {PROBE_HOST_MAPPING_SOURCE}"
             )
     return violations

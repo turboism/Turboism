@@ -674,6 +674,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 ### 0.68.49
 
 - 新增建模视图独显模式工具（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）与只读资源 `turboism://active/modeling/solo`，支持 Cubism 5.3.00+ 独显不透明度与颜色显示控制。
+- 新增原子批量只读工具（`turboism.transaction.read_batch`），支持在单次 UI 线程快照中执行最多 32 个符合条件的只读工具与向后 `$ref` 引用解析，并扩展 `turboism.render.pick` 以支持矩形区域拾取与可选离线姿态覆盖。
 
 ### 0.68.48
 

@@ -49,7 +49,11 @@ fi
 
 # build claims this absent run atomically. Never pre-delete or reuse outputs.
 bash "$SCRIPT_DIR/build.sh" --out "$CLASSES"
-trap 'code=$?; seal_run "$CANON" "$code" || exit 3' EXIT
+on_exit() {
+    local code=$?
+    seal_run "$CANON" "$code" || exit 3
+}
+trap on_exit EXIT
 umask 077
 LOG="$CANON/selfcheck-log.txt"
 (set -o noclobber; : > "$LOG")

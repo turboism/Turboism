@@ -4,6 +4,7 @@
 No archive writer or host operation is provided. This observes serialized input affine and
 clipping values; it does not establish live Undo values or independently declare F5 passed.
 """
+
 from __future__ import annotations
 
 import json
@@ -127,8 +128,9 @@ def clipping(node):
 
 def saved_input_details(baseline_xml, saved_xml):
     baseline, saved = Document(baseline_xml), Document(saved_xml)
-    baseline_raws = {baseline.guid(baseline.field(raw, "guid"))
-                     for raw in baseline.definitions("CLayeredImage")}
+    baseline_raws = {
+        baseline.guid(baseline.field(raw, "guid")) for raw in baseline.definitions("CLayeredImage")
+    }
     baseline_images = baseline.image_ids()
     raw_roles, layers = saved.raw_layers(baseline_raws)
     saved.image_ids()  # Reject duplicate physical ModelImage definitions.
@@ -159,10 +161,14 @@ def saved_input_details(baseline_xml, saved_xml):
                 layer_guid = saved.guid(saved.field(saved.field(data, "layer"), "guid"))
                 if (raw_guid, layer_guid) not in layers:
                     raise InvalidStructure("input layer is outside its bound raw")
-                records.append(dict(layerPath=layers[raw_guid, layer_guid],
-                    originalLayerGuid=layer_guid if raw_guid in baseline_raws else None,
-                    affine=affine(saved.field(data, "affine")),
-                    clipping=clipping(saved.field(data, "clippingOnTexturePx"))))
+                records.append(
+                    dict(
+                        layerPath=layers[raw_guid, layer_guid],
+                        originalLayerGuid=layer_guid if raw_guid in baseline_raws else None,
+                        affine=affine(saved.field(data, "affine")),
+                        clipping=clipping(saved.field(data, "clippingOnTexturePx")),
+                    )
+                )
             unique(bindings, raw_roles[raw_guid], records)
         current = values["mi_currentImageGuid"]
         if current.tag == "null":
@@ -172,19 +178,36 @@ def saved_input_details(baseline_xml, saved_xml):
             if current_guid not in raw_roles:
                 raise InvalidStructure("current raw is missing")
             current_role = raw_roles[current_guid]
-        key = "original:" + image_guid if image_guid in baseline_images else "new:" + json.dumps(bindings, sort_keys=True)
-        unique(images, key, dict(bindings=bindings, currentRaw=current_role,
-            materialToCanvas=affine(saved.field(image, "_materialLocalToCanvasTransform"))))
+        key = (
+            "original:" + image_guid
+            if image_guid in baseline_images
+            else "new:" + json.dumps(bindings, sort_keys=True)
+        )
+        unique(
+            images,
+            key,
+            dict(
+                bindings=bindings,
+                currentRaw=current_role,
+                materialToCanvas=affine(saved.field(image, "_materialLocalToCanvasTransform")),
+            ),
+        )
     if not images:
         raise InvalidStructure("no serialized model images observed")
-    return dict(scope="saved raw input affine/clipping and material-to-canvas transform",
-                liveUndoInputDetails="NOT_OBSERVED", images=images)
+    return dict(
+        scope="saved raw input affine/clipping and material-to-canvas transform",
+        liveUndoInputDetails="NOT_OBSERVED",
+        images=images,
+    )
 
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline_xml", type=Path)
     parser.add_argument("saved_xml", type=Path)
     args = parser.parse_args()
-    print(json.dumps(saved_input_details(args.baseline_xml, args.saved_xml), indent=2, sort_keys=True))
+    print(
+        json.dumps(saved_input_details(args.baseline_xml, args.saved_xml), indent=2, sort_keys=True)
+    )

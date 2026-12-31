@@ -8,6 +8,7 @@ history.entry.action.remove
 history.entry.action.selection
 history.entry.action.set
 history.entry.action.set-after
+history.entry.action.set-before
 history.entry.action.set-range
 history.entry.action.vertex-move
 history.entry.action.vertex-selection
