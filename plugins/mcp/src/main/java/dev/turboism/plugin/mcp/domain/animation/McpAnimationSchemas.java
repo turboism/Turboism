@@ -332,7 +332,7 @@ final class McpAnimationSchemas {
     static Map<String, Object> bakeDefinition() {
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
-        input.put("mode", Map.of("enum", List.of("evaluated", "physics")));
+        input.put("mode", Map.of("enum", List.of("evaluated", "physics", "lipSync", "eyeBlink")));
         input.put("animationName", text(256));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
@@ -347,13 +347,14 @@ final class McpAnimationSchemas {
         input.put("excludeBreathParameter", Map.of("type", "boolean"));
         input.put("curveMode", Map.of("enum", List.of("OPTIMAL_CURVE", "EVERY_FRAME")));
         input.put("duplicateSceneBackup", Map.of("type", "boolean"));
+        input.put("clearSourceEffect", Map.of("type", "boolean"));
         return Map.of(
                 "name",
                 McpAnimationDomain.BAKE,
                 "title",
-                "Bake evaluated or physics animation curves",
+                "Bake evaluated, physics, LipSync, or EyeBlink animation curves",
                 "description",
-                "Runs animation baking in one native Undo step. Default mode 'evaluated' (5.0.00-5.3.05) samples a single attribute across [fromFrame, toFrame] and restores playhead. Mode 'physics' (5.0.00-5.3.05) runs non-dialog native multi-output physics simulation with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, and optional _COPY scene backup.",
+                "Runs animation baking in one native Undo step. Default mode 'evaluated' (5.0.00-5.3.05) samples a single attribute across [fromFrame, toFrame] and restores playhead. Mode 'physics' (5.0.00-5.3.05) runs non-dialog native multi-output physics simulation with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, and optional _COPY scene backup. Modes 'lipSync' and 'eyeBlink' (5.0.00-5.3.05) bake a LIVE2D_MODEL or MOC3 track's CMvEffect_LipSync or CMvEffect_EyeBlink onto its target Live2D parameter curves using Cubism's native oversampled Bezier baker, optionally clearing the source effect attributes (clearSourceEffect defaults to true).",
                 "inputSchema",
                 object(input, List.of("operationId")),
                 "outputSchema",

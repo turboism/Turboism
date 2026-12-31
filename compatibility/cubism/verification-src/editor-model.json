@@ -102488,6 +102488,426 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.singleton",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/J",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/Utils/J;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_model.field.timeline_effect_bake_singleton"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/J",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.timeline_effect_bake_lip_sync"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/J",
+        "memberName": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.timeline_effect_bake_eye_blink"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.singleton",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/K",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/Utils/K;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.1.03",
+          "id": "cubism.mapping.v5_0_03.editor_model.field.timeline_effect_bake_singleton"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/K",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.1.03",
+          "id": "cubism.mapping.v5_0_03.editor_model.method.timeline_effect_bake_lip_sync"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/K",
+        "memberName": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.1.03",
+          "id": "cubism.mapping.v5_0_03.editor_model.method.timeline_effect_bake_eye_blink"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.singleton",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/P",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/Utils/P;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_00.editor_model.field.timeline_effect_bake_singleton"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/P",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_00.editor_model.method.timeline_effect_bake_lip_sync"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/P",
+        "memberName": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_2_00.editor_model.method.timeline_effect_bake_eye_blink"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.singleton",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/V",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/view/palette/timeline/Utils/V;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_model.field.timeline_effect_bake_singleton"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/V",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_model.method.timeline_effect_bake_lip_sync"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/V",
+        "memberName": "b",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_model.method.timeline_effect_bake_eye_blink"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.attr.clear-value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr",
+        "memberName": "clearValue",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_05.editor_model.method.attr_clear_value"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.track-motion-exportable.key-param",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+        "memberName": "getKeyParam",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DParameter;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_05.editor_model.method.track_motion_exportable_key_param"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils",
@@ -104936,7 +105356,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2782,
+        2783,
+        2784,
+        2794,
+        2795
       ]
     },
     {
@@ -107161,7 +107586,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2782,
+        2783,
+        2784,
+        2794,
+        2795
       ]
     },
     {
@@ -109387,7 +109817,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2785,
+        2786,
+        2787,
+        2794,
+        2795
       ]
     },
     {
@@ -111614,7 +112049,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2785,
+        2786,
+        2787,
+        2794,
+        2795
       ]
     },
     {
@@ -113937,7 +114377,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2785,
+        2786,
+        2787,
+        2794,
+        2795
       ]
     },
     {
@@ -116265,7 +116710,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2785,
+        2786,
+        2787,
+        2794,
+        2795
       ]
     },
     {
@@ -118593,7 +119043,12 @@
         2776,
         2777,
         2778,
-        2779
+        2779,
+        2785,
+        2786,
+        2787,
+        2794,
+        2795
       ]
     },
     {
@@ -121066,12 +121521,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2788,
+        2789,
+        2790,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -123544,12 +124004,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2788,
+        2789,
+        2790,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -126107,12 +126572,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2791,
+        2792,
+        2793,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -128678,12 +129148,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2791,
+        2792,
+        2793,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -131249,12 +131724,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2791,
+        2792,
+        2793,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -133820,12 +134300,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2791,
+        2792,
+        2793,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     },
     {
@@ -136391,12 +136876,17 @@
         2779,
         2780,
         2781,
-        2782,
-        2783,
-        2784,
-        2785,
-        2786,
-        2787
+        2791,
+        2792,
+        2793,
+        2794,
+        2795,
+        2796,
+        2797,
+        2798,
+        2799,
+        2800,
+        2801
       ]
     }
   ],

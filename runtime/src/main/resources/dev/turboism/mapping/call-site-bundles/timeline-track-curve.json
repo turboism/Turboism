@@ -1193,6 +1193,31 @@
       "alias": "cubism.editor-model.bezier-point.value",
       "kind": "method",
       "optional": true
+    },
+    "timelineEffectBakeSingleton": {
+      "alias": "cubism.editor-model.timeline-effect-bake.singleton",
+      "kind": "staticField",
+      "optional": true
+    },
+    "timelineEffectBakeLipSync": {
+      "alias": "cubism.editor-model.timeline-effect-bake.bake-lip-sync",
+      "kind": "method",
+      "optional": true
+    },
+    "timelineEffectBakeEyeBlink": {
+      "alias": "cubism.editor-model.timeline-effect-bake.bake-eye-blink",
+      "kind": "method",
+      "optional": true
+    },
+    "attrClearValue": {
+      "alias": "cubism.editor-model.attr.clear-value",
+      "kind": "method",
+      "optional": true
+    },
+    "trackMotionExportableKeyParam": {
+      "alias": "cubism.editor-model.track-motion-exportable.key-param",
+      "kind": "method",
+      "optional": true
     }
   }
 }
