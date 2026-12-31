@@ -102,7 +102,7 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 ## Status and limitations
 
 - Nested selections are refused rather than guessed: select top-level objects only.
-- Glue and ArtPath objects cannot be repositioned and are refused.
+- Glue objects cannot be repositioned and are refused; Cubism 5 ArtPath objects support object resolution and custom ID assignment (since 0.1.3), though direct top-level repositioning remains limited to Parts, Deformers, and ArtMeshes.
 - A run is grouped into one native Undo step, so one Cubism Undo reverses both the paste and the placement changes.
 - Each run overwrites the Cubism clipboard with the same selection it duplicates.
 

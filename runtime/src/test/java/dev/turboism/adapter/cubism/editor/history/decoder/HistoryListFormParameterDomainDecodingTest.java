@@ -816,6 +816,37 @@ class HistoryListFormParameterDomainDecodingTest {
         assertEquals(
                 Optional.of("@hv:ENUM_PARAM_TYPE_MORPH_TARGET"),
                 paramTypeChanged.changes().get(0).after());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(paramTypeChanged));
+
+        // Same-leaf compound mutation: paramType + name + defaultValue -> UPDATE_PARAMETER_DEFINITION
+        final ParamSource compoundParam = new ParamSource(
+                "ParamAngleX",
+                "Angle X Blend",
+                "",
+                0.5F,
+                -30.0F,
+                30.0F,
+                false,
+                false,
+                null,
+                2,
+                0.01F,
+                ParamTypeDouble.MORPH_TARGET);
+        final HistoryEntryDetail compoundParamDetail =
+                decodeSimple(registry, paramResolver, normalParam, compoundParam);
+        assertEquals(HistoryAction.DetailLevel.FULL, compoundParamDetail.detailLevel());
+        assertEquals(
+                Set.of("name", "defaultValue", "paramType"),
+                compoundParamDetail.changes().stream()
+                        .map(c -> c.property().orElseThrow())
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_PARAMETER_DEFINITION, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(compoundParamDetail));
 
         final SimpleEntry noChangeEntry = new SimpleEntry("NoOp Param", normalParam, normalParam, normalParam);
         final NativeHistoryDecodeResult noChangeRes = registry.decode(paramResolver, noChangeEntry, "NoOp Param", true);

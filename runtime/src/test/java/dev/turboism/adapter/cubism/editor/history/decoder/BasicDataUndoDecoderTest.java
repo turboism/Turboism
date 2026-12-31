@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
@@ -499,6 +501,31 @@ class BasicDataUndoDecoderTest {
         assertTrue(uvProps.get("uvs").before().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(4,"));
         assertTrue(uvProps.get("uvs").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(4,"));
         assertFalse(uvProps.get("uvs").before().equals(uvProps.get("uvs").after()));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("Mesh1")),
+                NativeHistoryOperations.resolve(rUvs.detail().orElseThrow()));
+
+        // Same-leaf compound mutation: meshTopology + uvs + culling -> REPLACE_DRAWABLE_GEOMETRY
+        final ArtMeshTopologyDouble compoundBefore =
+                new ArtMeshTopologyDouble(mesh, positions, indices, new float[] {0f, 0f, 1f, 0f}, false);
+        final ArtMeshTopologyDouble compoundAfter = new ArtMeshTopologyDouble(
+                mesh,
+                new float[] {0f, 1f, 2f, 3f, 4f, 5f},
+                new int[] {0, 1, 2, 1, 2, 3},
+                new float[] {0f, 0f, 0.5f, 1f, 1f, 1f},
+                true);
+        final var rCompound = decode(
+                resolver,
+                new SimpleEntryDouble(mesh, compoundBefore, compoundAfter),
+                "Edit Mesh Topology UVs and Culling",
+                false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCompound.outcome());
+        final var compoundProps =
+                changesByProperty(rCompound.detail().orElseThrow().changes());
+        assertEquals(Set.of("meshTopology", "uvs", "culling"), compoundProps.keySet());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("Mesh1")),
+                NativeHistoryOperations.resolve(rCompound.detail().orElseThrow()));
 
         // Single-field culling mutation
         final ArtMeshTopologyDouble cullBefore =
@@ -546,6 +573,31 @@ class BasicDataUndoDecoderTest {
                         HistoryVocabulary.encodeBoolean(true),
                         HistoryVocabulary.encodeBoolean(true),
                         HistoryVocabulary.encodeBoolean(true)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("track-11")),
+                NativeHistoryOperations.resolve(rEffect.detail().orElseThrow()));
+
+        // Same-leaf compound mutation: formAnimation + formEditEffect -> UPDATE_ANIMATION_ATTRIBUTE
+        final FormAnimationSetDouble afterAnim =
+                new FormAnimationSetDouble(new java.util.HashMap<>(Map.of("mesh-1", List.of("frame-0", "frame-10"))));
+        final TrackFormAnimationDouble combinedBefore =
+                new TrackFormAnimationDouble(track, sameAnim, new FormEditEffectDouble(true, false, false));
+        final TrackFormAnimationDouble combinedAfter =
+                new TrackFormAnimationDouble(track, afterAnim, new FormEditEffectDouble(true, true, true));
+        final var rCombined = decode(
+                resolver,
+                new SimpleEntryDouble(track, combinedBefore, combinedAfter),
+                "Edit Track Form Animation and Effect",
+                false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCombined.outcome());
+        final var combinedProps =
+                changesByProperty(rCombined.detail().orElseThrow().changes());
+        assertEquals(Set.of("formAnimation", "formEditEffect"), combinedProps.keySet());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, Optional.of("track-11")),
+                NativeHistoryOperations.resolve(rCombined.detail().orElseThrow()));
 
         // Unchanged formEditEffect -> NO_CHANGE
         final var rSame = decode(

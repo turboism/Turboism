@@ -8,12 +8,12 @@ Two tiers, because only one of them describes user-visible harm:
   ordered section set, one mention per declared permission/capability, and a
   changelog entry for the documented version.
 * ``README_zh.md`` / ``README_ja.md`` / ``README_ko.md`` are optional
-  translations. When present they must be readable, titled, non-empty and must
-  match the descriptor version when they declare one. They are deliberately *not*
-  gated on translated heading text, heading order, per-permission tokens or a
-  changelog entry: a translator merging or reordering sections is not user harm,
-  and enforcing it only produced build breaks that were fixed by rewording
-  headings.
+  translations. When present they must be readable, titled, non-empty, match
+  the descriptor version when they declare one, list declared permissions and
+  capabilities, and include a changelog entry for the descriptor version. They
+  are deliberately *not* gated on translated heading wording or section order:
+  a translator merging or reordering sections is not user harm, and enforcing
+  rigid heading order only produced build breaks fixed by rewording headings.
 """
 
 from __future__ import annotations
@@ -530,16 +530,43 @@ def check_stale_cubism_ranges(text: str, latest_reviewed: str | None = None) -> 
     return errors
 
 
+def check_localized_capabilities(text: str, descriptor: dict[str, object]) -> list[str]:
+    """Verify every declared capability token appears in the localized README body."""
+    active = CHANGELOG_SECTION_RE.sub("", strip_effective_body(text))
+    capabilities = descriptor.get("capabilities", [])
+    if not isinstance(capabilities, list):
+        return []
+    missing = [f"`{capability}`" for capability in capabilities if f"`{capability}`" not in active]
+    if missing:
+        return ["capabilities missing from README: " + ", ".join(missing)]
+    return []
+
+
+def check_localized_changelog(text: str, descriptor: dict[str, object]) -> list[str]:
+    """Verify the localized README has a changelog section with an entry for the descriptor version."""
+    current_version = str(descriptor["version"])
+    match = CHANGELOG_SECTION_RE.search(text)
+    if match is None:
+        return [
+            f"changelog section is missing (expected entry for descriptor version {current_version})"
+        ]
+    pattern = rf"^###\s+\[?{re.escape(current_version)}\]?(?![0-9.])"
+    if not re.search(pattern, match.group(0), re.MULTILINE):
+        return [f"changelog does not contain entry for descriptor version {current_version}"]
+    return []
+
+
 def validate_localized_readme(
     module: Path,
     filename: str,
     descriptor: dict[str, object],
     expected_role: tuple[str, str, str] | None = None,
 ) -> list[str]:
-    """Optional translation: readable, titled, non-empty, script-valid, and version-consistent.
+    """Optional translation: readable, titled, non-empty, script-valid, capability/changelog/version-consistent.
 
-    Nothing here depends on translated wording, so a translator may reorder,
-    merge or rename sections without breaking the build.
+    Section order and translated heading wording remain flexible (changelogs are matched
+    with ``CHANGELOG_SECTION_RE``), so a translator may reorder or merge sections without
+    breaking the build.
     """
     readme = module / filename
     if not readme.is_file():
@@ -586,6 +613,8 @@ def validate_localized_readme(
     errors.extend(check_localized_coverage(module, text))
     errors.extend(check_stale_cubism_ranges(text))
     errors.extend(check_permission_inventory(text, descriptor))
+    errors.extend(check_localized_capabilities(text, descriptor))
+    errors.extend(check_localized_changelog(text, descriptor))
     errors.extend(check_readonly_permission_consistency(text, descriptor, localized=True))
     errors.extend(check_banned_polling_claims(text, descriptor, localized=True))
     return errors

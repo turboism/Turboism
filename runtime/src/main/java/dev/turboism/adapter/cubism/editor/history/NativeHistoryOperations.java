@@ -280,8 +280,16 @@ public final class NativeHistoryOperations {
                 current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
             return CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
         }
+        if (matchesPair(
+                current, next, CubismOperation.REPLACE_DRAWABLE_GEOMETRY, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+            return CubismOperation.REPLACE_DRAWABLE_GEOMETRY;
+        }
         if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {
             return CubismOperation.UPDATE_ALIAS_PROPERTIES;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, CubismOperation.UPDATE_ANIMATION_TRACK)) {
+            return CubismOperation.UPDATE_ANIMATION_ATTRIBUTE;
         }
         if (PARAMETER_DEFINITION_FAMILY.contains(current) && PARAMETER_DEFINITION_FAMILY.contains(next)) {
             return CubismOperation.UPDATE_PARAMETER_DEFINITION;

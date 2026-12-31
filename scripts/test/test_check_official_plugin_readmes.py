@@ -1,10 +1,12 @@
-"""README contract: the primary README is fully gated, translations only lightly.
+"""README contract: the primary README is fully gated, translations enforce machine-verifiable parity.
 
 Two regression axes matter here:
 
-* the documented version must equal the descriptor version, and
-* a translated README is no longer rejected for translated wording, merged or
-  reordered sections, or a missing changelog entry.
+* the documented version, declared permissions/capabilities, and current-version
+  changelog entry must stay consistent with the descriptor across primary and
+  localized READMEs, and
+* a translated README is still not rejected for translated wording or merged/reordered
+  sections, and missing translation files remain optional.
 """
 
 import importlib.util
@@ -65,11 +67,17 @@ class ModuleFixture:
 
 TRANSLATED = """# 演示插件
 
-这是一份翻译过的说明，段落顺序与英文版不同，也没有逐条列出权限与能力。
+这是一份翻译过的说明，段落顺序与英文版不同。
 
 ## 功能概述
 
 把演示用语本地化。
+
+## 更新日志
+
+### 0.68.2
+
+- 初始版本。
 
 ## 调整后的章节顺序
 
@@ -85,6 +93,12 @@ version: 0.68.2
 # 演示插件
 
 本地化说明。
+
+## 更新日志
+
+### 0.68.2
+
+- 初始版本。
 """
 
 TRANSLATED_JA_FRONT_MATTER = """---
@@ -96,6 +110,12 @@ version: 0.68.2
 # デモプラグイン
 
 これは日本語にローカライズされた説明です。セクションの順序は英語版と異なります。
+
+## 変更履歴
+
+### 0.68.2
+
+- 初回リリース。
 """
 
 TRANSLATED_KO = """# 데모 플러그인
@@ -105,6 +125,12 @@ TRANSLATED_KO = """# 데모 플러그인
 ## 기능 개요
 
 데모 용어를 한국어로 현지화했습니다.
+
+## 변경 이력
+
+### 0.68.2
+
+- 최초 릴리스.
 
 ## 순서가 바뀐 섹션
 
@@ -234,7 +260,10 @@ class LocalizedReadmeTest(unittest.TestCase):
         ko_with_code = (
             "# 데모 플러그인\n\n"
             "이 문서는 정상적인 한국어 설명이며 코드 블록 예시를 포함합니다.\n\n"
-            "```text\n日本語のサンプル文字列\n```\n"
+            "```text\n日本語のサンプル文字列\n```\n\n"
+            "## 변경 이력\n\n"
+            "### 0.68.2\n\n"
+            "- 최초 릴리스.\n"
         )
         with ModuleFixture(README_ko__md=ko_with_code) as module:
             errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
@@ -270,15 +299,18 @@ class LocalizedReadmeTest(unittest.TestCase):
     def test_cubism_range_inside_compat_block_or_changelog_is_allowed(self):
         latest = CHECK.latest_reviewed_cubism_version()
         ok_ko = (
-            TRANSLATED_KO
-            + "\n## 호환성\n\n"
-            + "<!-- compatibility:begin -->\n"
-            + "지원 버전: 5.0.00–5.3.04.\n"
-            + "<!-- compatibility:end -->\n\n"
-            + f"최신 검토 버전 범위는 `5.0.00`–`{latest}`입니다.\n\n"
-            + "## 변경 이력\n\n"
-            + "### 0.68.1\n\n"
-            + "- 5.0.00–5.3.04 지원을 기록했습니다.\n"
+            "# 데모 플러그인\n\n"
+            "이 문서는 한국어로 번역된 설명입니다.\n\n"
+            "## 호환성\n\n"
+            "<!-- compatibility:begin -->\n"
+            "지원 버전: 5.0.00–5.3.04.\n"
+            "<!-- compatibility:end -->\n\n"
+            f"최신 검토 버전 범위는 `5.0.00`–`{latest}`입니다.\n\n"
+            "## 변경 이력\n\n"
+            "### 0.68.2\n\n"
+            "- 최신 릴리스.\n\n"
+            "### 0.68.1\n\n"
+            "- 5.0.00–5.3.04 지원을 기록했습니다.\n"
         )
         with ModuleFixture(README_ko__md=ok_ko) as module:
             errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
@@ -335,14 +367,54 @@ class LocalizedReadmeTest(unittest.TestCase):
             ]
         )
         with_changelog = (
-            TRANSLATED
-            + "\n## 自定义安全说明\n\n"
-            + "- `turboism.event.subscribe`：订阅事件。\n\n"
-            + "## 更新日志\n\n"
-            + "### 0.68.2\n\n"
-            + "- 移除了不再使用的 `turboism.file.write` 权限。\n"
+            "# 演示插件\n\n"
+            "这是一份翻译过的说明。\n\n"
+            "## 自定义安全说明\n\n"
+            "- `turboism.event.subscribe`：订阅事件。\n\n"
+            "## 更新日志\n\n"
+            "### 0.68.2\n\n"
+            "- 移除了不再使用的 `turboism.file.write` 权限。\n"
         )
         with ModuleFixture(README_zh__md=with_changelog) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
+        self.assertEqual(errors, [])
+
+    def test_translation_rejects_missing_changelog_section(self):
+        no_changelog = "# 演示插件\n\n## 功能概述\n\n本地化说明。\n"
+        with ModuleFixture(README_zh__md=no_changelog) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR)
+        self.assertTrue(any("changelog section is missing" in e for e in errors), errors)
+
+    def test_translation_rejects_stale_changelog_version(self):
+        stale_ko = (
+            "# 데모 플러그인\n\n"
+            "이 문서는 한국어 설명입니다.\n\n"
+            "## 변경 이력\n\n"
+            "### 0.68.1\n\n"
+            "- 이전 버전 변경 사항.\n"
+        )
+        with ModuleFixture(README_ko__md=stale_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertTrue(
+            any(
+                "changelog does not contain entry for descriptor version 0.68.2" in e
+                for e in errors
+            ),
+            errors,
+        )
+
+    def test_translation_rejects_missing_declared_capability(self):
+        desc = descriptor(capabilities=["cubism.mesh.read", "ui.dialog.contribute"])
+        partial_zh = TRANSLATED + "\n## 功能能力\n\n" + "- `cubism.mesh.read`：读取网格。\n"
+        with ModuleFixture(README_zh__md=partial_zh) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
+        self.assertTrue(
+            any("capabilities missing from README: `ui.dialog.contribute`" in e for e in errors),
+            errors,
+        )
+
+        complete_zh = partial_zh + "- `ui.dialog.contribute`：显示确认对话框。\n"
+        with ModuleFixture(README_zh__md=complete_zh) as module:
             errors = CHECK.validate_localized_readme(module, "README_zh.md", desc)
         self.assertEqual(errors, [])
 
@@ -423,7 +495,10 @@ class LocalizedReadmeTest(unittest.TestCase):
                     "## 自定义部署章节\n\n"
                     "本插件当前未随标准 Turboism 发布包分发，也尚未上架官方插件市场。\n\n"
                     "## 当前说明\n\n"
-                    "- **状态：** 开发中。\n"
+                    "- **状态：** 开发中。\n\n"
+                    "## 更新日志\n\n"
+                    "### 0.68.2\n\n"
+                    "- 初始版本。\n"
                 ),
             ),
             (
@@ -434,7 +509,10 @@ class LocalizedReadmeTest(unittest.TestCase):
                     "## カスタム導入手順\n\n"
                     "標準の Turboism リリースパッケージには同梱されていません。公式プラグインマーケットでも配布されていません。\n\n"
                     "## 補足\n\n"
-                    "- **ステータス:** 開発中。\n"
+                    "- **ステータス:** 開発中。\n\n"
+                    "## 変更履歴\n\n"
+                    "### 0.68.2\n\n"
+                    "- 初回リリース。\n"
                 ),
             ),
             (
@@ -445,7 +523,10 @@ class LocalizedReadmeTest(unittest.TestCase):
                     "## 사용자 지정 설치\n\n"
                     "현재 표준 Turboism 릴리스 패키지에 포함되어 있지 않습니다. 공식 플러그인 마켓에서도 배포되지 않습니다.\n\n"
                     "## 상태 안내\n\n"
-                    "- **상태:** 개발 중.\n"
+                    "- **상태:** 개발 중.\n\n"
+                    "## 변경 이력\n\n"
+                    "### 0.68.2\n\n"
+                    "- 최초 릴리스.\n"
                 ),
             ),
         )
