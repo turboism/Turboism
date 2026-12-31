@@ -932,6 +932,16 @@ class NativeHistoryDecoderRegistryTest {
                         "newKeyValue",
                         "()Ljava/lang/Float;"),
                 method(
+                        "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+                        UnifiedChangeMorphTargetParam.class,
+                        "oldParameterGuid",
+                        "()L" + internal(UnifiedHostGuid.class) + ";"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+                        UnifiedChangeMorphTargetParam.class,
+                        "newParameterGuid",
+                        "()L" + internal(UnifiedHostGuid.class) + ";"),
+                method(
                         "cubism.editor-history.semantic.morph-target-param.morph-target",
                         UnifiedChangeMorphTargetParam.class,
                         "morphTarget",
@@ -1099,7 +1109,7 @@ class NativeHistoryDecoderRegistryTest {
         // 4. ChangeMorphTargetParameterUndoRedo -> MorphTargetUndoDecoder (old/new floats, FULL, target ID preserved)
         final var morphParamDetail = registry.decode(
                         unified,
-                        new UnifiedChangeMorphTargetParam(new UnifiedMorphTarget(mesh), 0.1f, 0.9f),
+                        new UnifiedChangeMorphTargetParam(new UnifiedMorphTarget(mesh), null, null, 0.1f, 0.9f),
                         "Morph param")
                 .detail()
                 .orElseThrow();
@@ -1111,6 +1121,30 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals(
                 CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
                 NativeHistoryOperations.resolve(morphParamDetail).operation());
+
+        final var morphParamRebindDetail = registry.decode(
+                        unified,
+                        new UnifiedChangeMorphTargetParam(
+                                new UnifiedMorphTarget(mesh),
+                                new UnifiedHostGuid("param-a"),
+                                new UnifiedHostGuid("param-b"),
+                                1.0f,
+                                1.0f),
+                        "Morph param rebind")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, morphParamRebindDetail.detailLevel());
+        assertEquals(1, morphParamRebindDetail.changes().size());
+        assertEquals(
+                Optional.of("parameterGuid"),
+                morphParamRebindDetail.changes().get(0).property());
+        assertEquals(
+                Optional.of("param-a"), morphParamRebindDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of("param-b"), morphParamRebindDetail.changes().get(0).after());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(morphParamRebindDetail).operation());
 
         // 5 & 6. FormAnimationUndo & FormAnimationUndoAllFrames -> FormAnimationUndoDecoder
         final var formDetail = registry.decode(
@@ -1434,7 +1468,12 @@ class NativeHistoryDecoderRegistryTest {
 
     public record UnifiedAddMorphTarget(Object obj, boolean isAdd) {}
 
-    public record UnifiedChangeMorphTargetParam(Object morphTarget, Float oldKeyValue, Float newKeyValue) {}
+    public record UnifiedChangeMorphTargetParam(
+            Object morphTarget,
+            UnifiedHostGuid oldParameterGuid,
+            UnifiedHostGuid newParameterGuid,
+            Float oldKeyValue,
+            Float newKeyValue) {}
 
     public record UnifiedFormAnimation(
             int framePos,

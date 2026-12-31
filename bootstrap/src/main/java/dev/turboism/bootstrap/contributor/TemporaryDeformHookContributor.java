@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstal
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostProfile;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
+import dev.turboism.bootstrap.WeaveDeferral;
 import dev.turboism.bootstrap.installer.VerifiedTemporaryDeformHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
@@ -20,6 +21,11 @@ public final class TemporaryDeformHookContributor implements HookContributor {
     @Override
     public Phase phase() {
         return Phase.RUNTIME_STARTED;
+    }
+
+    @Override
+    public boolean defersWeave() {
+        return true;
     }
 
     @Override
@@ -69,7 +75,7 @@ public final class TemporaryDeformHookContributor implements HookContributor {
         try {
             coordinator.connect(resolver, generation);
             installer.install();
-            coordinator.lifecycleReady(generation, true);
+            WeaveDeferral.afterWeave(() -> coordinator.lifecycleReady(generation, true));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: disconnects coordinator and closes installer before rethrowing
             Throwable toThrow = failure;

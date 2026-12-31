@@ -375,7 +375,7 @@ public final class EditorDeformerAndGlueReadViews {
         public void setParent(final Part parent, final int index) {
             final DeformerRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(modelSource, parentSource);
+            core.requireCurrentPartSource(identity, modelSource, model, parentSource);
             final ModelObjectKind kind =
                     value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             EditorModelObjectLifecycleSupport.runReparent(
@@ -492,24 +492,19 @@ public final class EditorDeformerAndGlueReadViews {
             final ModelObjectKind kind =
                     value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             return EditorModelObjectLifecycleSupport.runDeleteAndReflect(
-                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), () -> {
-                        final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters =
-                                getParameterBindings().stream()
-                                        .map(ParameterBinding::parameterId)
-                                        .distinct()
-                                        .toList();
-                        return NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
-                                resolver,
-                                currentGuard,
-                                authoringCoordinator,
-                                authoringBinding,
-                                identity,
-                                modelSource,
-                                model,
-                                value.id(),
-                                value.source(),
-                                boundParameters);
-                    });
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    () -> NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                            resolver,
+                            currentGuard,
+                            authoringCoordinator,
+                            authoringBinding,
+                            identity,
+                            modelSource,
+                            model,
+                            value.id(),
+                            value.source()));
         }
 
         @Override
@@ -1277,7 +1272,7 @@ public final class EditorDeformerAndGlueReadViews {
         public WarpDeformer createWarp(
                 final String name, final Part parent, final int index, final int rows, final int columns) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(source, parentSource);
+            core.requireCurrentPartSource(identity, source, model, parentSource);
             return EditorModelObjectLifecycleSupport.runCreate(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.WARP_DEFORMER,
@@ -1322,7 +1317,7 @@ public final class EditorDeformerAndGlueReadViews {
                     EditorModelObjectLifecycleSupport.nonBlankName(name),
                     () -> EditorHostThread.dispatch("Create initialized Warp", () -> {
                         final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-                        core.requireCurrentPartSource(source, parentSource);
+                        core.requireCurrentPartSource(identity, source, model, parentSource);
                         final Object targetSource = target.map(id -> core.deformerRefs(identity, source, model).stream()
                                         .filter(ref -> ref.id().equals(id.value()))
                                         .findFirst()
@@ -1346,7 +1341,7 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public RotationDeformer createRotation(final String name, final Part parent, final int index) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(source, parentSource);
+            core.requireCurrentPartSource(identity, source, model, parentSource);
             return EditorModelObjectLifecycleSupport.runCreate(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ROTATION_DEFORMER,

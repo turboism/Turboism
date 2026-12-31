@@ -564,6 +564,7 @@ final class HookInstallPipeline {
         final Set<Class<?>> batchTargets = new LinkedHashSet<>();
         final long prepareWallStartedAt = System.nanoTime();
         try {
+            final Set<BoundHook> preparedConcurrently = Collections.newSetFromMap(new IdentityHashMap<>());
             if (parallelPrepare.size() > 1) {
                 final PrepareOutcome outcome =
                         prepareConcurrently(parallelPrepare, prepareFailures, phaseCost, phaseExecutor);
@@ -583,12 +584,30 @@ final class HookInstallPipeline {
                     }
                     return installed;
                 }
+                preparedConcurrently.addAll(parallelPrepare);
             }
             HookInstallCostProbe.begin();
-            try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
-                for (BoundHook pending : deferredOrder) {
-                    if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
-                        preparedHooks.add(pending);
+            try {
+                // Complete read-only target preparation (and LoadedClassSnapshot sampling) for all
+                // remaining hooks before any eager bridge construction can load host classes.
+                for (final BoundHook pending : deferredOrder) {
+                    if (preparedConcurrently.contains(pending)) {
+                        continue;
+                    }
+                    try {
+                        for (final DeferredWeave weave : pending.deferred()) {
+                            weave.prepareReadOnly();
+                        }
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        prepareFailures.put(pending, failure);
+                    }
+                }
+                try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
+                    for (BoundHook pending : deferredOrder) {
+                        if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
+                            preparedHooks.add(pending);
+                        }
                     }
                 }
             } finally {

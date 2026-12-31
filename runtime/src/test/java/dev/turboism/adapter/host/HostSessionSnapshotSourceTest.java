@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.WorkspaceSnapshot;
 import dev.turboism.sdk.hostread.ProjectWorkspaceSnapshot;
 import java.util.List;
@@ -130,6 +131,50 @@ class HostSessionSnapshotSourceTest {
         final SdkDocumentObservation docObs3 = source.observeSdkDocument();
         final long v6 = source.versionOfSdkDocument(docObs3);
         assertEquals(v5, v6, "document-only read must not regress token issued by versionOfSdkRuntime()");
+    }
+
+    @Test
+    void observeSdkSelectionReadsLiveSelectionWithoutTouchingProjectWorkspace() {
+        final DocumentSnapshot doc = modelDocument("doc-1", "model-1");
+        final ProjectSnapshot proj =
+                new ProjectSnapshot("proj-1", "Project 1", Optional.empty(), List.of(doc), List.of());
+        final MutableWorkspace workspace = new MutableWorkspace(Optional.of(proj), Optional.of(doc));
+        final HostSelection first = new HostSelection(
+                List.of("WarpA", "MeshA"), Optional.of("ParamAngleX"), Optional.of("MeshA"), Optional.of("WarpA"));
+        final HostSelection second =
+                new HostSelection(List.of("MeshB"), Optional.empty(), Optional.of("MeshB"), Optional.empty());
+        final HostSelection[] current = {first};
+        final HostSnapshotSource source = HostSessionSnapshotSource.forSession(workspace, () -> current[0]);
+
+        final SelectionSnapshot snapshot1 = source.observeSdkSelection();
+        assertEquals(List.of("WarpA", "MeshA"), snapshot1.selectedObjectIds());
+        assertEquals(Optional.of("ParamAngleX"), snapshot1.activeParameterId());
+        assertEquals(Optional.of("MeshA"), snapshot1.activeArtMeshId());
+        assertEquals(Optional.of("WarpA"), snapshot1.activeDeformerId());
+
+        current[0] = second;
+        final SelectionSnapshot snapshot2 = source.observeSdkSelection();
+        assertEquals(List.of("MeshB"), snapshot2.selectedObjectIds());
+        assertEquals(Optional.empty(), snapshot2.activeParameterId());
+        assertEquals(Optional.of("MeshB"), snapshot2.activeArtMeshId());
+        assertEquals(Optional.empty(), snapshot2.activeDeformerId());
+
+        assertEquals(0, workspace.activeProjectAndDocumentCalls.get());
+        assertEquals(0, workspace.activeProjectCalls.get());
+        assertEquals(0, workspace.activeDocumentCalls.get());
+    }
+
+    @Test
+    void observeSdkSelectionPropagatesLiveReaderFailureWithoutTouchingProjectWorkspace() {
+        final MutableWorkspace workspace = new MutableWorkspace(Optional.empty(), Optional.empty());
+        final HostSnapshotSource source = HostSessionSnapshotSource.forSession(workspace, () -> {
+            throw new IllegalStateException("live selection read failed");
+        });
+
+        assertThrows(IllegalStateException.class, source::observeSdkSelection);
+        assertEquals(0, workspace.activeProjectAndDocumentCalls.get());
+        assertEquals(0, workspace.activeProjectCalls.get());
+        assertEquals(0, workspace.activeDocumentCalls.get());
     }
 
     private static DocumentSnapshot modelDocument(final String documentId, final String modelId) {

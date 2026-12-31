@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.physics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1891,6 +1892,265 @@ class NativePhysicsSimulatorBridgeTest {
         NativePhysicsSimulatorBridge.HostContext context() {
             return new NativePhysicsSimulatorBridge.HostContext(
                     loader, null, null, null, null, modelSource, settingsSet, parameterSet);
+        }
+    }
+
+    @Test
+    void invokeCachesPrimitiveSetterHandlesForSetOpaqueSetSpacingAndSetFontSize() throws Exception {
+        final PrimitiveSetterWidget widget = new PrimitiveSetterWidget();
+        final var opaque1 =
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(widget.getClass(), "setOpaque", Boolean.FALSE);
+        final var spacing1 =
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(widget.getClass(), "setSpacing", Integer.valueOf(3));
+        final var fontSize1 =
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(widget.getClass(), "setFontSize", Integer.valueOf(12));
+
+        assertNotNull(opaque1);
+        assertNotNull(spacing1);
+        assertNotNull(fontSize1);
+        assertEquals(boolean.class, opaque1.getParameterTypes()[0]);
+        assertEquals(int.class, spacing1.getParameterTypes()[0]);
+        assertEquals(int.class, fontSize1.getParameterTypes()[0]);
+
+        // Repeated resolutions hit the per-class cache and return the exact same Method instance.
+        assertSame(
+                opaque1,
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(widget.getClass(), "setOpaque", Boolean.TRUE));
+        assertSame(
+                spacing1,
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(widget.getClass(), "setSpacing", Integer.valueOf(8)));
+        assertSame(
+                fontSize1,
+                NativePhysicsSimulatorBridge.resolveInvokeMethod(
+                        widget.getClass(), "setFontSize", Integer.valueOf(14)));
+
+        NativePhysicsSimulatorBridge.invoke(widget, "setOpaque", Boolean.TRUE);
+        NativePhysicsSimulatorBridge.invoke(widget, "setSpacing", Integer.valueOf(5));
+        NativePhysicsSimulatorBridge.invoke(widget, "setFontSize", Integer.valueOf(13));
+
+        assertTrue(widget.opaque);
+        assertEquals(5, widget.spacing);
+        assertEquals(13, widget.fontSize);
+    }
+
+    @Test
+    void rowSourceDuplicateAndFindSimulatorOwnerCacheReflectionMetadataPerClass() throws Exception {
+        final ClassLoader loader = new CachedRowClassLoader();
+        final Class<?> modelClass =
+                loader.loadClass(NativePhysicsParameterSurfaceSupport.PARAM_ROW_PACKAGE_PREFIX + "FakeRowModel");
+        final Class<?> paneClass =
+                loader.loadClass(NativePhysicsParameterSurfaceSupport.PARAM_ROW_PACKAGE_PREFIX + "FakeRowPane");
+        final Object rowModel = modelClass.getDeclaredConstructor().newInstance();
+        final Object originalPane = paneClass.getDeclaredConstructor(modelClass).newInstance(rowModel);
+
+        final NativePhysicsParameterSurfaceSupport.RowSource rowSource =
+                new NativePhysicsParameterSurfaceSupport.RowSource(new Object(), originalPane);
+        final Object dup1 = rowSource.duplicate();
+        final Object dup2 = rowSource.duplicate();
+        assertNotNull(dup1);
+        assertNotNull(dup2);
+        final NativePhysicsParameterSurfaceSupport.RowDuplicateBinding binding1 =
+                NativePhysicsParameterSurfaceSupport.rowDuplicateBinding(paneClass);
+        final NativePhysicsParameterSurfaceSupport.RowDuplicateBinding binding2 =
+                NativePhysicsParameterSurfaceSupport.rowDuplicateBinding(paneClass);
+        assertNotNull(binding1);
+        assertSame(binding1, binding2, "RowSource.duplicate() must reuse cached constructor/field binding");
+        assertSame(binding1.constructor(), binding2.constructor());
+        assertSame(binding1.modelField(), binding2.modelField());
+
+        final Class<?> ownerClass =
+                loader.loadClass(NativePhysicsParameterSurfaceSupport.SIMULATOR_ATTRIBUTE_OWNER_CLASS);
+        final Class<?> panelClass = loader.loadClass("dev.turboism.test.FakePanelWithOwner");
+        final Object owner = ownerClass.getDeclaredConstructor().newInstance();
+        final Object panel1 = panelClass.getDeclaredConstructor(Object.class).newInstance(owner);
+        final Object panel2 = panelClass.getDeclaredConstructor(Object.class).newInstance(owner);
+
+        assertSame(owner, NativePhysicsParameterSurfaceSupport.findSimulatorOwner(panel1));
+        final Field matchedField = NativePhysicsParameterSurfaceSupport.simulatorOwnerFieldCache(panelClass)
+                .matchedField();
+        assertNotNull(matchedField, "findSimulatorOwner must cache the matched owner field on first hit");
+        assertSame(owner, NativePhysicsParameterSurfaceSupport.findSimulatorOwner(panel2));
+        assertSame(
+                matchedField,
+                NativePhysicsParameterSurfaceSupport.simulatorOwnerFieldCache(panelClass)
+                        .matchedField());
+    }
+
+    @Test
+    void defaultSliceFrameBudgetSplitsStepHoldAcrossMultipleEdtSlicesAndRestoresPoseOnCancel() throws Exception {
+        assertTrue(
+                NativePhysicsTransientAuditor.DEFAULT_SLICE_FRAME_BUDGET >= 30
+                        && NativePhysicsTransientAuditor.DEFAULT_SLICE_FRAME_BUDGET <= 60,
+                "DEFAULT_SLICE_FRAME_BUDGET should stay within 30..60 frames (got "
+                        + NativePhysicsTransientAuditor.DEFAULT_SLICE_FRAME_BUDGET
+                        + ")");
+
+        final PhysicsSimulatorService.TransientSimulationRequest request =
+                PhysicsSimulatorService.TransientSimulationRequest.stepHold(List.of("Group_0"), 1);
+
+        final StubHostModel syncModel = StubHostModel.create(1, 1, 3, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.82F;
+        final PhysicsSimulatorService.TransientSimulationResult expected =
+                NativePhysicsTransientAuditor.runSync(syncModel.context(), request, null);
+
+        final StubHostModel asyncModel = StubHostModel.create(1, 1, 3, 60);
+        StubEvaluatorBase.reset();
+        StubEvaluatorBase.outputMultiplier = 0.6F;
+        StubEvaluatorBase.decayFactor = 0.82F;
+        final Deque<Runnable> queue = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> future =
+                NativePhysicsTransientAuditor.runAsync(
+                        asyncModel::context,
+                        request,
+                        queue::addLast,
+                        () -> false,
+                        NativePhysicsTransientAuditor.DEFAULT_SLICE_FRAME_BUDGET);
+
+        int slices = 0;
+        while (!queue.isEmpty()) {
+            queue.removeFirst().run();
+            slices++;
+        }
+        assertTrue(slices >= 4, "step_hold with tuned default budget must span multiple slices (got " + slices + ")");
+        assertEquals(expected, future.get(5, TimeUnit.SECONDS));
+
+        // Verify mid-flight cancellation with tuned default budget aborts early and restores original model pose.
+        final StubHostModel cancelModel = StubHostModel.create(1, 1, 3, 60);
+        StubEvaluatorBase.reset();
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final Deque<Runnable> cancelQueue = new ArrayDeque<>();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> cancelFuture =
+                NativePhysicsTransientAuditor.runAsync(
+                        cancelModel::context,
+                        request,
+                        cancelQueue::addLast,
+                        cancelled::get,
+                        NativePhysicsTransientAuditor.DEFAULT_SLICE_FRAME_BUDGET);
+
+        // Run first slice, then cancel before second slice.
+        assertFalse(cancelQueue.isEmpty());
+        cancelQueue.removeFirst().run();
+        assertFalse(cancelFuture.isDone(), "simulation should still be in progress after first tuned slice");
+        cancelled.set(true);
+        while (!cancelQueue.isEmpty()) {
+            cancelQueue.removeFirst().run();
+        }
+        assertTrue(cancelFuture.isCompletedExceptionally(), "cancelled audit must fail exceptionally");
+        assertThrows(CancellationException.class, () -> cancelFuture.get(5, TimeUnit.SECONDS));
+        for (int i = 0; i < cancelModel.parameters.size(); i++) {
+            assertEquals(
+                    cancelModel.initialParameterValues[i],
+                    cancelModel.parameters.get(i).value,
+                    TOLERANCE,
+                    "original pose must be restored after mid-flight cancellation");
+        }
+    }
+
+    public static final class PrimitiveSetterWidget {
+        boolean opaque;
+        int spacing;
+        int fontSize;
+
+        public void setOpaque(final boolean opaque) {
+            this.opaque = opaque;
+        }
+
+        public void setSpacing(final int spacing) {
+            this.spacing = spacing;
+        }
+
+        public void setFontSize(final int fontSize) {
+            this.fontSize = fontSize;
+        }
+    }
+
+    private static final class CachedRowClassLoader extends ClassLoader {
+        private final Map<String, byte[]> classes = new HashMap<>();
+
+        private CachedRowClassLoader() {
+            super(NativePhysicsSimulatorBridgeTest.class.getClassLoader());
+            final String modelName = NativePhysicsParameterSurfaceSupport.PARAM_ROW_PACKAGE_PREFIX + "FakeRowModel";
+            final String paneName = NativePhysicsParameterSurfaceSupport.PARAM_ROW_PACKAGE_PREFIX + "FakeRowPane";
+            final String ownerName = NativePhysicsParameterSurfaceSupport.SIMULATOR_ATTRIBUTE_OWNER_CLASS;
+            final String panelName = "dev.turboism.test.FakePanelWithOwner";
+
+            classes.put(modelName, emptyPublicClass(modelName));
+            classes.put(paneName, buildFakeRowPane(paneName, modelName));
+            classes.put(ownerName, emptyPublicClass(ownerName));
+            classes.put(panelName, buildFakePanelWithOwner(panelName));
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            final byte[] bytes = classes.get(name);
+            if (bytes != null) {
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+            return super.findClass(name);
+        }
+
+        private static byte[] emptyPublicClass(final String name) {
+            final String internal = name.replace('.', '/');
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildFakeRowPane(final String paneName, final String modelName) {
+            final String internal = paneName.replace('.', '/');
+            final String modelDesc = "L" + modelName.replace('.', '/') + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "model", modelDesc, null, null)
+                    .visitEnd();
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + modelDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "model", modelDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            final MethodVisitor setOpaque = cw.visitMethod(Opcodes.ACC_PUBLIC, "setOpaque", "(Z)V", null, null);
+            setOpaque.visitCode();
+            setOpaque.visitInsn(Opcodes.RETURN);
+            setOpaque.visitMaxs(0, 0);
+            setOpaque.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildFakePanelWithOwner(final String panelName) {
+            final String internal = panelName.replace('.', '/');
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "owner", "Ljava/lang/Object;", null, null)
+                    .visitEnd();
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/Object;)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "owner", "Ljava/lang/Object;");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
         }
     }
 }

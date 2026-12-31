@@ -2256,6 +2256,726 @@
           "id": "cubism.mapping.deformer_lifecycle.method.original_shape_extension_get_original_shape"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.form-animation-guard.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/t",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.form_animation_guard"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.form-animation-guard.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/t",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/animation/formAnimation/t;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.field.form_animation_guard_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.form-animation-guard.can-delete",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/t",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.form_animation_guard_can_delete"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.deformer-source.deformer-children",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberName": "getDeformerChildren",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.deformer_source_deformer_children"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.parameter-controllable-source.keyform-grid-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getKeyformGridSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.parameter_controllable_source_keyform_grid_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.parameter-controllable-handler.create-undo-keyform-grid-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler",
+        "memberName": "createUndo_forKeyformGridSourceEdit",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.parameter_controllable_handler_create_undo_keyform_grid_edit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-binding-source.keys",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
+        "memberName": "getKeys",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.keyform_binding_source_keys"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-grid-source.add-key",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
+        "memberName": "addKey",
+        "descriptor": "(FLcom/live2d/type/CParameterGuid;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.deformer_lifecycle.method.keyform_grid_source_add_key"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-utils.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.keyform_utils"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-utils.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/KeyformUtils;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.field.keyform_utils_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-utils.add-keys",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.keyform_utils_add_keys"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-utils.key-param.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils$a",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.keyform_utils_key_param"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.keyform-utils.key-param.init",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/KeyformUtils$a",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/type/CParameterGuid;Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.constructor.keyform_utils_key_param_init"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.parameter-controllable-source.morph-target-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getKeyformMorphTargetSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.parameter_controllable_source_morph_target_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.morph-target-utils.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.class.morph_target_utils"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.morph-target-utils.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetUtils;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.field.morph_target_utils_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.morph-target-utils.add-morph-target",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;FLcom/live2d/type/CParameterGuid;Lcom/live2d/undo/GroupUndo;)Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.morph_target_utils_add_morph_target"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.morph-constraint-set.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.class.morph_constraint_set"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.morph-constraint-set.clear",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+        "memberName": "clear",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.morph_constraint_set_clear"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.copyable-helper.reinit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/core/ICopyable$b",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;ILjava/lang/Object;)V",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.copyable_helper_reinit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.constraint-migration-helper.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/s",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.class.constraint_migration_helper"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.constraint-migration-helper.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/s",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/util/s;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.field.constraint_migration_helper_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.constraint-migration-helper.collect-descendants",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/s",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)Ljava/util/Map;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.constraint_migration_helper_collect_descendants"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.constraint-migration-helper.migrate",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/s",
+        "memberName": "a",
+        "descriptor": "(Ljava/util/Map;Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.deformer_lifecycle.method.constraint_migration_helper_migrate"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -2279,7 +2999,15 @@
         43,
         44,
         45,
-        46
+        46,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78
       ]
     },
     {
@@ -2308,7 +3036,15 @@
         44,
         45,
         46,
-        47
+        47,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78
       ]
     },
     {
@@ -2337,7 +3073,15 @@
         44,
         45,
         46,
-        47
+        47,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78
       ]
     },
     {
@@ -2395,11 +3139,23 @@
         67,
         68,
         69,
-        70
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        79,
+        80,
+        81,
+        82,
+        83
       ]
     },
     {
-      "versions": "5.3.00-",
+      "versions": "5.3.00-5.3.03",
       "value": [
         0,
         1,
@@ -2456,7 +3212,103 @@
         67,
         68,
         69,
-        70
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        79,
+        80,
+        81,
+        82,
+        83
+      ]
+    },
+    {
+      "versions": "5.3.04-",
+      "value": [
+        0,
+        1,
+        35,
+        3,
+        4,
+        5,
+        6,
+        7,
+        36,
+        9,
+        10,
+        37,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94
       ]
     }
   ],

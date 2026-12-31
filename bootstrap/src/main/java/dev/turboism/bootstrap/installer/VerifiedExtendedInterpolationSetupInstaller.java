@@ -50,7 +50,7 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
     public static final int EXPECTED_OWNERS = 1;
 
     private final InstallContext context;
-    private ExtendedInterpolationSetupBridge bridge;
+    private volatile ExtendedInterpolationSetupBridge bridge;
     private final VerifiedHookHandle<String> handle = new VerifiedHookHandle<>(
             () -> new IllegalStateException(VerifiedInstall.refusedMessage("incremental setup")));
 
@@ -127,7 +127,8 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
      * @return the result
      */
     public Map<String, Long> snapshot() {
-        return bridge.snapshot();
+        final ExtendedInterpolationSetupBridge activeBridge = bridge;
+        return activeBridge == null ? Map.of() : activeBridge.snapshot();
     }
 
     private ExtendedInterpolationSetupTransformer transformer() {

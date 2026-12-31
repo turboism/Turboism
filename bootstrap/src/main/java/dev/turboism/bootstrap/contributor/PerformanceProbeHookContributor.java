@@ -2,6 +2,7 @@ package dev.turboism.bootstrap.contributor;
 
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
+import dev.turboism.bootstrap.WeaveDeferral;
 import dev.turboism.bootstrap.installer.VerifiedPerformanceProbeInstaller;
 
 /** Declarative contributor for the validation performance probe. */
@@ -15,6 +16,11 @@ public final class PerformanceProbeHookContributor implements HookContributor {
     @Override
     public Phase phase() {
         return Phase.RUNTIME_STARTED;
+    }
+
+    @Override
+    public boolean defersWeave() {
+        return true;
     }
 
     @Override
@@ -43,12 +49,12 @@ public final class PerformanceProbeHookContributor implements HookContributor {
                 options.performanceProbeOutput(),
                 options.performanceProbeRunId(),
                 options.performanceProbeRollbackOutput());
-        environment
+        WeaveDeferral.afterWeave(() -> environment
                 .runtime()
                 .ifPresent(runtime -> runtime.info(
                         "bootstrap",
                         "Turboism validation performance probe installed; capture="
-                                + options.performanceProbeCapture()));
+                                + options.performanceProbeCapture())));
         return installer;
     }
 }

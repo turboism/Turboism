@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -68,7 +69,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private final WeaveSpec<T> spec;
     private final InstallContext context;
     private final T contract;
-    private final BridgeLayer bridge;
+    private final WeaveDeferral.LazyBridgeHandle<T> bridgeHandle;
     private final List<WeaveTarget> registered = new ArrayList<>();
     private final Map<ClassFileTransformer, ClassFileTransformer> registeredTransformers = new IdentityHashMap<>();
     private final Set<String> pendingLazyOwners = ConcurrentHashMap.newKeySet();
@@ -84,11 +85,20 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private volatile boolean closed;
     private boolean restored;
 
-    private VerifiedInstall(final WeaveSpec<T> spec, final InstallContext context, final T contract) throws Exception {
+    private VerifiedInstall(final WeaveSpec<T> spec, final InstallContext context, final T contract) {
         this.spec = spec;
         this.context = context;
         this.contract = contract;
-        this.bridge = spec.bridge().create(contract, context);
+        this.bridgeHandle = new WeaveDeferral.LazyBridgeHandle<>(
+                spec.feature(),
+                spec.bridge(),
+                contract,
+                context,
+                failure -> failLazyWeave(
+                        "<lazy-bridge>",
+                        "lazy bridge materialization failed: "
+                                + failure.getClass().getSimpleName(),
+                        failure));
     }
 
     /**
@@ -290,6 +300,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         eagerRetransformFinished = false;
         lazyFailed = false;
         effectsConfirmed = false;
+        bridgeHandle.reset();
         closed = false;
         restored = false;
     }
@@ -378,15 +389,16 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         context.invalidateLoadedClassesUnlessContains(observedClasses);
         HookInstallCostProbe.recordStep("invalidateMs", System.nanoTime() - invalidateStartedAt);
         HostSlotRegistry.ensureCellResolverPublished();
-        bridge.install();
         final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
         final Map<ClassFileTransformer, Map<String, WeaveTarget>> lazyTargetsByTransformer = new IdentityHashMap<>();
         final Map<ClassFileTransformer, Integer> targetCountByTransformer = new IdentityHashMap<>();
         final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<Class<?>> distinctTargets = new LinkedHashSet<>();
         for (final WeaveTarget target : registered) {
             final ClassFileTransformer original = target.transformer();
             targetCountByTransformer.merge(original, 1, Integer::sum);
             if (target.type() != null) {
+                distinctTargets.add(target.type());
                 targetNamesByTransformer
                         .computeIfAbsent(original, ignored -> new LinkedHashSet<>())
                         .add(WeaveTarget.internalName(target.type()));
@@ -413,6 +425,12 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 wildcardTransformers.add(original);
             }
         }
+        final boolean pureLazyWeave = distinctTargets.isEmpty() && !pendingLazyOwners.isEmpty();
+        if (pureLazyWeave) {
+            bridgeHandle.enableLazyMode();
+        } else {
+            bridgeHandle.materializeAndInstallEagerly();
+        }
         for (final WeaveTarget target : registered) {
             final ClassFileTransformer original = target.transformer();
             if (!registeredTransformers.containsKey(original)) {
@@ -429,15 +447,12 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                 HookInstrumentation.addTargetedTransformer(instrumentation, toRegister, true, targetNames);
             }
         }
-        // A target may declare no class of its own: a guard transformer observes the classes it is
-        // asked about, so it is registered without joining the retransformation set.
-        final Set<Class<?>> distinctTargets = new LinkedHashSet<>();
-        for (final WeaveTarget target : registered) {
-            if (target.type() != null) {
-                distinctTargets.add(target.type());
-            }
-        }
         return new ArrayList<>(distinctTargets);
+    }
+
+    /** Package-private test hook reporting whether the bridge has been materialized. */
+    boolean isBridgeMaterialized() {
+        return bridgeHandle.isMaterialized();
     }
 
     private PreparedTargets prepareTargets(final Instrumentation instrumentation) throws Exception {
@@ -543,6 +558,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
     private void failLazyWeave(final String className, final String detail, final Throwable cause) {
         lazyFailed = true;
         pendingLazyOwners.clear();
+        bridgeHandle.clearLazySlotInitializers();
         RuntimeDiagnostics.error(
                 "bootstrap", spec.feature() + " lazy load-time weave failed for " + className + ": " + detail, cause);
         try {
@@ -624,8 +640,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                             module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
                 }
                 final int beforeMatches = lazyTarget.matches().getAsInt();
+                final boolean captureLazySlots = bridgeHandle.shouldCaptureLazySlots();
+                final Set<String> emittedSlotKeys = captureLazySlots ? new LinkedHashSet<>() : Set.of();
                 final byte[] transformed;
-                try {
+                try (AutoCloseable ignoredCapture =
+                        captureLazySlots ? SlotBridgeEmitter.captureSlotKeys(emittedSlotKeys) : null) {
                     transformed = invokeDelegate(
                             module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
                 } catch (Throwable failure) {
@@ -697,6 +716,9 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                         return null;
                     }
                 }
+                if (captureLazySlots && !emittedSlotKeys.isEmpty()) {
+                    bridgeHandle.registerLazySlots(emittedSlotKeys);
+                }
                 return transformed;
             }
         }
@@ -728,13 +750,14 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         if (closed) {
             return null;
         }
+        bridgeHandle.beginClose();
         final Throwable removed = attempt(this::removeEveryTransformer);
         final Throwable withdrawn = attempt(() -> spec.effects().withdrawn(this));
         if (BatchRetransform.isRestoreBatchActive() && removed == null && withdrawn == null) {
             final Set<Class<?>> owners = collectRestoreOwners();
             if (owners.isEmpty()) {
                 restored = registeredTransformers.isEmpty();
-                final Throwable bridgeFailure = attempt(bridge::close);
+                final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
                 closed = true;
                 return bridgeFailure;
             }
@@ -744,7 +767,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
                     () -> {
                         synchronized (VerifiedInstall.this) {
                             restored = registeredTransformers.isEmpty();
-                            final Throwable bridgeFailure = attempt(bridge::close);
+                            final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
                             closed = true;
                             if (bridgeFailure != null) {
                                 throw FatalErrors.propagate(bridgeFailure);
@@ -755,7 +778,7 @@ public final class VerifiedInstall<T> implements AutoCloseable {
             return null;
         }
         final Throwable restoredBytes = attempt(this::restoreOriginalDefinitions);
-        final Throwable bridgeFailure = attempt(bridge::close);
+        final Throwable bridgeFailure = attempt(bridgeHandle::closeIfMaterialized);
         // A registration that could not be removed and a restoration that failed are the two
         // retryable steps: either one leaves the handle open so a second close can finish the job.
         closed = removed == null && restoredBytes == null;

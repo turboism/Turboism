@@ -286,6 +286,50 @@ class EditorHistorySemanticVerificationManifestTest {
                         + conflicts);
     }
 
+    @Test
+    void listUndoSelectorsBindToDeepCopySnapshotsAndPreserveLiveTarget() throws Exception {
+        final Path editorModelJson = Path.of("../compatibility/cubism/verification-src/editor-model.json");
+        assertTrue(
+                Files.isRegularFile(editorModelJson),
+                "Missing editor-model.json at " + editorModelJson.toAbsolutePath());
+
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(editorModelJson));
+        final Map<String, JsonNode> byAlias = new LinkedHashMap<>();
+        for (final JsonNode selector : root.path("selectors")) {
+            final String alias = selector.path("base").path("alias").asText("");
+            if ("cubism.editor-history.semantic.list.undo".equals(alias)
+                    || "cubism.editor-history.semantic.list.redo".equals(alias)
+                    || "cubism.editor-history.semantic.list.target".equals(alias)) {
+                byAlias.put(alias, selector);
+            }
+        }
+
+        assertEquals(3, byAlias.size(), "Expected list.undo, list.redo, and list.target in editor-model.json");
+        assertListSelector(
+                byAlias.get("cubism.editor-history.semantic.list.undo"),
+                "getDeepCopiedEntriesForUndo",
+                "()Ljava/util/List;");
+        assertListSelector(
+                byAlias.get("cubism.editor-history.semantic.list.redo"),
+                "getDeepCopiedEntriesForRedo",
+                "()Ljava/util/List;");
+        assertListSelector(
+                byAlias.get("cubism.editor-history.semantic.list.target"), "getTargetList", "()Ljava/util/ArrayList;");
+    }
+
+    private static void assertListSelector(
+            final JsonNode selector, final String expectedMemberName, final String expectedDescriptor) {
+        final JsonNode base = selector.path("base");
+        assertEquals("method", base.path("kind").asText());
+        assertEquals("com/live2d/undo/ListUndo", base.path("ownerInternalName").asText());
+        assertEquals(expectedMemberName, base.path("memberName").asText());
+        assertEquals(expectedDescriptor, base.path("descriptor").asText());
+        assertEquals(17, base.path("requiredAccessFlags").asInt());
+        assertEquals(8, base.path("forbiddenAccessFlags").asInt());
+        assertEquals("VERIFIED_STATIC", base.path("status").asText());
+        assertEquals("5.0.00-", selector.path("versions").asText());
+    }
+
     private static Set<String> semanticAliases() {
         final LinkedHashSet<String> aliases = new LinkedHashSet<>();
         aliases.addAll(EditorHistorySemanticSelectorContract.GROUP_REQUIRED_ALIASES);

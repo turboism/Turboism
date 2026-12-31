@@ -908,37 +908,37 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     /**
-     * Invokes {@code receiver.method(args)} by exact parameter types, then by name and arity.
-     *
-     * <p>The arity fallback keeps obfuscated single-letter members usable when a reviewed
-     * descriptor differs only in boxing, in a package-private subtype, or when an argument is
-     * {@code null} and therefore carries no parameter type.</p>
+     * Invokes {@code receiver.method(args)} using a per-class signature cache that resolves exact,
+     * boxed-to-primitive, and assignable overloads without throwing {@link NoSuchMethodException}
+     * on primitive setters.
      */
     static Object invoke(final Object receiver, final String methodName, final Object... args) {
         if (receiver == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
         final Class<?> owner = receiver.getClass();
-        Throwable exactMiss = null;
-        if (hasNoNullArgument(args)) {
-            try {
-                final Class<?>[] types = new Class<?>[args.length];
-                for (int index = 0; index < args.length; index++) {
-                    types[index] = args[index].getClass();
-                }
-                return HostHandleBinder.invokeMethod(findExactMethod(owner, methodName, types), receiver, args);
-            } catch (NoSuchMethodException | IllegalAccessException failure) {
-                exactMiss = failure;
-            } catch (InvocationTargetException failure) {
-                throw unwrap(methodName, failure);
-            }
+        final Method method = resolveInvokeMethod(owner, methodName, args);
+        if (method == null) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName);
         }
-        final Object fallback = invokeByArity(receiver, methodName, args);
-        if (fallback != MISSING) {
-            return fallback;
+        try {
+            return HostHandleBinder.invokeMethod(method, receiver, args);
+        } catch (IllegalAccessException failure) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, failure);
+        } catch (InvocationTargetException failure) {
+            throw unwrap(methodName, failure);
         }
-        throw new UnsupportedOperationException(
-                "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
+    }
+
+    static Method resolveInvokeMethod(final Class<?> owner, final String methodName, final Object... args) {
+        return NativePhysicsInvokeMethodCache.resolve(
+                owner, methodName, args, NativePhysicsSimulatorBridge::overloads, HostHandleBinder::open);
+    }
+
+    private static List<Method> overloads(final Class<?> owner, final String methodName, final int arity) {
+        return MethodHandleCache.overloads(owner, methodName, arity);
     }
 
     private static Method findExactMethod(final Class<?> owner, final String methodName, final Class<?>... types)
@@ -959,22 +959,13 @@ public final class NativePhysicsSimulatorBridge {
         }
     }
 
-    private static boolean hasNoNullArgument(final Object[] args) {
-        for (final Object argument : args) {
-            if (argument == null) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     static Method resolveFloatSetter(final Object receiver, final String methodName) {
         if (receiver == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
         final Class<?> owner = receiver.getClass();
         try {
-            return HostHandleBinder.open(MethodHandleCache.method(owner, methodName, float.class));
+            return HostHandleBinder.open(findExactMethod(owner, methodName, float.class));
         } catch (NoSuchMethodException exactMiss) {
             final Method candidate = findByArity(owner, methodName, Float.valueOf(0.0F));
             if (candidate != null) {
@@ -1017,27 +1008,12 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     private static Method findByArity(final Class<?> owner, final String methodName, final Object... args) {
-        for (final Method candidate : MethodHandleCache.overloads(owner, methodName, args.length)) {
+        for (final Method candidate : overloads(owner, methodName, args.length)) {
             if (isAssignable(candidate.getParameterTypes(), args)) {
                 return candidate;
             }
         }
         return null;
-    }
-
-    private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
-        final Method candidate = findByArity(receiver.getClass(), methodName, args);
-        if (candidate == null) {
-            return MISSING;
-        }
-        try {
-            HostHandleBinder.open(candidate);
-            return HostHandleBinder.invokeMethod(candidate, receiver, args);
-        } catch (IllegalAccessException failure) {
-            return MISSING;
-        } catch (InvocationTargetException failure) {
-            throw unwrap(methodName, failure);
-        }
     }
 
     /**
@@ -1062,19 +1038,8 @@ public final class NativePhysicsSimulatorBridge {
         if (parameterType.isInstance(argument)) {
             return true;
         }
-        return parameterType.isPrimitive() && wrapperOf(parameterType).isInstance(argument);
-    }
-
-    private static Class<?> wrapperOf(final Class<?> primitive) {
-        if (primitive == float.class) return Float.class;
-        if (primitive == int.class) return Integer.class;
-        if (primitive == boolean.class) return Boolean.class;
-        if (primitive == double.class) return Double.class;
-        if (primitive == long.class) return Long.class;
-        if (primitive == short.class) return Short.class;
-        if (primitive == byte.class) return Byte.class;
-        if (primitive == char.class) return Character.class;
-        return primitive;
+        return parameterType.isPrimitive()
+                && NativePhysicsInvokeMethodCache.wrapperOf(parameterType).isInstance(argument);
     }
 
     static float readFloat(final Object value, final float fallback) {
