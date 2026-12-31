@@ -95,6 +95,7 @@ public final class CanvasOverlayHookInstaller {
         final AtomicBoolean emittedModelingView = new AtomicBoolean();
         final AtomicBoolean emittedActionManager = new AtomicBoolean();
         final Set<String> lazyPendingOwners = ConcurrentHashMap.newKeySet();
+        final AtomicBoolean lazyFailed = new AtomicBoolean();
         final AtomicReference<Runnable> lazyFailureCallback = new AtomicReference<>();
         final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
         final AtomicReference<ClassFileTransformer> transformerRef = new AtomicReference<>();
@@ -122,7 +123,11 @@ public final class CanvasOverlayHookInstaller {
                             FatalErrors.rethrowIfFatal(failure);
                             if (checkLazy) {
                                 handleLazyFailure(
-                                        transformerRef.get(), stableSlotsRef, lazyPendingOwners, lazyFailureCallback);
+                                        transformerRef.get(),
+                                        stableSlotsRef,
+                                        lazyPendingOwners,
+                                        lazyFailed,
+                                        lazyFailureCallback);
                             }
                             throw failure;
                         }
@@ -136,7 +141,11 @@ public final class CanvasOverlayHookInstaller {
                             }
                         } else if (checkLazy) {
                             handleLazyFailure(
-                                    transformerRef.get(), stableSlotsRef, lazyPendingOwners, lazyFailureCallback);
+                                    transformerRef.get(),
+                                    stableSlotsRef,
+                                    lazyPendingOwners,
+                                    lazyFailed,
+                                    lazyFailureCallback);
                         }
                         return candidate;
                     }
@@ -229,7 +238,8 @@ public final class CanvasOverlayHookInstaller {
                 }
             };
             try {
-                if (!instrumentation.removeTransformer(transformer)) {
+                final boolean removed = instrumentation.removeTransformer(transformer);
+                if (!removed && !lazyFailed.get()) {
                     closeSlots.run();
                     throw new IllegalStateException("canvas overlay hook was not installed");
                 }
@@ -258,10 +268,16 @@ public final class CanvasOverlayHookInstaller {
         if (restoreModelingView || restoreActionManager) {
             final LoadedClassIndex freshIndex = LoadedClassIndex.captureFresh(instrumentation);
             if (restoreModelingView) {
-                toRestore.add(requireModifiableOwner(freshIndex, hostClassLoader, modelingViewOwner));
+                final Class<?> owner = findModifiableOwnerIfLoaded(freshIndex, hostClassLoader, modelingViewOwner);
+                if (owner != null) {
+                    toRestore.add(owner);
+                }
             }
             if (restoreActionManager) {
-                toRestore.add(requireModifiableOwner(freshIndex, hostClassLoader, actionManagerOwner));
+                final Class<?> owner = findModifiableOwnerIfLoaded(freshIndex, hostClassLoader, actionManagerOwner);
+                if (owner != null) {
+                    toRestore.add(owner);
+                }
             }
         }
         if (toRestore.isEmpty()) {
@@ -283,8 +299,10 @@ public final class CanvasOverlayHookInstaller {
             final ClassFileTransformer transformer,
             final AtomicReference<Registration> stableSlotsRef,
             final Set<String> lazyPendingOwners,
+            final AtomicBoolean lazyFailed,
             final AtomicReference<Runnable> lazyFailureCallback) {
         lazyPendingOwners.clear();
+        lazyFailed.set(true);
         NativeCanvasOverlayBridge.deactivateCallbacks();
         if (transformer != null) {
             try {
@@ -323,12 +341,11 @@ public final class CanvasOverlayHookInstaller {
         }
     }
 
-    private Class<?> requireModifiableOwner(
+    private Class<?> findModifiableOwnerIfLoaded(
             final LoadedClassIndex loadedIndex, final ClassLoader hostClassLoader, final String ownerInternalName) {
         final Class<?> owner = findLoadedOwner(loadedIndex, hostClassLoader, ownerInternalName);
         if (owner == null) {
-            throw new IllegalStateException(
-                    "canvas overlay owner " + ownerInternalName + " was transformed but can no longer be discovered");
+            return null;
         }
         if (!instrumentation.isModifiableClass(owner)) {
             throw new IllegalStateException(

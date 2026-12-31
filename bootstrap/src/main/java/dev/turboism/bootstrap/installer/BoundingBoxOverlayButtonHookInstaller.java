@@ -107,6 +107,7 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         Objects.requireNonNull(vectorPlusSelector, "vectorPlusSelector");
         final AtomicBoolean emittedForOwner = new AtomicBoolean();
         final AtomicBoolean lazyPending = new AtomicBoolean();
+        final AtomicBoolean lazyFailed = new AtomicBoolean();
         final AtomicReference<Runnable> lazyFailureCallback = new AtomicReference<>();
         final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
         final AtomicReference<ClassFileTransformer> transformerRef = new AtomicReference<>();
@@ -133,7 +134,11 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                             FatalErrors.rethrowIfFatal(failure);
                             if (checkLazy) {
                                 handleLazyFailure(
-                                        transformerRef.get(), stableSlotsRef, lazyPending, lazyFailureCallback);
+                                        transformerRef.get(),
+                                        stableSlotsRef,
+                                        lazyPending,
+                                        lazyFailed,
+                                        lazyFailureCallback);
                             }
                             throw failure;
                         }
@@ -142,7 +147,8 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                             emittedForOwner.set(true);
                             lazyPending.set(false);
                         } else if (checkLazy) {
-                            handleLazyFailure(transformerRef.get(), stableSlotsRef, lazyPending, lazyFailureCallback);
+                            handleLazyFailure(
+                                    transformerRef.get(), stableSlotsRef, lazyPending, lazyFailed, lazyFailureCallback);
                         }
                         return candidate;
                     }
@@ -223,7 +229,8 @@ public final class BoundingBoxOverlayButtonHookInstaller {
                 }
             };
             try {
-                if (!instrumentation.removeTransformer(transformer)) {
+                final boolean removed = instrumentation.removeTransformer(transformer);
+                if (!removed && !lazyFailed.get()) {
                     closeSlots.run();
                     throw new IllegalStateException("bounding-box overlay hook was not installed");
                 }
@@ -254,9 +261,8 @@ public final class BoundingBoxOverlayButtonHookInstaller {
         final Class<?> owner =
                 findLoadedOwner(LoadedClassIndex.captureFresh(instrumentation), hostClassLoader, ownerInternalName);
         if (owner == null) {
-            throw new IllegalStateException(
-                    "bounding-box overlay owner was transformed but can no longer be discovered; "
-                            + "exact original bytes cannot be proven restored");
+            closeSlots.run();
+            return;
         }
         if (!instrumentation.isModifiableClass(owner)) {
             throw new IllegalStateException("bounding-box overlay owner is not modifiable; transformed bytes cannot be "
@@ -277,8 +283,10 @@ public final class BoundingBoxOverlayButtonHookInstaller {
             final ClassFileTransformer transformer,
             final AtomicReference<Registration> stableSlotsRef,
             final AtomicBoolean lazyPending,
+            final AtomicBoolean lazyFailed,
             final AtomicReference<Runnable> lazyFailureCallback) {
         lazyPending.set(false);
+        lazyFailed.set(true);
         NativeBoundingBoxOverlayButtonBridge.deactivateCallbacks();
         if (transformer != null) {
             try {

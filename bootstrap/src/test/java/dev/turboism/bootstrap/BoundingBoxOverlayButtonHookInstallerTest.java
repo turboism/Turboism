@@ -291,6 +291,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         final var installer = new BoundingBoxOverlayButtonHookInstaller(fake.instrumentation());
         final AtomicBoolean callbackFired = new AtomicBoolean();
         final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> captured = new ArrayList<>();
+        final Registration registration;
         try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
                 new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
                     @Override
@@ -302,7 +303,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
                     @Override
                     public void afterWeave(final Runnable action) {}
                 })) {
-            install(installer, hostLoader, jar, "nonExistentHelper");
+            registration = install(installer, hostLoader, jar, "nonExistentHelper");
         }
         assertEquals(1, captured.size());
         final var participant = captured.get(0);
@@ -314,6 +315,7 @@ class BoundingBoxOverlayButtonHookInstallerTest {
         assertTrue(Arrays.equals(original, fake.currentBytes.get(owner)), "mismatched class must stay unpatched");
         assertTrue(callbackFired.get(), "lazy load-time mismatch must fire failure callback");
         assertTrue(fake.transformers.isEmpty(), "lazy failure must remove transformer");
+        registration.close();
     }
 
     private static Registration install(
