@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.54
+version: 0.68.55
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.54` |
+| Version | `0.68.55` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
+| Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -261,7 +261,9 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.documents.export_embedded_model` | Export embedded MOC3 model artifacts through a bundle-scoped WRITE grant with typed export options. |
 | `turboism.documents.export_motion` | Export `.motion3.json` motion files through an authorized WRITE grant with typed export options. |
 | `turboism.documents.import_motion` | Import `.motion3.json` or legacy `.mtn` motion files onto a Live2D model track through an authorized READ grant with typed import options. |
-| `turboism.documents.export_physics_settings` | Export `.physics3.json` settings through an authorized WRITE grant. |
+| `turboism.documents.export_physics_settings` | Export `.physics3.json` settings through an authorized WRITE grant (supports optional `ignorePhysicsFps`). |
+| `turboism.documents.export_model_as_png` | Export the active model as a PNG image through an authorized WRITE grant (`widthPixels`, `heightPixels`, optional `backgroundColor`). |
+| `turboism.documents.export_model_as_psd` | Export the active model as a layered PSD image through an authorized WRITE grant (`widthPixels`, `heightPixels`, optional `backgroundColor`). |
 | `turboism.documents.apply_modeling_template` | Apply a `.cmo3` modeling template through an authorized READ grant. |
 | `turboism.documents.replace_model` | Replace a model reference in an animation track through an authorized READ grant. |
 | `turboism.documents.replace_model_resource` | Replace a model resource through an authorized READ grant. |
@@ -626,7 +628,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 246 typed tool workflows. |
+| `mcp.tools` | Publishes 248 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -712,9 +714,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.54
+### 0.68.55
 
 - Complete native `NIZIMA` dual-resolution three-bundle MOC export (`export.zip`, `preview.zip`, `original.zip`) in `turboism.export.moc.plan` / `execute` with `settings.nizimaModelName` and `settings.nizimaPreviewTextureScale`, saved `.cmo3` availability checks, unified dual-resolution pixel budgets, and `MOC_NIZIMA_PACKAGE` manifest output while preserving `SDK` mode unchanged.
+
+### 0.68.54
+
+- Add optional `ignorePhysicsFps` support to `turboism.documents.export_physics_settings` and add `turboism.documents.export_model_as_png` and `turboism.documents.export_model_as_psd` tools with optional `backgroundColor` (`#RRGGBB`/`#RRGGBBAA` hex or normalized RGBA object).
 
 ### 0.68.53
 
