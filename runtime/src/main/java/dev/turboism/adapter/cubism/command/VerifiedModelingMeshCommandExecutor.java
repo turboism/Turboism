@@ -490,6 +490,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                         "completePack must not be null")
                 : null;
         final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final GeneratedCommandDomainCallSites domainSites = support.domainCallSites(modelingCommandResolver);
         for (Object artMesh : artMeshes) {
             registerSimpleUndo(undoLabel, artMesh, groupUndo);
             final Object extension = resolveOrAttachMeshGeneratorExtension(artMesh);
@@ -499,23 +500,28 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             sites.modelingMeshGeneratorSetInnerDensity().invoke(setting, params.innerDensity());
             sites.modelingMeshGeneratorSetMargin().invoke(setting, params.margin());
             if (params.innerMargin() != null) {
-                sites.modelingMeshGeneratorSetInnerMargin()
+                domainSites
+                        .modelingMeshGeneratorSetInnerMargin()
                         .invoke(setting, params.innerMargin().intValue());
             }
             if (params.minMargin() != null) {
-                sites.modelingMeshGeneratorSetMinMargin()
+                domainSites
+                        .modelingMeshGeneratorSetMinMargin()
                         .invoke(setting, params.minMargin().intValue());
             }
             if (params.densityScale() != null) {
-                sites.modelingMeshGeneratorSetDensityScale()
+                domainSites
+                        .modelingMeshGeneratorSetDensityScale()
                         .invoke(setting, params.densityScale().floatValue());
             }
             if (params.minBoundsPt() != null) {
-                sites.modelingMeshGeneratorSetMinBoundsPt()
+                domainSites
+                        .modelingMeshGeneratorSetMinBoundsPt()
                         .invoke(setting, params.minBoundsPt().intValue());
             }
             if (params.thresholdAlpha() != null) {
-                sites.modelingMeshGeneratorSetThresholdAlpha()
+                domainSites
+                        .modelingMeshGeneratorSetThresholdAlpha()
                         .invoke(setting, params.thresholdAlpha().intValue());
             }
             if (usesThreeArgUpdateMesh) {

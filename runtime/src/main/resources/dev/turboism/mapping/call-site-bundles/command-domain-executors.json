@@ -127,6 +127,31 @@
       "kind": "method",
       "optional": true
     },
+    "modelingMeshGeneratorSetDensityScale": {
+      "alias": "cubism.editor-command.modeling.mesh-generator.set-density-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshGeneratorSetInnerMargin": {
+      "alias": "cubism.editor-command.modeling.mesh-generator.set-inner-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshGeneratorSetMinBoundsPt": {
+      "alias": "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshGeneratorSetMinMargin": {
+      "alias": "cubism.editor-command.modeling.mesh-generator.set-min-margin",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshGeneratorSetThresholdAlpha": {
+      "alias": "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha",
+      "kind": "method",
+      "optional": true
+    },
     "modelingReflect": {
       "alias": "cubism.editor-command.modeling.reflect",
       "kind": "method",

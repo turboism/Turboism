@@ -257,36 +257,16 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         return table.requireMethod("cubism.editor-command.modeling.keyform-grid.reverse-on-parameter");
     }
 
-    VerifiedMethodCallSite modelingMeshGeneratorSetDensityScale() {
-        return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-density-scale");
-    }
-
     VerifiedMethodCallSite modelingMeshGeneratorSetInnerDensity() {
         return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-inner-density");
-    }
-
-    VerifiedMethodCallSite modelingMeshGeneratorSetInnerMargin() {
-        return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-inner-margin");
     }
 
     VerifiedMethodCallSite modelingMeshGeneratorSetMargin() {
         return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-margin");
     }
 
-    VerifiedMethodCallSite modelingMeshGeneratorSetMinBoundsPt() {
-        return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt");
-    }
-
-    VerifiedMethodCallSite modelingMeshGeneratorSetMinMargin() {
-        return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-min-margin");
-    }
-
     VerifiedMethodCallSite modelingMeshGeneratorSetOuterDensity() {
         return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-outer-density");
-    }
-
-    VerifiedMethodCallSite modelingMeshGeneratorSetThresholdAlpha() {
-        return table.requireMethod("cubism.editor-command.modeling.mesh-generator.set-threshold-alpha");
     }
 
     VerifiedMethodCallSite modelingMeshGeneratorSetting() {
