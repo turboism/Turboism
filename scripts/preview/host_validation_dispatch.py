@@ -185,33 +185,17 @@ def _find_first_file(directory: Path, pattern: str) -> str | None:
     return str(matches[0]) if matches else None
 
 
-def resolve_dispatch_argv(
-    manifest: dict[str, Any],
+def _parse_dispatch_positionals(
     task_id: str,
+    dispatch: dict[str, Any],
+    admitted_versions: list[str],
     raw_args: list[str],
-    *,
-    repo_root: Path,
-    worktree_id: str,
-    preview_dir: Path,
+    usage_file: str,
     env: dict[str, str],
-) -> list[str]:
-    """Resolve dispatch argv."""
-    tasks = manifest.get("tasks") or {}
-    task = tasks.get(task_id)
-    if not isinstance(task, dict):
-        raise DispatchError(f"error: unknown host validation task: {task_id}", 2)
-    dispatch = task.get("dispatch")
-    if not isinstance(dispatch, dict):
-        raise DispatchError(f"error: task '{task_id}' has no declarative dispatch config", 2)
-
-    admitted_versions: list[str] = list(task.get("versions") or [])
-    reviewed_versions: set[str] = {
-        v for t in tasks.values() if isinstance(t, dict) for v in (t.get("versions") or [])
-    }
-
+    defaults: dict[str, str],
+) -> tuple[str, str, str, str, list[str]]:
     version_required = bool(dispatch.get("versionRequired", True))
     default_run_label = str(dispatch.get("defaultRunLabel", "r1"))
-    usage_file = str(dispatch.get("usageFile") or Path(str(task.get("command", task_id))).name)
     usage_args = str(dispatch.get("usageArgs", "[run-label] [runner-options...]"))
     versions_bar = "|".join(admitted_versions) if admitted_versions else "version"
 
@@ -219,7 +203,6 @@ def resolve_dispatch_argv(
     if version_required and not args:
         raise DispatchError(f"usage: {usage_file} <{versions_bar}> {usage_args}", 2)
 
-    defaults = _load_fixture_defaults(preview_dir)
     mode_cfg = dispatch.get("modeArg")
     mode_value = ""
     run_label = default_run_label
@@ -271,43 +254,12 @@ def resolve_dispatch_argv(
     effective_run_label = run_label
     if mode_cfg and mode_cfg.get("appendToRunLabel"):
         effective_run_label = f"{run_label}-{mode_value}"
+    return version, run_label, effective_run_label, mode_value, args
 
-    ctx: dict[str, str] = {
-        "repoRoot": str(repo_root),
-        "worktreeId": worktree_id,
-        "version": version,
-        "dottedVersion": _dotted_version(version),
-        "runLabel": effective_run_label,
-        "rawRunLabel": run_label,
-        "mode": mode_value,
-    }
 
-    for ctx_key, spec in (dispatch.get("envDefaults") or {}).items():
-        env_name = str(spec["env"])
-        default_val = str(spec.get("default", ""))
-        ctx[ctx_key] = env.get(env_name) or default_val
-
-    for ctx_key, spec in (dispatch.get("versionVars") or {}).items():
-        by_ver = spec.get("byVersion") or {}
-        ctx[ctx_key] = str(by_ver.get(version, spec.get("default", "")))
-
-    if dispatch.get("expectedCoreTuple"):
-        ctx["expectedCoreTuple"] = _expected_core_tuple(version)
-
-    if dispatch.get("coreAcquisitionMetadata"):
-        profile, editor_sha, core_sha = _select_core_acquisition_metadata(repo_root, version)
-        ctx["profile"] = profile
-        ctx["editorJarSha256"] = editor_sha
-        ctx["coreJarSha256"] = core_sha
-
-    bundle_root = _render_template(str(dispatch["bundleRoot"]), ctx)
-    ctx["bundleRoot"] = bundle_root
-    agent_path = _render_template(
-        str(dispatch.get("agent", "{bundleRoot}/turboism-agent.jar")), ctx
-    )
-    ctx["agent"] = agent_path
-
-    # Required file preflight checks
+def _resolve_dispatch_artifacts(
+    dispatch: dict[str, Any], ctx: dict[str, str]
+) -> tuple[list[str], list[str]]:
     for req in dispatch.get("requiredFiles") or []:
         req_path = Path(_render_template(str(req["path"]), ctx))
         if not req_path.is_file():
@@ -317,7 +269,6 @@ def resolve_dispatch_argv(
             )
             raise DispatchError(msg, int(req.get("exitCode", 1)))
 
-    # Resolve plugins (supporting static paths and globDir/globPattern)
     resolved_plugins: list[str] = []
     for item in dispatch.get("plugins") or []:
         target = _render_template(str(item["target"]), ctx)
@@ -347,7 +298,6 @@ def resolve_dispatch_argv(
                 raise DispatchError(msg, 1)
             resolved_plugins.append(f"{p}:{target}")
 
-    # Resolve aux agents
     resolved_aux_agents: list[str] = []
     for item in dispatch.get("auxAgents") or []:
         p = Path(_render_template(str(item["path"]), ctx))
@@ -359,74 +309,98 @@ def resolve_dispatch_argv(
             )
             raise DispatchError(msg, 1)
         resolved_aux_agents.append(f"{p}:{target}")
+    return resolved_plugins, resolved_aux_agents
 
-    # Resolve fixture
+
+def _resolve_dispatch_fixture(
+    dispatch: dict[str, Any],
+    ctx: dict[str, str],
+    version: str,
+    reviewed_versions: set[str],
+    env: dict[str, str],
+    defaults: dict[str, str],
+    preview_dir: Path,
+) -> list[str]:
     fixture_cfg = dispatch.get("fixture") or {"mode": "none"}
     fixture_mode = str(fixture_cfg.get("mode", "none"))
     fixture_flag_args: list[str] = []
-    if fixture_mode != "none":
-        flag_map = {
-            "remote": "--fixture-remote",
-            "host": "--fixture-host",
-            "local": "--fixture-local",
-        }
-        if fixture_mode not in flag_map:
-            raise DispatchError(f"error: invalid dispatch fixture mode: {fixture_mode}", 2)
-        if "path" in fixture_cfg:
-            f_src = _render_template(str(fixture_cfg["path"]), ctx)
-            if fixture_cfg.get("required", False) and not Path(f_src).is_file():
-                msg = _render_template(
-                    str(fixture_cfg.get("errorMessage", f"error: fixture not found at {f_src}")),
-                    {**ctx, "path": f_src},
-                )
-                raise DispatchError(msg, 1)
-            if "corpusSha256" in fixture_cfg:
-                f_sha = _fixture_corpus_sha256(preview_dir, str(fixture_cfg["corpusSha256"]))
-            elif "shaEnvVar" in fixture_cfg:
-                f_sha = _resolve_env(str(fixture_cfg["shaEnvVar"]), env, defaults)
+    if fixture_mode == "none":
+        return fixture_flag_args
+    flag_map = {
+        "remote": "--fixture-remote",
+        "host": "--fixture-host",
+        "local": "--fixture-local",
+    }
+    if fixture_mode not in flag_map:
+        raise DispatchError(f"error: invalid dispatch fixture mode: {fixture_mode}", 2)
+    if "path" in fixture_cfg:
+        f_src = _render_template(str(fixture_cfg["path"]), ctx)
+        if fixture_cfg.get("required", False) and not Path(f_src).is_file():
+            msg = _render_template(
+                str(fixture_cfg.get("errorMessage", f"error: fixture not found at {f_src}")),
+                {**ctx, "path": f_src},
+            )
+            raise DispatchError(msg, 1)
+        if "corpusSha256" in fixture_cfg:
+            f_sha = _fixture_corpus_sha256(preview_dir, str(fixture_cfg["corpusSha256"]))
+        elif "shaEnvVar" in fixture_cfg:
+            f_sha = _resolve_env(str(fixture_cfg["shaEnvVar"]), env, defaults)
+        else:
+            f_sha = ""
+    elif "envVar" in fixture_cfg:
+        env_var = _render_template(str(fixture_cfg["envVar"]), ctx)
+        sha_var = _render_template(str(fixture_cfg.get("shaEnvVar", f"{env_var}_SHA256")), ctx)
+        f_src = _resolve_env(env_var, env, defaults)
+        f_sha = _resolve_env(sha_var, env, defaults)
+        if not f_src:
+            if fixture_cfg.get("fallbackToStandard", False):
+                f_src, f_sha = _select_standard_fixture(version, reviewed_versions, env, defaults)
             else:
-                f_sha = ""
-        elif "envVar" in fixture_cfg:
-            env_var = _render_template(str(fixture_cfg["envVar"]), ctx)
-            sha_var = _render_template(str(fixture_cfg.get("shaEnvVar", f"{env_var}_SHA256")), ctx)
-            f_src = _resolve_env(env_var, env, defaults)
-            f_sha = _resolve_env(sha_var, env, defaults)
-            if not f_src:
-                if fixture_cfg.get("fallbackToStandard", False):
-                    f_src, f_sha = _select_standard_fixture(
-                        version, reviewed_versions, env, defaults
-                    )
-                else:
-                    desc = str(fixture_cfg.get("envDescription", env_var))
-                    raise DispatchError(
-                        f"host validation: {desc} is required; copy .env.example to .env and set {env_var}",
-                        2,
-                    )
-            elif not f_sha:
-                raise DispatchError(f"host validation: {env_var} set but {sha_var} missing", 2)
-        else:
-            f_src, f_sha = _select_standard_fixture(version, reviewed_versions, env, defaults)
-        ctx["fixtureSrc"] = f_src
-        ctx["fixtureSha256"] = f_sha
-        fixture_flag_args.extend([flag_map[fixture_mode], f_src])
-        if fixture_cfg.get("nameBeforeSha"):
-            if fixture_cfg.get("name"):
-                fixture_flag_args.extend(
-                    ["--fixture-name", _render_template(str(fixture_cfg["name"]), ctx)]
+                desc = str(fixture_cfg.get("envDescription", env_var))
+                raise DispatchError(
+                    f"host validation: {desc} is required; copy .env.example to .env and set {env_var}",
+                    2,
                 )
-            if f_sha:
-                fixture_flag_args.extend(["--fixture-sha256", f_sha])
-        else:
-            if f_sha:
-                fixture_flag_args.extend(["--fixture-sha256", f_sha])
-            if fixture_cfg.get("name"):
-                fixture_flag_args.extend(
-                    ["--fixture-name", _render_template(str(fixture_cfg["name"]), ctx)]
-                )
-        if fixture_cfg.get("requireUnchanged"):
-            fixture_flag_args.append("--require-fixture-unchanged")
+        elif not f_sha:
+            raise DispatchError(f"host validation: {env_var} set but {sha_var} missing", 2)
+    else:
+        f_src, f_sha = _select_standard_fixture(version, reviewed_versions, env, defaults)
+    ctx["fixtureSrc"] = f_src
+    ctx["fixtureSha256"] = f_sha
+    fixture_flag_args.extend([flag_map[fixture_mode], f_src])
+    if fixture_cfg.get("nameBeforeSha"):
+        if fixture_cfg.get("name"):
+            fixture_flag_args.extend(
+                ["--fixture-name", _render_template(str(fixture_cfg["name"]), ctx)]
+            )
+        if f_sha:
+            fixture_flag_args.extend(["--fixture-sha256", f_sha])
+    else:
+        if f_sha:
+            fixture_flag_args.extend(["--fixture-sha256", f_sha])
+        if fixture_cfg.get("name"):
+            fixture_flag_args.extend(
+                ["--fixture-name", _render_template(str(fixture_cfg["name"]), ctx)]
+            )
+    if fixture_cfg.get("requireUnchanged"):
+        fixture_flag_args.append("--require-fixture-unchanged")
+    return fixture_flag_args
 
-    # Assemble runner argv in deterministic canonical order matching existing wrappers
+
+def _assemble_dispatch_argv(
+    task_id: str,
+    dispatch: dict[str, Any],
+    ctx: dict[str, str],
+    version: str,
+    effective_run_label: str,
+    bundle_root: str,
+    agent_path: str,
+    resolved_aux_agents: list[str],
+    resolved_plugins: list[str],
+    fixture_flag_args: list[str],
+    args: list[str],
+    env: dict[str, str],
+) -> list[str]:
     argv: list[str] = ["--name", _render_template(str(dispatch.get("runnerName", task_id)), ctx)]
     if dispatch.get("transportEnv"):
         argv.extend(["--transport", env.get("TURBOISM_HOST_VALIDATION_TRANSPORT") or "local"])
@@ -531,6 +505,84 @@ def resolve_dispatch_argv(
         argv.append(_render_template(str(extra), ctx))
     argv.extend(args)
     return argv
+
+
+def resolve_dispatch_argv(
+    manifest: dict[str, Any],
+    task_id: str,
+    raw_args: list[str],
+    *,
+    repo_root: Path,
+    worktree_id: str,
+    preview_dir: Path,
+    env: dict[str, str],
+) -> list[str]:
+    """Resolve dispatch argv."""
+    tasks = manifest.get("tasks") or {}
+    task = tasks.get(task_id)
+    if not isinstance(task, dict):
+        raise DispatchError(f"error: unknown host validation task: {task_id}", 2)
+    dispatch = task.get("dispatch")
+    if not isinstance(dispatch, dict):
+        raise DispatchError(f"error: task '{task_id}' has no declarative dispatch config", 2)
+
+    admitted_versions: list[str] = list(task.get("versions") or [])
+    reviewed_versions: set[str] = {
+        v for t in tasks.values() if isinstance(t, dict) for v in (t.get("versions") or [])
+    }
+    usage_file = str(dispatch.get("usageFile") or Path(str(task.get("command", task_id))).name)
+    defaults = _load_fixture_defaults(preview_dir)
+    version, run_label, effective_run_label, mode_value, args = _parse_dispatch_positionals(
+        task_id, dispatch, admitted_versions, raw_args, usage_file, env, defaults
+    )
+
+    ctx: dict[str, str] = {
+        "repoRoot": str(repo_root),
+        "worktreeId": worktree_id,
+        "version": version,
+        "dottedVersion": _dotted_version(version),
+        "runLabel": effective_run_label,
+        "rawRunLabel": run_label,
+        "mode": mode_value,
+    }
+    for ctx_key, spec in (dispatch.get("envDefaults") or {}).items():
+        ctx[ctx_key] = env.get(str(spec["env"])) or str(spec.get("default", ""))
+    for ctx_key, spec in (dispatch.get("versionVars") or {}).items():
+        by_ver = spec.get("byVersion") or {}
+        ctx[ctx_key] = str(by_ver.get(version, spec.get("default", "")))
+    if dispatch.get("expectedCoreTuple"):
+        ctx["expectedCoreTuple"] = _expected_core_tuple(version)
+    if dispatch.get("coreAcquisitionMetadata"):
+        profile, editor_sha, core_sha = _select_core_acquisition_metadata(repo_root, version)
+        ctx["profile"] = profile
+        ctx["editorJarSha256"] = editor_sha
+        ctx["coreJarSha256"] = core_sha
+
+    bundle_root = _render_template(str(dispatch["bundleRoot"]), ctx)
+    ctx["bundleRoot"] = bundle_root
+    agent_path = _render_template(
+        str(dispatch.get("agent", "{bundleRoot}/turboism-agent.jar")), ctx
+    )
+    ctx["agent"] = agent_path
+
+    resolved_plugins, resolved_aux_agents = _resolve_dispatch_artifacts(dispatch, ctx)
+    fixture_flag_args = _resolve_dispatch_fixture(
+        dispatch, ctx, version, reviewed_versions, env, defaults, preview_dir
+    )
+    return _assemble_dispatch_argv(
+        task_id,
+        dispatch,
+        ctx,
+        version,
+        effective_run_label,
+        bundle_root,
+        agent_path,
+        resolved_aux_agents,
+        resolved_plugins,
+        fixture_flag_args,
+        args,
+        env,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

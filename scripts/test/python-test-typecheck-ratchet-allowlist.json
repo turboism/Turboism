@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "description": "Independent fail-closed per-file mypy==2.4.1 error ceilings for scripts/test/**. Managed separately from scripts/test/python-typecheck-ratchet-allowlist.json (production, locked at 0).",
+  "entries": {
+    "scripts/test/asm_admission_gate.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/bootstrap_receipt_tests/common.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/check_cubism_version_coverage_tests/common.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/check_doc_language.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/check_editor_model_aliases.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/check_external_python_template.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/check_official_plugin_readmes.py": {
+      "maxErrors": 18
+    },
+    "scripts/test/check_validation_tools_sync.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/ci_coverage_tests/gate_and_source_checks.py": {
+      "maxErrors": 5
+    },
+    "scripts/test/ci_coverage_tests/manifest_and_parser.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/ci_coverage_tests/selftest_affected_part2.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/ci_coverage_tests/selftest_core.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/code_quality/host_mapping.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/code_quality/source_rules.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/generate_compatibility_matrix_tests/common.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/generate_python_sdk_tests/closable_cases.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/generate_python_sdk_tests/deprecation_part1_cases.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/generate_python_sdk_tests/deprecation_part2_cases.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/generate_python_sdk_tests/deprecation_part3_cases.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/generate_python_sdk_tests/generator_part1_cases.py": {
+      "maxErrors": 12
+    },
+    "scripts/test/generate_python_sdk_tests/generator_part2_cases.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/generate_python_sdk_tests/generator_part3_cases.py": {
+      "maxErrors": 6
+    },
+    "scripts/test/generate_python_sdk_tests/plugin_cli_part2_cases.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/generate_python_sdk_tests/plugin_cli_part3_cases.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/host_validation_queue_tests/common.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/host_validation_queue_tests/core_queue_cases.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/host_validation_queue_tests/orphan_disposition_core_cases.py": {
+      "maxErrors": 5
+    },
+    "scripts/test/host_validation_scheduler_tests/scheduler_cases.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/mcp_host_validation_client_tests/part4_cases.py": {
+      "maxErrors": 6
+    },
+    "scripts/test/measure-task-memory.py": {
+      "maxErrors": 7
+    },
+    "scripts/test/prepare_market_release_tests/common.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/python_event_subscription_tests/part2_cases.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/python_event_subscription_tests/part3_cases.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/release_tooling_tests/common.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/sdk_api_compatibility_tests/cubism_editor_sealed_cases.py": {
+      "maxErrors": 30
+    },
+    "scripts/test/sdk_api_compatibility_tests/java_compat_core_cases.py": {
+      "maxErrors": 18
+    },
+    "scripts/test/test_campaign_wave_runner.py": {
+      "maxErrors": 43
+    },
+    "scripts/test/test_check_doc_language.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_check_official_plugin_readmes.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_check_sdk_cubism_annotations.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_cubism_core_api_inventory.py": {
+      "maxErrors": 8
+    },
+    "scripts/test/test_cubism_version_matrix_propagate.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_cubism_version_matrix_refresh.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_editor_model_aliases.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/test_external_psd_rss.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_external_psd_structural_compare.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_external_psd_structural_xml.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_generate_class_pins.py": {
+      "maxErrors": 8
+    },
+    "scripts/test/test_generate_command_tables.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_generate_parameterized_catalog.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_generate_verification_sources.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_host_memory_identity.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/test_host_task_processes.py": {
+      "maxErrors": 4
+    },
+    "scripts/test/test_host_validation_containment.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/test_host_validation_probe_result_layout.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/test_host_validation_probe_wrappers.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/test_host_validation_queue_slots.py": {
+      "maxErrors": 5
+    },
+    "scripts/test/test_host_validation_static_gates.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_image_performance_probe.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_materialize_draft_contracts.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/test_plugin_source_discovery.py": {
+      "maxErrors": 1
+    },
+    "scripts/test/test_sdk_api_since.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_sync_downstream_rulesets.py": {
+      "maxErrors": 2
+    },
+    "scripts/test/test_sync_draft_pack_metadata.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_sync_plugin_api.py": {
+      "maxErrors": 3
+    },
+    "scripts/test/test_test_corpus.py": {
+      "maxErrors": 10
+    }
+  }
+}

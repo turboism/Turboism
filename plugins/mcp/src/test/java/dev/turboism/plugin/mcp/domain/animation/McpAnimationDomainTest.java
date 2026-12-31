@@ -211,6 +211,62 @@ class McpAnimationDomainTest {
                 McpExecutionAffinity.DIRECT,
                 fixture.catalog.registration(McpAnimationDomain.BAKE).affinity());
 
+        // LipSync & EyeBlink effect-to-parameter bake modes on turboism.animation.bake
+        final var lipSyncBake = fixture.call(
+                McpAnimationDomain.BAKE,
+                Map.of(
+                        "operationId",
+                        "op-bake-lipsync-1",
+                        "mode",
+                        "lipSync",
+                        "sceneGuid",
+                        "scene-1",
+                        "trackGuid",
+                        "track-1"));
+        assertEquals(true, lipSyncBake.get("ok"));
+        assertEquals("bakeLipSync", lipSyncBake.get("action"));
+        assertEquals("lipSync", lipSyncBake.get("mode"));
+        assertEquals(5, lipSyncBake.get("affectedCount"));
+        assertEquals(List.of("ParamMouthOpenY"), lipSyncBake.get("bakedParameterIds"));
+        assertEquals(Map.of("ParamMouthOpenY", 5), lipSyncBake.get("keyframesByParameter"));
+        assertEquals(true, lipSyncBake.get("clearedSourceEffect"));
+        assertTrue(fixture.calls.contains("track.bakeLipSyncToParameters:true"));
+
+        final var eyeBlinkBake = fixture.call(
+                McpAnimationDomain.BAKE,
+                Map.of(
+                        "operationId",
+                        "op-bake-eyeblink-1",
+                        "mode",
+                        "eyeBlink",
+                        "sceneGuid",
+                        "scene-1",
+                        "trackGuid",
+                        "track-1",
+                        "clearSourceEffect",
+                        false));
+        assertEquals(true, eyeBlinkBake.get("ok"));
+        assertEquals("bakeEyeBlink", eyeBlinkBake.get("action"));
+        assertEquals("eyeBlink", eyeBlinkBake.get("mode"));
+        assertEquals(4, eyeBlinkBake.get("affectedCount"));
+        assertEquals(List.of("ParamEyeLOpen"), eyeBlinkBake.get("bakedParameterIds"));
+        assertEquals(Map.of("ParamEyeLOpen", 4), eyeBlinkBake.get("keyframesByParameter"));
+        assertEquals(false, eyeBlinkBake.get("clearedSourceEffect"));
+        assertTrue(fixture.calls.contains("track.bakeEyeBlinkToParameters:false"));
+
+        final var bakeOps = fixture.catalog
+                .registration(McpAnimationDomain.BAKE)
+                .versionSupport()
+                .operations();
+        assertTrue(bakeOps.stream()
+                .anyMatch(op -> "animation_lip_sync_bake".equals(op.operation())
+                        && op.supportedVersions().contains("5.0.00")
+                        && op.supportedVersions().contains("5.3.05")));
+        assertTrue(bakeOps.stream()
+                .anyMatch(op -> "animation_eye_blink_bake".equals(op.operation())
+                        && op.supportedVersions().contains("5.0.00")
+                        && op.supportedVersions().contains("5.3.05")));
+
         // Scene lifecycle & properties
         final var created = fixture.call(
                 McpAnimationDomain.SCENE_WRITE,
@@ -2840,6 +2896,20 @@ class McpAnimationDomainTest {
                 public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
                     calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
                             + effect.relative());
+                }
+
+                @Override
+                public EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
+                    calls.add("track.bakeLipSyncToParameters:" + clearSourceEffect);
+                    final ParameterId p = new ParameterId("ParamMouthOpenY");
+                    return new EffectParameterBakeResult(List.of(p), Map.of(p, 5), clearSourceEffect);
+                }
+
+                @Override
+                public EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
+                    calls.add("track.bakeEyeBlinkToParameters:" + clearSourceEffect);
+                    final ParameterId p = new ParameterId("ParamEyeLOpen");
+                    return new EffectParameterBakeResult(List.of(p), Map.of(p, 4), clearSourceEffect);
                 }
 
                 @Override

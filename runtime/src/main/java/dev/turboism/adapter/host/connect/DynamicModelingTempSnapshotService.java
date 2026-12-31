@@ -1,17 +1,24 @@
 package dev.turboism.adapter.host.connect;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotState;
 import java.util.Objects;
 
 /** Stable fail-closed modeling temporary snapshot service rebound with the active verified host session. */
-public final class DynamicModelingTempSnapshotService implements ModelingTempSnapshotService {
+public final class DynamicModelingTempSnapshotService
+        implements ModelingTempSnapshotService, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private ModelingTempSnapshotService current = ModelingTempSnapshotService.unavailable();
 
     /** Creates an initially unavailable dynamic modeling temporary snapshot service. */
     public DynamicModelingTempSnapshotService() {}
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(active());
+    }
 
     /**
      * Rebinds this proxy to the verified host-backed modeling temporary snapshot service.

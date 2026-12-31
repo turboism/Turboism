@@ -127,6 +127,35 @@ final class McpAnimationAuxHandler {
         return McpWriteResults.envelope(out);
     }
 
+    Map<String, Object> bakeEffectToParameters(final Map<String, Object> args, final boolean lipSync) {
+        final String operationId = requireText(args.get("operationId"), "operationId");
+        final boolean clearSourceEffect = !Boolean.FALSE.equals(args.get("clearSourceEffect"));
+        final AnimationDocument document = domain.requireAnimationDocument();
+        final AnimationScene scene = McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+        final AnimationTrack track =
+                McpAnimationProjection.resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+        final AnimationTrack.EffectParameterBakeResult result = lipSync
+                ? track.bakeLipSyncToParameters(clearSourceEffect)
+                : track.bakeEyeBlinkToParameters(clearSourceEffect);
+        final Map<String, Integer> keyframesByParam = new LinkedHashMap<>();
+        result.keyframeCountsByParameter().forEach((paramId, count) -> keyframesByParam.put(paramId.value(), count));
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("operationId", operationId);
+        out.put("action", lipSync ? "bakeLipSync" : "bakeEyeBlink");
+        out.put("affectedCount", result.totalKeyframesWritten());
+        out.put("createdGuid", null);
+        out.put("mode", lipSync ? "lipSync" : "eyeBlink");
+        out.put("sceneGuid", scene.guid());
+        out.put("trackGuid", track.guid());
+        out.put(
+                "bakedParameterIds",
+                result.bakedParameterIds().stream().map(ParameterId::value).toList());
+        out.put("keyframesByParameter", keyframesByParam);
+        out.put("clearedSourceEffect", result.clearedSourceEffect());
+        return McpWriteResults.envelope(out);
+    }
+
     Map<String, Object> effectsRead(final Map<String, Object> args) {
         try {
             final AnimationDocument document = domain.requireAnimationDocument();

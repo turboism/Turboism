@@ -44,10 +44,12 @@ DARK_STATES = (
 
 
 def scaled(points):
+    """Scale logical 32px coordinates into the oversampled working raster."""
     return [(x * SCALE, y * SCALE) for x, y in points]
 
 
 def glyph_mask():
+    """Draw the antialiased grayscale glyph mask for the geometric mesh layout icon."""
     mask = Image.new("L", (SIZE * SCALE, SIZE * SCALE))
     draw = ImageDraw.Draw(mask)
 
@@ -92,6 +94,7 @@ def glyph_mask():
 
 
 def render(background, frame, foreground, mask, size):
+    """Composite one icon state onto a canvas and downsample to ``size`` pixels."""
     image = Image.new("RGBA", (SIZE * SCALE, SIZE * SCALE))
     draw = ImageDraw.Draw(image)
     if background is not None:
@@ -110,6 +113,7 @@ def render(background, frame, foreground, mask, size):
 
 
 def main():
+    """Generate light and dark Geometric Mesh Layout icons and DPI scale variants."""
     # The committed 32px raster is the reviewed artifact: a rerun refreshes the DPI variants from
     # the same drawing, and rewrites the base only when the artwork itself changed.
     redraw_base = "--base" in sys.argv[1:]

@@ -43,6 +43,7 @@ def merge_regions(labels, lab, threshold, min_area=0):
                 adj[y].add(x)
 
     def weight(a, b):
+        """Compute Lab-color merge cost between adjacent regions ``a`` and ``b``."""
         contrast = float(np.linalg.norm(sums[a] / counts[a] - sums[b] / counts[b]))
         return contrast / 1000 if min(counts[a], counts[b]) < min_area else contrast
 
@@ -81,6 +82,7 @@ def merge_regions(labels, lab, threshold, min_area=0):
 
 
 def partition(rgba, min_ratio=0.006, contrast=6):
+    """Build a three-level nested region hierarchy from an RGBA texture image."""
     mask = rgba[:, :, 3] >= 128
     rgb = rgba[:, :, :3].copy()
     opaque = rgba[:, :, 3] >= 250
@@ -268,12 +270,14 @@ def node_paths(paths):
 
 
 def mesh_pslg(labels, mask, paths, interior_spacing):
+    """Assemble the planar straight-line graph and interior sample sites for triangulation."""
     lookup = {}
     points = []
     edges = []
     edge_pairs = []
 
     def site(p):
+        """Intern a 2D point coordinate and return its stable vertex index."""
         key = tuple(np.round(p, 8))
         if key not in lookup:
             lookup[key] = len(points)
@@ -291,6 +295,7 @@ def mesh_pslg(labels, mask, paths, interior_spacing):
     polygons = list(polygonize(lines))
 
     def label_at(p):
+        """Return the integer region label at a Shapely point ``p``."""
         x, y = int(round(p.x)), int(round(p.y))
         return int(labels[np.clip(y, 0, labels.shape[0] - 1), np.clip(x, 0, labels.shape[1] - 1)])
 
@@ -334,6 +339,7 @@ def average_merge_sites(points, edges, rings, boundary_count, radius):
     merged = 0
 
     def lines(es, ps):
+        """Build Shapely LineString segments for edge index pairs ``es`` over vertices ``ps``."""
         return [LineString([ps[a], ps[b]]) for a, b in es]
 
     faces = len(list(polygonize(lines(edges, points))))
@@ -399,6 +405,7 @@ def average_merge_sites(points, edges, rings, boundary_count, radius):
 
 
 def triangulate(root, output, points, edges, rings):
+    """Compile and invoke the Java RegionTriangulator helper on the constrained PSLG."""
     jars = [
         next((root / "build/worktree").glob("*/turbo-mesh/libs/turbo-mesh-*.jar")),
         next((root / "build/worktree").glob("*/sdk/libs/sdk-*.jar")),
@@ -434,6 +441,7 @@ FONT = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"
 
 
 def render(rgba, labels, paths, points, triangles, output, levels, stats):
+    """Render diagnostic stage panels, overview sheet, and detail crop PNGs."""
     # Tight crop, enlarged enough to inspect the source's small highlight tips.
     h, w = labels.shape
     scale = 4 if h < 360 else 2
@@ -447,6 +455,7 @@ def render(rgba, labels, paths, points, triangles, output, levels, stats):
     small = ImageFont.truetype(FONT, 17)
 
     def make(title, subtitle):
+        """Create a titled diagnostic panel canvas backed by the cropped source image."""
         im = Image.new("RGB", (w * scale + 2 * pad, h * scale + 104), "#151c27")
         im.paste(base, (pad, 80))
         d = ImageDraw.Draw(im)
@@ -455,6 +464,7 @@ def render(rgba, labels, paths, points, triangles, output, levels, stats):
         return im, ImageDraw.Draw(im)
 
     def xy(p):
+        """Map a source-image coordinate pair into panel pixel coordinates."""
         return (pad + float(p[0]) * scale, 80 + float(p[1]) * scale)
 
     panels = []
@@ -539,6 +549,7 @@ def render(rgba, labels, paths, points, triangles, output, levels, stats):
 
 
 def main():
+    """Run the offline texture-region partitioning and triangulation prototype CLI."""
     ap = argparse.ArgumentParser()
     ap.add_argument("image", type=Path)
     ap.add_argument("--output", type=Path, required=True)

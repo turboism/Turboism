@@ -32,6 +32,8 @@ import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
@@ -57,7 +59,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(17, probes.size(), "Expected all 17 lifecycle event publishers to be covered");
+            assertEquals(19, probes.size(), "Expected all 19 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -752,6 +754,51 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         parameterIds,
                                         Optional.empty(),
                                         Optional.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "modelingTempSnapshot",
+                        coordinators.modelingTempSnapshotLifecycleEvents()::attachEventBroker,
+                        ModelingTempSnapshotLifecycleEvent.BeforeVeto.class,
+                        ModelingTempSnapshotLifecycleEvent.Before.class,
+                        ModelingTempSnapshotLifecycleEvent.On.class,
+                        ModelingTempSnapshotLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelingTempSnapshotLifecycleEvents()
+                                .veto(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 0, Optional.of("slot-0")),
+                        () -> coordinators
+                                .modelingTempSnapshotLifecycleEvents()
+                                .before(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 0, Optional.of("slot-0")),
+                        () -> coordinators
+                                .modelingTempSnapshotLifecycleEvents()
+                                .on(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 0, Optional.of("slot-0")),
+                        () -> coordinators
+                                .modelingTempSnapshotLifecycleEvents()
+                                .after(
+                                        ModelingTempSnapshotLifecycleEvent.Operation.SAVE,
+                                        0,
+                                        Optional.of("slot-0"),
+                                        true)),
+                new PublisherProbe(
+                        "modelingSolo",
+                        coordinators.modelingSoloLifecycleEvents()::attachEventBroker,
+                        ModelingSoloLifecycleEvent.BeforeVeto.class,
+                        ModelingSoloLifecycleEvent.Before.class,
+                        ModelingSoloLifecycleEvent.On.class,
+                        ModelingSoloLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelingSoloLifecycleEvents()
+                                .veto(ModelingSoloLifecycleEvent.Operation.SET_ACTIVE, Optional.of("active=true")),
+                        () -> coordinators
+                                .modelingSoloLifecycleEvents()
+                                .before(ModelingSoloLifecycleEvent.Operation.SET_ACTIVE, Optional.of("active=true")),
+                        () -> coordinators
+                                .modelingSoloLifecycleEvents()
+                                .on(ModelingSoloLifecycleEvent.Operation.SET_ACTIVE, Optional.of("active=true")),
+                        () -> coordinators
+                                .modelingSoloLifecycleEvents()
+                                .after(
+                                        ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
+                                        Optional.of("active=true"),
                                         true)));
     }
 

@@ -25,6 +25,7 @@ REPO = Path(__file__).resolve().parents[4]
 
 
 def digest(path: Path) -> str:
+    """Compute the SHA-256 hex digest of ``path``."""
     h = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -33,6 +34,7 @@ def digest(path: Path) -> str:
 
 
 def save(path: Path, data: dict) -> None:
+    """Atomically write ``data`` as indented UTF-8 JSON to ``path``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -40,6 +42,7 @@ def save(path: Path, data: dict) -> None:
 
 
 def properties(path: Path) -> dict[str, str]:
+    """Read a Latin-1 Java properties file if it exists and return its key/value pairs."""
     result = {}
     if path.exists():
         for line in path.read_text(encoding="latin-1").splitlines():
@@ -50,6 +53,7 @@ def properties(path: Path) -> dict[str, str]:
 
 
 def stage_launcher(source: Path, host: Path, destination: Path) -> None:
+    """Rebase a pristine official Cubism launcher BAT to ``host`` and write it to ``destination``."""
     data = source.read_bytes()
     if b"TURBOISM MANAGED" in data or b"launch-cubism-turboism" in data:
         raise ValueError("refusing a managed BAT")
@@ -97,6 +101,7 @@ def factory_contract(version: str, host_jar: Path, agent_jar: Path) -> dict[str,
 
 
 def runtime_ready(home: Path) -> bool:
+    """Return True once a Turboism Developer Preview startup line appears in runtime logs."""
     return any(
         "Turboism Developer Preview started" in path.read_text(encoding="utf-8", errors="replace")
         for path in (home / "logs").rglob("*.log")
@@ -130,6 +135,7 @@ def copy_seed_state(seed: Path, destination: Path) -> None:
 
 
 def java_options(options: list[str]) -> str:
+    """Validate and quote JVM arguments for ``_JAVA_OPTIONS``."""
     if any('"' in value or "\n" in value or "\r" in value for value in options):
         raise ValueError("unsafe JVM option")
     return " ".join('"' + value + '"' for value in options)
@@ -183,7 +189,11 @@ class Metrics:
             self.kernel.CloseHandle(handle)
 
     def processes(self) -> list[tuple[int, int, str]]:
+        """Enumerate currently active Windows processes as ``(pid, ppid, exe_name)`` tuples."""
+
         class Entry(ctypes.Structure):
+            """Win32 ``PROCESSENTRY32W`` structure layout for Toolhelp enumeration."""
+
             _fields_ = [
                 ("dwSize", wt.DWORD),
                 ("cntUsage", wt.DWORD),
@@ -216,6 +226,7 @@ class Metrics:
         return result
 
     def open(self, pid: int, expected: Path) -> int:
+        """Open a query handle for ``pid`` after verifying its image path matches ``expected``."""
         handle = self.kernel.OpenProcess(0x0400 | 0x0010, False, pid)
         if not handle:
             _raise_last_win_error()
@@ -229,7 +240,11 @@ class Metrics:
         return handle
 
     def sample(self, handle: int) -> dict:
+        """Sample CPU times and Win32 working-set/commit counters for an open process handle."""
+
         class Memory(ctypes.Structure):
+            """Win32 ``PROCESS_MEMORY_COUNTERS_EX`` structure layout."""
+
             _fields_ = [("cb", wt.DWORD), ("PageFaultCount", wt.DWORD)] + [
                 (name, ctypes.c_size_t)
                 for name in (
@@ -257,6 +272,7 @@ class Metrics:
             _raise_last_win_error()
 
         def ticks(t):
+            """Convert a Win32 ``FILETIME`` struct into 100-nanosecond ticks."""
             return (t.dwHighDateTime << 32) | t.dwLowDateTime
 
         return {
@@ -271,6 +287,7 @@ class Metrics:
 
 
 def official_command(comspec: str, bat: str, fixture: str) -> str:
+    """Build a validated ``cmd.exe /d /s /c`` command line launching ``bat`` with ``fixture``."""
     for value in (comspec, bat, fixture):
         if any(character in value for character in '"%!?&|<>^\n\r'):
             raise ValueError("unsafe launcher path")
@@ -278,6 +295,7 @@ def official_command(comspec: str, bat: str, fixture: str) -> str:
 
 
 def launch_payload(request_path: Path) -> int:
+    """Wait for the parent Job Object gate file, then launch the official Cubism BAT."""
     request = json.loads(request_path.read_text(encoding="utf-8"))
     gate = Path(request["gate"])
     deadline = time.monotonic() + 30
@@ -293,6 +311,7 @@ def launch_payload(request_path: Path) -> int:
 
 
 def run(args: argparse.Namespace) -> dict:
+    """Execute one isolated native Windows benchmark run and write its ``envelope.json``."""
     if os.name != "nt":
         raise RuntimeError("this entry point requires native Windows")
     sys.path.insert(0, str(REPO / "scripts/preview"))
@@ -602,6 +621,7 @@ def run(args: argparse.Namespace) -> dict:
 
 
 def main() -> None:
+    """Parse CLI arguments and run either the Job Object launch shim or a benchmark run."""
     if len(sys.argv) == 3 and sys.argv[1] == "_launch":
         raise SystemExit(launch_payload(Path(sys.argv[2])))
     parser = argparse.ArgumentParser(description=__doc__)

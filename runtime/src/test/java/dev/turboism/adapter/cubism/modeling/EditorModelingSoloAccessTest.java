@@ -329,7 +329,7 @@ final class EditorModelingSoloAccessTest {
         EdtDispatch.call("test.flushEdt", () -> null);
     }
 
-    private static VerifiedMemberResolver createResolver(final String version) {
+    static VerifiedMemberResolver createResolver(final String version) {
         final String appOwner = internalName(FakeAppController.class);
         final String viewOwner = internalName(FakeModelingView.class);
         final String modelOwner = internalName(FakeModel.class);
