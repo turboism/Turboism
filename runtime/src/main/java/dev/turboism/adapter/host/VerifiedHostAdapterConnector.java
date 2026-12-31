@@ -1185,8 +1185,6 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                 editorUiPluginResources,
                                 installedResourceOwner == null ? null : installedResourceOwner::resolve,
                                 editorUiActionRouter));
-                    }
-                    if (toolbar != null) {
                         meshToolbarProviderFactory
                                 .create(
                                         toolbar.resolver(),
