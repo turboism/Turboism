@@ -163,6 +163,53 @@ final class VerifiedShapeCopyPasteServiceTest {
         assertEquals(0.42f, afterRollback.blendWeight(), 1e-5f);
     }
 
+    @Test
+    void selectiveFilterAndMirrorFailClosedOnV50AndSucceedOnV52Plus() {
+        final ShapePasteAttributeFilter positionsOnly = new ShapePasteAttributeFilter(
+                true, false, false, false, false, false, false, false, false, false, false);
+        final ShapeMirrorPasteConfig mirrorH =
+                new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 0.0f, true, false);
+
+        for (final String legacy : List.of("5.0.00", "5.1.03")) {
+            final FakeBridge bridge50 = new FakeBridge(legacy);
+            bridge50.addObject("MeshA", ShapeObjectKind.ART_MESH, 10, 0, "A");
+            bridge50.addObject("MeshB", ShapeObjectKind.ART_MESH, 10, 0, "B");
+            final VerifiedShapeCopyPasteService svc50 = new VerifiedShapeCopyPasteService(bridge50, DIRECT_RUNNER);
+            final ShapeCopySnapshot snap50 = svc50.copyShapes(List.of("MeshA"));
+
+            final ShapeCopyPasteResult filteredRes = svc50.blendPaste(new ShapeBlendPasteRequest(
+                    snap50.sessionId(),
+                    List.of("MeshB"),
+                    0.5f,
+                    false,
+                    positionsOnly,
+                    ShapeMirrorPasteConfig.disabled()));
+            assertEquals(Status.UNSUPPORTED_VERSION, filteredRes.status());
+            assertTrue(bridge50.undoStack.isEmpty());
+            assertEquals("B", bridge50.currentShape.get("MeshB"));
+
+            final ShapeCopyPasteResult mirroredRes = svc50.blendPaste(new ShapeBlendPasteRequest(
+                    snap50.sessionId(), List.of("MeshB"), 0.5f, false, ShapePasteAttributeFilter.all(), mirrorH));
+            assertEquals(Status.UNSUPPORTED_VERSION, mirroredRes.status());
+            assertTrue(bridge50.undoStack.isEmpty());
+            assertEquals("B", bridge50.currentShape.get("MeshB"));
+        }
+
+        for (final String modern : List.of("5.2.00", "5.3.05")) {
+            final FakeBridge bridge = new FakeBridge(modern);
+            bridge.addObject("MeshA", ShapeObjectKind.ART_MESH, 10, 0, "A");
+            bridge.addObject("MeshB", ShapeObjectKind.ART_MESH, 10, 0, "B");
+            final VerifiedShapeCopyPasteService svc = new VerifiedShapeCopyPasteService(bridge, DIRECT_RUNNER);
+            final ShapeCopySnapshot snap = svc.copyShapes(List.of("MeshA"));
+
+            final ShapeCopyPasteResult res = svc.blendPaste(new ShapeBlendPasteRequest(
+                    snap.sessionId(), List.of("MeshB"), 0.75f, true, positionsOnly, mirrorH));
+            assertTrue(res.executed());
+            assertEquals(Status.EXECUTED, res.status());
+            assertEquals(1, bridge.undoStack.size());
+        }
+    }
+
     private static final class FakeBridge implements ShapeCopyPasteHostBridge {
         private final String version;
         private final Map<String, ResolvedObject> objects = new LinkedHashMap<>();

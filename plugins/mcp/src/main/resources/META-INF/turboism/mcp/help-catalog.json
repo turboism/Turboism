@@ -38649,14 +38649,104 @@
     "op": "blend_paste",
     "familyTool": "turboism.family.shape",
     "title": "Apply headless blend paste",
-    "description": "Applies a single-target or multi-target blend paste from a copied shape session within a single atomic Undo transaction.",
+    "description": "Applies a single-target or multi-target blend paste from a copied shape session within a single atomic Undo transaction. Optional selective attribute filtering and mirrored-position pasting require Cubism 5.2.00+.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "attributeFilter",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathCorner",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathOpacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathWidth",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.drawOrder",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.multiplyColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.opacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.positions",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.rotationAngle",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.rotationScale",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.screenColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "blendWeight",
       "type": "number",
       "required": true,
+      "description": ""
+    }, {
+      "name": "mirror",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.adjustPointOrder",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.axis",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.axisPosition",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.enabled",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.reflectAngle",
+      "type": "boolean",
+      "required": false,
       "description": ""
     }, {
       "name": "overwriteKeyform",
@@ -38678,10 +38768,73 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attributeFilter": {
+          "additionalProperties": false,
+          "properties": {
+            "artPathColor": {
+              "type": "boolean"
+            },
+            "artPathCorner": {
+              "type": "boolean"
+            },
+            "artPathOpacity": {
+              "type": "boolean"
+            },
+            "artPathWidth": {
+              "type": "boolean"
+            },
+            "drawOrder": {
+              "type": "boolean"
+            },
+            "multiplyColor": {
+              "type": "boolean"
+            },
+            "opacity": {
+              "type": "boolean"
+            },
+            "positions": {
+              "type": "boolean"
+            },
+            "rotationAngle": {
+              "type": "boolean"
+            },
+            "rotationScale": {
+              "type": "boolean"
+            },
+            "screenColor": {
+              "type": "boolean"
+            }
+          },
+          "required": [ ],
+          "type": "object"
+        },
         "blendWeight": {
           "maximum": 1,
           "minimum": 0,
           "type": "number"
+        },
+        "mirror": {
+          "additionalProperties": false,
+          "properties": {
+            "adjustPointOrder": {
+              "type": "boolean"
+            },
+            "axis": {
+              "enum": [ "none", "horizontal", "vertical" ],
+              "type": "string"
+            },
+            "axisPosition": {
+              "type": "number"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "reflectAngle": {
+              "type": "boolean"
+            }
+          },
+          "required": [ ],
+          "type": "object"
         },
         "overwriteKeyform": {
           "type": "boolean"
@@ -38758,11 +38911,71 @@
     "op": "mapped_paste",
     "familyTool": "turboism.family.shape",
     "title": "Apply headless multi-object mapped paste",
-    "description": "Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes CPart and CAlias on 5.3.00+) within a single atomic Undo transaction.",
+    "description": "Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes CPart and CAlias on 5.3.00+) with optional selective attribute filtering and mirrored-position pasting within a single atomic Undo transaction.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "attributeFilter",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathCorner",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathOpacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.artPathWidth",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.drawOrder",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.multiplyColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.opacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.positions",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.rotationAngle",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.rotationScale",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "attributeFilter.screenColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "blendWeight",
       "type": "number",
       "required": true,
@@ -38783,6 +38996,36 @@
       "required": true,
       "description": ""
     }, {
+      "name": "mirror",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.adjustPointOrder",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.axis",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.axisPosition",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.enabled",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mirror.reflectAngle",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "overwriteKeyform",
       "type": "boolean",
       "required": true,
@@ -38797,6 +39040,46 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attributeFilter": {
+          "additionalProperties": false,
+          "properties": {
+            "artPathColor": {
+              "type": "boolean"
+            },
+            "artPathCorner": {
+              "type": "boolean"
+            },
+            "artPathOpacity": {
+              "type": "boolean"
+            },
+            "artPathWidth": {
+              "type": "boolean"
+            },
+            "drawOrder": {
+              "type": "boolean"
+            },
+            "multiplyColor": {
+              "type": "boolean"
+            },
+            "opacity": {
+              "type": "boolean"
+            },
+            "positions": {
+              "type": "boolean"
+            },
+            "rotationAngle": {
+              "type": "boolean"
+            },
+            "rotationScale": {
+              "type": "boolean"
+            },
+            "screenColor": {
+              "type": "boolean"
+            }
+          },
+          "required": [ ],
+          "type": "object"
+        },
         "blendWeight": {
           "maximum": 1,
           "minimum": 0,
@@ -38818,6 +39101,29 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "mirror": {
+          "additionalProperties": false,
+          "properties": {
+            "adjustPointOrder": {
+              "type": "boolean"
+            },
+            "axis": {
+              "enum": [ "none", "horizontal", "vertical" ],
+              "type": "string"
+            },
+            "axisPosition": {
+              "type": "number"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "reflectAngle": {
+              "type": "boolean"
+            }
+          },
+          "required": [ ],
+          "type": "object"
         },
         "overwriteKeyform": {
           "type": "boolean"

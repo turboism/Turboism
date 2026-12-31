@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.shapecopypaste;
 
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeObjectKind;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,6 +52,16 @@ public interface ShapeCopyPasteHostBridge {
     boolean supportsMappedPaste();
 
     /**
+     * Returns {@code true} when selective attribute filtering and mirrored-position paste option
+     * descriptor selectors ({@code 5.2.00+}) are verified for this host.
+     *
+     * @return {@code true} if selective attribute filtering and mirrored paste are supported
+     */
+    default boolean supportsPasteOptions() {
+        return supportsMappedPaste();
+    }
+
+    /**
      * Returns {@code true} when constraint paste and extended object kinds (Part/Alias) are verified.
      *
      * @return {@code true} if constraint paste is supported
@@ -94,6 +106,27 @@ public interface ShapeCopyPasteHostBridge {
             String undoLabel);
 
     /**
+     * Executes a single-target or multi-target blend paste with selective attribute filtering
+     * and/or mirrored-position pasting ({@code 5.2.00+}) inside an atomic Undo group.
+     *
+     * @param pairs ordered list of (capturedSource, resolvedTarget) pairs
+     * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+     * @param overwriteKeyform whether existing keyform values should be overwritten
+     * @param undoLabel undo group label
+     * @param attributeFilter selective attribute filter
+     * @param mirrorConfig mirrored-position paste configuration
+     */
+    default void applyBlendPaste(
+            final List<Map.Entry<CapturedShape, ResolvedObject>> pairs,
+            final float blendWeight,
+            final boolean overwriteKeyform,
+            final String undoLabel,
+            final ShapePasteAttributeFilter attributeFilter,
+            final ShapeMirrorPasteConfig mirrorConfig) {
+        applyBlendPaste(pairs, blendWeight, overwriteKeyform, undoLabel);
+    }
+
+    /**
      * Executes an explicit source-to-target multi-object mapped paste ({@code 5.2.00+}) inside
      * an atomic Undo group.
      *
@@ -107,6 +140,27 @@ public interface ShapeCopyPasteHostBridge {
             float blendWeight,
             boolean overwriteKeyform,
             String undoLabel);
+
+    /**
+     * Executes an explicit source-to-target multi-object mapped paste with selective attribute
+     * filtering and/or mirrored-position pasting ({@code 5.2.00+}) inside an atomic Undo group.
+     *
+     * @param pairs ordered list of (capturedSource, resolvedTarget) pairs
+     * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+     * @param overwriteKeyform whether existing keyform values should be overwritten
+     * @param undoLabel undo group label
+     * @param attributeFilter selective attribute filter
+     * @param mirrorConfig mirrored-position paste configuration
+     */
+    default void applyMappedPaste(
+            final List<Map.Entry<CapturedShape, ResolvedObject>> pairs,
+            final float blendWeight,
+            final boolean overwriteKeyform,
+            final String undoLabel,
+            final ShapePasteAttributeFilter attributeFilter,
+            final ShapeMirrorPasteConfig mirrorConfig) {
+        applyMappedPaste(pairs, blendWeight, overwriteKeyform, undoLabel);
+    }
 
     /**
      * Copies morph-target blend-weight constraints ({@code 5.3.00+}) from {@code source} to
