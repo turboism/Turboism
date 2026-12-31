@@ -26,7 +26,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** Offline protocol tests using actual reference classes, never a running Editor. */
-@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
 class VerifiedMatrixScratchInstallerTest {
     private static final String GATE = MatrixScratchTransformer.ADMISSION_PROPERTY;
     private static final String CALLBACK = MatrixScratchTransformer.CALLBACK_PROPERTY;
@@ -89,6 +88,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void admitsRequestedArtifactWhoseMatrixClassesMatchAReviewedContract() {
         String supplied = System.getenv("TURBOISM_UNIFORM_HOST_JAR");
         assumeTrue(
@@ -104,6 +105,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void armsOnlyAfterTransformAndRestoresBeforeRemovingOwnedGate() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -154,6 +157,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void transformationFailureDisarmsAndRollsBack() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -171,6 +176,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void occupiedAdmissionIsPreservedAndNeverReused() throws Exception {
         AtomicBoolean foreign = new AtomicBoolean(true);
         System.getProperties().put(GATE, foreign);
@@ -188,6 +195,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void changedNativeMathCannotBeAdmitted() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -203,6 +212,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void dependencyChangeBetweenPreparationAndInstallIsRejected() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -219,6 +230,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void laterObservedMathChangeRetiresReuseWithoutRewritingTheDependency() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -238,6 +251,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void failedRemovalCannotBeReportedAsRestoredAndCanBeRetried() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -261,6 +276,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void dependencyGuardRegistersExactTargetsWithZeroWildcardsAndRetiresOnlyOnDependencyChange() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -315,6 +332,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void preparationInvokesLogicalReferenceReadOncePerDependencyClass() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);
@@ -339,6 +358,8 @@ class VerifiedMatrixScratchInstallerTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires bundled Cubism app/lib jogl-all.jar not present in the pure 21-JAR archive.")
     void requireAllAndUnchangedPublishAvoidRedundantInspectClassCalls() throws Exception {
         System.getProperties().remove(GATE);
         System.getProperties().remove(CALLBACK);

@@ -2457,7 +2457,7 @@ def self_test_affected_selector() -> None:
         ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
     ]
-    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+    assert select(["plugins/shared/digest-utils/src/main/java/Qux.java"]) == [
         ":plugins:acp:javadoc",
         ":plugins:acp:test",
         ":plugins:atlas-dalsoo-polygon:javadoc",
@@ -2474,12 +2474,21 @@ def self_test_affected_selector() -> None:
         ":plugins:parameter-lock:test",
         ":plugins:parameter-sync:javadoc",
         ":plugins:parameter-sync:test",
-        ":plugins:physics-gif-recorder:javadoc",
-        ":plugins:physics-gif-recorder:test",
         ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
         ":plugins:recent-preview:javadoc",
         ":plugins:recent-preview:test",
+        ":plugins:shared:digest-utils:javadoc",
+        ":plugins:shared:digest-utils:test",
+        ":testing:integration-tests:test",
+    ]
+    assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:javadoc",
+        ":plugins:acp:test",
+        ":plugins:mcp:javadoc",
+        ":plugins:mcp:test",
+        ":plugins:physics-gif-recorder:javadoc",
+        ":plugins:physics-gif-recorder:test",
         ":plugins:shared:io-utils:javadoc",
         ":plugins:shared:io-utils:test",
         ":testing:integration-tests:test",

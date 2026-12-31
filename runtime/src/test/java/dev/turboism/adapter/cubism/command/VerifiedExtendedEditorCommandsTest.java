@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstra
 import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
@@ -50,6 +51,7 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -2672,6 +2674,230 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("Texture_00", host.defaultAtlas.getName());
         assertEquals(1024, host.defaultAtlas.getWidth());
         assertEquals(0, host.undoPosition);
+    }
+
+    @Test
+    void textureAtlasLifecycleEventsGuardCreateUpdateRenameRollbackAndPreconditions() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final TextureAtlasLifecycleEvents atlasEvents = new TextureAtlasLifecycleEvents();
+        atlasEvents.attachEventBroker(broker);
+
+        final List<String> phases = new CopyOnWriteArrayList<>();
+        final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("cmd.atlas.veto");
+        broker.subscribe(vetoOwner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BEFORE_VETO:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("policy");
+            }
+        });
+        vetoOwner.activate();
+
+        final RuntimeEventBroker.Owner obsOwner = broker.admit("cmd.atlas.obs");
+        broker.subscribe(
+                obsOwner.key(), TextureAtlasLifecycleEvent.Before.class, e -> phases.add("BEFORE:" + e.operation()));
+        broker.subscribe(obsOwner.key(), TextureAtlasLifecycleEvent.On.class, e -> phases.add("ON:" + e.operation()));
+        broker.subscribe(
+                obsOwner.key(),
+                TextureAtlasLifecycleEvent.After.class,
+                e -> phases.add("AFTER:" + e.operation() + ":" + e.succeeded()));
+        obsOwner.activate();
+
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+        executor.bindTextureAtlasLifecycleEvents(atlasEvents);
+
+        // 1. Precondition failure (missing targetAtlasName) must not trigger BeforeVeto.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, EditorTextureAtlasRequest.byName("MissingAtlas", 2048, 2048, "Renamed"))
+                        .status());
+        assertTrue(phases.isEmpty(), "Missing target atlas must not trigger BeforeVeto");
+
+        // 2. Precondition failure (canvas editing) must not trigger BeforeVeto.
+        host.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorTextureAtlasRequest(2048, 2048, "Blocked"))
+                        .status());
+        assertTrue(phases.isEmpty(), "Canvas editing state must not trigger BeforeVeto");
+        host.editing = false;
+
+        // 3. First-time creation vetoed -> REJECTED, no Undo, no atlas created, zero Before/On/After.
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                execute(executor, new EditorTextureAtlasRequest(2048, 1024, "BlockedFirst"))
+                        .status());
+        assertEquals(List.of("BEFORE_VETO:ADD_TEXTURE_ATLAS"), List.copyOf(phases));
+        assertTrue(host.textureAtlases.isEmpty());
+        assertEquals(0, host.undoPosition);
+
+        // 4. First-time creation admitted -> BeforeVeto, Before, On, After(true).
+        phases.clear();
+        shouldVeto.set(false);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorTextureAtlasRequest(2048, 1024, "CreatedAtlas"))
+                        .status());
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:ADD_TEXTURE_ATLAS",
+                        "BEFORE:ADD_TEXTURE_ATLAS",
+                        "ON:ADD_TEXTURE_ATLAS",
+                        "AFTER:ADD_TEXTURE_ATLAS:true"),
+                List.copyOf(phases));
+        assertEquals(1, host.textureAtlases.size());
+
+        // 5. First-time creation failure -> rollback + Before, no On, After(false).
+        phases.clear();
+        host.textureAtlases.clear();
+        host.textureInputMode = "MODEL_IMAGE";
+        host.failOnAtlasCacheSetup = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(1024, 1024, "BrokenFirst"), null));
+        assertEquals(
+                List.of("BEFORE_VETO:ADD_TEXTURE_ATLAS", "BEFORE:ADD_TEXTURE_ATLAS", "AFTER:ADD_TEXTURE_ATLAS:false"),
+                List.copyOf(phases));
+        assertTrue(host.textureAtlases.isEmpty());
+        host.failOnAtlasCacheSetup = false;
+
+        // 6. Existing atlas resize vetoed (while locked) -> REJECTED, lock/size/name/undo unchanged.
+        host.textureAtlases.add(host.defaultAtlas);
+        host.defaultAtlas.setLockCachedAtlasImage(true);
+        final int undoBeforeVetoUpdate = host.undoPosition;
+        phases.clear();
+        shouldVeto.set(true);
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                execute(executor, new EditorTextureAtlasRequest(2048, 2048, "BlockedResize"))
+                        .status());
+        assertEquals(List.of("BEFORE_VETO:RESIZE_TEXTURE_ATLAS"), List.copyOf(phases));
+        assertEquals("Texture_00", host.defaultAtlas.getName());
+        assertEquals(1024, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage());
+        assertEquals(undoBeforeVetoUpdate, host.undoPosition);
+
+        // 7. Existing atlas rename-only vetoed -> REJECTED, name/undo unchanged.
+        phases.clear();
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                execute(executor, new EditorTextureAtlasRequest(1024, 1024, "BlockedRename"))
+                        .status());
+        assertEquals(List.of("BEFORE_VETO:RESIZE_TEXTURE_ATLAS"), List.copyOf(phases));
+        assertEquals("Texture_00", host.defaultAtlas.getName());
+        assertEquals(undoBeforeVetoUpdate, host.undoPosition);
+
+        // 8. Existing atlas rename-only admitted -> RESIZE_TEXTURE_ATLAS full lifecycle.
+        phases.clear();
+        shouldVeto.set(false);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorTextureAtlasRequest(1024, 1024, "RenamedOnly"))
+                        .status());
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:RESIZE_TEXTURE_ATLAS",
+                        "BEFORE:RESIZE_TEXTURE_ATLAS",
+                        "ON:RESIZE_TEXTURE_ATLAS",
+                        "AFTER:RESIZE_TEXTURE_ATLAS:true"),
+                List.copyOf(phases));
+        assertEquals("RenamedOnly", host.defaultAtlas.getName());
+        assertEquals(1024, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage());
+
+        // 9. Existing atlas resize admitted -> RESIZE_TEXTURE_ATLAS full lifecycle.
+        phases.clear();
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorTextureAtlasRequest(2048, 2048, "ResizedAtlas"))
+                        .status());
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:RESIZE_TEXTURE_ATLAS",
+                        "BEFORE:RESIZE_TEXTURE_ATLAS",
+                        "ON:RESIZE_TEXTURE_ATLAS",
+                        "AFTER:RESIZE_TEXTURE_ATLAS:true"),
+                List.copyOf(phases));
+        assertEquals("ResizedAtlas", host.defaultAtlas.getName());
+        assertEquals(2048, host.defaultAtlas.getWidth());
+        assertEquals(2048, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage());
+
+        // 10. Existing atlas mid-edit failure -> rollback + Before, no On, After(false).
+        phases.clear();
+        host.failOnAtlasCacheSetup = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(4096, 4096, "FailResize"), null));
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:RESIZE_TEXTURE_ATLAS",
+                        "BEFORE:RESIZE_TEXTURE_ATLAS",
+                        "AFTER:RESIZE_TEXTURE_ATLAS:false"),
+                List.copyOf(phases));
+        assertEquals("ResizedAtlas", host.defaultAtlas.getName());
+        assertEquals(2048, host.defaultAtlas.getWidth());
+        assertEquals(2048, host.defaultAtlas.getHeight());
+        assertTrue(host.defaultAtlas.getLockCachedAtlasImage());
+    }
+
+    @Test
+    void textureAtlasLifecycleEventsBindLazilyBeforeOrAfterInitializationAndClearOnClose() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final TextureAtlasLifecycleEvents atlasEvents = new TextureAtlasLifecycleEvents();
+        atlasEvents.attachEventBroker(broker);
+
+        final List<TextureAtlasLifecycleEvent.Operation> vetoedOperations = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("cmd.atlas.lazy.veto");
+        broker.subscribe(vetoOwner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+            vetoedOperations.add(event.operation());
+            event.cancel("policy");
+        });
+        vetoOwner.activate();
+
+        // Bind BEFORE lazy executor initialization.
+        final FakeHost hostBefore = new FakeHost();
+        try (VerifiedEditorCommandAdapter adapterBefore = hostBefore.commandAdapter()) {
+            adapterBefore.bindTextureAtlasLifecycleEvents(atlasEvents);
+            final EditorCommandResult result =
+                    adapterBefore.execute(new EditorTextureAtlasRequest(2048, 2048, "Blocked"), null);
+            assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+            assertEquals(List.of(TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS), vetoedOperations);
+        }
+
+        // Bind AFTER lazy executor initialization, then verify close() clears state.
+        vetoedOperations.clear();
+        final FakeHost hostAfter = new FakeHost();
+        final VerifiedEditorCommandAdapter adapterAfter = hostAfter.commandAdapter();
+        try {
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapterAfter
+                            .execute(new EditorTextureAtlasRequest(2048, 2048, "First"), null)
+                            .status());
+            assertTrue(vetoedOperations.isEmpty());
+
+            adapterAfter.bindTextureAtlasLifecycleEvents(atlasEvents);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    adapterAfter
+                            .execute(new EditorTextureAtlasRequest(4096, 4096, "BlockedAfterBind"), null)
+                            .status());
+            assertEquals(List.of(TextureAtlasLifecycleEvent.Operation.RESIZE_TEXTURE_ATLAS), vetoedOperations);
+        } finally {
+            adapterAfter.close();
+        }
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapterAfter
+                        .execute(new EditorTextureAtlasRequest(2048, 2048, "AfterClose"), null)
+                        .status());
     }
 
     @Test

@@ -57,8 +57,6 @@ import org.objectweb.asm.Opcodes;
  * Verifies exact functional and pixel parity for mesh outlines, off-EDT triangulation apply,
  * row-major edge fill, UI list filtering, and Path2D pre-sizing against real Cubism bytecode.
  */
-@HostAppLibArtifactTest(
-        reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
 final class TextureAtlasPipelineParityTest {
 
     private static final String REF_PROPERTY = "turboism.test.cubismRefDir";
@@ -122,6 +120,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void rowMajorEdgeFillMatchesOriginalColumnMajorAcrossRandomizedPatterns() throws Exception {
         final Random rng = new Random(SEED);
         final int[] widths = {1, 7, 16, 64, 129, 257};
@@ -167,6 +167,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void fastMeshOutlinesAndOffEdtApplyMatchNativeAcrossRealHostVersions() throws Exception {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -251,6 +253,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void singlePassSnapshotAndFallbackPathsMatchNativeAcrossRealHostVersions() throws Exception {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -383,6 +387,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void parallelPreviewScalingMatchesNativePixelByPixel() throws Throwable {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -393,6 +399,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void confirmBridgeAtlasMapMatchesNativeAndDropsGc() throws Exception {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -403,6 +411,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void uiListDelegateBindsCleanlyAcrossHostVersions() throws Exception {
         final List<Path> jars = allAvailableHostJars();
         Assumptions.assumeFalse(jars.isEmpty(), "Host artifacts directory is absent");
@@ -420,6 +430,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void uiListUpdateMatchesNativeAcrossAllModesAndShortCircuitsPartFiltering() throws Exception {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -833,6 +845,8 @@ final class TextureAtlasPipelineParityTest {
             Map<UUID, Object> partGuids) {}
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void asyncPreviewBackfillBindsRealHostUiAndRefreshesModelImageList() throws Throwable {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -1013,6 +1027,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void smallMeshBatchedTriangulationMatchesNativeWithMasksBlendModesAndDrawOrder() throws Exception {
         final Path jar5000 = hostJar("5.0.00");
         final Path jar5304 = hostJar("5.3.04");
@@ -1470,6 +1486,8 @@ final class TextureAtlasPipelineParityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
     void pathWrapperPreSizingPreservesExactShapeSemantics() throws Exception {
         final Path jar5304 = hostJar("5.3.04");
         Assumptions.assumeTrue(Files.isRegularFile(jar5304));
