@@ -55,6 +55,9 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
@@ -263,6 +266,15 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == MirrorRelationLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT);
         }
+        if (subscriptionType == DeformBrushLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT);
+        }
+        if (subscriptionType == ModelingGuideLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT);
+        }
+        if (subscriptionType == ArtMeshMirrorLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT);
+        }
         if (subscriptionType == DocumentArchiveLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT);
         }
@@ -330,6 +342,9 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, ModelTemplateLifecycleEvent.class)
                 || covers(subscriptionType, MeshEditLifecycleEvent.class)
                 || covers(subscriptionType, MirrorRelationLifecycleEvent.class)
+                || covers(subscriptionType, DeformBrushLifecycleEvent.class)
+                || covers(subscriptionType, ModelingGuideLifecycleEvent.class)
+                || covers(subscriptionType, ArtMeshMirrorLifecycleEvent.class)
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)

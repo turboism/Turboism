@@ -211,6 +211,27 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     }
 
     /**
+     * @return the session-scoped publisher for deform brush lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents();
+    }
+
+    /**
+     * @return the session-scoped publisher for modeling guide lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents();
+    }
+
+    /**
+     * @return the session-scoped publisher for ArtMesh mirror lifecycle events; never null
+     */
+    default dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
+        return new dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents();
+    }
+
+    /**
      * @return the session-owned native edit ingress coordinator; never null
      */
     dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress();
@@ -465,6 +486,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents;
     private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents;
+    private final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents;
+    private final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents;
+    private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents;
     private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
@@ -535,6 +559,9 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
                     animationParameterBookmarkLifecycleEvents,
             final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents,
+            final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents,
+            final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents,
+            final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents,
             final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
@@ -617,6 +644,12 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 animationParameterBookmarkLifecycleEvents, "animationParameterBookmarkLifecycleEvents");
         this.mirrorRelationLifecycleEvents =
                 java.util.Objects.requireNonNull(mirrorRelationLifecycleEvents, "mirrorRelationLifecycleEvents");
+        this.deformBrushLifecycleEvents =
+                java.util.Objects.requireNonNull(deformBrushLifecycleEvents, "deformBrushLifecycleEvents");
+        this.modelingGuideLifecycleEvents =
+                java.util.Objects.requireNonNull(modelingGuideLifecycleEvents, "modelingGuideLifecycleEvents");
+        this.artMeshMirrorLifecycleEvents =
+                java.util.Objects.requireNonNull(artMeshMirrorLifecycleEvents, "artMeshMirrorLifecycleEvents");
         this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
     }
 
@@ -932,5 +965,20 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
         return mirrorRelationLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
+        return deformBrushLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
+        return modelingGuideLifecycleEvents;
+    }
+
+    @Override
+    public dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
+        return artMeshMirrorLifecycleEvents;
     }
 }

@@ -30263,6 +30263,15 @@
                 "UPDATE_ANIMATION_TRACK"
               ]
             },
+            "UPDATE_ART_MESH_MIRROR": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 166,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_ART_MESH_MIRROR"
+              ]
+            },
             "UPDATE_ART_PATH_BRUSH": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -30315,6 +30324,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "UPDATE_DEFORMER_PROPERTIES"
+              ]
+            },
+            "UPDATE_DEFORM_BRUSH_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 164,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_DEFORM_BRUSH_SETTINGS"
               ]
             },
             "UPDATE_DEFORM_PATH": {
@@ -30378,6 +30396,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.CubismOperation",
                 "UPDATE_MODEL"
+              ]
+            },
+            "UPDATE_MODELING_GUIDE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 165,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_MODELING_GUIDE"
               ]
             },
             "UPDATE_MODEL_SETTINGS": {
@@ -91977,6 +92004,651 @@
     },
     "turboism.cubism.modeling": {
       "classes": {
+        "ArtMeshMirrorLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ArtMeshMirrorLifecycleEvent.Operation"
+              }
+            ],
+            "target_enabled": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ArtMeshMirrorLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ArtMeshMirrorLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtMeshMirrorLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ArtMeshMirrorLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtMeshMirrorLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ArtMeshMirrorLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_enabled"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_enabled"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ArtMeshMirrorLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ArtMeshMirrorLifecycleEvent.Operation"
+              }
+            ],
+            "target_enabled": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ArtMeshMirrorLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtMeshMirrorLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ArtMeshMirrorLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ArtMeshMirrorLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtMeshMirrorLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "RESET_AXIS": {
+              "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent$Operation",
+                "RESET_AXIS"
+              ]
+            },
+            "SET_ENABLED": {
+              "annotation": "ArtMeshMirrorLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent$Operation",
+                "SET_ENABLED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformBrushLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_deformbrush.DeformBrushKind"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformBrushLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "DeformBrushLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "DeformBrushLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_deformbrush.DeformBrushKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformBrushLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "DeformBrushLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_deformbrush.DeformBrushKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformBrushLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "DeformBrushLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_deformbrush.DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_deformbrush.DeformBrushKind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "DeformBrushLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_deformbrush.DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "DeformBrushLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformBrushLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "DeformBrushLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformBrushLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "DeformBrushLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "DeformBrushLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_deformbrush.DeformBrushKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformBrushLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "SET_ROTATION": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent$Operation",
+                "SET_ROTATION"
+              ]
+            },
+            "SET_SHAPE": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent$Operation",
+                "SET_SHAPE"
+              ]
+            },
+            "UPDATE_SETTINGS": {
+              "annotation": "DeformBrushLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent$Operation",
+                "UPDATE_SETTINGS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ModelingBrush": {
           "bases": [
             "ClosableSdkObject"
@@ -92029,6 +92701,425 @@
               }
             ]
           }
+        },
+        "ModelingGuideLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "angle_degrees": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "direction_constraint_enabled": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "guide_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_guide.GuideId | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelingGuideLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "ModelingGuideLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelingGuideLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "angle_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "direction_constraint_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "guide_id": {
+              "annotation": "_sdk_cubism_guide.GuideId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingGuideLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelingGuideLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "angle_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "direction_constraint_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "guide_id": {
+              "annotation": "_sdk_cubism_guide.GuideId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingGuideLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelingGuideLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelingGuideLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_guide.GuideId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "guide_id"
+                  },
+                  {
+                    "annotation": "float | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "angle_degrees"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "direction_constraint_enabled"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "angle_degrees": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "direction_constraint_enabled": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "guide_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_guide.GuideId | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelingGuideLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_guide.GuideId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "guide_id"
+                  },
+                  {
+                    "annotation": "float | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "angle_degrees"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "direction_constraint_enabled"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "ModelingGuideLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelingGuideLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "ModelingGuideLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelingGuideLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelingGuideLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelingGuideLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "angle_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "direction_constraint_enabled": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "guide_id": {
+              "annotation": "_sdk_cubism_guide.GuideId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingGuideLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "RESET_ANGLES": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent$Operation",
+                "RESET_ANGLES"
+              ]
+            },
+            "SET_ANGLE": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent$Operation",
+                "SET_ANGLE"
+              ]
+            },
+            "SET_DIRECTION_CONSTRAINT": {
+              "annotation": "ModelingGuideLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent$Operation",
+                "SET_DIRECTION_CONSTRAINT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "ModelingSoloService": {
           "bases": [
@@ -92562,8 +93653,12 @@
       },
       "constants": {},
       "exports": [
+        "ArtMeshMirrorLifecycleEvent",
+        "CancellableEvent",
         "ClosableSdkObject",
+        "DeformBrushLifecycleEvent",
         "ModelingBrush",
+        "ModelingGuideLifecycleEvent",
         "ModelingSoloService",
         "ModelingSoloState",
         "ModelingSoloStateChangedEvent",
@@ -117180,7 +118275,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 85
+              "order": 88
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -117233,20 +118328,26 @@
             "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 84,
+              "order": 87,
               "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 82,
+              "order": 85,
               "value": "turboism.cubism.archive.read"
             },
             "TURBOISM_CUBISM_ARCHIVE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 83,
+              "order": 86,
               "value": "turboism.cubism.archive.write"
+            },
+            "TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 81,
+              "value": "turboism.cubism.art-mesh-mirror.intercept"
             },
             "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -117271,6 +118372,12 @@
               "has_default": false,
               "order": 37,
               "value": "turboism.cubism.clipboard.intercept"
+            },
+            "TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 79,
+              "value": "turboism.cubism.deform-brush.intercept"
             },
             "TURBOISM_CUBISM_EDIT": {
               "annotation": "Final[str]",
@@ -117343,6 +118450,12 @@
               "has_default": false,
               "order": 78,
               "value": "turboism.cubism.mirror-relation.intercept"
+            },
+            "TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 80,
+              "value": "turboism.cubism.modeling-guide.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
@@ -117491,13 +118604,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 81,
+              "order": 84,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 80,
+              "order": 83,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -117545,7 +118658,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 79,
+              "order": 82,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

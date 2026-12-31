@@ -136,6 +136,12 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
     private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents =
             new dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents();
+    private final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents =
+            new dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents();
+    private final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents =
+            new dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents();
+    private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents =
+            new dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
             psdTextureReplaceLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
@@ -173,6 +179,12 @@ final class HostSessionCoordinators {
                     meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
@@ -397,6 +409,18 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
         return mirrorRelationLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
+        return deformBrushLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
+        return modelingGuideLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
+        return artMeshMirrorLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
