@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -15,6 +16,7 @@ import java.util.Optional;
 final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static final String ADD_CLASS = "cubism.editor-history.semantic.morph-target-add.class";
+    private static final String ADD_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-add.morph-target";
 
     private static final String PARAM_CLASS = "cubism.editor-history.semantic.morph-target-param.class";
     private static final String PARAM_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-param.morph-target";
@@ -23,6 +25,7 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     private static final String BASE_MAP_CLASS = "cubism.editor-history.semantic.morph-target-base-param.class";
+    private static final String BASE_MAP_OWNER = "cubism.editor-history.semantic.morph-target-base-param.map";
 
     private static final String TYPE_MORPH_TARGET = "MORPH_TARGET";
     private static final String TYPE_DRAWABLE_MORPH_TARGET = "DRAWABLE_MORPH_TARGET";
@@ -34,17 +37,80 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
                 ADD_CLASS,
                 EditorHistorySemanticSelectorContract.MORPH_TARGET_ADD_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeAdd(context.resolver(), context.handles(), entry, context.boundedLabel(label)));
+                        decodeAdd(context.resolver(), context.handles(), entry, context.boundedLabel(label)),
+                WriterFootprint.writer(MorphTargetUndoDecoder::collectAddWriterTargets));
         registrar.register(
                 PARAM_CLASS,
                 EditorHistorySemanticSelectorContract.MORPH_TARGET_PARAM_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeParam(context.resolver(), context.handles(), entry, context.boundedLabel(label)));
+                        decodeParam(context.resolver(), context.handles(), entry, context.boundedLabel(label)),
+                WriterFootprint.writer(MorphTargetUndoDecoder::collectParamWriterTargets));
         registrar.register(
                 BASE_MAP_CLASS,
                 EditorHistorySemanticSelectorContract.MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeBaseMap(context.handles(), entry, context.boundedLabel(label)));
+                        decodeBaseMap(context.handles(), entry, context.boundedLabel(label)),
+                WriterFootprint.writer(MorphTargetUndoDecoder::collectBaseMapWriterTargets));
+    }
+
+    private static void collectAddWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        final Object obj = handles.structure().morphTargetAddObj().invoke(entry);
+        if (obj == null || !resolver.hasAlias(ADD_MORPH_TARGET)) {
+            collector.abortScan();
+            return;
+        }
+        final Object morphTarget = handles.structure().morphTargetAddMorphTarget().invoke(entry);
+        if (morphTarget == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(obj, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(morphTarget, WriterFootprint.TargetScope.DEFAULT);
+    }
+
+    private static void collectParamWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(PARAM_MORPH_TARGET) || !resolver.hasAlias(MORPH_TARGET_OWNER)) {
+            collector.abortScan();
+            return;
+        }
+        final Object morphTarget =
+                handles.structure().morphTargetParamMorphTarget().invoke(entry);
+        if (morphTarget == null) {
+            collector.abortScan();
+            return;
+        }
+        final Object owner = handles.core().morphTargetOwner().invoke(morphTarget);
+        if (owner == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(morphTarget, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(owner, WriterFootprint.TargetScope.DEFAULT);
+    }
+
+    private static void collectBaseMapWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(BASE_MAP_OWNER)) {
+            collector.abortScan();
+            return;
+        }
+        final Object map = handles.structure().morphTargetBaseParamMap().invoke(entry);
+        if (map == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(map, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -16,6 +17,9 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
 
     private static final String MARKER_CLASS = "cubism.editor-history.semantic.param-ctrl-marker.class";
     private static final String POINT_CLASS = "cubism.editor-history.semantic.param-ctrl-point.class";
+    private static final String ELEMENT_OWNER = "cubism.editor-history.semantic.param-ctrl-element.owner";
+    private static final String ELEMENT_LIST = "cubism.editor-history.semantic.param-ctrl-element.list";
+    private static final String ELEMENT_FIELD = "cubism.editor-history.semantic.param-ctrl-element.element";
 
     static java.util.Set<String> declaredTargetTypes() {
         return java.util.Set.of("PARAM_CTRL_MARKER", "PARAM_CTRL_POINT");
@@ -26,6 +30,7 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
     }
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        final WriterFootprint footprint = WriterFootprint.writer(ParamCtrlElementUndoDecoder::collectWriterTargets);
         registrar.register(
                 MARKER_CLASS,
                 EditorHistorySemanticSelectorContract.PARAM_CTRL_MARKER_REQUIRED_ALIASES,
@@ -34,12 +39,36 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
                         context.handles(),
                         entry,
                         context.boundedLabel(label),
-                        "PARAM_CTRL_MARKER"));
+                        "PARAM_CTRL_MARKER"),
+                footprint);
         registrar.register(
                 POINT_CLASS,
                 EditorHistorySemanticSelectorContract.PARAM_CTRL_POINT_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) -> decodeElement(
-                        context.resolver(), context.handles(), entry, context.boundedLabel(label), "PARAM_CTRL_POINT"));
+                        context.resolver(), context.handles(), entry, context.boundedLabel(label), "PARAM_CTRL_POINT"),
+                footprint);
+    }
+
+    private static void collectWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(ELEMENT_OWNER) || !resolver.hasAlias(ELEMENT_LIST) || !resolver.hasAlias(ELEMENT_FIELD)) {
+            collector.abortScan();
+            return;
+        }
+        final Object owner = handles.structure().paramCtrlElementOwnerField().read(entry);
+        final Object list = handles.structure().paramCtrlElementListField().read(entry);
+        final Object element =
+                handles.structure().paramCtrlElementElementField().read(entry);
+        if (owner == null || list == null || element == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(owner, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(list, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(element, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
