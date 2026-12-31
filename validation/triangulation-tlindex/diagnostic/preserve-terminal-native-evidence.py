@@ -3,14 +3,14 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import sqlite3
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/preview"))
-from host_validation_evidence import layout, checked_path
+from host_validation_evidence import checked_path, layout
 
 
 def sha(path):

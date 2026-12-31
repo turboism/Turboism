@@ -3,6 +3,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Reads already computed native arrays; never calls updateMesh/getGlIndices or retains host objects. */
 final class MeshResultSnapshot {
@@ -88,7 +89,7 @@ final class MeshResultSnapshot {
     private static Object call(Object receiver, String name) throws Exception {
         if (receiver == null) throw new IllegalStateException("missing native mesh");
         try {
-            return receiver.getClass().getMethod(name).invoke(receiver);
+            return ProbeReflect.publicMethod(receiver.getClass(), name).invoke(receiver);
         } catch (InvocationTargetException wrapped) {
             Throwable cause = wrapped.getCause();
             if (cause instanceof Error error) throw error;

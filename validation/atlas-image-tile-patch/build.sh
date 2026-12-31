@@ -15,11 +15,14 @@ tool_asm_commons="$gradle_lib/asm-commons-9.7.jar"
 tool_asm_tree="$gradle_lib/asm-tree-9.7.jar"
 shaded_prefix=dev/turboism/validation/tilepatch/shaded/asm97
 
-fail() { printf 'tile-patch build: %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'tile-patch build: %s\n' "$*" >&2
+  exit 1
+}
 
 [[ -f "$asm_source" ]] || fail "ASM 9.7.1 not found at $asm_source"
-[[ "$(sha256sum "$asm_source" | awk '{print $1}')" == "$asm_sha256" ]] \
-  || fail 'ASM 9.7.1 hash mismatch'
+[[ "$(sha256sum "$asm_source" | awk '{print $1}')" == "$asm_sha256" ]] ||
+  fail 'ASM 9.7.1 hash mismatch'
 
 mkdir -p "$deps" "$root/build/atlas-image-tile-patch"
 cp "$asm_source" "$deps/asm-9.7.1.jar"
@@ -47,7 +50,10 @@ cp "$root/validation/shared/probe-host-mappings.json" "$classes/META-INF/turbois
 java -Xverify:all \
   -cp "$classes:$fixture_classes:$deps/asm-9.7.1.jar" \
   dev.turboism.validation.tilepatch.TilePatchSelfCheck \
-  > "$work/selfcheck.log" 2>&1 || { cat "$work/selfcheck.log" >&2; fail 'self-check failed'; }
+  >"$work/selfcheck.log" 2>&1 || {
+  cat "$work/selfcheck.log" >&2
+  fail 'self-check failed'
+}
 cat "$work/selfcheck.log"
 grep -q '^SELFCHECK PASS' "$work/selfcheck.log" || fail 'self-check did not PASS'
 
@@ -56,7 +62,10 @@ official_jar="${TURBOISM_TILE_PATCH_OFFICIAL_JAR:-$HOME/.proton/pfx/drive_c/Prog
 if [[ -f "$official_jar" ]]; then
   java -cp "$classes:$deps/asm-9.7.1.jar" \
     dev.turboism.validation.tilepatch.TilePatchOfficialProbe "$official_jar" \
-    > "$work/official.log" 2>&1 || { cat "$work/official.log" >&2; fail 'official probe failed'; }
+    >"$work/official.log" 2>&1 || {
+    cat "$work/official.log" >&2
+    fail 'official probe failed'
+  }
   cat "$work/official.log"
   grep -q '^PROBE PASS' "$work/official.log" || fail 'official probe did not PASS'
 else
@@ -67,7 +76,10 @@ official_jar_5203="${TURBOISM_TILE_PATCH_OFFICIAL_JAR_5203:-$HOME/.proton/pfx/dr
 if [[ -f "$official_jar_5203" ]]; then
   java -cp "$classes:$deps/asm-9.7.1.jar" \
     dev.turboism.validation.tilepatch.TilePatchOfficialProbe "$official_jar_5203" 5203 \
-    > "$work/official-5203.log" 2>&1 || { cat "$work/official-5203.log" >&2; fail 'official 5203 probe failed'; }
+    >"$work/official-5203.log" 2>&1 || {
+    cat "$work/official-5203.log" >&2
+    fail 'official 5203 probe failed'
+  }
   cat "$work/official-5203.log"
   grep -q '^PROBE PASS' "$work/official-5203.log" || fail 'official 5203 probe did not PASS'
 else
@@ -78,13 +90,16 @@ fi
 harness_cp="$classes:$fixture_classes:$deps/asm-9.7.1.jar"
 java -Djava.awt.headless=true -Xverify:all -Xmx4g \
   -cp "$harness_cp" dev.turboism.validation.tilepatch.TilePatchHarness manual 400 \
-  > "$work/harness.log" 2>&1 || { cat "$work/harness.log" >&2; fail 'live harness failed'; }
+  >"$work/harness.log" 2>&1 || {
+  cat "$work/harness.log" >&2
+  fail 'live harness failed'
+}
 cat "$work/harness.log"
 grep -q '^LIVE PASS' "$work/harness.log" || fail 'live harness did not PASS'
 
 # --- self-contained agent jar ---------------------------------------------------
-[[ -f "$tool_asm" && -f "$tool_asm_commons" && -f "$tool_asm_tree" ]] \
-  || fail 'ASM 9.7 build-time tooling missing'
+[[ -f "$tool_asm" && -f "$tool_asm_commons" && -f "$tool_asm_tree" ]] ||
+  fail 'ASM 9.7 build-time tooling missing'
 
 tool_classes="$work/tool"
 mkdir -p "$tool_classes"
@@ -110,7 +125,7 @@ java -cp "$tool_classes:$tool_asm:$tool_asm_commons:$tool_asm_tree" \
 
 agent_dir="$work/agent"
 mkdir -p "$agent_dir"
-( cd "$agent_dir" && jar xf "$shaded_dir/asm-relocated.jar" && jar xf "$relocated_slice/slice-relocated.jar" )
+(cd "$agent_dir" && jar xf "$shaded_dir/asm-relocated.jar" && jar xf "$relocated_slice/slice-relocated.jar")
 find "$agent_dir" -name 'TilePatchSelfCheck*' -delete
 find "$agent_dir" -name 'TilePatchOfficialProbe*' -delete
 find "$agent_dir" -name 'TilePatchHarness*' -delete
@@ -121,18 +136,18 @@ agent_manifest="$work/agent-manifest.mf"
   printf 'Premain-Class: dev.turboism.validation.tilepatch.TilePatchAgent\n'
   printf 'Implementation-Title: atlas-image tile-patch validation agent\n'
   printf 'Implementation-Version: 1\n'
-} > "$agent_manifest"
+} >"$agent_manifest"
 agent_jar="$work/tile-patch-agent.jar"
 jar --create --file "$agent_jar" --manifest "$agent_manifest" -C "$agent_dir" .
 
-jar tf "$agent_jar" | grep -q '^org/objectweb/asm' \
-  && fail 'agent jar leaks original ASM namespace'
-jar tf "$agent_jar" | grep -Fqx "$shaded_prefix/ClassReader.class" \
-  || fail 'missing relocated ASM'
-jar tf "$agent_jar" | grep -Fqx 'dev/turboism/validation/tilepatch/TilePatchAgent.class' \
-  || fail 'missing premain class'
-jar tf "$agent_jar" | grep -Fqx 'dev/turboism/validation/tilepatch/TiledDrawDelegate.class' \
-  || fail 'missing delegate class'
+jar tf "$agent_jar" | grep -q '^org/objectweb/asm' &&
+  fail 'agent jar leaks original ASM namespace'
+jar tf "$agent_jar" | grep -Fqx "$shaded_prefix/ClassReader.class" ||
+  fail 'missing relocated ASM'
+jar tf "$agent_jar" | grep -Fqx 'dev/turboism/validation/tilepatch/TilePatchAgent.class' ||
+  fail 'missing premain class'
+jar tf "$agent_jar" | grep -Fqx 'dev/turboism/validation/tilepatch/TiledDrawDelegate.class' ||
+  fail 'missing delegate class'
 
 # --- agent leg: opt-in gate ------------------------------------------------------
 blocked_dir="$work/agent-evidence-blocked"
@@ -140,7 +155,7 @@ rm -rf "$blocked_dir"
 java -Djava.awt.headless=true -Xverify:all -javaagent:"$agent_jar" \
   "-Dturboism.validation.tilePatch.output=$blocked_dir" \
   -cp "$harness_cp" dev.turboism.validation.tilepatch.TilePatchHarness manual 5 \
-  > "$work/agent-blocked.log" 2>&1 || true
+  >"$work/agent-blocked.log" 2>&1 || true
 if [[ -f "$blocked_dir/tilepatch-summary.properties" ]]; then
   cat "$work/agent-blocked.log" >&2
   fail 'opt-in gate did not stop the agent'
@@ -154,11 +169,14 @@ java -Djava.awt.headless=true -Xverify:all -Xmx4g -javaagent:"$agent_jar" \
   "-Dturboism.validation.tilePatch.optIn=TILE_PATCH_EXPLICIT_OPT_IN" \
   "-Dturboism.validation.tilePatch.output=$agent_dir_evidence" \
   -cp "$harness_cp" dev.turboism.validation.tilepatch.TilePatchHarness agent 200 \
-  > "$work/agent.log" 2>&1 || { cat "$work/agent.log" >&2; fail 'agent leg failed'; }
+  >"$work/agent.log" 2>&1 || {
+  cat "$work/agent.log" >&2
+  fail 'agent leg failed'
+}
 cat "$work/agent.log"
 grep -q '^LIVE PASS' "$work/agent.log" || fail 'agent leg did not PASS'
-[[ -f "$agent_dir_evidence/tilepatch-summary.properties" ]] \
-  || fail 'agent did not write summary'
+[[ -f "$agent_dir_evidence/tilepatch-summary.properties" ]] ||
+  fail 'agent did not write summary'
 
 agent_sha256="$(sha256sum "$agent_jar" | awk '{print $1}')"
 printf 'agentJar=%s\nagentSha256=%s\n' "$agent_jar" "$agent_sha256"

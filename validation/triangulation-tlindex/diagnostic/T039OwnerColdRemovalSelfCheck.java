@@ -15,6 +15,7 @@ import java.security.ProtectionDomain;
 import java.util.HexFormat;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Real sole-agent gateway regression; only an owned fixture is defined, never Cubism. */
 public final class T039OwnerColdRemovalSelfCheck {
@@ -110,7 +111,7 @@ public final class T039OwnerColdRemovalSelfCheck {
 
     private static void invoke(String name, Class<?>[] parameters, Object... arguments) throws Exception {
         try {
-            T039ShadowAgent.class.getMethod(name, parameters).invoke(null, arguments);
+            ProbeReflect.publicMethod(T039ShadowAgent.class, name, parameters).invoke(null, arguments);
         } catch (InvocationTargetException invocation) {
             if (invocation.getCause() instanceof Exception exception) throw exception;
             if (invocation.getCause() instanceof Error error) throw error;

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes the real wheel parity path, without a Cubism/GL host. */
 public final class CanvasWheelParityTest {
@@ -21,7 +22,7 @@ public final class CanvasWheelParityTest {
     }
 
     private static void exercise(boolean incorrectCachedImage, boolean changingMetadata) throws Exception {
-        Object previousStats = System.getProperties().get(NarrowUniformTrial.STATS);
+        Object previousStats = ProbeReflect.systemProperties().get(NarrowUniformTrial.STATS);
         NarrowUniformTrial trial = new NarrowUniformTrial();
         Canvas canvas = new Canvas(incorrectCachedImage);
         Path state = java.nio.file.Files.createTempDirectory("wheel-parity-");
@@ -32,12 +33,11 @@ public final class CanvasWheelParityTest {
             if (!EventQueue.isDispatchThread()) throw new AssertionError("metadata left EDT");
             return "camera=" + (changingMetadata ? canvas.frames : 0) + "\n";
         });
-        var verify = CanvasWheelWorkload.class.getDeclaredMethod(
-                "verifyUniformPixelsAtState", String.class, StringBuilder.class);
+        var verify = ProbeReflect.declaredMethod(CanvasWheelWorkload.class, "verifyUniformPixelsAtState", String.class, StringBuilder.class);
         verify.setAccessible(true);
         StringBuilder report = new StringBuilder();
         try {
-            System.getProperties().put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.of(
+            ProbeReflect.systemProperties().put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.of(
                     "active", 1L, "completedFrames", canvas.frames, "queries", canvas.frames, "hits", canvas.hits));
             try {
                 Object digest = verify.invoke(workload, "fixed", report);
@@ -74,13 +74,13 @@ public final class CanvasWheelParityTest {
             java.nio.file.Files.deleteIfExists(state.resolve("wheel-pixels-fixed.png"));
             java.nio.file.Files.deleteIfExists(state);
             EventQueue.invokeAndWait(trial::close);
-            if (previousStats == null) System.getProperties().remove(NarrowUniformTrial.STATS);
-            else System.getProperties().put(NarrowUniformTrial.STATS, previousStats);
+            if (previousStats == null) ProbeReflect.systemProperties().remove(NarrowUniformTrial.STATS);
+            else ProbeReflect.systemProperties().put(NarrowUniformTrial.STATS, previousStats);
         }
     }
 
     private static void set(Object target, String name, Object value) throws Exception {
-        var field = target.getClass().getDeclaredField(name);
+        var field = ProbeReflect.declaredField(target.getClass(), name);
         field.setAccessible(true);
         field.set(target, value);
     }

@@ -8,7 +8,7 @@
 #   2. `shellcheck -S warning -f json1` is ratcheted against scripts/shellcheck-warning-baseline.json
 #      so per-file warning counts may only decrease and new files must have 0 warnings.
 #   3. `shfmt -i 2 -d` enforces canonical 2-space indentation on managed shell scripts
-#      (excluding upstream `gradlew` and historical `validation/` scripts).
+#      (excluding upstream `gradlew`).
 #      Pass `--format` (or run `./gradlew formatShell`) to reformat managed scripts in place.
 #
 # Missing shellcheck, shfmt, or python3 binaries fail the gate: an unavailable linter or
@@ -106,8 +106,8 @@ filter_shfmt_targets() {
   format_files=()
   local rel
   for rel in "$@"; do
-    # Exclude upstream Gradle wrapper and historical validation probes from shfmt reformatting.
-    if [[ "$rel" == "gradlew" || "$rel" == validation/* ]]; then
+    # Exclude upstream Gradle wrapper from shfmt reformatting.
+    if [[ "$rel" == "gradlew" ]]; then
       continue
     fi
     format_files+=("$rel")
@@ -136,7 +136,7 @@ fi
 if [ "$MODE" = "format" ]; then
   require_shfmt
   "$SHFMT_BIN" "${SHFMT_FLAGS[@]}" -w -- "${format_files[@]}"
-  echo "OK: shfmt formatted ${#format_files[@]} managed shell script(s) (excluding gradlew and validation/)."
+  echo "OK: shfmt formatted ${#format_files[@]} managed shell script(s) (excluding gradlew)."
   exit 0
 fi
 

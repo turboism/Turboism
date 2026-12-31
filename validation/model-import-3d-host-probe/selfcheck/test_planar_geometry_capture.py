@@ -80,7 +80,10 @@ class PlanarCaptureTest(unittest.TestCase):
                 capture=capture,
             )
             r["planarGeometry"] = section
-            check = lambda: API["verify_planar_report"](r, "synthetic-run", raw, expected_mode=mode)
+
+            def check(r=r, raw=raw, mode=mode):
+                return API["verify_planar_report"](r, "synthetic-run", raw, expected_mode=mode)
+
             self.assertEqual(check()["samples"], 5841)
             for target, key, value in (
                 (r, "runId", "wrong"),

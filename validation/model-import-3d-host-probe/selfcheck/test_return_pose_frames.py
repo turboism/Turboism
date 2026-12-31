@@ -1,8 +1,8 @@
 """V2 producer reports plus independent synthetic rasters; no native pixels."""
 
-from pathlib import Path
 import importlib.util
 import unittest
+from pathlib import Path
 
 path = Path(__file__).with_name("test_pose_drive_frames.py")
 spec = importlib.util.spec_from_file_location("return_pose_frames", path)

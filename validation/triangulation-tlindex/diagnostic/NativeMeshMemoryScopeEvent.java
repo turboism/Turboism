@@ -7,6 +7,7 @@ import jdk.jfr.Event;
 import jdk.jfr.Name;
 import jdk.jfr.StackTrace;
 import jdk.jfr.Threshold;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Independent memory diagnostic overlay only; never include in a performance candidate. */
 @Name("dev.turboism.validation.NativeMeshMemoryScope")
@@ -43,7 +44,7 @@ final class NativeMeshMemoryScopeEvent extends Event {
 
     private static Field field(String name) {
         try {
-            Field result = NativeMeshEdgeTable.class.getDeclaredField(name);
+            Field result = ProbeReflect.declaredField(NativeMeshEdgeTable.class, name);
             result.setAccessible(true);
             return result;
         } catch (ReflectiveOperationException failure) {

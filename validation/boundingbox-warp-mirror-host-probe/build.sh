@@ -50,8 +50,7 @@ status=0
 for entry in \
   META-INF/turboism/plugin.json \
   "$catalog" \
-  "$plugin_pkg/BoundingBoxWarpMirrorHostValidationPlugin.class"
-do
+  "$plugin_pkg/BoundingBoxWarpMirrorHostValidationPlugin.class"; do
   if ! jar tf "$output" | grep -Fqx "$entry"; then
     echo "error: probe jar is missing $entry" >&2
     status=1

@@ -1,9 +1,9 @@
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
     "bundle", Path(__file__).parents[1] / "check_bundle.py"

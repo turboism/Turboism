@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JPanel;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Deterministic activation/focus transitions; no native window, GL or Editor. */
 public final class NativeInteractionFocusTest {
@@ -48,9 +49,9 @@ public final class NativeInteractionFocusTest {
                         && alreadyOwned.windowRequests == 0
                         && alreadyOwned.canvasRequests == 0,
                 "an already owned canvas needs no activation request");
-        Object old = System.getProperties().get("turboism.input-path.stats");
+        Object old = ProbeReflect.systemProperties().get("turboism.input-path.stats");
         try {
-            System.getProperties().put("turboism.input-path.stats", (Supplier<Map<String, Long>>) () -> Map.of(
+            ProbeReflect.systemProperties().put("turboism.input-path.stats", (Supplier<Map<String, Long>>) () -> Map.of(
                     "active",
                     1L,
                     "armed",
@@ -83,7 +84,7 @@ public final class NativeInteractionFocusTest {
                     check(
                             !state.owned() && failure.getMessage().contains("refusing key input"),
                             "fail closed with diagnostic exception");
-                    System.getProperties().put("turboism.input-path.stats", (Supplier<Object>) () -> {
+                    ProbeReflect.systemProperties().put("turboism.input-path.stats", (Supplier<Object>) () -> {
                         throw new AssertionError("broken observer");
                     });
                     check(
@@ -103,8 +104,8 @@ public final class NativeInteractionFocusTest {
                 }
             });
         } finally {
-            if (old == null) System.getProperties().remove("turboism.input-path.stats");
-            else System.getProperties().put("turboism.input-path.stats", old);
+            if (old == null) ProbeReflect.systemProperties().remove("turboism.input-path.stats");
+            else ProbeReflect.systemProperties().put("turboism.input-path.stats", old);
         }
         System.out.println(
                 "NativeInteractionFocusTest PASS (delayed activation, timeout, external focus, rejected request, diagnostics)");

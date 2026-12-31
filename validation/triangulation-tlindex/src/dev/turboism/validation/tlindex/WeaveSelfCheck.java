@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * T029-TLINDEX weave self-check, own fixtures only (official bytecode is
@@ -134,43 +135,43 @@ public final class WeaveSelfCheck {
 
         Woven(byte[] woven) throws Exception {
             cls = new ByteLoader(WeaveSelfCheck.class.getClassLoader(), OWN, woven).loadClass(OWN);
-            inst = cls.getDeclaredConstructor().newInstance();
+            inst = ProbeReflect.declaredConstructor(cls).newInstance();
             check(
                     cls.getClassLoader() != WeaveSelfCheck.class.getClassLoader(),
                     "woven class loaded under fresh loader");
         }
 
         public boolean add(OwnTri.L t) throws Exception {
-            return (Boolean) cls.getMethod("a", OwnTri.L.class).invoke(inst, t);
+            return (Boolean) ProbeReflect.publicMethod(cls, "a", OwnTri.L.class).invoke(inst, t);
         }
 
         public boolean rem(OwnTri.L t) throws Exception {
-            return (Boolean) cls.getMethod("b", OwnTri.L.class).invoke(inst, t);
+            return (Boolean) ProbeReflect.publicMethod(cls, "b", OwnTri.L.class).invoke(inst, t);
         }
 
         public void clear() throws Exception {
-            cls.getMethod("c").invoke(inst);
+            ProbeReflect.publicMethod(cls, "c").invoke(inst);
         }
 
         public boolean contains(OwnTri.L t) throws Exception {
-            return (Boolean) cls.getMethod("c", OwnTri.L.class).invoke(inst, t);
+            return (Boolean) ProbeReflect.publicMethod(cls, "c", OwnTri.L.class).invoke(inst, t);
         }
 
         @SuppressWarnings("unchecked")
         public List<OwnTri.L> query(OwnTri.E e) throws Exception {
-            return (List<OwnTri.L>) cls.getMethod("a", OwnTri.E.class).invoke(inst, e);
+            return (List<OwnTri.L>) ProbeReflect.publicMethod(cls, "a", OwnTri.E.class).invoke(inst, e);
         }
 
         @SuppressWarnings("unchecked")
         public List<OwnTri.L> iter() throws Exception {
-            Iterator<?> it = (Iterator<?>) cls.getMethod("iterator").invoke(inst);
+            Iterator<?> it = (Iterator<?>) ProbeReflect.publicMethod(cls, "iterator").invoke(inst);
             List<OwnTri.L> out = new ArrayList<>();
             it.forEachRemaining(o -> out.add((OwnTri.L) o));
             return out;
         }
 
         public int size() throws Exception {
-            return (Integer) cls.getMethod("a").invoke(inst);
+            return (Integer) ProbeReflect.publicMethod(cls, "a").invoke(inst);
         }
     }
 

@@ -30,7 +30,7 @@ def positions(values):
 def unpack(data, offset=0):
     n, k = struct.unpack_from(">ii", data, offset)
     offset += 8
-    p = list(zip(*[iter(struct.unpack_from(f">{2 * n}f", data, offset))] * 2))
+    p = list(zip(*[iter(struct.unpack_from(f">{2 * n}f", data, offset))] * 2, strict=False))
     offset += 8 * n
     ix = list(struct.unpack_from(f">{k}i", data, offset))
     offset += 4 * k

@@ -6,6 +6,7 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.*;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Executes only generated own fixtures under JVM verification, never official classes. */
 public final class FusionBytecodeSelfCheck implements Opcodes {
@@ -73,15 +74,18 @@ public final class FusionBytecodeSelfCheck implements Opcodes {
         Label first = new Label();
         mv.visitJumpInsn(GOTO, first);
         mv.visitLabel(first);
+        var hostMappings = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault();
+        String triangleListRemove = hostMappings.resolveMethodOrThrow("triangulation.triangleList", "remove");
+        String triangleListAdd = hostMappings.resolveMethodOrThrow("triangulation.triangleList", "add");
         for (int local : new int[] {7, 8}) {
             Label skip = new Label();
             mv.visitVarInsn(ALOAD, 4);
             mv.visitVarInsn(ALOAD, local);
-            mv.visitMethodInsn(INVOKEVIRTUAL, P + "TriangleList", "c", "(L" + P + "l;)Z", false);
+            mv.visitMethodInsn(INVOKEVIRTUAL, P + "TriangleList", triangleListRemove, "(L" + P + "l;)Z", false);
             mv.visitJumpInsn(IFNE, skip);
             mv.visitVarInsn(ALOAD, 4);
             mv.visitVarInsn(ALOAD, local);
-            mv.visitMethodInsn(INVOKEVIRTUAL, P + "TriangleList", "a", "(L" + P + "l;)Z", false);
+            mv.visitMethodInsn(INVOKEVIRTUAL, P + "TriangleList", triangleListAdd, "(L" + P + "l;)Z", false);
             mv.visitInsn(POP);
             mv.visitLabel(skip);
         }
@@ -145,17 +149,17 @@ public final class FusionBytecodeSelfCheck implements Opcodes {
             Config.a.debug = debug;
             TList a = new TList();
             TList b = new TList();
-            base.getField("sink").set(null, a);
-            fused.getField("sink").set(null, b);
-            Object hostA = base.getConstructor().newInstance();
-            Object hostB = fused.getConstructor().newInstance();
-            Method callA = base.getMethod("a", Tri.class, Tri.class, Edge.class);
-            Method callB = fused.getMethod("a", Tri.class, Tri.class, Edge.class);
+            ProbeReflect.publicField(base, "sink").set(null, a);
+            ProbeReflect.publicField(fused, "sink").set(null, b);
+            Object hostA = ProbeReflect.publicConstructor(base).newInstance();
+            Object hostB = ProbeReflect.publicConstructor(fused).newInstance();
+            Method callA = ProbeReflect.publicMethod(base, "a", Tri.class, Tri.class, Edge.class);
+            Method callB = ProbeReflect.publicMethod(fused, "a", Tri.class, Tri.class, Edge.class);
             Tri x = new Tri();
             Tri y = new Tri();
             for (int round = 0; round < 3; round++) {
-                require(callA.invoke(hostA, x, y, null) == null);
-                require(callB.invoke(hostB, x, y, null) == null);
+                require(ProbeReflect.invoke(callA, hostA, x, y, null) == null);
+                require(ProbeReflect.invoke(callB, hostB, x, y, null) == null);
                 require(a.contents.size() == b.contents.size());
                 Object[] left = a.contents.toArray();
                 Object[] right = b.contents.toArray();

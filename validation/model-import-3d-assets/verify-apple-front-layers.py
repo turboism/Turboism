@@ -6,6 +6,7 @@ import hashlib
 import json
 import struct
 from pathlib import Path
+
 import numpy as np
 
 
@@ -65,7 +66,7 @@ def verify(source, reference):
             assert valid.sum() >= 2
             assert valid[w["nearestTriangle"]] and valid[w["farthestTriangle"]]
             found = [float(t[valid].min() - 2 * radius), float(t[valid].max() - 2 * radius)]
-            error = max(abs(a - b) for a, b in zip(found, w["depths"]))
+            error = max(abs(a - b) for a, b in zip(found, w["depths"], strict=False))
             assert error < 1e-6, (row, w, error)
             assert found[1] - found[0] > report["minimumDistinctLayerGap"]
             checks.append(

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Loads only own patchers from the pinned performance Agent; host bytes remain data. */
 final class FrozenEdgeTransforms implements AutoCloseable {
@@ -41,17 +42,17 @@ final class FrozenEdgeTransforms implements AutoCloseable {
     }
 
     private Method method(String type, String name) throws Exception {
-        Class<?> owner = Class.forName("dev.turboism.adapter.cubism.mesh." + type, false, loader);
+        Class<?> owner = ProbeReflect.loadClass("dev.turboism.adapter.cubism.mesh." + type, false, loader);
         if (owner.getClassLoader() != loader)
             throw new IllegalArgumentException("patcher was shadowed by parent loader");
-        Method method = owner.getDeclaredMethod(name, byte[].class);
+        Method method = ProbeReflect.declaredMethod(owner, name, byte[].class);
         method.setAccessible(true);
         return method;
     }
 
     private static byte[] invoke(Method method, byte[] bytes) throws Exception {
         try {
-            return (byte[]) method.invoke(null, (Object) bytes);
+            return (byte[]) ProbeReflect.invoke(method, null, (Object) bytes);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception error) throw error;
             if (failure.getCause() instanceof Error error) throw error;

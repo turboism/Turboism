@@ -137,7 +137,7 @@ def convert(source, out):
     )
     # Independently read every encoded position/UV back against its source corner.
     maximum = 0.0
-    for mesh, row in zip(meshes, mapping):
+    for mesh, row in zip(meshes, mapping, strict=False):
         attrs = mesh["primitives"][0]["attributes"]
         for name, component, source_values, corner in [
             ("POSITION", 3, vertices, 0),
@@ -154,7 +154,9 @@ def convert(source, out):
                     "<" + "f" * component, struct.pack("<" + "f" * component, *expected)
                 ):
                     raise ValueError("roundtrip differs")
-                maximum = max(maximum, max(abs(a - b) for a, b in zip(read, expected)))
+                maximum = max(
+                    maximum, max(abs(a - b) for a, b in zip(read, expected, strict=False))
+                )
     out.mkdir(parents=True)
     (out / "apple-high.glb").write_bytes(glb)
     report = dict(

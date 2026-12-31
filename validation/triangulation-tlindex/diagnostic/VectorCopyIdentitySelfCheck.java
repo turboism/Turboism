@@ -2,6 +2,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.Random;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual native minus freshness, raw-field copy and no-alias controls on owned values. */
 public final class VectorCopyIdentitySelfCheck {
@@ -23,13 +24,13 @@ public final class VectorCopyIdentitySelfCheck {
                 },
                 VectorCopyIdentitySelfCheck.class.getClassLoader())) {
             Class<?> vector = loader.loadClass("com.live2d.graphics3d.type.GVector2");
-            var scalar = vector.getConstructor(float.class, float.class);
-            var copy = vector.getConstructor(vector);
-            var minus = vector.getMethod("minus", vector);
-            var x = vector.getMethod("getX");
-            var y = vector.getMethod("getY");
-            var setX = vector.getMethod("setX", float.class);
-            var setY = vector.getMethod("setY", float.class);
+            var scalar = ProbeReflect.publicConstructor(vector, float.class, float.class);
+            var copy = ProbeReflect.publicConstructor(vector, vector);
+            var minus = ProbeReflect.publicMethod(vector, "minus", vector);
+            var x = ProbeReflect.publicMethod(vector, "getX");
+            var y = ProbeReflect.publicMethod(vector, "getY");
+            var setX = ProbeReflect.publicMethod(vector, "setX", float.class);
+            var setY = ProbeReflect.publicMethod(vector, "setY", float.class);
             Random random = new Random(0x620c0fL);
             int[] special = {
                 0,

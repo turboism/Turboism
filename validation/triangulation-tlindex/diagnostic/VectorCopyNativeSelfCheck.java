@@ -12,6 +12,7 @@ import java.util.Random;
 import java.util.jar.JarFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Complete native d: common angle lease/guard, original copies vs leased copy elision. */
 public final class VectorCopyNativeSelfCheck {
@@ -151,25 +152,25 @@ public final class VectorCopyNativeSelfCheck {
         String prefix = VectorCopyBytecodePrototype.P.replace('/', '.');
         Class<?> host = loader.loadClass(prefix + "h"), point = loader.loadClass(prefix + "TriPoint");
         Class<?> face = loader.loadClass(prefix + "l");
-        Object operation = host.getConstructor().newInstance();
-        Object context = host.getMethod("a").invoke(operation);
-        Object triangles = context.getClass().getMethod("d").invoke(context);
+        Object operation = ProbeReflect.publicConstructor(host).newInstance();
+        Object context = ProbeReflect.publicMethod(host, "a").invoke(operation);
+        Object triangles = ProbeReflect.publicMethod(context.getClass(), "d").invoke(context);
         ArrayList<Object> points = new ArrayList<>();
         IdentityHashMap<Object, Integer> faceIds = new IdentityHashMap<>();
         for (int i = 0; i < coordinates.length; i++)
-            points.add(point.getConstructor(float.class, float.class, int.class)
+            points.add(ProbeReflect.publicConstructor(point, float.class, float.class, int.class)
                     .newInstance(coordinates[i][0], coordinates[i][1], i));
         for (int i = 1; i + 1 < points.size(); i++) {
-            Object triangle = face.getConstructor(point, point, point)
+            Object triangle = ProbeReflect.publicConstructor(face, point, point, point)
                     .newInstance(points.get(0), points.get(i), points.get(i + 1));
             faceIds.put(triangle, faceIds.size());
-            triangles.getClass().getMethod("a", face).invoke(triangles, triangle);
+            ProbeReflect.publicMethod(triangles.getClass(), "a", face).invoke(triangles, triangle);
         }
         if (mutate && points.size() >= 3) {
-            float x = (float) point.getMethod("getX").invoke(points.get(1));
-            point.getMethod("setX", float.class).invoke(points.get(1), x + 0.25f);
-            float y = (float) point.getMethod("getY").invoke(points.get(2));
-            point.getMethod("setY", float.class).invoke(points.get(2), y - 0.5f);
+            float x = (float) ProbeReflect.publicMethod(point, "getX").invoke(points.get(1));
+            ProbeReflect.publicMethod(point, "setX", float.class).invoke(points.get(1), x + 0.25f);
+            float y = (float) ProbeReflect.publicMethod(point, "getY").invoke(points.get(2));
+            ProbeReflect.publicMethod(point, "setY", float.class).invoke(points.get(2), y - 0.5f);
         }
         List<Object> source = points;
         if (coordinates.length > 0 && coordinates[0][0] == 12345.0f) source = new ArrayList<>(points);
@@ -184,13 +185,13 @@ public final class VectorCopyNativeSelfCheck {
                     return super.get(index);
                 }
             };
-        var field = context.getClass().getDeclaredField("b");
+        var field = ProbeReflect.declaredField(context.getClass(), "b");
         field.setAccessible(true);
         field.set(context, source);
         Control.reset(fast);
         String failure = "";
         try {
-            host.getMethod("d").invoke(operation);
+            ProbeReflect.publicMethod(host, "d").invoke(operation);
         } catch (InvocationTargetException problem) {
             Throwable cause = problem.getCause();
             failure = cause.getClass().getName() + ":" + cause.getMessage();
@@ -204,14 +205,14 @@ public final class VectorCopyNativeSelfCheck {
             StringBuilder row =
                     new StringBuilder().append(faceIds.get(triangle)).append('|');
             for (String getter : new String[] {"a", "b", "c"}) {
-                Object vertex = face.getMethod(getter).invoke(triangle);
-                row.append(point.getMethod("getIndex").invoke(vertex))
+                Object vertex = ProbeReflect.publicMethod(face, getter).invoke(triangle);
+                row.append(ProbeReflect.publicMethod(point, "getIndex").invoke(vertex))
                         .append(':')
                         .append(Float.floatToRawIntBits(
-                                (float) point.getMethod("getX").invoke(vertex)))
+                                (float) ProbeReflect.publicMethod(point, "getX").invoke(vertex)))
                         .append(':')
                         .append(Float.floatToRawIntBits(
-                                (float) point.getMethod("getY").invoke(vertex)))
+                                (float) ProbeReflect.publicMethod(point, "getY").invoke(vertex)))
                         .append(';');
                 require(
                         points.stream().anyMatch(candidatePoint -> candidatePoint == vertex),
@@ -306,10 +307,9 @@ public final class VectorCopyNativeSelfCheck {
         try (Loader baseline = new Loader(jar, false, assertions);
                 Loader candidate = new Loader(jar, true, assertions)) {
             require(
-                    baseline.loadClass("kotlin._Assertions").getField("ENABLED").getBoolean(null) == assertions
-                            && candidate
-                                            .loadClass("kotlin._Assertions")
-                                            .getField("ENABLED")
+                    ProbeReflect.publicField(baseline.loadClass("kotlin._Assertions"), "ENABLED").getBoolean(null) == assertions
+                            && ProbeReflect.publicField(candidate
+                                            .loadClass("kotlin._Assertions"), "ENABLED")
                                             .getBoolean(null)
                                     == assertions,
                     "actual native Kotlin assertion mode");

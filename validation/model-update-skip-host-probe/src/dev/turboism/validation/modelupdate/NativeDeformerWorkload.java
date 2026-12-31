@@ -21,6 +21,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JComponent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Real-machine human-simulated Warp Deformer interaction workload on Cubism 5.3.04:
@@ -429,7 +430,7 @@ final class NativeDeformerWorkload {
 
     private boolean trySelectWarpDeformer() throws Exception {
         final List<?> deformers = (List<?>) call(model, "getAllDeformers");
-        final Class<?> warpClass = Class.forName(
+        final Class<?> warpClass = ProbeReflect.loadClass(
                 "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformer",
                 false,
                 canvas.getClass().getClassLoader());
@@ -506,7 +507,7 @@ final class NativeDeformerWorkload {
         // Hover at (x, y) and verify boundingBox.getActionFor returns 100 (DRAG_MOVE)
         mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
         final Object action =
-                getActionForDefault.invoke(null, boundingBox, actionManager, null, false, false, false, 30, null);
+                ProbeReflect.invoke(getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
         final int code = ((Number) call(action, "a")).intValue();
         return code == 100 ? new Point(x, y) : null;
     }
@@ -527,7 +528,7 @@ final class NativeDeformerWorkload {
             // Hover at (x, y) and verify boundingBox does NOT intercept this point (code == 0)
             mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
             final Object action =
-                    getActionForDefault.invoke(null, boundingBox, actionManager, null, false, false, false, 30, null);
+                    ProbeReflect.invoke(getActionForDefault, null, boundingBox, actionManager, null, false, false, false, 30, null);
             final int code = ((Number) call(action, "a")).intValue();
             if (code == 0) {
                 return new int[] {x, y, idx};
@@ -576,14 +577,13 @@ final class NativeDeformerWorkload {
         if (width < 100 || height < 100) throw new IllegalStateException("canvas too small: " + width + "x" + height);
 
         final ClassLoader loader = canvas.getClass().getClassLoader();
-        final Class<?> appType = Class.forName("com.live2d.cubism.CEAppCtrl", false, loader);
-        documentType = Class.forName("com.live2d.cubism.doc.IDocument", false, loader);
-        vector2Type = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
-        selectionType = Class.forName("com.live2d.doc.selection.ISelection", false, loader);
-        boundingBoxClass = Class.forName("com.live2d.cubism.view.context.boundingBox.ACBoundingBox", false, loader);
-        actionManagerNClass = Class.forName("com.live2d.cubism.view.context.actionManager.N", false, loader);
-        getActionForDefault = boundingBoxClass.getMethod(
-                "getActionFor$default",
+        final Class<?> appType = ProbeReflect.loadClass("com.live2d.cubism.CEAppCtrl", false, loader);
+        documentType = ProbeReflect.loadClass("com.live2d.cubism.doc.IDocument", false, loader);
+        vector2Type = ProbeReflect.loadClass("com.live2d.graphics3d.type.GVector2", false, loader);
+        selectionType = ProbeReflect.loadClass("com.live2d.doc.selection.ISelection", false, loader);
+        boundingBoxClass = ProbeReflect.loadClass("com.live2d.cubism.view.context.boundingBox.ACBoundingBox", false, loader);
+        actionManagerNClass = ProbeReflect.loadClass("com.live2d.cubism.view.context.actionManager.N", false, loader);
+        getActionForDefault = ProbeReflect.publicMethod(boundingBoxClass, "getActionFor$default",
                 boundingBoxClass,
                 actionManagerNClass,
                 vector2Type,
@@ -593,7 +593,7 @@ final class NativeDeformerWorkload {
                 int.class,
                 Object.class);
 
-        app = appType.getMethod("access$get_instance$cp").invoke(null);
+        app = ProbeReflect.publicMethod(appType, "access$get_instance$cp").invoke(null);
         doc = call(app, "getCurrentDoc");
         view = call(app, "getCurrentViewContext");
         model = call(view, "getModel");
@@ -701,7 +701,7 @@ final class NativeDeformerWorkload {
     }
 
     private static Map<String, Long> statsSlot(final String property) {
-        final Object callback = System.getProperties().get(property);
+        final Object callback = ProbeReflect.systemProperties().get(property);
         if (!(callback instanceof java.util.function.Supplier<?> supplier)
                 || !(supplier.get() instanceof Map<?, ?> raw)) {
             return Map.of();
@@ -716,7 +716,7 @@ final class NativeDeformerWorkload {
     }
 
     private Object vector(final float x, final float y) throws Exception {
-        return vector2Type.getConstructor(float.class, float.class).newInstance(x, y);
+        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class).newInstance(x, y);
     }
 
     private static float number(final Object value) {
@@ -730,7 +730,7 @@ final class NativeDeformerWorkload {
     private static Object call(final Object receiver, final String name, final Class<?>[] types, final Object... args)
             throws Exception {
         try {
-            return receiver.getClass().getMethod(name, types).invoke(receiver, args);
+            return ProbeReflect.publicMethod(receiver.getClass(), name, types).invoke(receiver, args);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception ex) throw ex;
             if (failure.getCause() instanceof Error err) throw err;

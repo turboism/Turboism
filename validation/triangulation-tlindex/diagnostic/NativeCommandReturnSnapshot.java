@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Feasibility observation only: requires complete same-command producer evidence.
@@ -121,7 +122,7 @@ final class NativeCommandReturnSnapshot {
 
     private static Object call(Object mesh, String getter) throws Exception {
         try {
-            return mesh.getClass().getMethod(getter).invoke(mesh);
+            return ProbeReflect.publicMethod(mesh.getClass(), getter).invoke(mesh);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Error error) throw error;
             if (failure.getCause() instanceof Exception exception) throw exception;

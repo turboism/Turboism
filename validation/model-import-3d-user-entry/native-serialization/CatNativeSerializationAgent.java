@@ -5,6 +5,7 @@ import com.live2d.cubism.doc.model.CModelSource;
 import com.live2d.cubism.doc.model.drawable.artMesh.*;
 import com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension;
 import com.live2d.cubism.doc.modeling.CModelingDocument;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -167,9 +168,15 @@ public final class CatNativeSerializationAgent {
         String afterSave = edt(() -> bank(source));
         require(before.equals(afterSave), "native save changed source or cache bank");
         result.setProperty("afterSaveBank", afterSave);
-        var managerClass = Class.forName("com.live2d.cubism.util.a");
-        Object manager = managerClass.getField("a").get(null);
-        Path backup = ((java.io.File) managerClass.getMethod("i").invoke(manager)).toPath();
+        ProbeHostMappingResolver hostMappings = ProbeHostMappingResolver.loadDefault();
+        var managerClass = Class.forName(hostMappings.resolveClassOrThrow("modelImport3d.backupManager"));
+        Object manager = managerClass
+                .getField(hostMappings.resolveFieldOrThrow("modelImport3d.backupManager", "instance"))
+                .get(null);
+        Path backup = ((java.io.File) managerClass
+                        .getMethod(hostMappings.resolveMethodOrThrow("modelImport3d.backupManager", "backupDir"))
+                        .invoke(manager))
+                .toPath();
         Set<Path> existing;
         try (var paths = Files.walk(backup)) {
             existing = new HashSet<>(paths.filter(Files::isRegularFile).toList());
@@ -186,7 +193,9 @@ public final class CatNativeSerializationAgent {
                 require(doc.isModifiedAfterSaving(), "native backup dirty gate not entered");
                 return null;
             });
-            managerClass.getMethod("h").invoke(manager);
+            managerClass
+                    .getMethod(hostMappings.resolveMethodOrThrow("modelImport3d.backupManager", "backup"))
+                    .invoke(manager);
             require(
                     ((Number) streaming.getMethod("streamedArchives").invoke(null)).longValue() == count + 1,
                     "native backup did not serialize the task model");

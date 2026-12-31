@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import pwd
 import sys
 import time
+from pathlib import Path
 
 MAIN_CLASS = b"com.live2d.cubism.CECubismEditorApp"
 # Exact relative executable in the pinned 5.3.02 official BAT. An export-worker

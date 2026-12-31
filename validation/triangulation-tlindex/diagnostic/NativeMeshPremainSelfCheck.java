@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual official native mesh dependency admission through canonical sole premain. */
 public final class NativeMeshPremainSelfCheck {
@@ -26,13 +27,13 @@ public final class NativeMeshPremainSelfCheck {
     }
 
     private static Field field(Class<?> type, String name) throws Exception {
-        Field field = type.getDeclaredField(name);
+        Field field = ProbeReflect.declaredField(type, name);
         field.setAccessible(true);
         return field;
     }
 
     private static TriangulationDefinitionLifecycle lifecycle() throws Exception {
-        Class<?> shims = Class.forName("dev.turboism.bootstrap.JvmShims");
+        Class<?> shims = ProbeReflect.loadClass("dev.turboism.bootstrap.JvmShims");
         for (String name : new String[] {"STARTUP_SUPPRESSION", "PIPE_IMPL_SHIM"}) {
             Object installed = ((AtomicReference<?>) field(shims, name).get(null)).get();
             if (installed == null) continue;
@@ -94,9 +95,11 @@ public final class NativeMeshPremainSelfCheck {
         TriangulationDefinitionLifecycle owner = lifecycle();
         if (mode.equals("callback") || mode.equals("mesh-mutation"))
             owner.instrumentation().addTransformer(new Mutator(mode), true);
-        Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h");
-        Class<?> listType = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.TriangleList");
-        Class<?> meshType = Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+        Class<?> host = ProbeReflect.loadClass(
+                dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
+                        .resolveClassOrThrow("triangulation.hostEngine"));
+        Class<?> listType = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.triangulation.TriangleList");
+        Class<?> meshType = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
         boolean admitted = !mode.equals("callback") && !mode.equals("mesh-mutation");
         try (AutoCloseable h = LazyTriangulationEdgeBridge.enter(host);
                 AutoCloseable builder = LazyTriangulationEdgeBridge.enterBuilder(listType);
@@ -104,18 +107,18 @@ public final class NativeMeshPremainSelfCheck {
             require(h != null && builder != null, "original h and builder preserved");
             require((meshGate != null) == admitted, "actual extended SDK gate result");
         }
-        Object mesh = meshType.getConstructor().newInstance();
-        Class<?> edge = Class.forName("com.live2d.graphics3d.editableMesh.MEdge");
-        Class<?> rank = Class.forName("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
-        Object normal = rank.getField("NORMAL").get(null),
-                auto = rank.getField("AUTO_TRIANGULATION").get(null);
+        Object mesh = ProbeReflect.publicConstructor(meshType).newInstance();
+        Class<?> edge = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
+        Class<?> rank = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
+        Object normal = ProbeReflect.publicField(rank, "NORMAL").get(null),
+                auto = ProbeReflect.publicField(rank, "AUTO_TRIANGULATION").get(null);
         List<Object> edges = (List<Object>) field(meshType, "_edges").get(mesh);
-        edges.add(edge.getConstructor(int.class, int.class, rank).newInstance(0, 1, auto));
+        edges.add(ProbeReflect.publicConstructor(edge, int.class, int.class, rank).newInstance(0, 1, auto));
         field(meshType, "cached_indices").set(mesh, new int[] {0, 1, 2});
         require(
                 NativeMeshEdgeLookup.enter(mesh) == null,
                 "external caller cannot retain a table across arbitrary mutations");
-        var begin = NativeMeshEdgeLookup.class.getDeclaredMethod("begin", Object.class, AutoCloseable.class);
+        var begin = ProbeReflect.declaredMethod(NativeMeshEdgeLookup.class, "begin", Object.class, AutoCloseable.class);
         begin.setAccessible(true);
         // Owned diagnostic seam consumes a genuine admitted SDK definition lease.
         // Complete system-loader geometry separately exercises the unchanged public ABI.
@@ -124,7 +127,7 @@ public final class NativeMeshPremainSelfCheck {
                 : null) {
             require((scope != null) == admitted, "actual public runtime helper entry");
             if (admitted) require(NativeMeshEdgeLookup.find(mesh, 0, 1, false) == 0, "real admitted first-slot table");
-            var add = meshType.getMethod("addEdge", int.class, int.class, rank, boolean.class, boolean.class);
+            var add = ProbeReflect.publicMethod(meshType, "addEdge", int.class, int.class, rank, boolean.class, boolean.class);
             Object promoted = add.invoke(mesh, 0, 1, normal, false, false);
             Object appended = add.invoke(mesh, 0, 2, normal, false, false);
             require(
@@ -133,11 +136,11 @@ public final class NativeMeshPremainSelfCheck {
             if (admitted)
                 require(
                         NativeMeshEdgeLookup.find(mesh, 0, 2, false) == 1
-                                && edge.getMethod("getType").invoke(edges.get(0)) == normal,
+                                && ProbeReflect.publicMethod(edge, "getType").invoke(edges.get(0)) == normal,
                         "actual woven append/table promotion");
         }
-        Class<?> table = Class.forName("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
-        var reservation = table.getDeclaredMethod("reservedBytes");
+        Class<?> table = ProbeReflect.loadClass("dev.turboism.adapter.cubism.optimization.triangulation.NativeMeshEdgeTable");
+        var reservation = ProbeReflect.declaredMethod(table, "reservedBytes");
         reservation.setAccessible(true);
         require((int) reservation.invoke(null) == 0, "scope reservation fully released");
         if (!admitted) require(callbacks > 0, "modified SDK callback actually runs through native fallback");

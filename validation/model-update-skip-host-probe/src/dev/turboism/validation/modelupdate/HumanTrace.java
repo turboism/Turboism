@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Test-only human input trace: record real AWT events with their OS timestamps and
@@ -575,10 +576,10 @@ final class HumanTrace {
             if (!SwingUtilities.isEventDispatchThread())
                 throw new IllegalStateException("frame timeline must attach on EDT");
             final ClassLoader loader = canvas.getClass().getClassLoader();
-            final Class<?> drawable = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-            final Class<?> callback = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
+            final Class<?> drawable = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
+            final Class<?> callback = ProbeReflect.loadClass("com.jogamp.opengl.GLEventListener", false, loader);
             final FrameTimeline timeline =
-                    new FrameTimeline(canvas, zoom, drawable.getMethod("removeGLEventListener", callback));
+                    new FrameTimeline(canvas, zoom, ProbeReflect.publicMethod(drawable, "removeGLEventListener", callback));
             final Object proxy = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[] {callback}, (instance, method, args) -> {
                         if (method.getDeclaringClass() == Object.class) {
@@ -597,7 +598,7 @@ final class HumanTrace {
                         return null;
                     });
             timeline.listener = proxy;
-            drawable.getMethod("addGLEventListener", callback).invoke(canvas, proxy);
+            ProbeReflect.publicMethod(drawable, "addGLEventListener", callback).invoke(canvas, proxy);
             return timeline;
         }
 
@@ -619,7 +620,7 @@ final class HumanTrace {
 
         @Override
         public void close() throws Exception {
-            if (listener != null) remove.invoke(canvas, listener);
+            if (listener != null) ProbeReflect.invoke(remove, canvas, listener);
         }
     }
 

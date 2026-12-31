@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.*;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Real Instrumentation over owned generated definitions; never defines an official class. */
 public final class DefinitionAdmissionSelfCheck implements Opcodes {
@@ -115,7 +116,7 @@ public final class DefinitionAdmissionSelfCheck implements Opcodes {
     }
 
     private static int value(Class<?> type) throws Exception {
-        return (int) type.getMethod("value").invoke(type.getConstructor().newInstance());
+        return (int) ProbeReflect.publicMethod(type, "value").invoke(ProbeReflect.publicConstructor(type).newInstance());
     }
 
     private static ClassFileTransformer change(Class<?> target) {

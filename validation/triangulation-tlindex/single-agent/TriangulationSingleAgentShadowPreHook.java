@@ -5,6 +5,7 @@ import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Validation-only first premain contributor; never defines the official target here. */
 public final class TriangulationSingleAgentShadowPreHook implements HookContributor {
@@ -53,7 +54,7 @@ public final class TriangulationSingleAgentShadowPreHook implements HookContribu
     static Object call(String method, Class<?>[] parameters, Object... arguments) throws Exception {
         if (entry == null) throw new IllegalStateException("shadow entry absent");
         try {
-            return entry.getMethod(method, parameters).invoke(null, arguments);
+            return ProbeReflect.publicMethod(entry, method, parameters).invoke(null, arguments);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception exception) throw exception;
             if (failure.getCause() instanceof Error error) throw error;
@@ -66,7 +67,7 @@ public final class TriangulationSingleAgentShadowPreHook implements HookContribu
     }
 
     private static Object value(Object snapshot, String field) throws Exception {
-        return snapshot.getClass().getMethod(field).invoke(snapshot);
+        return ProbeReflect.publicMethod(snapshot.getClass(), field).invoke(snapshot);
     }
 
     private static void require(boolean condition, String reason) {
@@ -140,7 +141,7 @@ public final class TriangulationSingleAgentShadowPreHook implements HookContribu
 
     static void completeAfterProductionRegistration() throws Exception {
         require(status.equals("ARMED"), "shadow pre-contributor unavailable");
-        Class<?> target = Class.forName(SHADOW_CLASS, false, ClassLoader.getSystemClassLoader());
+        Class<?> target = ProbeReflect.loadClass(SHADOW_CLASS, false, ClassLoader.getSystemClassLoader());
         require(target.getClassLoader() == ClassLoader.getSystemClassLoader(), "shadow target loader rejected");
         String runId = System.getProperty("turboism.validation.t039.runId");
         call("completeOwnerColdRemoval", new Class<?>[] {String.class}, runId);

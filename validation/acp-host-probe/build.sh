@@ -44,7 +44,6 @@ fi
 echo "[probe] $output"
 sha256sum "$output"
 
-
 if [ "${1:-}" = "selftest" ]; then
   javac --release 17 -cp "$out" -d "$out" "$base/selftest/AcpRenderUiEvidenceSelfTest.java"
   java -Djava.awt.headless=true -cp "$out" dev.turboism.validation.acp.AcpRenderUiEvidenceSelfTest

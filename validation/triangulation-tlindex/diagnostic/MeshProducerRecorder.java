@@ -3,6 +3,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Validation only. Invocation tickets bind producer results without publishing or refreshing caches. */
 public final class MeshProducerRecorder {
@@ -208,7 +209,7 @@ public final class MeshProducerRecorder {
 
     private static Object call(Object receiver, String method) throws Exception {
         try {
-            return receiver.getClass().getMethod(method).invoke(receiver);
+            return ProbeReflect.publicMethod(receiver.getClass(), method).invoke(receiver);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception error) throw error;
             if (failure.getCause() instanceof Error error) throw error;

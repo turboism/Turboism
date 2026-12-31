@@ -7,6 +7,7 @@ import io
 import json
 import struct
 from pathlib import Path
+
 from PIL import Image
 
 SOURCE_SHA = "4d0688298a366bfd5501918a7afac5dfd4f6aa35445a4f73077435045ba02ee7"
@@ -103,7 +104,8 @@ def verify(model, source, out):
         require(len({r["path"] for r in rows}) == len(rows), "unique archive entries")
         ranges = sorted((r["offset"], r["offset"] + r["bytes"]) for r in rows)
         require(
-            ranges[0][0] >= end and all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:])),
+            ranges[0][0] >= end
+            and all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:], strict=False)),
             "nonoverlapping payloads outside metadata",
         )
         for row in rows:

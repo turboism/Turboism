@@ -1,6 +1,7 @@
 package dev.turboism.diagnostic;
 
 import com.live2d.serialize.archiver.*;
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.io.*;
 import java.nio.file.*;
 import java.security.*;
@@ -11,9 +12,11 @@ public final class ArchiveTextureProof {
     static SortedSet<String> paths(ArchiveReader reader) throws Exception {
         var field = ArchiveReader.class.getDeclaredField("fileInfoList");
         field.setAccessible(true);
+        String pathMethod = ProbeHostMappingResolver.loadDefault()
+                .resolveMethodOrThrow("modelImport3d.archiveFileInfo", "path");
         var paths = new TreeSet<String>();
         for (var info : (List<?>) field.get(reader)) {
-            String path = (String) info.getClass().getMethod("a").invoke(info);
+            String path = (String) info.getClass().getMethod(pathMethod).invoke(info);
             if (!paths.add(path)) throw new AssertionError("duplicate entry " + path);
         }
         if (!paths.contains("main.xml")) throw new AssertionError("unreviewed native entry path");

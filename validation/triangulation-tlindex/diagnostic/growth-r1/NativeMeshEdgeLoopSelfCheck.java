@@ -17,6 +17,7 @@ import java.util.Random;
 import java.util.jar.JarFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Functional owned-loop differential experiment. Boxed research map; no gain claim. */
 public final class NativeMeshEdgeLoopSelfCheck {
@@ -33,11 +34,11 @@ public final class NativeMeshEdgeLoopSelfCheck {
 
         private static int capacity() throws ReflectiveOperationException {
             if (actualScope == null) return 0;
-            Field tableField = actualScope.getClass().getDeclaredField("table");
+            Field tableField = ProbeReflect.declaredField(actualScope.getClass(), "table");
             tableField.setAccessible(true);
             Object table = tableField.get(actualScope);
             if (table == null) return 0;
-            Field keys = table.getClass().getDeclaredField("keys");
+            Field keys = ProbeReflect.declaredField(table.getClass(), "keys");
             keys.setAccessible(true);
             Object raw = keys.get(table);
             return raw == null ? 0 : ((long[]) raw).length;
@@ -77,7 +78,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
                     active = false;
                     return;
                 }
-                int a = (int) first.invoke(edge), b = (int) second.invoke(edge);
+                int a = (int) ProbeReflect.invoke(first, edge), b = (int) ProbeReflect.invoke(second, edge);
                 if (primitive != null) {
                     if (!NativeMeshEdgeTableOwnedAccess.putFirst(primitive, a, b, index)) active = false;
                 } else slots.putIfAbsent(key(a, b), index);
@@ -103,7 +104,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
         }
 
         private static Field field(Object mesh, String name) throws ReflectiveOperationException {
-            Field f = mesh.getClass().getDeclaredField(name);
+            Field f = ProbeReflect.declaredField(mesh.getClass(), name);
             f.setAccessible(true);
             return f;
         }
@@ -142,7 +143,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
                 return null;
             Class<?> edge = mesh.getClass().getClassLoader().loadClass("com.live2d.graphics3d.editableMesh.MEdge");
             if (list.size() > 4096) return null;
-            Lease lease = new Lease(mesh, list, edge.getMethod("getIndex1"), edge.getMethod("getIndex2"));
+            Lease lease = new Lease(mesh, list, ProbeReflect.publicMethod(edge, "getIndex1"), ProbeReflect.publicMethod(edge, "getIndex2"));
             try {
                 for (int i = 0; i < lease.size && lease.active; i++) lease.register(i);
             } catch (ReflectiveOperationException | RuntimeException | Error failure) {
@@ -201,10 +202,10 @@ public final class NativeMeshEdgeLoopSelfCheck {
             }
             nativeCalls++;
             Method nativeLookup =
-                    mesh.getClass().getDeclaredMethod("chechExistingEdge_exe", int.class, int.class, boolean.class);
+                    ProbeReflect.declaredMethod(mesh.getClass(), "chechExistingEdge_exe", int.class, int.class, boolean.class);
             nativeLookup.setAccessible(true);
             try {
-                return (Integer) nativeLookup.invoke(mesh, first, second, filtered);
+                return (Integer) ProbeReflect.invoke(nativeLookup, mesh, first, second, filtered);
             } catch (InvocationTargetException failure) {
                 throw failure.getCause();
             }
@@ -298,14 +299,14 @@ public final class NativeMeshEdgeLoopSelfCheck {
     }
 
     private static Field declared(Class<?> type, String name) throws Exception {
-        Field f = type.getDeclaredField(name);
+        Field f = ProbeReflect.declaredField(type, name);
         f.setAccessible(true);
         return f;
     }
 
     private static String invoke(Method method, Object receiver, Object... args) throws Exception {
         try {
-            return String.valueOf(method.invoke(receiver, args));
+            return String.valueOf(ProbeReflect.invoke(method, receiver, args));
         } catch (InvocationTargetException failure) {
             Throwable cause = failure.getCause();
             return "ERROR:" + cause.getClass().getName() + ":" + cause.getMessage();
@@ -371,15 +372,15 @@ public final class NativeMeshEdgeLoopSelfCheck {
         Class<?> meshClass = loader.loadClass(NativeMeshEdgeLoopPrototype.MESH.replace('/', '.'));
         Class<?> edgeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
         Class<?> type = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
-        Object normal = type.getField("NORMAL").get(null);
-        Object auto = type.getField("AUTO_TRIANGULATION").get(null);
-        Object mesh = meshClass.getConstructor().newInstance(),
-                other = meshClass.getConstructor().newInstance();
+        Object normal = ProbeReflect.publicField(type, "NORMAL").get(null);
+        Object auto = ProbeReflect.publicField(type, "AUTO_TRIANGULATION").get(null);
+        Object mesh = ProbeReflect.publicConstructor(meshClass).newInstance(),
+                other = ProbeReflect.publicConstructor(meshClass).newInstance();
         declared(meshClass, "cached_indices").set(mesh, new int[] {0, 1, 2});
         declared(meshClass, "cached_indices").set(other, new int[] {0, 1, 2});
         List<Object> edges = (List<Object>) declared(meshClass, "_edges").get(mesh);
-        edges.add(edgeClass.getConstructor(int.class, int.class, type).newInstance(0, 1, auto));
-        edges.add(edgeClass.getConstructor(int.class, int.class, type).newInstance(0, 1, normal));
+        edges.add(ProbeReflect.publicConstructor(edgeClass, int.class, int.class, type).newInstance(0, 1, auto));
+        edges.add(ProbeReflect.publicConstructor(edgeClass, int.class, int.class, type).newInstance(0, 1, normal));
         Control.reset(true);
         try (AutoCloseable lease = Control.enter(mesh)) {
             require(lease != null, "owned control lease accepted");
@@ -399,15 +400,15 @@ public final class NativeMeshEdgeLoopSelfCheck {
         // A deliberately unsupported external edit demonstrates why list identity/size
         // alone cannot serve as production admission. Do not call this a passing equality case.
         edges.clear();
-        edges.add(edgeClass.getConstructor(int.class, int.class, type).newInstance(0, 1, normal));
+        edges.add(ProbeReflect.publicConstructor(edgeClass, int.class, int.class, type).newInstance(0, 1, normal));
         Control.reset(true);
         try (AutoCloseable lease = Control.enter(mesh)) {
             require(lease != null, "counterexample lease accepted");
             int version = declared(meshClass, "_edge_edit_version").getInt(mesh);
-            edges.set(0, edgeClass.getConstructor(int.class, int.class, type).newInstance(2, 3, normal));
+            edges.set(0, ProbeReflect.publicConstructor(edgeClass, int.class, int.class, type).newInstance(2, 3, normal));
             String stale = controlLookup(mesh, 0, 1, false);
             String nativeResult = invoke(
-                    meshClass.getMethod("checkExistingEdge", int.class, int.class, boolean.class), mesh, 0, 1, false);
+                    ProbeReflect.publicMethod(meshClass, "checkExistingEdge", int.class, int.class, boolean.class), mesh, 0, 1, false);
             require(
                     "0".equals(stale) && "null".equals(nativeResult),
                     "same-size external edit defeats prototype index");
@@ -439,7 +440,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
         Class<?> meshClass = loader.loadClass(NativeMeshEdgeLoopPrototype.MESH.replace('/', '.'));
         Class<?> edgeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
         Class<?> type = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
-        Object mesh = meshClass.getConstructor().newInstance();
+        Object mesh = ProbeReflect.publicConstructor(meshClass).newInstance();
         List<Object> edges = (List<Object>) declared(meshClass, "_edges").get(mesh);
         Object[] types = type.getEnumConstants();
         IdentityHashMap<Object, Integer> identities = new IdentityHashMap<>();
@@ -448,7 +449,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
         for (int i = 0; i < seedCount; i++) {
             int a = i % 7, b = a + 1;
             Object edge =
-                    edgeClass.getConstructor(int.class, int.class, type).newInstance(a, b, types[i % types.length]);
+                    ProbeReflect.publicConstructor(edgeClass, int.class, int.class, type).newInstance(a, b, types[i % types.length]);
             edges.add(edge);
             identities.put(edge, i);
         }
@@ -479,7 +480,7 @@ public final class NativeMeshEdgeLoopSelfCheck {
             declared(edges.getClass(), "immutable").setBoolean(edges, true);
         declared(meshClass, "cached_indices").set(mesh, triangles);
         Control.reset(fast);
-        String failure = invoke(meshClass.getMethod("ownedAppend"), mesh);
+        String failure = invoke(ProbeReflect.publicMethod(meshClass, "ownedAppend"), mesh);
         require(Control.CURRENT.get() == null, "success/exception releases thread local");
         if (loader.candidate)
             require(Control.entries == 1 && Control.closes <= 1, "one bounded entry and at most one close");
@@ -489,13 +490,13 @@ public final class NativeMeshEdgeLoopSelfCheck {
                 rows.add("null");
                 continue;
             }
-            rows.add(edgeClass.getMethod("getIndex1").invoke(edge) + ":"
-                    + edgeClass.getMethod("getIndex2").invoke(edge) + ":"
-                    + edgeClass.getMethod("getType").invoke(edge) + ":"
+            rows.add(ProbeReflect.publicMethod(edgeClass, "getIndex1").invoke(edge) + ":"
+                    + ProbeReflect.publicMethod(edgeClass, "getIndex2").invoke(edge) + ":"
+                    + ProbeReflect.publicMethod(edgeClass, "getType").invoke(edge) + ":"
                     + (identities.containsKey(edge) ? "seed" + identities.get(edge) : "new"));
         }
         List<String> probes = new ArrayList<>();
-        Method existing = meshClass.getMethod("checkExistingEdge", int.class, int.class, boolean.class);
+        Method existing = ProbeReflect.publicMethod(meshClass, "checkExistingEdge", int.class, int.class, boolean.class);
         for (boolean filtered : new boolean[] {false, true})
             for (int a = 0; a < 8; a++) probes.add(invoke(existing, mesh, a + 1, a, filtered));
         return new Result(rows, declared(meshClass, "_edge_edit_version").getInt(mesh), failure, probes);

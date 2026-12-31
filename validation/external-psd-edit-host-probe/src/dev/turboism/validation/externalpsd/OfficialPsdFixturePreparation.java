@@ -69,6 +69,7 @@ import javax.swing.JList;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only preparation for the official Cubism 5.3.02 PSD new-model path.
@@ -583,7 +584,7 @@ public final class OfficialPsdFixturePreparation {
                 exactMethod(selector, "getSelectedCount", int.class, false),
                 exactMethod(selectionBase, "getGuid", guid, false),
                 exactMethod(guid, "getUuidString", String.class, false));
-        final Field localizerInstance = localizer.getDeclaredField(LOCALIZER_INSTANCE_FIELD);
+        final Field localizerInstance = ProbeReflect.declaredField(localizer, LOCALIZER_INSTANCE_FIELD);
         if (!Modifier.isPublic(localizerInstance.getModifiers())
                 || !Modifier.isStatic(localizerInstance.getModifiers())
                 || !Modifier.isFinal(localizerInstance.getModifiers())
@@ -642,7 +643,7 @@ public final class OfficialPsdFixturePreparation {
     }
 
     private static String localized(final Method localize, final Object instance, final String key) throws Exception {
-        final Object value = localize.invoke(instance, key, new String[0]);
+        final Object value = ProbeReflect.invoke(localize, instance, key, new String[0]);
         if (!(value instanceof String text))
             throw new IllegalArgumentException("localizer returned non-text for " + key);
         return text;
@@ -2782,11 +2783,11 @@ public final class OfficialPsdFixturePreparation {
     }
 
     static Class<?> loadHostApplication() throws ClassNotFoundException {
-        return Class.forName(APP_CONTROLLER, false, ClassLoader.getSystemClassLoader());
+        return ProbeReflect.loadClass(APP_CONTROLLER, false, ClassLoader.getSystemClassLoader());
     }
 
     private static Class<?> loadExact(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        final Class<?> type = Class.forName(name, false, loader);
+        final Class<?> type = ProbeReflect.loadClass(name, false, loader);
         if (!name.equals(type.getName()) || type.getClassLoader() != loader) {
             throw new ClassNotFoundException("class loader/identity mismatch for " + name);
         }
@@ -2800,7 +2801,7 @@ public final class OfficialPsdFixturePreparation {
             final boolean staticRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         final int modifiers = method.getModifiers();
         if (!Modifier.isPublic(modifiers)
                 || Modifier.isStatic(modifiers) != staticRequired
@@ -2818,7 +2819,7 @@ public final class OfficialPsdFixturePreparation {
             final boolean staticRequired,
             final Class<?> declaringOwner)
             throws ReflectiveOperationException {
-        final Method method = owner.getMethod(name);
+        final Method method = ProbeReflect.publicMethod(owner, name);
         final int modifiers = method.getModifiers();
         if (!Modifier.isPublic(modifiers)
                 || Modifier.isStatic(modifiers) != staticRequired

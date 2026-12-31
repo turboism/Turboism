@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Test-only task-window acquisition. Never sends input or repeatedly raises a window. */
 final class NativeInteractionFocus {
@@ -106,7 +107,7 @@ final class NativeInteractionFocus {
 
     private static String inputPathCounters() {
         try {
-            Object slot = System.getProperties().get("turboism.input-path.stats");
+            Object slot = ProbeReflect.systemProperties().get("turboism.input-path.stats");
             if (!(slot instanceof Supplier<?> supplier) || !(supplier.get() instanceof Map<?, ?> counters)) {
                 return "inputPath.status=unavailable";
             }

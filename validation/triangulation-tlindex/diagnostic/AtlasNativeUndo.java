@@ -3,6 +3,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Unpackaged diagnostic adapter. No host classes are loaded or mutated during discovery. */
 final class AtlasNativeUndo {
@@ -37,7 +38,7 @@ final class AtlasNativeUndo {
             throw new IllegalStateException("native edit cannot undo");
         }
         Method command = null;
-        for (Method candidate : controller.getClass().getMethods()) {
+        for (Method candidate : ProbeReflect.publicMethods(controller.getClass())) {
             if (candidate.getName().equals("command_undo")
                     && candidate.getParameterCount() == 1
                     && candidate.getReturnType() == void.class
@@ -53,12 +54,12 @@ final class AtlasNativeUndo {
 
     private static Object call(Object receiver, String name) throws Exception {
         if (receiver == null) throw new IllegalStateException("missing native object: " + name);
-        return invoke(receiver.getClass().getMethod(name), receiver);
+        return invoke(ProbeReflect.publicMethod(receiver.getClass(), name), receiver);
     }
 
     private static Object invoke(Method method, Object receiver, Object... args) throws Exception {
         try {
-            return method.invoke(receiver, args);
+            return ProbeReflect.invoke(method, receiver, args);
         } catch (InvocationTargetException wrapped) {
             Throwable cause = wrapped.getCause();
             if (cause instanceof Error error) throw error;

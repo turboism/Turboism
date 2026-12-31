@@ -5,13 +5,13 @@ separate analysis preserves the original ownership reports and their parsers.
 """
 
 import argparse
-from collections import Counter
 import datetime
 import importlib.util
 import json
 import math
-from pathlib import Path
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 
 def module(name, path):
@@ -28,7 +28,7 @@ def summarize(events, windows, frame_name):
         (math.ceil(w["startEpochMillis"]), math.floor(w["endEpochMillis"])) for w in windows
     ]
     if any(lo >= hi for lo, hi in intervals) or any(
-        hi >= lo for (_, hi), (lo, _) in zip(intervals, intervals[1:])
+        hi >= lo for (_, hi), (lo, _) in zip(intervals, intervals[1:], strict=False)
     ):
         raise ValueError("invalid conservative invocation intervals")
     thread_id = windows[0]["javaThreadId"]
@@ -159,7 +159,7 @@ def main():
         if process.poll() is None:
             process.terminate()
             process.wait(timeout=10)
-    for current, original in zip(report["cycles"], prior["ownership"]["cycles"]):
+    for current, original in zip(report["cycles"], prior["ownership"]["cycles"], strict=False):
         if current["sampleScopes"] != original["cpuSampleScopes"]:
             raise ValueError("CPU scope differs from original bound ownership")
         if dict(current["cpuLeafSites"]) != dict(original["cpuLeafSites"]):

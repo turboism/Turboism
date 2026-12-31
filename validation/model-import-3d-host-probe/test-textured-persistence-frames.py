@@ -3,11 +3,11 @@
 import copy
 import hashlib
 import io
-from pathlib import Path
 import runpy
 import unittest
-from unittest.mock import patch
-from unittest.mock import Mock
+from pathlib import Path
+from unittest.mock import Mock, patch
+
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -32,7 +32,7 @@ class TexturedPersistenceFramesTests(unittest.TestCase):
         raw = output.getvalue()
         for index, pose in enumerate(M["POSES"]):
             state = copy.deepcopy(cls.capture["state"])
-            for parameter, value in zip(M["GEOMETRY"]["PARAMETERS"], pose):
+            for parameter, value in zip(M["GEOMETRY"]["PARAMETERS"], pose, strict=False):
                 next(p for p in state["parameters"] if p[0] == parameter)[3] = value
             consumption = []
             for i, snapshot in enumerate(cls.capture["snapshots"]):
@@ -42,7 +42,9 @@ class TexturedPersistenceFramesTests(unittest.TestCase):
                         dict(
                             guid=a["guid"],
                             id=a["id"],
-                            value=dict(zip(M["GEOMETRY"]["PARAMETERS"], pose))[a["id"]],
+                            value=dict(zip(M["GEOMETRY"]["PARAMETERS"], pose, strict=False))[
+                                a["id"]
+                            ],
                         )
                         for a in snapshot["axes"]
                     ],

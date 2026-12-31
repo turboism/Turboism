@@ -44,4 +44,4 @@ if __name__ == "__main__":
     try:
         print(f"ACP staged dependencies: {check(Path(sys.argv[1]))} plugin manifests verified")
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from error

@@ -4,10 +4,10 @@
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 PROBE = Path(__file__).resolve().parents[1]
 REPO = PROBE.parents[1]
@@ -129,4 +129,4 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print(f"build provenance refused: {e}", file=sys.stderr)
-        raise SystemExit(3)
+        raise SystemExit(3) from e

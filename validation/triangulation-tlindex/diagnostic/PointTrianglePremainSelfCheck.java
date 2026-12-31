@@ -6,6 +6,7 @@ import java.net.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual sole-premain shared admission, SDK method and definition revocation. */
 public final class PointTrianglePremainSelfCheck {
@@ -19,13 +20,13 @@ public final class PointTrianglePremainSelfCheck {
     }
 
     static TriangulationDefinitionLifecycle lifecycle() throws Exception {
-        Class<?> shims = Class.forName("dev.turboism.bootstrap.JvmShims");
+        Class<?> shims = ProbeReflect.loadClass("dev.turboism.bootstrap.JvmShims");
         for (String name : new String[] {"STARTUP_SUPPRESSION", "PIPE_IMPL_SHIM"}) {
-            Field holder = shims.getDeclaredField(name);
+            Field holder = ProbeReflect.declaredField(shims, name);
             holder.setAccessible(true);
             Object installation = ((AtomicReference<?>) holder.get(null)).get();
             if (installation == null) continue;
-            Field f = installation.getClass().getDeclaredField("instrumentation");
+            Field f = ProbeReflect.declaredField(installation.getClass(), "instrumentation");
             f.setAccessible(true);
             Instrumentation owned = (Instrumentation) f.get(installation);
             if (owned != null && TriangulationDefinitionLifecycle.ownedBy(owned) != null)
@@ -41,28 +42,28 @@ public final class PointTrianglePremainSelfCheck {
         final Method query;
 
         Arm(ClassLoader loader) throws Exception {
-            vector = Class.forName(VECTOR, true, loader);
-            constructor = vector.getConstructor(float.class, float.class);
-            Class<?> outer = Class.forName(POINT, true, loader);
-            owner = Class.forName(POINT + "$a", true, loader);
-            Field f = Arrays.stream(outer.getDeclaredFields())
+            vector = ProbeReflect.loadClass(VECTOR, true, loader);
+            constructor = ProbeReflect.publicConstructor(vector, float.class, float.class);
+            Class<?> outer = ProbeReflect.loadClass(POINT, true, loader);
+            owner = ProbeReflect.loadClass(POINT + "$a", true, loader);
+            Field f = Arrays.stream(ProbeReflect.declaredFields(outer))
                     .filter(x -> Modifier.isStatic(x.getModifiers()) && x.getType() == owner)
                     .findFirst()
                     .orElseThrow();
             f.setAccessible(true);
             companion = f.get(null);
-            query = owner.getMethod("a", vector, float[].class, int[].class, int.class, boolean.class);
+            query = ProbeReflect.publicMethod(owner, "a", vector, float[].class, int[].class, int.class, boolean.class);
         }
 
         String run(float x, float y, float[] coords, int[] indices, int stride, boolean nullable) throws Exception {
-            Object point = constructor.newInstance(x, y);
+            Object point = ProbeReflect.construct(constructor, x, y);
             float[] input = coords == null ? null : coords.clone();
             int[] ids = indices == null ? null : indices.clone();
             try {
-                Object result = query.invoke(companion, point, input, ids, stride, nullable);
+                Object result = ProbeReflect.invoke(query, companion, point, input, ids, stride, nullable);
                 if (result == null) return "null";
                 List<String> fields = new ArrayList<>();
-                for (Field f : result.getClass().getDeclaredFields())
+                for (Field f : ProbeReflect.declaredFields(result.getClass()))
                     if (!Modifier.isStatic(f.getModifiers())) {
                         f.setAccessible(true);
                         Object v = f.get(result);
@@ -79,10 +80,10 @@ public final class PointTrianglePremainSelfCheck {
             } finally {
                 require(Arrays.equals(input, coords) && Arrays.equals(ids, indices), "input changed");
                 require(
-                        Float.floatToRawIntBits((float) vector.getMethod("getX").invoke(point))
+                        Float.floatToRawIntBits((float) ProbeReflect.publicMethod(vector, "getX").invoke(point))
                                         == Float.floatToRawIntBits(x)
                                 && Float.floatToRawIntBits(
-                                                (float) vector.getMethod("getY").invoke(point))
+                                                (float) ProbeReflect.publicMethod(vector, "getY").invoke(point))
                                         == Float.floatToRawIntBits(y),
                         "point changed");
             }
@@ -103,7 +104,7 @@ public final class PointTrianglePremainSelfCheck {
         String mode = args[0];
         TriangulationDefinitionLifecycle life = lifecycle();
         require(life.startupReason().equals("SUPPORTED_OWNED_PREMAIN"), "startup protocol");
-        URL location = Class.forName(VECTOR, false, ClassLoader.getSystemClassLoader())
+        URL location = ProbeReflect.loadClass(VECTOR, false, ClassLoader.getSystemClassLoader())
                 .getProtectionDomain()
                 .getCodeSource()
                 .getLocation();
@@ -122,8 +123,10 @@ public final class PointTrianglePremainSelfCheck {
         }
         try (URLClassLoader original = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
             Arm nativeArm = new Arm(original), optimized = new Arm(ClassLoader.getSystemClassLoader());
+            String hostEngineClass = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
+                    .resolveClassOrThrow("triangulation.hostEngine");
             if (mode.equals("edge-first")) {
-                Class<?> h = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h");
+                Class<?> h = ProbeReflect.loadClass(hostEngineClass);
                 try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(h)) {
                     require(lease != null, "edge-first admission");
                 }
@@ -131,11 +134,11 @@ public final class PointTrianglePremainSelfCheck {
             try (AutoCloseable lease = LazyTriangulationEdgeBridge.enterPoint(optimized.owner)) {
                 require(lease != null, "point shared gate missing");
             }
-            Class<?> h = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h");
+            Class<?> h = ProbeReflect.loadClass(hostEngineClass);
             try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(h)) {
                 require(lease != null, "point capture revoked edge");
             }
-            Class<?> mesh = Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+            Class<?> mesh = ProbeReflect.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
             try (AutoCloseable lease = LazyTriangulationEdgeBridge.enterMesh(mesh)) {
                 require(lease != null, "point capture lost mesh gate");
             }

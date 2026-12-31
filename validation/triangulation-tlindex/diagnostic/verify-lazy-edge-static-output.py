@@ -3,9 +3,8 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import zipfile
-
+from pathlib import Path
 
 HOST = "com/live2d/graphics3d/editableMesh/triangulation/h"
 

@@ -142,10 +142,10 @@ def analyze(controller):
         assert len(reference) == 1373
         error = 0
         assert len(frame["groups"]) == 5
-        for row, captured in zip(groups, frame["groups"]):
+        for row, captured in zip(groups, frame["groups"], strict=False):
             actual = points(captured["positions"])
             assert captured["group"] == row["group"] and len(actual) == len(row["originalSlots"])
-            for p, slot in zip(actual, row["originalSlots"]):
+            for p, slot in zip(actual, row["originalSlots"], strict=False):
                 assert all(map(math.isfinite, p))
                 error = max(error, math.hypot(p[0] - reference[slot][0], p[1] - reference[slot][1]))
                 count += 1
@@ -153,7 +153,8 @@ def analyze(controller):
         maximum = max(maximum, error)
     neutral = points(poses[0]["referencePositions"])
     assert any(
-        max(math.dist(a, b) for a, b in zip(neutral, points(f["referencePositions"]))) > 1
+        max(math.dist(a, b) for a, b in zip(neutral, points(f["referencePositions"]), strict=False))
+        > 1
         for f in poses[1:]
     )
     editors = report["nativeBoundEditors"]

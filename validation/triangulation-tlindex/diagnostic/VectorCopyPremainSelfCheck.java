@@ -7,6 +7,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.concurrent.atomic.AtomicReference;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Actual vector-copy sole-premain dependency/startup/revocation controls; no Editor. */
 public final class VectorCopyPremainSelfCheck {
@@ -16,13 +17,13 @@ public final class VectorCopyPremainSelfCheck {
 
     // Read only the existing owned gateway; never create a new owner or expose a raw handle.
     private static TriangulationDefinitionLifecycle lifecycle() throws Exception {
-        Class<?> shims = Class.forName("dev.turboism.bootstrap.JvmShims");
+        Class<?> shims = ProbeReflect.loadClass("dev.turboism.bootstrap.JvmShims");
         for (String name : new String[] {"STARTUP_SUPPRESSION", "PIPE_IMPL_SHIM"}) {
-            var holder = shims.getDeclaredField(name);
+            var holder = ProbeReflect.declaredField(shims, name);
             holder.setAccessible(true);
             Object installation = ((AtomicReference<?>) holder.get(null)).get();
             if (installation == null) continue;
-            var field = installation.getClass().getDeclaredField("instrumentation");
+            var field = ProbeReflect.declaredField(installation.getClass(), "instrumentation");
             field.setAccessible(true);
             Instrumentation gateway = (Instrumentation) field.get(installation);
             if (gateway == null) continue;
@@ -122,12 +123,12 @@ public final class VectorCopyPremainSelfCheck {
             }
         }
         ClassLoader loader = ClassLoader.getSystemClassLoader();
-        Class<?> host = Class.forName(P + "h", false, loader);
-        host.getDeclaredFields();
-        host.getDeclaredMethods();
-        Class<?> list = Class.forName(P + "TriangleList", false, loader);
-        list.getDeclaredFields();
-        list.getDeclaredMethods();
+        Class<?> host = ProbeReflect.loadClass(P + "h", false, loader);
+        ProbeReflect.declaredFields(host);
+        ProbeReflect.declaredMethods(host);
+        Class<?> list = ProbeReflect.loadClass(P + "TriangleList", false, loader);
+        ProbeReflect.declaredFields(list);
+        ProbeReflect.declaredMethods(list);
         boolean expected = control.equals("accepted") || control.equals("revocation");
         try (AutoCloseable first = LazyTriangulationEdgeBridge.enter(host)) {
             if ((first != null) != expected) throw new AssertionError("unexpected h gate " + control);

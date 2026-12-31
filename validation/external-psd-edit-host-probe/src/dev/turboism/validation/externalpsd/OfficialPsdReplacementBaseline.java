@@ -36,6 +36,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only baseline for one official Cubism PSD replacement.
@@ -396,7 +397,7 @@ public final class OfficialPsdReplacementBaseline {
         for (final Object mesh : meshes) {
             if (mesh == null || mesh.getClass() != access.meshClass())
                 throw new IllegalStateException("official authoring ArtMesh shape differs");
-            final String guid = (String) guidString.invoke(access.meshGuid().invoke(mesh));
+            final String guid = (String) ProbeReflect.invoke(guidString, access.meshGuid().invoke(mesh));
             final String id = remaining.remove(guid);
             if (id == null) throw new IllegalStateException("official authoring ArtMesh has no unique SDK counterpart");
             final Object form = access.currentForm().invoke(mesh);
@@ -558,7 +559,7 @@ public final class OfficialPsdReplacementBaseline {
 
     private static Field exactReadField(
             final Class<?> type, final String name, final Class<?> value, final boolean isFinal) throws Exception {
-        final Field field = type.getDeclaredField(name);
+        final Field field = ProbeReflect.declaredField(type, name);
         if (field.getType() != value
                 || Modifier.isStatic(field.getModifiers())
                 || Modifier.isFinal(field.getModifiers()) != isFinal)
@@ -574,7 +575,7 @@ public final class OfficialPsdReplacementBaseline {
         final Map<String, ImageInputDetails> result = new java.util.TreeMap<>();
         for (final Object image : images) {
             requireExactValue(image, access.imageClass());
-            final String id = (String) guidString.invoke(access.imageGuid().invoke(image));
+            final String id = (String) ProbeReflect.invoke(guidString, access.imageGuid().invoke(image));
             requireText(id, "model image GUID");
             final Object env = access.environment().invoke(image);
             requireExactValue(env, access.envClass());
@@ -586,7 +587,7 @@ public final class OfficialPsdReplacementBaseline {
                 final Object value = access.bindings().invoke(selector);
                 if (!(value instanceof Map<?, ?> map)) throw new IllegalStateException("selector map unavailable");
                 for (final var item : map.entrySet()) {
-                    final String raw = (String) guidString.invoke(item.getKey());
+                    final String raw = (String) ProbeReflect.invoke(guidString, item.getKey());
                     requireText(raw, "raw GUID");
                     if (!(item.getValue() instanceof List<?> records))
                         throw new IllegalStateException("input list unavailable");
@@ -596,10 +597,10 @@ public final class OfficialPsdReplacementBaseline {
                         final Object layer = access.layer().invoke(record);
                         requireExactValue(layer, access.layerClass());
                         final String layerId =
-                                (String) guidString.invoke(access.layerGuid().invoke(layer));
+                                (String) ProbeReflect.invoke(guidString, access.layerGuid().invoke(layer));
                         requireText(layerId, "layer GUID");
                         final Object owner = access.layerOwner().invoke(layer);
-                        if (!raw.equals(guidString.invoke(rawGuid.invoke(owner))))
+                        if (!raw.equals(ProbeReflect.invoke(guidString, ProbeReflect.invoke(rawGuid, owner))))
                             throw new IllegalStateException("input layer belongs to a different raw");
                         details.add(new LayerInputDetail(
                                 layerId,
@@ -669,7 +670,7 @@ public final class OfficialPsdReplacementBaseline {
         if (value == null) return "null";
         requireExactValue(value, access.affineClass());
         final List<String> result = new ArrayList<>();
-        for (final Method component : access.components()) result.add(finiteHex((Float) component.invoke(value)));
+        for (final Method component : access.components()) result.add(finiteHex((Float) ProbeReflect.invoke(component, value)));
         return result.toString();
     }
 
@@ -746,9 +747,9 @@ public final class OfficialPsdReplacementBaseline {
             if (wrapper == null || wrapper.getClass() != wrapperClass) {
                 throw new IllegalStateException("official raw wrapper shape is unknown");
             }
-            final Object image = imageGetter.invoke(wrapper);
+            final Object image = ProbeReflect.invoke(imageGetter, wrapper);
             if (image == null) throw new IllegalStateException("official raw image is missing");
-            final String guid = (String) guidString.invoke(guidGetter.invoke(image));
+            final String guid = (String) ProbeReflect.invoke(guidString, ProbeReflect.invoke(guidGetter, image));
             if (expectedGuid.equals(guid)) {
                 if (found != null) throw new IllegalStateException("official raw GUID is ambiguous");
                 found = image;
@@ -1212,7 +1213,7 @@ public final class OfficialPsdReplacementBaseline {
         final Method guidStringGetter = exactMethod(guid, "getUuidString", String.class, false);
         exactMethod(modelOption, "b", String.class, false);
         exactMethod(rawOption, "b", String.class, false);
-        final Field localizerInstance = localizer.getDeclaredField(LOCALIZER_INSTANCE_FIELD);
+        final Field localizerInstance = ProbeReflect.declaredField(localizer, LOCALIZER_INSTANCE_FIELD);
         if (!Modifier.isPublic(localizerInstance.getModifiers())
                 || !Modifier.isStatic(localizerInstance.getModifiers())
                 || !Modifier.isFinal(localizerInstance.getModifiers())
@@ -1343,7 +1344,7 @@ public final class OfficialPsdReplacementBaseline {
             final Object option = options.get(index);
             if (option == null || option.getClass() != optionClass)
                 throw new IllegalArgumentException("official chooser option class is unknown");
-            if (getter.invoke(option) == expected) {
+            if (ProbeReflect.invoke(getter, option) == expected) {
                 if (match >= 0) throw new IllegalArgumentException("official chooser target option is duplicated");
                 match = index;
             }
@@ -1778,16 +1779,16 @@ public final class OfficialPsdReplacementBaseline {
         final ClassLoader tccl = Thread.currentThread().getContextClassLoader();
         if (tccl != null) {
             try {
-                return Class.forName(APP_CONTROLLER, false, tccl);
+                return ProbeReflect.loadClass(APP_CONTROLLER, false, tccl);
             } catch (ClassNotFoundException ignored) {
                 // The exact application loader may be a parent of the plugin TCCL.
             }
         }
-        return Class.forName(APP_CONTROLLER, false, ClassLoader.getSystemClassLoader());
+        return ProbeReflect.loadClass(APP_CONTROLLER, false, ClassLoader.getSystemClassLoader());
     }
 
     private static Class<?> loadExact(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        final Class<?> type = Class.forName(name, false, loader);
+        final Class<?> type = ProbeReflect.loadClass(name, false, loader);
         if (!name.equals(type.getName()) || type.getClassLoader() != loader) {
             throw new ClassNotFoundException("official class loader/identity mismatch for " + name);
         }
@@ -1801,7 +1802,7 @@ public final class OfficialPsdReplacementBaseline {
             final boolean staticRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         final int modifiers = method.getModifiers();
         if (!Modifier.isPublic(modifiers)
                 || Modifier.isStatic(modifiers) != staticRequired
@@ -1819,7 +1820,7 @@ public final class OfficialPsdReplacementBaseline {
             final boolean staticRequired,
             final Class<?> declaringOwner)
             throws ReflectiveOperationException {
-        final Method method = owner.getMethod(name);
+        final Method method = ProbeReflect.publicMethod(owner, name);
         final int modifiers = method.getModifiers();
         if (!Modifier.isPublic(modifiers)
                 || Modifier.isStatic(modifiers) != staticRequired
@@ -1852,7 +1853,7 @@ public final class OfficialPsdReplacementBaseline {
     }
 
     private static String localized(final Method method, final Object instance, final String key) throws Exception {
-        final Object value = method.invoke(instance, key, new String[0]);
+        final Object value = ProbeReflect.invoke(method, instance, key, new String[0]);
         if (!(value instanceof String text))
             throw new IllegalArgumentException("official localizer returned non-text for " + key);
         return text;

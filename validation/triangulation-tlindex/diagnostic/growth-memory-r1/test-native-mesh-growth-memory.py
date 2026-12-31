@@ -1,8 +1,8 @@
 """Negative controls for memory accounting, release, command binding and missing GC."""
 
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 
 def module(name, filename):

@@ -3,15 +3,14 @@
 import argparse
 import csv
 import datetime
-from decimal import Decimal
 import hashlib
 import importlib.util
 import json
 import math
-from pathlib import Path
 import re
 import subprocess
-
+from decimal import Decimal
+from pathlib import Path
 
 EVENT = "dev.turboism.validation.NativeCommandInvocation"
 
@@ -57,7 +56,7 @@ def bind(recording, boundaries, task):
         value = event["values"]
         if event["type"] != EVENT or value["taskId"] != task or value["nativeReturned"] is not True:
             raise ValueError("event task/type/return mismatch")
-        for prefix, row in zip(("before", "after"), rows[2 * i : 2 * i + 2]):
+        for prefix, row in zip(("before", "after"), rows[2 * i : 2 * i + 2], strict=False):
             for field, column in fields.items():
                 if value[prefix + field] != int(row[column]):
                     raise ValueError("event/CPU counter or clock payload mismatch")

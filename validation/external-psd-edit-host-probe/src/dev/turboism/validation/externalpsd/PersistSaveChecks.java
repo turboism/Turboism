@@ -44,6 +44,7 @@ import javax.swing.JOptionPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Mediated SAVE_AS admission, lifecycle-event confirmation, and save-prompt dialog proof.
@@ -755,7 +756,7 @@ final class PersistSaveChecks {
     }
 
     static Class<?> loadExactClass(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        final Class<?> type = Class.forName(name, false, loader);
+        final Class<?> type = ProbeReflect.loadClass(name, false, loader);
         if (!name.equals(type.getName())) {
             throw new ClassNotFoundException("class name mismatch for " + name);
         }
@@ -770,7 +771,7 @@ final class PersistSaveChecks {
             final boolean finalRequired,
             final Class<?>... parameters)
             throws ReflectiveOperationException {
-        final Method method = owner.getDeclaredMethod(name, parameters);
+        final Method method = ProbeReflect.declaredMethod(owner, name, parameters);
         final int modifiers = method.getModifiers();
         if (method.getReturnType() != returnType
                 || Modifier.isStatic(modifiers) != staticRequired
@@ -788,7 +789,7 @@ final class PersistSaveChecks {
             final boolean finalRequired,
             final boolean publicRequired)
             throws ReflectiveOperationException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ProbeReflect.declaredField(owner, name);
         final int modifiers = field.getModifiers();
         if (field.getType() != type
                 || Modifier.isStatic(modifiers) != staticRequired

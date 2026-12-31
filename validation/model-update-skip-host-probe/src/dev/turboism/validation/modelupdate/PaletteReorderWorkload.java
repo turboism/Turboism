@@ -28,6 +28,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
 import javax.swing.JTable;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Human-paced layer reorder in the native parts palette. Unlike the canvas
@@ -313,47 +314,43 @@ final class PaletteReorderWorkload {
     /** Opens the Parts palette through its native menu item when the dock is closed. */
     private void ensurePaletteVisible() throws Exception {
         onEdt(() -> {
-            final Object app = Class.forName(
+            final Object app = ProbeReflect.publicMethod(ProbeReflect.loadClass(
                             "com.live2d.cubism.CEAppCtrl",
                             false,
-                            canvas.getClass().getClassLoader())
-                    .getMethod("access$get_instance$cp")
+                            canvas.getClass().getClassLoader()), "access$get_instance$cp")
                     .invoke(null);
-            final Object main = app.getClass().getMethod("getMainFrameCtrl").invoke(app);
+            final Object main = ProbeReflect.publicMethod(app.getClass(), "getMainFrameCtrl").invoke(app);
             final Object parts =
-                    main.getClass().getMethod("getPaletteCtrl_parts").invoke(main);
-            final Object paletteId = parts.getClass().getMethod("a").invoke(parts);
-            final Object dock = main.getClass().getMethod("getDockManager").invoke(main);
+                    ProbeReflect.publicMethod(main.getClass(), "getPaletteCtrl_parts").invoke(main);
+            final Object paletteId = ProbeReflect.publicMethod(parts.getClass(), "a").invoke(parts);
+            final Object dock = ProbeReflect.publicMethod(main.getClass(), "getDockManager").invoke(main);
             final Object manager =
-                    dock.getClass().getMethod("getPaletteManager").invoke(dock);
-            final Object palette = manager.getClass()
-                    .getMethod("getPalette", paletteId.getClass())
+                    ProbeReflect.publicMethod(dock.getClass(), "getPaletteManager").invoke(dock);
+            final Object palette = ProbeReflect.publicMethod(manager.getClass(), "getPalette", paletteId.getClass())
                     .invoke(manager, paletteId);
             // The host may open in the Canvas Only workspace, where the Parts
             // palette exists but is not docked. Switch to the model workspace
             // before activating the palette.
             final Object modelWorkspace =
-                    dock.getClass().getMethod("getWorkspaceForModel").invoke(dock);
+                    ProbeReflect.publicMethod(dock.getClass(), "getWorkspaceForModel").invoke(dock);
             if (modelWorkspace != null) {
                 final Object modelGuid =
-                        modelWorkspace.getClass().getMethod("getGuid").invoke(modelWorkspace);
-                manager.getClass()
-                        .getMethod("setWorkspace", modelGuid.getClass())
+                        ProbeReflect.publicMethod(modelWorkspace.getClass(), "getGuid").invoke(modelWorkspace);
+                ProbeReflect.publicMethod(manager.getClass(), "setWorkspace", modelGuid.getClass())
                         .invoke(manager, modelGuid);
             }
             final Object workspace =
-                    manager.getClass().getMethod("getCurrentWorkspace").invoke(manager);
-            final Object activated = workspace
-                    .getClass()
-                    .getMethod("activate", palette.getClass())
+                    ProbeReflect.publicMethod(manager.getClass(), "getCurrentWorkspace").invoke(manager);
+            final Object activated = ProbeReflect.publicMethod(workspace
+                    .getClass(), "activate", palette.getClass())
                     .invoke(workspace, palette);
             if (!Boolean.TRUE.equals(activated)) {
                 final java.util.Map<?, ?> menus = (java.util.Map<?, ?>)
-                        main.getClass().getMethod("getPaletteMenuMap").invoke(main);
+                        ProbeReflect.publicMethod(main.getClass(), "getPaletteMenuMap").invoke(main);
                 final Object item = menus.get(paletteId);
                 if (item == null) throw new IllegalStateException("parts palette menu item absent");
                 final Object check =
-                        item.getClass().getMethod("getJCheckMenuItem").invoke(item);
+                        ProbeReflect.publicMethod(item.getClass(), "getJCheckMenuItem").invoke(item);
                 if (check instanceof javax.swing.JCheckBoxMenuItem menu && !menu.isSelected()) {
                     menu.doClick();
                 }

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Exact-host test access: reads state, selects a target, and invokes native Undo/Redo. */
 final class NativeInteractionHost {
@@ -36,11 +37,11 @@ final class NativeInteractionHost {
         width = canvas.getWidth();
         height = canvas.getHeight();
         ClassLoader loader = canvas.getClass().getClassLoader();
-        Class<?> appType = Class.forName("com.live2d.cubism.CEAppCtrl", false, loader);
-        documentType = Class.forName("com.live2d.cubism.doc.IDocument", false, loader);
-        sourceType = Class.forName("com.live2d.cubism.doc.model.ACParameterControllableSource", false, loader);
-        vector2Type = Class.forName("com.live2d.graphics3d.type.GVector2", false, loader);
-        app = appType.getMethod("access$get_instance$cp").invoke(null);
+        Class<?> appType = ProbeReflect.loadClass("com.live2d.cubism.CEAppCtrl", false, loader);
+        documentType = ProbeReflect.loadClass("com.live2d.cubism.doc.IDocument", false, loader);
+        sourceType = ProbeReflect.loadClass("com.live2d.cubism.doc.model.ACParameterControllableSource", false, loader);
+        vector2Type = ProbeReflect.loadClass("com.live2d.graphics3d.type.GVector2", false, loader);
+        app = ProbeReflect.publicMethod(appType, "access$get_instance$cp").invoke(null);
         doc = call(app, "getCurrentDoc");
         view = call(app, "getCurrentViewContext");
         if (doc == null || !doc.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingDocument")) {
@@ -457,7 +458,7 @@ final class NativeInteractionHost {
     }
 
     private Object vector(float x, float y) throws Exception {
-        return vector2Type.getConstructor(float.class, float.class).newInstance(x, y);
+        return ProbeReflect.publicConstructor(vector2Type, float.class, float.class).newInstance(x, y);
     }
 
     private static List<?> list(Object value) {
@@ -476,7 +477,7 @@ final class NativeInteractionHost {
     static Object call(Object receiver, String name, Class<?>[] types, Object... args) throws Exception {
         requireEdt();
         try {
-            return receiver.getClass().getMethod(name, types).invoke(receiver, args);
+            return ProbeReflect.publicMethod(receiver.getClass(), name, types).invoke(receiver, args);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception exception) throw exception;
             if (failure.getCause() instanceof Error error) throw error;

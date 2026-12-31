@@ -50,7 +50,7 @@ def fixture(path, include_png=False):
         offset += 32
         remap = list(struct.unpack_from(f">{old}i", data, offset))
         offset += old * 4
-        p = list(zip(*[iter(struct.unpack_from(f">{n * 2}f", data, offset))] * 2))
+        p = list(zip(*[iter(struct.unpack_from(f">{n * 2}f", data, offset))] * 2, strict=False))
         offset += n * 8
         ix = list(struct.unpack_from(f">{k}i", data, offset))
         offset += k * 4
@@ -116,7 +116,7 @@ def analyze(root):
     assert len(created) == len(edited) == 98
     ids = set()
     corners = 0
-    for c, row, edit in zip(charts, created, edited):
+    for c, row, edit in zip(charts, created, edited, strict=False):
         i = c["chart"]
         assert row["chart"] == edit["chart"] == i and row["originalId"] == f"ArtMesh3D{i}"
         assert row["id"] not in ids
@@ -174,12 +174,12 @@ def analyze(root):
         assert len(row["pose"]) == 3 and all(-180 <= v <= 180 for v in row["pose"])
         assert len(row["charts"]) == 98
         pose_max = 0
-        for c, observed in zip(charts, row["charts"]):
+        for c, observed in zip(charts, row["charts"], strict=False):
             assert observed["chart"] == c["chart"]
             old = points(observed["reference"])
             new = points(observed["derived"])
             assert len(old) == c["old"] and len(new) == c["n"]
-            for p, slot in zip(new, c["representatives"]):
+            for p, slot in zip(new, c["representatives"], strict=False):
                 pose_max = max(pose_max, math.hypot(p[0] - old[slot][0], p[1] - old[slot][1]))
             samples += len(new)
         assert abs(pose_max - row["maximumPairPixels"]) <= 1e-9 and pose_max <= 0.125

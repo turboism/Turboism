@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Validation-only attribution experiment. An appended JOGL display callback waits
@@ -24,14 +25,14 @@ final class GpuCompletionProbe implements AutoCloseable {
     GpuCompletionProbe(final Component drawable) throws Exception {
         this.drawable = drawable;
         final ClassLoader loader = drawable.getClass().getClassLoader();
-        final Class<?> drawableType = Class.forName("com.jogamp.opengl.GLAutoDrawable", false, loader);
-        final Class<?> listenerType = Class.forName("com.jogamp.opengl.GLEventListener", false, loader);
-        final Class<?> glType = Class.forName("com.jogamp.opengl.GL", false, loader);
-        final Method getGl = drawableType.getMethod("getGL");
-        final Method finish = glType.getMethod("glFinish");
-        remove = drawableType.getMethod("removeGLEventListener", listenerType);
+        final Class<?> drawableType = ProbeReflect.loadClass("com.jogamp.opengl.GLAutoDrawable", false, loader);
+        final Class<?> listenerType = ProbeReflect.loadClass("com.jogamp.opengl.GLEventListener", false, loader);
+        final Class<?> glType = ProbeReflect.loadClass("com.jogamp.opengl.GL", false, loader);
+        final Method getGl = ProbeReflect.publicMethod(drawableType, "getGL");
+        final Method finish = ProbeReflect.publicMethod(glType, "glFinish");
+        remove = ProbeReflect.publicMethod(drawableType, "removeGLEventListener", listenerType);
         capabilities = String.valueOf(
-                drawable.getClass().getMethod("getChosenGLCapabilities").invoke(drawable));
+                ProbeReflect.publicMethod(drawable.getClass(), "getChosenGLCapabilities").invoke(drawable));
         listener = Proxy.newProxyInstance(loader, new Class<?>[] {listenerType}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {
@@ -44,9 +45,9 @@ final class GpuCompletionProbe implements AutoCloseable {
                 try {
                     if (args == null || args[0] != drawable)
                         throw new IllegalStateException("drawable identity changed");
-                    final Object gl = getGl.invoke(drawable);
+                    final Object gl = ProbeReflect.invoke(getGl, drawable);
                     final long started = System.nanoTime();
-                    finish.invoke(gl);
+                    ProbeReflect.invoke(finish, gl);
                     nanos.add(System.nanoTime() - started);
                     samples.increment();
                 } catch (Throwable problem) {
@@ -56,7 +57,7 @@ final class GpuCompletionProbe implements AutoCloseable {
             }
             return null;
         });
-        drawableType.getMethod("addGLEventListener", listenerType).invoke(drawable, listener);
+        ProbeReflect.publicMethod(drawableType, "addGLEventListener", listenerType).invoke(drawable, listener);
     }
 
     void start() {
@@ -85,6 +86,6 @@ final class GpuCompletionProbe implements AutoCloseable {
     @Override
     public void close() throws Exception {
         stop();
-        remove.invoke(drawable, listener);
+        ProbeReflect.invoke(remove, drawable, listener);
     }
 }

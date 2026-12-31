@@ -111,7 +111,9 @@ public final class CoreLazyEdgeBytecodePrototype implements Opcodes {
     }
 
     private static void endpointFlag(MethodVisitor output, int first, int second, int flag) {
-        output.visitFieldInsn(GETSTATIC, R, "a", "L" + R + ";");
+        String angleGuardInstance = dev.turboism.validation.shared.mapping.ProbeHostMappingResolver.loadDefault()
+                .resolveFieldOrThrow("triangulation.angleGuard", "instance");
+        output.visitFieldInsn(GETSTATIC, R, angleGuardInstance, "L" + R + ";");
         a(output, 9);
         get(output, J, "a", "()" + POINT);
         a(output, 9);

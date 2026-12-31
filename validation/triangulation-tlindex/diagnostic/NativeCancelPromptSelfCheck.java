@@ -1,3 +1,6 @@
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -5,7 +8,6 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /** Real own JVM modal loops and negative controls; no official classes or Editor process. */
@@ -74,11 +76,21 @@ public final class NativeCancelPromptSelfCheck {
         }
         p.dialog().pack();
         // Test-only watchdog: the responder must never dismiss a refused/foreign dialog itself.
-        Timer watchdog = new Timer(400, event -> {
-            if (duplicate != null) duplicate.dialog().dispose();
-            p.dialog().dispose();
-        });
-        watchdog.setRepeats(false);
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Thread watchdog = new Thread(
+                () -> {
+                    try {
+                        done.get(400, TimeUnit.MILLISECONDS);
+                    } catch (TimeoutException expired) {
+                        SwingUtilities.invokeLater(() -> {
+                            if (duplicate != null) duplicate.dialog().dispose();
+                            p.dialog().dispose();
+                        });
+                    } catch (Exception ignored) {
+                    }
+                },
+                "native-cancel-prompt-selfcheck-watchdog");
+        watchdog.setDaemon(true);
         boolean success = false;
         int answers = -1;
         try (responder) {
@@ -91,7 +103,7 @@ public final class NativeCancelPromptSelfCheck {
         } catch (IllegalStateException rejected) {
             check(!kind.equals("valid"), "valid prompt was refused: " + rejected.getMessage());
         } finally {
-            watchdog.stop();
+            done.complete(null);
             p.dialog().dispose();
             if (duplicate != null) duplicate.dialog().dispose();
         }

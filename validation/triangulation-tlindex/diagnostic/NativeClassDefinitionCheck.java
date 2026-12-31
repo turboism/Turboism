@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 import org.objectweb.asm.*;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /** Defines reviewed official class bodies for verification only; invokes no official code. */
 public final class NativeClassDefinitionCheck implements Opcodes {
@@ -147,10 +148,10 @@ public final class NativeClassDefinitionCheck implements Opcodes {
         writer.visitEnd();
         byte[] bytes = writer.toByteArray();
         Class<?> control = owned(bytes);
-        Class.forName(control.getName(), false, control.getClassLoader());
-        control.getDeclaredMethods();
-        control.getDeclaredConstructors();
-        control.getDeclaredFields();
+        ProbeReflect.loadClass(control.getName(), false, control.getClassLoader());
+        ProbeReflect.declaredMethods(control);
+        ProbeReflect.declaredConstructors(control);
+        ProbeReflect.declaredFields(control);
         try (LiveDefinitionAdmission admission = new LiveDefinitionAdmission(instrumentation)) {
             require(
                     admission
@@ -164,7 +165,7 @@ public final class NativeClassDefinitionCheck implements Opcodes {
         // its deliberately failing initializer would already have aborted it.
         boolean initialized = false;
         try {
-            Class.forName(control.getName(), true, control.getClassLoader());
+            ProbeReflect.loadClass(control.getName(), true, control.getClassLoader());
         } catch (AssertionError expected) {
             initialized = true;
         }
@@ -185,7 +186,7 @@ public final class NativeClassDefinitionCheck implements Opcodes {
         writer.visitEnd();
         boolean refused = false;
         try {
-            owned(writer.toByteArray()).getDeclaredMethods();
+            ProbeReflect.declaredMethods(owned(writer.toByteArray()));
         } catch (VerifyError expected) {
             refused = true;
         }
@@ -245,7 +246,7 @@ public final class NativeClassDefinitionCheck implements Opcodes {
             Map<String, String> expected = new LinkedHashMap<>();
             List<String> metadata = new ArrayList<>();
             for (String name : dependencies) {
-                Class<?> type = Class.forName(name.replace('/', '.'), false, loader);
+                Class<?> type = ProbeReflect.loadClass(name.replace('/', '.'), false, loader);
                 require(type.getClassLoader() == loader, "dependency loader mismatch " + name);
                 Path origin = name.startsWith("kotlin/") ? kotlin : official;
                 require(
@@ -260,8 +261,8 @@ public final class NativeClassDefinitionCheck implements Opcodes {
                 Files.write(reviewedPath, reviewed);
                 expected.put(type.getName(), DefinitionFingerprint.runtimeOf(reviewed));
                 types.add(type);
-                metadata.add(name + "\t" + type.getModifiers() + "\t" + type.getDeclaredMethods().length + "\t"
-                        + type.getDeclaredConstructors().length + "\t" + type.getDeclaredFields().length);
+                metadata.add(name + "\t" + type.getModifiers() + "\t" + ProbeReflect.declaredMethods(type).length + "\t"
+                        + ProbeReflect.declaredConstructors(type).length + "\t" + ProbeReflect.declaredFields(type).length);
             }
             // Only this owned Agent is passed in this isolated process. It has
             // installed no transformer; the observer/collector are our sole ones.
@@ -285,9 +286,9 @@ public final class NativeClassDefinitionCheck implements Opcodes {
                 require(gate.getAsBoolean(), "controlled actual definition capture failed: " + gate.reason());
                 reason = gate.reason();
                 for (Class<?> type : types) {
-                    type.getDeclaredMethods();
-                    type.getDeclaredConstructors();
-                    type.getDeclaredFields();
+                    ProbeReflect.declaredMethods(type);
+                    ProbeReflect.declaredConstructors(type);
+                    ProbeReflect.declaredFields(type);
                 }
                 require(gate.getAsBoolean(), "owned capture gate unexpectedly revoked");
             }

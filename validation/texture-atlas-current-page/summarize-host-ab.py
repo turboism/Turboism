@@ -8,9 +8,9 @@ import csv
 import hashlib
 import json
 import math
-from pathlib import Path
 import statistics
 import sys
+from pathlib import Path
 
 all_rows = []
 cases = []

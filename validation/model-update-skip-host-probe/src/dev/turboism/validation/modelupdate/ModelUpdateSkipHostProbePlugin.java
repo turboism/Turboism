@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import dev.turboism.validation.shared.reflect.ProbeReflect;
 
 /**
  * Task-local exerciser for the model-update unchanged-frame skip on an exact
@@ -264,7 +265,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Long> statsSnapshot() {
-        final Object slot = System.getProperties().get(STATS_SLOT);
+        final Object slot = ProbeReflect.systemProperties().get(STATS_SLOT);
         if (!(slot instanceof Supplier<?> supplier)) return null;
         final Object snapshot = supplier.get();
         if (!(snapshot instanceof Map<?, ?> map)) return null;
@@ -432,7 +433,7 @@ public final class ModelUpdateSkipHostProbePlugin implements TurboismPlugin {
         String outcome = null;
         boolean pass;
         if ("off".equals(mode)) {
-            final Properties properties = System.getProperties();
+            final Properties properties = ProbeReflect.systemProperties();
             pass = stats == null
                     && properties.get(CALLBACK_SLOT) == null
                     && properties.get(AFTER_SLOT) == null
