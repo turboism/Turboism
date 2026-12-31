@@ -967,7 +967,7 @@ public final class NativeMeshMirrorBridge {
                     final Object counterpart = NativeMeshMirrorCounterpartOps.counterpartPoint(
                             mirror, source, mesh, pack, context, tolerance, meshIndex);
                     if (counterpart == null || selectedIds.contains(pointId(counterpart))) continue;
-                    final Object sourcePosition = MeshFrameIndex.pointPos(source);
+                    final Object sourcePosition = NativeMeshMirrorCounterpartOps.pointPos(source);
                     if (sourcePosition == null) continue;
                     final Object target = call(sourcePosition, "plus", new Class<?>[] {delta.getClass()}, delta);
                     final Object mirroredTarget = NativeMeshMirrorCounterpartOps.mirrorPoint(context, mirror, target);
@@ -1569,7 +1569,7 @@ public final class NativeMeshMirrorBridge {
     }
 
     static Object pointById(final Object mesh, final int id) throws ReflectiveOperationException {
-        return MeshFrameIndex.pointById(mesh, id);
+        return NativeMeshMirrorCounterpartOps.pointById(mesh, id);
     }
 
     static int pointId(final Object point) throws ReflectiveOperationException {

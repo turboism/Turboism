@@ -201,7 +201,7 @@ public final class RuntimeMeshMirrorCounterparts {
 
     private static MeshPointRef toRef(final Object point, final int id) throws ReflectiveOperationException {
         if (id < 0) return null;
-        final Object position = MeshFrameIndex.pointPos(point);
+        final Object position = NativeMeshMirrorCounterpartOps.pointPos(point);
         if (position == null) return null;
         if (NativeMeshMirrorReflectionOps.hasVectorCoordinates(position.getClass())) {
             return new MeshPointRef(
@@ -216,8 +216,8 @@ public final class RuntimeMeshMirrorCounterparts {
     }
 
     private static MeshEdgeRef toEdgeRef(final Object edge) throws ReflectiveOperationException {
-        final Integer start = MeshFrameIndex.edgeIndex1(edge);
-        final Integer end = MeshFrameIndex.edgeIndex2(edge);
+        final Integer start = NativeMeshMirrorCounterpartOps.edgeIndex1(edge);
+        final Integer end = NativeMeshMirrorCounterpartOps.edgeIndex2(edge);
         if (start == null || end == null) return null;
         if (start.intValue() == end.intValue()) return null;
         return new MeshEdgeRef(start, end, MeshEdgeKind.UNKNOWN);

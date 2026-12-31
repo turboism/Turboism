@@ -1100,7 +1100,7 @@ final class NativeMeshMirrorReflectionOps {
     }
 
     static int pointId(final Object point) throws ReflectiveOperationException {
-        return MeshFrameIndex.pointId(point);
+        return NativeMeshMirrorCounterpartOps.pointId(point);
     }
 
     static Object pointMesh(final Object point) throws ReflectiveOperationException {

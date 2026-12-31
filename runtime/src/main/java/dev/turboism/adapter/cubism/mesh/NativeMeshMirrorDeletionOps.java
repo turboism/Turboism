@@ -33,8 +33,8 @@ final class NativeMeshMirrorDeletionOps {
     static List<MeshEdgeRef> edgeRefs(final List<Object> edges) throws ReflectiveOperationException {
         final List<MeshEdgeRef> refs = new ArrayList<>();
         for (Object edge : edges) {
-            final Integer start = MeshFrameIndex.edgeIndex1(edge);
-            final Integer end = MeshFrameIndex.edgeIndex2(edge);
+            final Integer start = NativeMeshMirrorCounterpartOps.edgeIndex1(edge);
+            final Integer end = NativeMeshMirrorCounterpartOps.edgeIndex2(edge);
             if (start != null && end != null && start.intValue() != end.intValue()) {
                 refs.add(new MeshEdgeRef(start, end, dev.turboism.sdk.cubism.mesh.MeshEdgeKind.UNKNOWN));
             }
@@ -87,8 +87,8 @@ final class NativeMeshMirrorDeletionOps {
             final List<Object> incident = new ArrayList<>();
             final Set<Object> incidentSeen = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Object edge : index.edgeList()) {
-                final Integer start = MeshFrameIndex.edgeIndex1(edge);
-                final Integer end = MeshFrameIndex.edgeIndex2(edge);
+                final Integer start = NativeMeshMirrorCounterpartOps.edgeIndex1(edge);
+                final Integer end = NativeMeshMirrorCounterpartOps.edgeIndex2(edge);
                 if (start == null || end == null) continue;
                 if ((ids.contains(start) || ids.contains(end)) && incidentSeen.add(edge)) {
                     incident.add(edge);
@@ -265,8 +265,8 @@ final class NativeMeshMirrorDeletionOps {
 
     private static boolean edgeMatches(final Object candidate, final MeshEdgeRef ref)
             throws ReflectiveOperationException {
-        final Integer start = MeshFrameIndex.edgeIndex1(candidate);
-        final Integer end = MeshFrameIndex.edgeIndex2(candidate);
+        final Integer start = NativeMeshMirrorCounterpartOps.edgeIndex1(candidate);
+        final Integer end = NativeMeshMirrorCounterpartOps.edgeIndex2(candidate);
         if (start == null || end == null) return false;
         return ref.startPointId() == Math.min(start, end) && ref.endPointId() == Math.max(start, end);
     }
