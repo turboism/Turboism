@@ -8,12 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import javax.swing.undo.AbstractUndoableEdit;
 import org.junit.jupiter.api.Test;
 
 class EditorHistoryMetadataRegistryTest {
@@ -190,6 +193,226 @@ class EditorHistoryMetadataRegistryTest {
                 refreshedResult,
                 EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
         assertFalse(EditorHistoryMetadataRegistry.claimsProvenance(swingEdit));
+    }
+
+    @Test
+    void registerObservedSwingMergesHoistedSingleChildGroupToFull() {
+        final Object swingEdit = new Object();
+        final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryEntryDetail childBefore =
+                partialSet(target, "layerState", Optional.of("before"), Optional.empty());
+        final HistoryEntryDetail childAfter = partialSet(target, "layerState", Optional.empty(), Optional.of("after"));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult before = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Layer",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Layer",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        childBefore.targets(),
+                        childBefore.changes(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(childBefore), false)),
+                        childBefore.degradationCode()),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult after = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Layer",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Layer",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        childAfter.targets(),
+                        childAfter.changes(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 1, List.of(childAfter), false)),
+                        childAfter.degradationCode()),
+                true,
+                true);
+
+        EditorHistoryMetadataRegistry.registerObservedSwing(swingEdit, before);
+        EditorHistoryMetadataRegistry.registerObservedSwing(swingEdit, after);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult merged =
+                EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, merged.detail().detailLevel());
+        assertFalse(merged.lazyPostStatePending());
+        assertTrue(merged.detail().degradationCode().isEmpty());
+        assertEquals(Optional.of("before"), merged.detail().changes().get(0).before());
+        assertEquals(Optional.of("after"), merged.detail().changes().get(0).after());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                merged.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                merged.detail(),
+                EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
+    }
+
+    @Test
+    void cacheSwingDecodeMergesMultiChildGroupPreservesFullSiblingAndClearsPendingWhenOnlyTier1Remains() {
+        final Object swingEdit = new Object();
+        final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryEntryDetail childBefore =
+                partialSet(target, "layerState", Optional.of("before"), Optional.empty());
+        final HistoryEntryDetail childAfter = partialSet(target, "layerState", Optional.empty(), Optional.of("after"));
+        final HistoryEntryDetail tier1Child = new HistoryEntryDetail(
+                "Tier1",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("SWING.GENERIC", Optional.empty(), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult before = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Compound",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childBefore, tier1Child), false)),
+                        Optional.of("history.swing.compound-partial")),
+                true,
+                true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult after = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Compound",
+                true,
+                "SWING.DESIGN_LAYER",
+                new HistoryEntryDetail(
+                        "Compound",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childAfter, tier1Child), false)),
+                        Optional.of("history.swing.compound-partial")),
+                true,
+                true);
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, before);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, after);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult merged =
+                EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, merged.detail().detailLevel());
+        assertFalse(
+                merged.lazyPostStatePending(),
+                "lazyPostStatePending must clear when the only remaining PARTIAL child is non-lazy tier1-projected");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                merged.detail().group().orElseThrow().children().get(0).detailLevel());
+
+        // Subsequent update where child 0 degrades back to before-only must keep child 0 as FULL
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, before);
+        final SwingUndoDecoderRegistry.SwingDecodeResult retained =
+                EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow();
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                retained.detail().group().orElseThrow().children().get(0).detailLevel());
+    }
+
+    @Test
+    void cacheSwingDecodeSuppressesMetadataEpochWhenUnchangedAndIncrementsOnUpgrade() {
+        final AbstractUndoableEdit swingEdit = new AbstractUndoableEdit();
+        final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.of("L1"), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEntryDetail partialBeforeDetail = new HistoryEntryDetail(
+                "Edit layer",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("layerState"),
+                        Optional.of("before"),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.swing.design-layer.state-partial"));
+        final HistoryEntryDetail partialAfterDetail = new HistoryEntryDetail(
+                "Edit layer",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("layerState"),
+                        Optional.empty(),
+                        Optional.of("after"),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.swing.design-layer.state-partial"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult partialBefore = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.DESIGN_LAYER", true, "SWING.DESIGN_LAYER", partialBeforeDetail, true, true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult partialAfter = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.DESIGN_LAYER", true, "SWING.DESIGN_LAYER", partialAfterDetail, true, true);
+
+        final long epochBeforeFirst = EditorHistoryMetadataRegistry.metadataEpoch();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, partialBefore);
+        assertEquals(epochBeforeFirst + 1L, EditorHistoryMetadataRegistry.metadataEpoch());
+        assertEquals(
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.CAN_UNDO,
+                EditorHistoryMetadataRegistry.metadata(swingEdit).observedSwingCapabilities());
+
+        // Undo edit and write back an identical PARTIAL decode -> watermarks update, METADATA_EPOCH stays unchanged
+        swingEdit.undo();
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        final long epochBeforeNoOp = EditorHistoryMetadataRegistry.metadataEpoch();
+        final long expectedGeneration = EditorHistoryMetadataRegistry.swingUndoGeneration();
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, partialBefore);
+        assertEquals(
+                epochBeforeNoOp,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "semantically unchanged cacheSwingDecode must not increment METADATA_EPOCH");
+        assertEquals(
+                EditorHistoryMetadataRegistry.SwingUndoCapabilities.CAN_REDO,
+                EditorHistoryMetadataRegistry.metadata(swingEdit).observedSwingCapabilities());
+        assertEquals(
+                expectedGeneration,
+                EditorHistoryMetadataRegistry.metadata(swingEdit).observedSwingUndoGeneration());
+
+        // Complementary PARTIAL merges to FULL -> METADATA_EPOCH increments
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, partialAfter);
+        assertEquals(
+                epochBeforeNoOp + 1L,
+                EditorHistoryMetadataRegistry.metadataEpoch(),
+                "PARTIAL -> FULL merge must increment METADATA_EPOCH");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                EditorHistoryMetadataRegistry.observedSwing(swingEdit)
+                        .orElseThrow()
+                        .detail()
+                        .detailLevel());
+    }
+
+    private static HistoryEntryDetail partialSet(
+            final HistoryTarget target,
+            final String property,
+            final Optional<String> before,
+            final Optional<String> after) {
+        return new HistoryEntryDetail(
+                "Set",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        before,
+                        after,
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.of("history.swing.partial"));
     }
 
     private static HistoryAction action(final String before, final String after) {

@@ -120,6 +120,36 @@
         "template": 1
       }
     ],
+    "cubism.deformer-lifecycle.constraint-migration-helper.class": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.constraint-migration-helper.collect-descendants": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.constraint-migration-helper.instance": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.constraint-migration-helper.migrate": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.copyable-helper.reinit": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.deformer-lifecycle.deformer-helper.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -135,6 +165,72 @@
     "cubism.deformer-lifecycle.deformer-helper.instance": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.deformer-source.deformer-children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.form-animation-guard.can-delete": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.form-animation-guard.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.form-animation-guard.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-binding-source.keys": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-grid-source.add-key": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-utils.add-keys": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-utils.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-utils.instance": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-utils.key-param.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.keyform-utils.key-param.init": [
+      {
+        "versions": "5.2.00-5.3.05",
         "template": 1
       }
     ],
@@ -160,6 +256,36 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.morph-constraint-set.class": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.morph-constraint-set.clear": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.morph-target-utils.add-morph-target": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.morph-target-utils.class": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.deformer-lifecycle.morph-target-utils.instance": [
+      {
+        "versions": "5.3.04-5.3.05",
+        "template": 1
       }
     ],
     "cubism.deformer-lifecycle.original-shape.base.auto-refresh": [
@@ -357,6 +483,24 @@
     "cubism.deformer-lifecycle.param-utils.instance": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.parameter-controllable-handler.create-undo-keyform-grid-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.parameter-controllable-source.keyform-grid-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.deformer-lifecycle.parameter-controllable-source.morph-target-set": [
+      {
+        "versions": "5.3.04-5.3.05",
         "template": 1
       }
     ],

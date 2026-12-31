@@ -2996,7 +2996,31 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.basic-morph.point-count": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.draw-data-creator.local-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.draw-data.draw-data-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.draw-data.draw-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.draw-data.target-base-data-id": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -3153,6 +3177,48 @@
       }
     ],
     "cubism.editor-swing-history.summary.mv-attr-pt.key-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-attr.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-attr.key-frames": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-attr.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-track.duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-track.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-track.name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.mv-track.start": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

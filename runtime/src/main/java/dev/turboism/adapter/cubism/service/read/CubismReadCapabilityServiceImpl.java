@@ -12,7 +12,6 @@ import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DeformerSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelObjectSnapshot;
@@ -152,31 +151,31 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     @Override
     public SelectionSnapshot selection() {
         requireModelRead("selection");
-        return runtime().selection();
+        return selectionSlice();
     }
 
     @Override
     public List<ParameterSnapshot> parameters() {
         requireModelRead("parameters");
-        return runtime().parameters();
+        return activeModelSlice().map(ModelSnapshot::parameters).orElseGet(List::of);
     }
 
     @Override
     public List<ModelObjectSnapshot> modelObjects() {
         requireModelRead("modelObjects");
-        return runtime().modelObjects();
+        return activeModelSlice().map(ModelSnapshot::objects).orElseGet(List::of);
     }
 
     @Override
     public List<ArtMeshSnapshot> meshes() {
         requireModelRead("meshes");
-        return runtime().artMeshes();
+        return activeModelSlice().map(ModelSnapshot::artMeshes).orElseGet(List::of);
     }
 
     @Override
     public List<DeformerSnapshot> deformers() {
         requireModelRead("deformers");
-        return runtime().deformers();
+        return activeModelSlice().map(ModelSnapshot::deformers).orElseGet(List::of);
     }
 
     @Override
@@ -276,8 +275,18 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
         store.put(ownerPluginId + "|" + diagnostic.code().name() + "|" + diagnostic.capability(), diagnostic);
     }
 
-    private CubismRuntimeSnapshot runtime() {
-        return facade.runtime();
+    private SelectionSnapshot selectionSlice() {
+        if (facade instanceof CubismFacadeImpl runtimeFacade) {
+            return runtimeFacade.selectionSnapshot();
+        }
+        return facade.runtime().selection();
+    }
+
+    private Optional<ModelSnapshot> activeModelSlice() {
+        if (facade instanceof CubismFacadeImpl runtimeFacade) {
+            return runtimeFacade.activeModelSlice();
+        }
+        return facade.runtime().model();
     }
 
     private void requireModelRead(final String operation) {

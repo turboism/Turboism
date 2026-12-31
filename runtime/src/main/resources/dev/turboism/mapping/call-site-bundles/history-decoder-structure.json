@@ -251,6 +251,11 @@
       "kind": "method",
       "optional": true
     },
+    "artPathBrushAddRemoveSetting": {
+      "alias": "cubism.editor-history.semantic.art-path-brush-add-remove.setting",
+      "kind": "method",
+      "optional": true
+    },
     "artPathBrushClass": {
       "alias": "cubism.editor-model.art-path-brush.class",
       "kind": "class",
@@ -274,6 +279,11 @@
     "atlasUpdateClass": {
       "alias": "cubism.editor-history.semantic.atlas-update.class",
       "kind": "class",
+      "optional": true
+    },
+    "atlasUpdateModelSource": {
+      "alias": "cubism.editor-history.semantic.atlas-update.model-source",
+      "kind": "method",
       "optional": true
     },
     "attrGuid": {
@@ -506,6 +516,11 @@
       "kind": "method",
       "optional": true
     },
+    "editorExtensionAddRemoveOwner": {
+      "alias": "cubism.editor-history.semantic.editor-extension-add-remove.owner",
+      "kind": "method",
+      "optional": true
+    },
     "entryPostSelection": {
       "alias": "cubism.editor-history.semantic.entry.post-selection",
       "kind": "method",
@@ -721,6 +736,11 @@
       "kind": "method",
       "optional": true
     },
+    "morphTargetAddMorphTarget": {
+      "alias": "cubism.editor-history.semantic.morph-target-add.morph-target",
+      "kind": "method",
+      "optional": true
+    },
     "morphTargetAddObj": {
       "alias": "cubism.editor-history.semantic.morph-target-add.obj",
       "kind": "method",
@@ -729,6 +749,11 @@
     "morphTargetBaseParamClass": {
       "alias": "cubism.editor-history.semantic.morph-target-base-param.class",
       "kind": "class",
+      "optional": true
+    },
+    "morphTargetBaseParamMap": {
+      "alias": "cubism.editor-history.semantic.morph-target-base-param.map",
+      "kind": "method",
       "optional": true
     },
     "morphTargetBaseParamNewEntries": {
@@ -751,8 +776,18 @@
       "kind": "method",
       "optional": true
     },
+    "morphTargetParamNewParameterGuid": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+      "kind": "method",
+      "optional": true
+    },
     "morphTargetParamNewValue": {
       "alias": "cubism.editor-history.semantic.morph-target-param.new-value",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParamOldParameterGuid": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
       "kind": "method",
       "optional": true
     },
@@ -779,6 +814,16 @@
     "paramCtrlElementIsAdd": {
       "alias": "cubism.editor-history.semantic.param-ctrl-element.is-add",
       "kind": "method",
+      "optional": true
+    },
+    "paramCtrlElementListField": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-element.list",
+      "kind": "field",
+      "optional": true
+    },
+    "paramCtrlElementOwnerField": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-element.owner",
+      "kind": "field",
       "optional": true
     },
     "paramCtrlMarkerClass": {

@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
+import dev.turboism.plugin.mcp.support.moc.McpMocBoundedBuffer;
 import dev.turboism.plugin.mcp.support.moc.McpMocNizimaPackage;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
@@ -421,7 +422,7 @@ public final class McpMocPackage {
         long pixels = 0;
         for (var texture : export.textures()) pixels += (long) texture.width() * texture.height();
         if (pixels > budgets.pixels() || pixels > MAX_PIXELS) throw new Budget();
-        var out = new Bounded(budgets.archiveBytes());
+        var out = new McpMocBoundedBuffer(budgets.archiveBytes(), MAX_ARCHIVE, Budget::new);
         var entries = new ArrayList<Map<String, Object>>();
         var references = new ArrayList<String>();
         var fileRefs = new LinkedHashMap<String, Object>();
@@ -436,7 +437,7 @@ public final class McpMocPackage {
                 var texture = textures.get(i);
                 String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
                 byte[] png = encodedTextures[i];
-                entry(zip, path, png);
+                storedEntry(zip, path, png);
                 references.add(path);
                 entries.add(metadata(path, MIME_PNG, png, i, texture.width(), texture.height()));
             }
@@ -524,8 +525,7 @@ public final class McpMocPackage {
             var manifest = Collections.unmodifiableMap(manifestMap);
             entry(zip, PATH_MANIFEST, json(manifest));
             zip.finish();
-            byte[] bytes = out.toByteArray();
-            return new Archive(bytes, manifest, hash(bytes));
+            return new Archive(out.toByteArray(), manifest, out.sha256Hex());
         }
     }
 
@@ -537,6 +537,20 @@ public final class McpMocPackage {
             MocVersion mocVersion,
             BundledAssets effectiveAssets,
             RuntimeExportFidelityReport effectiveFidelity)
+            throws IOException {
+        return buildNizimaArchive(
+                export, budgets, state, sourceHash, mocVersion, effectiveAssets, effectiveFidelity, McpMocPackage::png);
+    }
+
+    static Archive buildNizimaArchive(
+            CubismMocExport export,
+            Budgets budgets,
+            Map<String, Object> state,
+            String sourceHash,
+            MocVersion mocVersion,
+            BundledAssets effectiveAssets,
+            RuntimeExportFidelityReport effectiveFidelity,
+            TexturePngEncoder encoder)
             throws IOException {
         CubismMocExport.NizimaBundle bundle = export.nizimaBundle()
                 .orElseThrow(() -> new IllegalArgumentException("NIZIMA export requires a present nizimaBundle."));
@@ -557,8 +571,10 @@ public final class McpMocPackage {
         if (pixels > budgets.pixels() || pixels > MAX_PIXELS) {
             throw new Budget();
         }
-        byte[][] mainEncodedTextures = encodeTextures(export.textures(), budgets.archiveBytes());
-        byte[][] previewEncodedTextures = encodeTextures(bundle.previewTextures(), budgets.archiveBytes());
+        byte[][] mainEncodedTextures = encodeTextures(export.textures(), budgets.archiveBytes(), encoder);
+        byte[][] previewEncodedTextures = sameTextureList(export.textures(), bundle.previewTextures())
+                ? mainEncodedTextures
+                : encodeTextures(bundle.previewTextures(), budgets.archiveBytes(), encoder);
         byte[] fidelityBytes = json(buildFidelityReportJson(effectiveFidelity));
         var request = new McpMocNizimaPackage.Request(
                 export,
@@ -774,7 +790,7 @@ public final class McpMocPackage {
     }
 
     private static byte[] png(CubismExportTexture texture, int limit, boolean allowParallelStrips) throws IOException {
-        var out = new Bounded(limit);
+        var out = new McpMocBoundedBuffer(limit, MAX_ARCHIVE, false, Budget::new);
         texture.writePng(out, allowParallelStrips);
         return out.toByteArray();
     }
@@ -822,9 +838,41 @@ public final class McpMocPackage {
         return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
     }
 
+    private static boolean sameTextureList(List<CubismExportTexture> left, List<CubismExportTexture> right) {
+        if (left == right) {
+            return true;
+        }
+        if (left.size() != right.size()) {
+            return false;
+        }
+        for (int i = 0; i < left.size(); i++) {
+            Object leftTexture = left.get(i);
+            Object rightTexture = right.get(i);
+            if (leftTexture != rightTexture) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void entry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
         var entry = new ZipEntry(path);
+        entry.setMethod(ZipEntry.DEFLATED);
         entry.setTime(0);
+        zip.putNextEntry(entry);
+        zip.write(bytes);
+        zip.closeEntry();
+    }
+
+    private static void storedEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
+        var crc = new CRC32();
+        crc.update(bytes);
+        var entry = new ZipEntry(path);
+        entry.setTime(0);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(bytes.length);
+        entry.setCompressedSize(bytes.length);
+        entry.setCrc(crc.getValue());
         zip.putNextEntry(entry);
         zip.write(bytes);
         zip.closeEntry();
@@ -891,33 +939,6 @@ public final class McpMocPackage {
     private static boolean bool(Object value) {
         if (!(value instanceof Boolean b)) throw new IllegalArgumentException();
         return b;
-    }
-
-    private static final class Bounded extends OutputStream {
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        private final int limit;
-
-        Bounded(int limit) {
-            if (limit < 1 || limit > MAX_ARCHIVE) throw new IllegalArgumentException();
-            this.limit = limit;
-        }
-
-        @Override
-        public void write(int value) throws IOException {
-            if (bytes.size() >= limit) throw new Budget();
-            bytes.write(value);
-        }
-
-        @Override
-        public void write(byte[] value, int off, int length) throws IOException {
-            Objects.checkFromIndexSize(off, length, value.length);
-            if ((long) bytes.size() + length > limit) throw new Budget();
-            bytes.write(value, off, length);
-        }
-
-        byte[] toByteArray() {
-            return bytes.toByteArray();
-        }
     }
 
     /** Cross-package type {@code Budget}. */
