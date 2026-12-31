@@ -805,12 +805,14 @@ public final class EditorMocExportAccess implements AutoCloseable {
     }
 
     private NizimaSourceDocument readNizimaSourceCmo3(final Object source) {
-        final Object document = callSites.officialExportModelSourceDocument().invoke(source);
+        final Object document =
+                callSites.shared.officialExportModelSourceDocument().invoke(source);
         if (document == null) {
             throw new IllegalStateException(
                     "Official NIZIMA export requires an active modeling document with a saved .cmo3 file.");
         }
-        final Object rawFile = callSites.officialExportModelingDocumentFile().invoke(document);
+        final Object rawFile =
+                callSites.shared.officialExportModelingDocumentFile().invoke(document);
         if (!(rawFile instanceof File file)) {
             throw new IllegalStateException("Official NIZIMA export requires a saved .cmo3 document on disk.");
         }

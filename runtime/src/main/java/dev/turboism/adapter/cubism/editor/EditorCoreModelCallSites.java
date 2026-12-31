@@ -37,30 +37,6 @@ abstract class EditorCoreModelCallSites extends EditorCoreDocumentCallSites {
         return table.requireMethod("cubism.editor-model.motion-sync-set.verified-sources-for-sdk");
     }
 
-    VerifiedMethodCallSite officialExportDialogDataGetExportType() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-get-export-type");
-    }
-
-    VerifiedMethodCallSite officialExportDialogDataGetNizimaModelName() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-get-nizima-model-name");
-    }
-
-    VerifiedMethodCallSite officialExportDialogDataGetNizimaPreviewTextureScale() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-get-nizima-preview-texture-scale");
-    }
-
-    VerifiedMethodCallSite officialExportDialogDataSetExportType() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-set-export-type");
-    }
-
-    VerifiedMethodCallSite officialExportDialogDataSetNizimaModelName() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-set-nizima-model-name");
-    }
-
-    VerifiedMethodCallSite officialExportDialogDataSetNizimaPreviewTextureScale() {
-        return table.requireMethod("cubism.editor-model.official-export.dialog-data-set-nizima-preview-texture-scale");
-    }
-
     VerifiedMethodCallSite officialExportDisplayInfoFormat() {
         return table.requireMethod("cubism.editor-model.official-export.display-info-format");
     }
@@ -117,16 +93,8 @@ abstract class EditorCoreModelCallSites extends EditorCoreDocumentCallSites {
         return table.requireMethod("cubism.editor-model.official-export.model-json-textures");
     }
 
-    VerifiedMethodCallSite officialExportModelSourceDocument() {
-        return table.requireMethod("cubism.editor-model.official-export.model-source-document");
-    }
-
     VerifiedMethodCallSite officialExportModelViewerSetting() {
         return table.requireMethod("cubism.editor-model.official-export.model-viewer-setting");
-    }
-
-    VerifiedMethodCallSite officialExportModelingDocumentFile() {
-        return table.requireMethod("cubism.editor-model.official-export.modeling-document-file");
     }
 
     VerifiedMethodCallSite officialExportMotionSyncJsonFormat() {
