@@ -49,8 +49,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-- Included in the Turboism installer bundle and available in the Turboism Plugin Directory.
-- Enable **Canvas Breadcrumb Bar** in **Turboism → Plugin Manager** and restart Cubism if prompted.
+- This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages, the installer bundle, or the official Plugin Marketplace / Plugin Directory.
+- Build and load it from this repository's development runtime, then enable **Canvas Breadcrumb Bar** in **Turboism → Plugin Management** and restart Cubism if prompted.
 
 ## How to use
 

@@ -138,6 +138,19 @@ final class McpMotionSyncSchemas {
     }
 
     static Map<String, Object> applyDefinition() {
+        final Map<String, Object> bakeOptionsSchema = object(
+                linked(
+                        entry("makingCurve", Map.of("type", "boolean")),
+                        entry("adjustTrackLength", Map.of("type", "boolean")),
+                        entry("audioLevelLimit", Map.of("type", "number")),
+                        entry("audioLevelEffectRatio", Map.of("type", "number"))),
+                List.of());
+        final Map<String, Object> bakeTargetSchema = object(
+                linked(
+                        entry("animationName", text(MAX_ID_LENGTH)),
+                        entry("sceneGuid", text(MAX_ID_LENGTH)),
+                        entry("trackGuid", text(MAX_ID_LENGTH))),
+                List.of("animationName", "sceneGuid", "trackGuid"));
         final Map<String, Object> inputSchema = object(
                 linked(
                         entry("expectedState", optionalBindingWave1Schema()),
@@ -147,16 +160,18 @@ final class McpMotionSyncSchemas {
                         entry("audioGrantId", text(MAX_ID_LENGTH)),
                         entry("framesPerSecond", Map.of("type", "number")),
                         entry("startFrame", nonNegativeInteger()),
-                        entry("options", Map.of("type", "object")),
-                        entry("target", Map.of("type", "object"))),
+                        entry("options", bakeOptionsSchema),
+                        entry("target", bakeTargetSchema)),
                 List.of("expectedState", "operation"));
         return writeToolDefinition(
                 APPLY,
                 "Replace or Bake MotionSync Settings",
                 "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis "
                         + "and curve baking from an authorized WAV grant (operation='bake') on Cubism "
-                        + "5.0.00–5.3.05. All parameter IDs are validated against the active model before "
-                        + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
+                        + "5.0.00–5.3.05, applying native curve fitting (makingCurve=true) or linear simplification "
+                        + "(makingCurve=false) and synchronizing track/scene/work-area bounds when adjustTrackLength=true. "
+                        + "All parameter IDs are validated against the active model before mutation. "
+                        + "Requires a fresh expectedState token from turboism.motion_sync.read.",
                 inputSchema,
                 applyOutputSchema());
     }

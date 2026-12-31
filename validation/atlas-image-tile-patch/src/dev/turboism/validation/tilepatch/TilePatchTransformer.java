@@ -1,5 +1,6 @@
 package dev.turboism.validation.tilepatch;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -27,15 +28,17 @@ import org.objectweb.asm.Opcodes;
  */
 final class TilePatchTransformer {
 
-    static final String OWNER = "com/live2d/util/f/g";
+    private static final ProbeHostMappingResolver MAPPINGS = ProbeHostMappingResolver.loadDefault();
+
+    static final String OWNER = MAPPINGS.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
     /**
-     * The 5.2.03 host carries the identical workaround under {@code com/live2d/util/e/g};
+     * The 5.2.03 host carries the identical workaround under its 5.0.03..5.2.03 override;
      * the rewritten body references only the delegate, so the same shape gate and emit
      * path serve both owners.
      */
-    static final String OWNER_5203 = "com/live2d/util/e/g";
+    static final String OWNER_5203 = MAPPINGS.resolveClassInternalOrThrow("atlasImage.tiledDrawWorkaround", "5.2.03");
 
-    static final String METHOD_NAME = "a";
+    static final String METHOD_NAME = MAPPINGS.resolveMethodOrThrow("atlasImage.tiledDrawWorkaround", "draw", "5.3.03");
     static final String METHOD_DESC =
             "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics2D;Ljava/awt/image/BufferedImage;II)V";
     static final String DELEGATE = "dev/turboism/validation/tilepatch/TiledDrawDelegate";
@@ -46,8 +49,30 @@ final class TilePatchTransformer {
     static final String ATLAS_OWNER = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
 
     static final String ATLAS_METHOD = "setupCacheImage$cubism";
-    static final String ATLAS_DESC = "(ZLcom/live2d/util/a/a;)V";
+    static final String ATLAS_DESC = "(ZL" + MAPPINGS.resolveClassInternalOrThrow("atlasImage.progressToken") + ";)V";
     static final String PROBE = "dev/turboism/validation/tilepatch/TilePatchProbe";
+
+    private static final String EDGE_FILL_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.edgeFillHelper")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.edgeFillHelper", "edgeFill");
+    private static final String PIXEL_OP_A_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.pixelBufferHelper")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.pixelBufferHelper", "opA");
+    private static final String PIXEL_OP_B_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.pixelBufferHelper")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.pixelBufferHelper", "opB");
+    private static final String PIXEL_OP_C_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.pixelBufferHelper")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.pixelBufferHelper", "opC");
+    private static final String IMAGE_OP_C_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.imageOps")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.imageOps", "opC");
+    private static final String IMAGE_OP_F_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.imageOps")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.imageOps", "opF");
+    private static final String IMAGE_COPY_OR_FILL_CALL = MAPPINGS.resolveClassInternalOrThrow("atlasImage.imageOps")
+            + "."
+            + MAPPINGS.resolveMethodOrThrow("atlasImage.imageOps", "copyOrFill");
 
     private TilePatchTransformer() {}
 
@@ -129,30 +154,33 @@ final class TilePatchTransformer {
                                             final boolean isInterface) {
                                         String key = owner + "." + nm;
                                         // count only the anchors we require
-                                        switch (key) {
-                                            case "jp/noids/util/UtCache.getBufferedImage" ->
-                                                anchors.merge("pool.get", 1, Integer::sum);
-                                            case "jp/noids/util/UtCache.release" ->
-                                                anchors.merge("pool.release", 1, Integer::sum);
-                                            case "jp/noids/graphics/h.a" ->
-                                                anchors.merge("h.edgefill", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.a" -> anchors.merge("i.a", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.b" -> anchors.merge("i.b", 1, Integer::sum);
-                                            case "jp/noids/graphics/i.c" -> anchors.merge("i.c", 1, Integer::sum);
-                                            case "java/awt/Graphics2D.drawImage" ->
-                                                anchors.merge("drawImage", 1, Integer::sum);
-                                            case "java/util/Arrays.fill" ->
-                                                anchors.merge("arraysFill", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.c" -> anchors.merge("f.c", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.f" -> anchors.merge("f.f", 1, Integer::sum);
-                                            case "jp/noids/graphics/f.a" -> {
-                                                if (desc.equals(
-                                                        "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V"))
-                                                    anchors.merge("f.copy", 1, Integer::sum);
-                                                else if (desc.equals("(Ljava/awt/image/BufferedImage;I)V"))
-                                                    anchors.merge("f.fill", 1, Integer::sum);
+                                        if ("jp/noids/util/UtCache.getBufferedImage".equals(key)) {
+                                            anchors.merge("pool.get", 1, Integer::sum);
+                                        } else if ("jp/noids/util/UtCache.release".equals(key)) {
+                                            anchors.merge("pool.release", 1, Integer::sum);
+                                        } else if (EDGE_FILL_CALL.equals(key)) {
+                                            anchors.merge("h.edgefill", 1, Integer::sum);
+                                        } else if (PIXEL_OP_A_CALL.equals(key)) {
+                                            anchors.merge("i.a", 1, Integer::sum);
+                                        } else if (PIXEL_OP_B_CALL.equals(key)) {
+                                            anchors.merge("i.b", 1, Integer::sum);
+                                        } else if (PIXEL_OP_C_CALL.equals(key)) {
+                                            anchors.merge("i.c", 1, Integer::sum);
+                                        } else if ("java/awt/Graphics2D.drawImage".equals(key)) {
+                                            anchors.merge("drawImage", 1, Integer::sum);
+                                        } else if ("java/util/Arrays.fill".equals(key)) {
+                                            anchors.merge("arraysFill", 1, Integer::sum);
+                                        } else if (IMAGE_OP_C_CALL.equals(key)) {
+                                            anchors.merge("f.c", 1, Integer::sum);
+                                        } else if (IMAGE_OP_F_CALL.equals(key)) {
+                                            anchors.merge("f.f", 1, Integer::sum);
+                                        } else if (IMAGE_COPY_OR_FILL_CALL.equals(key)) {
+                                            if (desc.equals(
+                                                    "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V")) {
+                                                anchors.merge("f.copy", 1, Integer::sum);
+                                            } else if (desc.equals("(Ljava/awt/image/BufferedImage;I)V")) {
+                                                anchors.merge("f.fill", 1, Integer::sum);
                                             }
-                                            default -> {}
                                         }
                                     }
                                 };

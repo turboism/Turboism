@@ -1,5 +1,6 @@
 package dev.turboism.validation.tilepatch;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
@@ -30,13 +31,17 @@ public final class TilePatchHarness {
         long seed = args.length > 2 ? Long.parseLong(args[2]) : 0x5EED;
         Random rng = new Random(seed);
 
+        ProbeHostMappingResolver mappings = ProbeHostMappingResolver.loadDefault();
+        String targetClassName = mappings.resolveClassOrThrow("atlasImage.tiledDrawWorkaround", "5.3.03");
+        String targetInternal = TilePatchTransformer.OWNER;
+        String instanceField = mappings.resolveFieldOrThrow("atlasImage.tiledDrawWorkaround", "instance", "5.3.03");
         Class<?> patchedG;
         if (mode.equals("manual")) {
             byte[] fixtureBytes;
-            try (var in = TilePatchHarness.class.getClassLoader().getResourceAsStream("com/live2d/util/f/g.class")) {
+            try (var in = TilePatchHarness.class.getClassLoader().getResourceAsStream(targetInternal + ".class")) {
                 fixtureBytes = in.readAllBytes();
             }
-            TilePatchTransformer.Outcome out = TilePatchTransformer.patch(fixtureBytes, TilePatchTransformer.OWNER);
+            TilePatchTransformer.Outcome out = TilePatchTransformer.patch(fixtureBytes, targetInternal);
             if (!out.patched()) {
                 System.err.println("FAIL: fixture did not patch, anchors=" + out.anchors());
                 System.exit(1);
@@ -48,7 +53,7 @@ public final class TilePatchHarness {
                 @Override
                 protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                     synchronized (getClassLoadingLock(name)) {
-                        if (name.equals("com.live2d.util.f.g")) {
+                        if (name.equals(targetClassName)) {
                             Class<?> c = findLoadedClass(name);
                             if (c == null) c = defineClass(name, patched, 0, patched.length);
                             if (resolve) resolveClass(c);
@@ -58,17 +63,17 @@ public final class TilePatchHarness {
                     }
                 }
             };
-            patchedG = Class.forName("com.live2d.util.f.g", true, child);
+            patchedG = Class.forName(targetClassName, true, child);
         } else {
             // agent mode: the -javaagent transformer rewrote the app-loader copy.
-            patchedG = Class.forName("com.live2d.util.f.g");
+            patchedG = Class.forName(targetClassName);
         }
-        Object patchedInst = patchedG.getDeclaredField("a").get(null);
+        Object patchedInst = patchedG.getDeclaredField(instanceField).get(null);
         Method draw = patchedG.getMethod(
                 "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
 
-        Class<?> origG = Class.forName("com.live2d.util.f.gorig");
-        Object origInst = origG.getDeclaredField("a").get(null);
+        Class<?> origG = Class.forName(targetClassName + "orig");
+        Object origInst = origG.getDeclaredField(instanceField).get(null);
         Method origDraw = origG.getMethod(
                 "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
 

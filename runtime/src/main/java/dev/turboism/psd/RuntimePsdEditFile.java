@@ -1,11 +1,15 @@
 package dev.turboism.psd;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdFileOperationResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
@@ -14,7 +18,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -41,10 +44,14 @@ import java.util.function.Consumer;
  */
 final class RuntimePsdEditFile implements PsdEditFile {
     static final int MAX_SUBSCRIPTIONS = 8;
+    static final String PLUGIN_LISTENER_OPERATION_ID = "cubism.psd.edit.observe";
 
     private static final String OPEN_OPERATION = "model.textures.psdFile.openInDefaultApplication";
     private static final String OBSERVE_OPERATION = "model.textures.psdFile.observeSaves";
     private static final String PUBLISH_OPERATION = "model.textures.psdFile.publishStableSave";
+
+    private record PsdSaveRevisionEvent(RuntimePsdEditFile source, PsdFileRevision revision)
+            implements EventBus.TurboismEvent {}
 
     private final String pluginId;
     private final PsdEditRegistry.Binding binding;
@@ -58,9 +65,11 @@ final class RuntimePsdEditFile implements PsdEditFile {
     private final PsdWatchHub watchHub;
     private final String baselineDigest;
     private final PsdStableSnapshot.FileMetadata baselineMetadata;
+    private final RuntimeEventBroker eventBroker;
+    private final PluginEventOwnerKey pluginEventOwner;
 
     private final Object stateLock = new Object();
-    private final IdentityHashMap<Registration, Consumer<PsdFileRevision>> subscriptions = new IdentityHashMap<>();
+    private final List<Subscription> activeRegistrations = new ArrayList<>();
     private final ArrayDeque<PsdFileRevision> issuedRevisions = new ArrayDeque<>();
     private final AtomicInteger inFlight = new AtomicInteger();
     private final CompletableFuture<Void> drained = new CompletableFuture<>();
@@ -80,6 +89,38 @@ final class RuntimePsdEditFile implements PsdEditFile {
             final PsdWatchHub watchHub,
             final String baselineDigest,
             final PsdStableSnapshot.FileMetadata baselineMetadata) {
+        this(
+                pluginId,
+                binding,
+                allocation,
+                registry,
+                permissionChecker,
+                activeScope,
+                continuationDispatcher,
+                executor,
+                launcher,
+                watchHub,
+                baselineDigest,
+                baselineMetadata,
+                null,
+                null);
+    }
+
+    RuntimePsdEditFile(
+            final String pluginId,
+            final PsdEditRegistry.Binding binding,
+            final PsdTemporaryFile allocation,
+            final PsdEditRegistry registry,
+            final PermissionChecker permissionChecker,
+            final BooleanSupplier activeScope,
+            final Consumer<Runnable> continuationDispatcher,
+            final Executor executor,
+            final PsdDefaultApplicationLauncher launcher,
+            final PsdWatchHub watchHub,
+            final String baselineDigest,
+            final PsdStableSnapshot.FileMetadata baselineMetadata,
+            final RuntimeEventBroker eventBroker,
+            final PluginEventOwnerKey pluginEventOwner) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
@@ -92,6 +133,10 @@ final class RuntimePsdEditFile implements PsdEditFile {
         this.watchHub = Objects.requireNonNull(watchHub, "watchHub");
         this.baselineDigest = requireDigest(baselineDigest);
         this.baselineMetadata = baselineMetadata;
+        final RuntimeEventBroker resolvedBroker =
+                eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
+        this.eventBroker = resolvedBroker;
+        this.pluginEventOwner = pluginEventOwner != null ? pluginEventOwner : resolvedBroker.pluginOwner(this.pluginId);
     }
 
     /**
@@ -161,20 +206,33 @@ final class RuntimePsdEditFile implements PsdEditFile {
 
     @Override
     public Registration observeSaves(final Consumer<PsdFileRevision> listener) {
-        Objects.requireNonNull(listener, "listener");
-        final Registration registration = new Subscription();
+        final Consumer<PsdFileRevision> target = Objects.requireNonNull(listener, "listener");
         synchronized (stateLock) {
             requireOperational();
             permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, OBSERVE_OPERATION);
             permissionChecker.check(PermissionIds.TURBOISM_FILE_READ, OBSERVE_OPERATION);
             permissionChecker.check(PermissionIds.TURBOISM_FILE_WRITE, OBSERVE_OPERATION);
             registry.requireFile(binding, this);
-            if (subscriptions.size() >= MAX_SUBSCRIPTIONS) {
+            if (activeRegistrations.size() >= MAX_SUBSCRIPTIONS) {
                 throw new IllegalStateException("PSD subscription quota exceeded");
             }
-            subscriptions.put(registration, listener);
+            // Plugin-owned subscriptions are held solely by the broker's subscription registry so
+            // closing either the returned Registration, revoking this handle, or closing the
+            // broker Owner releases all strong references to the plugin listener immediately.
+            final Registration brokerRegistration = eventBroker.subscribeInternal(
+                    pluginEventOwner,
+                    PsdSaveRevisionEvent.class,
+                    EventPriority.NORMAL,
+                    PLUGIN_LISTENER_OPERATION_ID,
+                    event -> {
+                        if (event.source() == this) {
+                            target.accept(event.revision());
+                        }
+                    });
+            final Subscription registration = new Subscription(brokerRegistration);
+            activeRegistrations.add(registration);
+            return registration;
         }
-        return registration;
     }
 
     @Override
@@ -199,11 +257,19 @@ final class RuntimePsdEditFile implements PsdEditFile {
     void revokeInternal() {
         registry.revoke(this);
         final PsdWatchHub.WatchRegistration registration;
+        final List<Registration> toClose;
         synchronized (stateLock) {
             stopped = true;
-            subscriptions.clear();
+            toClose = new ArrayList<>(activeRegistrations.size());
+            for (final Subscription subscription : activeRegistrations) {
+                toClose.add(subscription.brokerRegistration);
+            }
+            activeRegistrations.clear();
             registration = watchRegistration;
             watchRegistration = null;
+        }
+        for (final Registration brokerRegistration : toClose) {
+            brokerRegistration.close();
         }
         if (registration != null) {
             registration.close();
@@ -260,27 +326,12 @@ final class RuntimePsdEditFile implements PsdEditFile {
     }
 
     private void deliver(final PsdFileRevision revision) {
-        final List<Consumer<PsdFileRevision>> listeners;
         synchronized (stateLock) {
-            if (stopped || subscriptions.isEmpty()) return;
-            listeners = new ArrayList<>(subscriptions.values());
-        }
-        for (Consumer<PsdFileRevision> listener : listeners) {
-            final Runnable delivery = () -> {
-                try {
-                    listener.accept(revision);
-                } catch (RuntimeException isolated) {
-                    // Documented contract: one failing consumer never blocks the other consumers or
-                    // the observation lane. The stage file is retained for the OS to clean up.
-                }
-            };
-            try {
-                continuationDispatcher.accept(delivery);
-            } catch (RuntimeException schedulerUnavailable) {
-                // A plugin lane that is closing drops this notification. The next stable save
-                // re-reads current state, so no revision is silently treated as consumed.
+            if (stopped || activeRegistrations.isEmpty()) {
+                return;
             }
         }
+        eventBroker.publishRuntime(new PsdSaveRevisionEvent(this, revision));
     }
 
     private void endWork() {
@@ -334,10 +385,21 @@ final class RuntimePsdEditFile implements PsdEditFile {
 
     /** Removes exactly this subscription; it never revokes the handle or stops other subscribers. */
     private final class Subscription implements Registration {
+
+        private final Registration brokerRegistration;
+
+        private Subscription(final Registration brokerRegistration) {
+            this.brokerRegistration = Objects.requireNonNull(brokerRegistration, "brokerRegistration");
+        }
+
         @Override
         public void close() {
+            final Registration toClose;
             synchronized (stateLock) {
-                subscriptions.remove(this);
+                toClose = activeRegistrations.remove(this) ? brokerRegistration : null;
+            }
+            if (toClose != null) {
+                toClose.close();
             }
         }
     }

@@ -36,6 +36,7 @@ public final class UserEntryProbe implements TurboismPlugin {
     private boolean appleAtlasReopen;
     private PluginContext context;
     private volatile boolean active;
+    private final CountDownLatch stopLatch = new CountDownLatch(1);
     private Thread worker;
     private String document;
     private Target target;
@@ -191,7 +192,13 @@ public final class UserEntryProbe implements TurboismPlugin {
     @Override
     public void disable() {
         active = false;
+        stopLatch.countDown();
         if (worker != null) worker.interrupt();
+    }
+
+    private void awaitMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L || !active) return;
+        stopLatch.await(millis, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -208,7 +215,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                         () -> {
                             try {
                                 for (int i = 0; i < 60 && active; i++) {
-                                    Thread.sleep(10000);
+                                    awaitMillis(10_000L);
                                     var text = new StringBuilder("sample " + i + " " + java.time.Instant.now() + "\n");
                                     for (var entry : Thread.getAllStackTraces().entrySet())
                                         if (entry.getKey().getName().startsWith("AWT-EventQueue")) {
@@ -1096,7 +1103,7 @@ public final class UserEntryProbe implements TurboismPlugin {
             // Dedicated queue task process only; supervisor still owns containment.
             if (active) {
                 try {
-                    Thread.sleep(2000);
+                    awaitMillis(2_000L);
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                 }
@@ -2069,7 +2076,7 @@ public final class UserEntryProbe implements TurboismPlugin {
             return null;
         });
         await(() -> edt(() -> context.meshEdit().snapshot().points().isEmpty()), 15, "candidate native editor exit");
-        Thread.sleep(1000);
+        awaitMillis(1_000L);
         var committed = edt(() -> current().drawables().find(id).authoringSnapshot());
         report.put("candidateCommitted", NativeAssertions.snapshot(committed));
         report.put("nativeEditorEnded", true);
@@ -2138,7 +2145,7 @@ public final class UserEntryProbe implements TurboismPlugin {
         var restored = edt(this::xyzState);
         report.put("restoredState", restored);
         require(sameBoundSourceContent(initial, restored), "derived save did not restore original source bank");
-        Thread.sleep(250);
+        awaitMillis(250L);
         var afterPixels = edt(() -> current().renderPixels(1024, 1024).argb());
         require(java.util.Arrays.equals(seedPixels, afterPixels), "derived save Undo changes original pixels");
         report.put("originalTaskSeedRestored", true);
@@ -2315,7 +2322,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                 return null;
             });
             await(() -> edt(() -> context.meshEdit().snapshot().points().isEmpty()), 15, "derived native exit");
-            Thread.sleep(250);
+            awaitMillis(250L);
             var after = edt(() -> current().drawables().find(id).authoringSnapshot());
             var row = new LinkedHashMap<String, Object>();
             row.put("chart", chart);
@@ -2375,7 +2382,7 @@ public final class UserEntryProbe implements TurboismPlugin {
             return null;
         });
         await(() -> edt(() -> context.meshEdit().snapshot().points().isEmpty()), 15, "derived actual point exit");
-        Thread.sleep(250);
+        awaitMillis(250L);
         var committed = edt(() -> current().drawables().find(editedId).authoringSnapshot());
         require(
                 !committed
@@ -2435,7 +2442,7 @@ public final class UserEntryProbe implements TurboismPlugin {
         require(
                 sameBoundSourceContent(initial, edt(this::xyzState)),
                 "derived diagnostic did not restore original source bank");
-        Thread.sleep(250);
+        awaitMillis(250L);
         var restoredPixels = edt(() -> current().renderPixels(1024, 1024).argb());
         require(
                 java.util.Arrays.equals(seedPixels, restoredPixels),
@@ -2525,7 +2532,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                 return null;
             });
             await(() -> edt(() -> context.meshEdit().snapshot().points().isEmpty()), 15, "bound partition exit");
-            Thread.sleep(1000);
+            awaitMillis(1_000L);
             var after = edt(() -> current().drawables().find(id).authoringSnapshot());
             var row = new LinkedHashMap<String, Object>();
             row.put("id", id.value());
@@ -2596,7 +2603,7 @@ public final class UserEntryProbe implements TurboismPlugin {
             return null;
         });
         await(() -> edt(() -> context.meshEdit().snapshot().points().isEmpty()), 15, "actual bound point commit");
-        Thread.sleep(1000);
+        awaitMillis(1_000L);
         var committed = edt(() -> current().drawables().find(editedId).authoringSnapshot());
         report.put("pointEditCommitted", NativeAssertions.snapshot(committed));
         require(
@@ -2677,7 +2684,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                 sameBoundSourceContent(initial, restored),
                 "bound save diagnostic did not restore original task seed source content");
         report.put("restoredMeshEnumerationChanged", !initial.get("meshes").equals(restored.get("meshes")));
-        Thread.sleep(1000);
+        awaitMillis(1_000L);
         var restoredPixels = edt(() -> current().renderPixels(1024, 1024).argb());
         report.put("seedPixelsAfterSha256", pixelHash(restoredPixels));
         require(
@@ -2918,7 +2925,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                         () -> edt(() -> context.meshEdit().snapshot().points().isEmpty()),
                         15,
                         "partition native editor exit");
-                Thread.sleep(1000);
+                awaitMillis(1_000L);
                 var committed = edt(() -> current().drawables().find(id).authoringSnapshot());
                 row.put("committed", NativeAssertions.snapshot(committed));
                 require(
@@ -3033,7 +3040,7 @@ public final class UserEntryProbe implements TurboismPlugin {
             return null;
         });
         editingCheckpoint("mesh-editor-button-clicked");
-        Thread.sleep(500);
+        awaitMillis(500L);
         edt(() -> {
             var windows = new ArrayList<Map<String, Object>>();
             for (var window : Window.getWindows())
@@ -3754,7 +3761,7 @@ public final class UserEntryProbe implements TurboismPlugin {
         });
         var before = edt(() -> current().drawables().find(selected).authoringSnapshot());
         int history = edt(() -> context.cubism().history().snapshot().position());
-        Thread.sleep(500);
+        awaitMillis(500L);
         edt(() -> {
             var rows = new ArrayList<Map<String, Object>>();
             var components = new ArrayList<Component>();
@@ -4109,7 +4116,7 @@ public final class UserEntryProbe implements TurboismPlugin {
                 long started = System.nanoTime();
                 for (long milliseconds : new long[] {0, 100, 500, 1500, 5000, 10000}) {
                     long remaining = milliseconds - (System.nanoTime() - started) / 1000000;
-                    if (remaining > 0) Thread.sleep(remaining);
+                    if (remaining > 0) awaitMillis(remaining);
                     var sample = new LinkedHashMap<String, Object>();
                     sample.put("milliseconds", (System.nanoTime() - started) / 1000000);
                     sample.put(
@@ -4784,7 +4791,7 @@ public final class UserEntryProbe implements TurboismPlugin {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         while (active && System.nanoTime() < deadline) {
             if (check.call()) return;
-            Thread.sleep(100);
+            awaitMillis(100L);
         }
         throw new IllegalStateException("timeout/disabled: " + label);
     }

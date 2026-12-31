@@ -11,7 +11,6 @@ from sdk_api_compat_python_compare import (  # noqa: F401
     _resolve_transitive_bases,
     check_python_compatibility,
     find_record_interface_method_collisions,
-    validate_python_compat_policy,
 )
 from sdk_api_compat_python_extract import (  # noqa: F401
     _DATACLASS_OPTION_DEFAULTS,
@@ -54,6 +53,7 @@ from sdk_api_compat_python_extract import (  # noqa: F401
     _unparse_opt,
     extract_python_module_from_source,
 )
+from sdk_api_compat_python_policy import validate_python_compat_policy  # noqa: F401
 from sdk_api_compat_python_surface import (  # noqa: F401
     _check_stub_runtime_callable_consistency,
     _discover_public_python_modules,
