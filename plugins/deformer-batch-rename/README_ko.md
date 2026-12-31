@@ -84,6 +84,9 @@ Turboism 0.70.20 이상 버전과 열려 있는 Cubism 모델이 필요합니다
 - `turboism.ui.dialog.contribute`
 - `turboism.ui.menu.contribute`
 - `turboism.ui.status.notify`
+- `turboism.event.subscribe`
+- `turboism.cubism.model.observe`
+- `turboism.cubism.project.read`
 
 ## 개인정보 및 데이터
 
