@@ -425,6 +425,143 @@ class PhysicsGifRecorderPluginTest {
         assertEquals(2, unsubscriptions.get(), "shutdown must unsubscribe the re-enabled listener");
     }
 
+    @Test
+    void missingGifsicleRetainsLosslessStagingForSwitchingToPngSequenceAndCleansUpOnFinish() throws Exception {
+        final java.nio.file.Path tempRoot = java.nio.file.Files.createTempDirectory("physics-recorder-e2e-");
+        try {
+            final java.awt.image.BufferedImage frameImage = PngSequenceExporterTest.gradientRgbaFrame(24, 16, 10);
+            final byte[] png =
+                    PngSequenceExporterTest.toPreviewFrame(frameImage).png();
+            final RecordingSource source = new RecordingSource(24, 16, png);
+            final java.nio.file.Path seqDir = tempRoot.resolve("exported-seq");
+            final AtomicInteger attempts = new AtomicInteger();
+            final AtomicReference<String> retryFailureMessage = new AtomicReference<>();
+            final List<String> publishedOutcomes = new CopyOnWriteArrayList<>();
+
+            final GifRecordingController controller = new GifRecordingController(
+                    TestLocalization.ENGLISH,
+                    NoopPluginLogger.INSTANCE,
+                    FakeDirectUiScheduler.direct(),
+                    (severity, message) -> publishedOutcomes.add(severity + ":" + message),
+                    (w, h, previousFailure) -> {
+                        final int attempt = attempts.incrementAndGet();
+                        if (attempt == 1) {
+                            return new GifExportSettingsDialog.Settings(
+                                    tempRoot.resolve("out.gif"),
+                                    w,
+                                    h,
+                                    100_000L,
+                                    tempRoot.resolve("missing-gifsicle").toString(),
+                                    GifExportSettingsDialog.Format.GIF,
+                                    false,
+                                    java.awt.Color.WHITE);
+                        }
+                        retryFailureMessage.set(previousFailure);
+                        return new GifExportSettingsDialog.Settings(
+                                seqDir,
+                                w,
+                                h,
+                                Long.MAX_VALUE,
+                                "",
+                                GifExportSettingsDialog.Format.PNG_SEQUENCE,
+                                true,
+                                java.awt.Color.WHITE);
+                    },
+                    FrameStagingDirectory.DEFAULT_MAX_STAGING_BYTES);
+            try {
+                controller.bind(source);
+                controller.command(GifRecordingController.Command.RECORD_PAUSE);
+                await(() -> statusValue(source.content.get()).startsWith("Recording"), "recording must start");
+                controller.command(GifRecordingController.Command.STOP);
+                await(
+                        () -> controller.state() == GifRecordingController.State.IDLE && !publishedOutcomes.isEmpty(),
+                        "export retry to PNG_SEQUENCE must complete");
+
+                assertEquals(2, attempts.get(), "should retry after missing Gifsicle");
+                assertTrue(
+                        retryFailureMessage.get() != null
+                                && retryFailureMessage.get().contains("Gifsicle"),
+                        "retry prompt must report missing Gifsicle");
+                assertTrue(
+                        java.nio.file.Files.isRegularFile(seqDir.resolve("physics_0001.png")),
+                        "exported PNG sequence must exist");
+                PngSequenceExporterTest.assertPixelsBitExact(
+                        frameImage,
+                        javax.imageio.ImageIO.read(
+                                seqDir.resolve("physics_0001.png").toFile()));
+                assertFalse(
+                        java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                        "staging directory must be deleted after export completes");
+            } finally {
+                controller.close();
+            }
+        } finally {
+            FrameStagingDirectory.deleteRecursively(tempRoot, NoopPluginLogger.INSTANCE);
+        }
+    }
+
+    @Test
+    void resizeAbortDeletesTemporaryStagingDirectory() throws Exception {
+        final byte[] png8 = PngSequenceExporterTest.toPreviewFrame(PngSequenceExporterTest.gradientRgbaFrame(8, 8, 1))
+                .png();
+        final byte[] png12 = PngSequenceExporterTest.toPreviewFrame(PngSequenceExporterTest.gradientRgbaFrame(12, 8, 2))
+                .png();
+        final AtomicInteger calls = new AtomicInteger();
+        final PreviewFrameSource resizingSource = new PreviewFrameSource() {
+            @Override
+            public String surfaceId() {
+                return "cubism.preview.resize";
+            }
+
+            @Override
+            public int width() {
+                return 8;
+            }
+
+            @Override
+            public int height() {
+                return 8;
+            }
+
+            @Override
+            public CompletionStage<PreviewFrame> capture() {
+                return CompletableFuture.completedFuture(
+                        calls.incrementAndGet() == 1 ? new PreviewFrame(8, 8, png8) : new PreviewFrame(12, 8, png12));
+            }
+
+            @Override
+            public Registration attachControls(
+                    final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
+                return () -> {};
+            }
+
+            @Override
+            public void updateControls(final PanelView content) {}
+
+            @Override
+            public void close() {}
+        };
+        final List<String> outcomes = new CopyOnWriteArrayList<>();
+        final GifRecordingController controller = new GifRecordingController(
+                TestLocalization.ENGLISH,
+                NoopPluginLogger.INSTANCE,
+                FakeDirectUiScheduler.direct(),
+                (severity, message) -> outcomes.add(severity + ":" + message));
+        try {
+            controller.bind(resizingSource);
+            controller.command(GifRecordingController.Command.RECORD_PAUSE);
+            await(
+                    () -> controller.state() == GifRecordingController.State.IDLE && !outcomes.isEmpty(),
+                    "resize abort must settle back to idle");
+            assertTrue(outcomes.get(0).startsWith("WARNING:"));
+            assertFalse(
+                    java.nio.file.Files.exists(controller.lastStagingDirectory()),
+                    "staging directory must be deleted on resize abort");
+        } finally {
+            controller.close();
+        }
+    }
+
     private PhysicsGifRecorderPlugin enabled(final PhysicsGifRecorderPlugin plugin) throws Exception {
         plugin.init(context(new PreviewFrameService() {
             @Override
@@ -517,10 +654,18 @@ class PhysicsGifRecorderPluginTest {
     private static final class RecordingSource implements PreviewFrameSource {
 
         private final String id = "cubism.preview.frames";
+        private final int width;
+        private final int height;
         private final byte[] png;
         private final AtomicReference<PanelView> content = new AtomicReference<>();
 
         private RecordingSource(final byte[] png) {
+            this(8, 8, png);
+        }
+
+        private RecordingSource(final int width, final int height, final byte[] png) {
+            this.width = width;
+            this.height = height;
             this.png = png;
         }
 
@@ -531,17 +676,17 @@ class PhysicsGifRecorderPluginTest {
 
         @Override
         public int width() {
-            return 8;
+            return width;
         }
 
         @Override
         public int height() {
-            return 8;
+            return height;
         }
 
         @Override
         public CompletionStage<PreviewFrame> capture() {
-            return CompletableFuture.completedFuture(new PreviewFrame(8, 8, png));
+            return CompletableFuture.completedFuture(new PreviewFrame(width, height, png));
         }
 
         @Override

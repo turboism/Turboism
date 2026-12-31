@@ -107,6 +107,53 @@ class GifFrameEncoderTest {
         }
     }
 
+    @Test
+    void exportFromPngFramesFlattensAlphaOntoBackgroundColorWithoutGifsicle() throws Exception {
+        final BufferedImage transparent = new BufferedImage(16, 12, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 12; y++) {
+            for (int x = 0; x < 16; x++) {
+                transparent.setRGB(x, y, x < 8 ? 0x00000000 : 0xFFFF0000);
+            }
+        }
+        final Path png0 = temporary.resolve("f1.png");
+        final Path png1 = temporary.resolve("f2.png");
+        ImageIO.write(transparent, "png", png0.toFile());
+        ImageIO.write(transparent, "png", png1.toFile());
+
+        final Path output = temporary.resolve("from-png.gif");
+        final java.awt.Color matte = new java.awt.Color(0x00, 0xFF, 0x00);
+        GifFrameEncoder.exportFromPngFrames(
+                java.util.List.of(png0, png1),
+                20,
+                temporary.resolve("missing-gifsicle").toString(),
+                output,
+                Long.MAX_VALUE,
+                16,
+                12,
+                matte);
+
+        assertGif(output, 2, 10, 16, 12);
+        final BufferedImage decoded = ImageIO.read(output.toFile());
+        assertEquals(matte.getRGB(), decoded.getRGB(0, 0), "transparent area must be flattened onto matte color");
+    }
+
+    @Test
+    void exportFromPngFramesFailsFastWhenOptimizedAndGifsicleMissing() throws Exception {
+        final Path png0 = temporary.resolve("f1.png");
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", png0.toFile());
+        assertThrows(
+                GifFrameEncoder.OptimizerUnavailableException.class,
+                () -> GifFrameEncoder.exportFromPngFrames(
+                        java.util.List.of(png0),
+                        30,
+                        temporary.resolve("missing-gifsicle").toString(),
+                        temporary.resolve("out.gif"),
+                        100_000L,
+                        8,
+                        8,
+                        java.awt.Color.WHITE));
+    }
+
     private static String realGifsicle() {
         final String executable = System.getenv("TURBOISM_TEST_GIFSICLE");
         org.junit.jupiter.api.Assumptions.assumeTrue(

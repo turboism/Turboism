@@ -5,6 +5,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.preview.PreviewCaptureOptions;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
@@ -214,13 +215,26 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     /**
-     * Reads one frame of {@code surface} on the registry's readback thread.
+     * Reads one frame of {@code surface} on the registry's readback thread using default capture
+     * options.
      *
      * @param surface the surface to read, never {@code null}
      * @return a stage completing with the frame, or failing when the surface went away
      */
     public CompletionStage<PreviewFrame> capture(final Surface surface) {
+        return capture(surface, PreviewCaptureOptions.defaults());
+    }
+
+    /**
+     * Reads one frame of {@code surface} on the registry's readback thread using {@code options}.
+     *
+     * @param surface the surface to read, never {@code null}
+     * @param options capture options controlling framebuffer readback, never {@code null}
+     * @return a stage completing with the frame, or failing when the surface went away
+     */
+    public CompletionStage<PreviewFrame> capture(final Surface surface, final PreviewCaptureOptions options) {
         Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(options, "options");
         final CompletableFuture<PreviewFrame> result = new CompletableFuture<>();
         if (isClosed()) {
             result.completeExceptionally(new PreviewFrameSourceClosedException());
@@ -229,7 +243,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         try {
             readback.execute(() -> {
                 try {
-                    result.complete(readFrame(surface));
+                    result.complete(readFrame(surface, options));
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     result.completeExceptionally(failure);
@@ -475,12 +489,18 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
         @Override
         public CompletionStage<PreviewFrame> capture() {
+            return capture(PreviewCaptureOptions.defaults());
+        }
+
+        @Override
+        public CompletionStage<PreviewFrame> capture(final PreviewCaptureOptions options) {
+            Objects.requireNonNull(options, "options");
             if (isClosed() || !surface.component().isDisplayable()) {
                 final CompletableFuture<PreviewFrame> fenced = new CompletableFuture<>();
                 fenced.completeExceptionally(new PreviewFrameSourceClosedException());
                 return fenced;
             }
-            return RuntimePreviewSurfaceRegistry.this.capture(surface);
+            return RuntimePreviewSurfaceRegistry.this.capture(surface, options);
         }
 
         @Override
@@ -551,11 +571,12 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         return component.getClientProperty(Strip.MARKER) instanceof Strip strip ? strip : null;
     }
 
-    private PreviewFrame readFrame(final Surface surface) throws Exception {
+    private PreviewFrame readFrame(final Surface surface, final PreviewCaptureOptions options) throws Exception {
         if (isClosed() || !surface.component().isDisplayable()) throw new PreviewFrameSourceClosedException();
         // The capture object owns one readback buffer and is disposed with the frame, so a retired
         // OpenGL context is never reused by the next capture.
-        try (PreviewFramebufferCapture capture = new PreviewFramebufferCapture(surface.panel())) {
+        try (PreviewFramebufferCapture capture =
+                new PreviewFramebufferCapture(surface.panel(), options.includeAlpha())) {
             final BufferedImage image = capture.capture();
             final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
             if (!ImageIO.write(image, "png", encoded)) throw new IllegalStateException("PNG encoder unavailable");

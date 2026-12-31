@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.preview;
 
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.preview.PreviewCaptureOptions;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
@@ -221,12 +222,18 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
 
         @Override
         public CompletionStage<PreviewFrame> capture() {
+            return capture(PreviewCaptureOptions.defaults());
+        }
+
+        @Override
+        public CompletionStage<PreviewFrame> capture(final PreviewCaptureOptions options) {
+            Objects.requireNonNull(options, "options");
             if (sourceClosed || closed || !surface.component().isDisplayable()) {
                 final CompletableFuture<PreviewFrame> fenced = new CompletableFuture<>();
                 fenced.completeExceptionally(new PreviewFrameSourceClosedException());
                 return fenced;
             }
-            return registry.capture(surface);
+            return registry.capture(surface, options);
         }
 
         @Override

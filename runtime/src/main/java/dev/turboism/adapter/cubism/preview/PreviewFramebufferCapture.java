@@ -15,7 +15,14 @@ final class PreviewFramebufferCapture implements AutoCloseable {
     private final Object reader;
     private final Class<?> glType;
 
+    private final boolean includeAlpha;
+
     PreviewFramebufferCapture(final Object panel) throws Exception {
+        this(panel, true);
+    }
+
+    PreviewFramebufferCapture(final Object panel, final boolean includeAlpha) throws Exception {
+        this.includeAlpha = includeAlpha;
         final Object wrapper = invoke(panel, "getViewPanel");
         drawable = invoke(wrapper, "getRaw_glJPanel");
         final ClassLoader loader = drawable.getClass().getClassLoader();
@@ -30,7 +37,11 @@ final class PreviewFramebufferCapture implements AutoCloseable {
                         profileType,
                         boolean.class),
                 profile,
-                false);
+                includeAlpha);
+    }
+
+    boolean includesAlpha() {
+        return includeAlpha;
     }
 
     BufferedImage capture() throws Exception {
