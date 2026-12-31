@@ -19,8 +19,6 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     static final String SELECTION_ONLY_DIAGNOSTIC = "history.detail.selection-only";
 
     private static final String SELECTION_CLASS_ALIAS = "cubism.editor-history.semantic.selection.class";
-    private static final String PRE_SELECTION_ALIAS = "cubism.editor-history.semantic.entry.pre-selection";
-    private static final String POST_SELECTION_ALIAS = "cubism.editor-history.semantic.entry.post-selection";
     private static final String TARGET_DOCUMENT = "DOCUMENT";
     private static final String PROPERTY_SELECTION = "selection";
     private static final String DEGRADATION_SELECTION_STATE_UNAVAILABLE = "history.detail.selection-state-unavailable";
