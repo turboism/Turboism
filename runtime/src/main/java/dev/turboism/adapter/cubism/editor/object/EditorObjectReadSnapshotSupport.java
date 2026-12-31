@@ -929,43 +929,13 @@ abstract class EditorObjectReadSnapshotSupport {
      */
     public abstract List<DeformerRef> deformerRefs(final String identity, final Object source, final Object model);
 
-    /**
-     * Checks whether the given ArtMesh native source belongs to the active model, using the active
-     * read-snapshot identity index when a read scope is open.
-     *
-     * @param identity the identity
-     * @param modelSource the model source
-     * @param model the model
-     * @param artMeshSource the ArtMesh native source
-     * @return {@code true} if the ArtMesh source belongs to the active model
-     */
-    public abstract boolean containsArtMeshSource(
+    abstract boolean containsArtMeshSource(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource);
 
-    /**
-     * Checks whether the given Deformer native source belongs to the active model, using the active
-     * read-snapshot identity index when a read scope is open.
-     *
-     * @param identity the identity
-     * @param modelSource the model source
-     * @param model the model
-     * @param deformerSource the Deformer native source
-     * @return {@code true} if the Deformer source belongs to the active model
-     */
-    public abstract boolean containsDeformerSource(
+    abstract boolean containsDeformerSource(
             final String identity, final Object modelSource, final Object model, final Object deformerSource);
 
-    /**
-     * Checks whether the given Part native source belongs to the active model, using the active
-     * read-snapshot identity index when a read scope is open.
-     *
-     * @param identity the identity
-     * @param modelSource the model source
-     * @param model the model
-     * @param partSource the Part native source
-     * @return {@code true} if the Part source belongs to the active model
-     */
-    public abstract boolean containsPartSource(
+    abstract boolean containsPartSource(
             final String identity, final Object modelSource, final Object model, final Object partSource);
 
     record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
