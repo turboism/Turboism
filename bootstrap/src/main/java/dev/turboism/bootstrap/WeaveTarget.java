@@ -15,10 +15,14 @@ import java.util.function.Supplier;
  *
  * <p>A hook whose one transformer rewrites several classes declares one target per class with the
  * same transformer instance: the routine registers that transformer once and retransforms every
- * declared class in one call, so the transformer sees the whole rewrite set.</p>
+ * already-loaded declared class in one call, while unloaded targets declared via
+ * {@link #onLoad(String, ClassFileTransformer, int, IntSupplier, Supplier)} are routed through
+ * {@link HookInstrumentation}'s exact-target channel and woven on first class load.</p>
  *
- * @param type the attested host class, or {@code null} for a transformer the routine registers without
- *     retransforming a class of its own — a guard that only observes the classes it is asked about
+ * @param type the attested already-loaded host class, or {@code null} for a load-time lazy target
+ *     or a registration-only guard
+ * @param targetInternalName exact JVM internal class name for an eager or load-time weave target,
+ *     or {@code null} for a registration-only guard
  * @param transformer the transformer, registered with {@code canRetransform = true}
  * @param expectedMatches the exact matched-site count this hook expects, {@code -1} to assert none
  * @param matches the transformer's matched-site count accessor
@@ -28,6 +32,7 @@ import java.util.function.Supplier;
  */
 public record WeaveTarget(
         Class<?> type,
+        String targetInternalName,
         ClassFileTransformer transformer,
         int expectedMatches,
         IntSupplier matches,
@@ -35,9 +40,12 @@ public record WeaveTarget(
         Set<String> observedInternalNames) {
 
     /**
-     * Creates a weave target with a defensively copied set of observed internal class names.
+     * Creates a weave target with validated target identity and a defensively copied set of
+     * observed internal class names.
      *
-     * @param type the attested host class, or {@code null} for a registration-only guard
+     * @param type the attested host class, or {@code null} for a load-time target or guard
+     * @param targetInternalName exact JVM internal class name for an eager or load-time target, or
+     *     {@code null} for a registration-only guard
      * @param transformer the transformer, registered with {@code canRetransform = true}
      * @param expectedMatches the exact matched-site count this hook expects, or {@code -1} to assert none
      * @param matches the transformer's matched-site count accessor
@@ -45,6 +53,17 @@ public record WeaveTarget(
      * @param observedInternalNames exact JVM internal class names observed by a registration-only guard
      */
     public WeaveTarget {
+        if (type != null) {
+            final String derived = internalName(type);
+            if (targetInternalName == null) {
+                targetInternalName = derived;
+            } else if (!derived.equals(targetInternalName)) {
+                throw new IllegalArgumentException(
+                        "targetInternalName " + targetInternalName + " does not match type " + derived);
+            }
+        } else if (targetInternalName != null && targetInternalName.isEmpty()) {
+            throw new IllegalArgumentException("targetInternalName must not be empty");
+        }
         if (observedInternalNames == null || observedInternalNames.isEmpty()) {
             observedInternalNames = Set.of();
         } else {
@@ -58,6 +77,33 @@ public record WeaveTarget(
             }
             observedInternalNames = Set.copyOf(normalized);
         }
+    }
+
+    /**
+     * Creates a weave target with explicit observed internal class names and derived target internal name.
+     *
+     * @param type the attested host class, or {@code null} for a registration-only guard
+     * @param transformer the transformer, registered with {@code canRetransform = true}
+     * @param expectedMatches the exact matched-site count this hook expects, or {@code -1} to assert none
+     * @param matches the transformer's matched-site count accessor
+     * @param failure the transformer's own refusal detail accessor, or {@code null} when none
+     * @param observedInternalNames exact JVM internal class names observed by a registration-only guard
+     */
+    public WeaveTarget(
+            final Class<?> type,
+            final ClassFileTransformer transformer,
+            final int expectedMatches,
+            final IntSupplier matches,
+            final Supplier<String> failure,
+            final Set<String> observedInternalNames) {
+        this(
+                type,
+                type == null ? null : internalName(type),
+                transformer,
+                expectedMatches,
+                matches,
+                failure,
+                observedInternalNames);
     }
 
     /**
@@ -75,7 +121,7 @@ public record WeaveTarget(
             final int expectedMatches,
             final IntSupplier matches,
             final Supplier<String> failure) {
-        this(type, transformer, expectedMatches, matches, failure, Set.of());
+        this(type, type == null ? null : internalName(type), transformer, expectedMatches, matches, failure, Set.of());
     }
 
     /**
@@ -94,7 +140,49 @@ public record WeaveTarget(
             final int expectedMatches,
             final IntSupplier matches,
             final Supplier<String> failure) {
-        return new WeaveTarget(type, transformer, expectedMatches, matches, failure, Set.of());
+        return new WeaveTarget(type, internalName(type), transformer, expectedMatches, matches, failure, Set.of());
+    }
+
+    /**
+     * A load-time weave target declared solely by exact JVM internal class name: the class is not
+     * loaded at startup and does not join {@code retransformClasses}, while {@link HookInstrumentation}
+     * routes its first load to {@code transformer} in global registration order.
+     *
+     * @param internalName exact JVM internal class name, e.g. {@code com/live2d/cubism/...}
+     * @param transformer the transformer
+     * @param expectedMatches the exact matched-site count expected once woven, or {@code -1}
+     * @param matches the transformer's matched-site count accessor
+     * @param failure the transformer's own refusal detail accessor
+     * @return a load-time weave target scoped to {@code internalName}
+     */
+    public static WeaveTarget onLoad(
+            final String internalName,
+            final ClassFileTransformer transformer,
+            final int expectedMatches,
+            final IntSupplier matches,
+            final Supplier<String> failure) {
+        Objects.requireNonNull(internalName, "internalName");
+        if (internalName.isEmpty()) {
+            throw new IllegalArgumentException("internalName must not be empty");
+        }
+        return new WeaveTarget(null, internalName, transformer, expectedMatches, matches, failure, Set.of());
+    }
+
+    /**
+     * @return {@code true} when this target represents an unloaded host class woven lazily on first load
+     */
+    public boolean isLazyLoadTarget() {
+        return type == null && targetInternalName != null;
+    }
+
+    /**
+     * @return human-readable binary class name for diagnostics and failure messages
+     */
+    public String displayName() {
+        if (type != null) {
+            return type.getName();
+        }
+        return targetInternalName != null ? targetInternalName.replace('/', '.') : "<guard>";
     }
 
     /**
@@ -110,7 +198,7 @@ public record WeaveTarget(
      * @return a target that joins the registration but not the retransformation
      */
     public static WeaveTarget registeredOnly(final ClassFileTransformer transformer) {
-        return new WeaveTarget(null, transformer, -1, () -> 0, () -> null, Set.of());
+        return new WeaveTarget(null, null, transformer, -1, () -> 0, () -> null, Set.of());
     }
 
     /**
@@ -133,7 +221,7 @@ public record WeaveTarget(
         if (internalNames.isEmpty()) {
             throw new IllegalArgumentException("observedTypes must not be empty");
         }
-        return new WeaveTarget(null, transformer, -1, () -> 0, () -> null, Set.copyOf(internalNames));
+        return new WeaveTarget(null, null, transformer, -1, () -> 0, () -> null, Set.copyOf(internalNames));
     }
 
     /**

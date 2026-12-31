@@ -281,8 +281,7 @@ final class GatewayInvocationDispatcher {
                     sessionRegistrations.untrackIfExplicitClose(receiver, member);
                     return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
-                if (dispatcher.forbidsUiThread(methodId)) {
-                    syncCoordinator.rejectIfUiThreadActiveForOffEdtMethod(member);
+                if (syncCoordinator.checkOffEdtMethodPolicy(dispatcher, methodId)) {
                     return invokeDirectInScope(
                             methodId, receiver, effectiveReceiver, member, args, callbackContext, callScope);
                 }

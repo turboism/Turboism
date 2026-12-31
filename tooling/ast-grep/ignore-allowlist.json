@@ -11,16 +11,6 @@
     "count": 1,
     "rationale": "deadline-bounded probe target admission wait"
   }, {
-    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/AcpMotion.java",
-    "rule": "no-repeating-swing-timer",
-    "count": 1,
-    "rationale": "UI motion frame interpolation timer"
-  }, {
-    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui/TaskbarAttention.java",
-    "rule": "no-repeating-swing-timer",
-    "count": 1,
-    "rationale": "taskbar attention flash interval animation"
-  }, {
     "file": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen/DirectTextureUploadBridge.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
@@ -51,11 +41,6 @@
     "count": 1,
     "rationale": "shared runtime timer infrastructure scheduling wrapper"
   }, {
-    "file": "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java",
-    "rule": "no-fixed-delay-polling",
-    "count": 1,
-    "rationale": "long-running plugin lane stall watchdog monitor"
-  }, {
     "file": "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
@@ -85,16 +70,6 @@
     "rule": "no-self-rescheduling-timer",
     "count": 4,
     "rationale": "single-shot request/session deadline timeouts and bounded retry backoff timer for update downloads"
-  }, {
-    "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java",
-    "rule": "no-sleep-polling-loop",
-    "count": 1,
-    "rationale": "bounded local update lock acquisition retry"
-  }, {
-    "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java",
-    "rule": "no-sleep-polling-loop",
-    "count": 1,
-    "rationale": "bounded wait for parent process exit during self-update"
   }, {
     "file": "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java",
     "rule": "no-self-rescheduling-timer",

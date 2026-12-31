@@ -146,24 +146,19 @@ public final class VerifiedWarpDeformEditAccelerationInstaller implements Verifi
     }
 
     private List<WeaveTarget> targets(final WarpDeformEditTarget target, final WeaveSource source) throws Exception {
-        final List<Class<?>> loadedClasses =
-                new ArrayList<>(target.targetClasses().size());
         final Map<String, byte[]> references = new LinkedHashMap<>();
         for (final String internalName : target.targetClasses()) {
-            final Class<?> loaded = source.load(internalName);
-            loadedClasses.add(loaded);
-            references.put(internalName, source.referenceBytes(loaded));
+            references.put(internalName, source.referenceBytes(internalName));
         }
         final WarpDeformEditTransformer createdTransformer =
                 new WarpDeformEditTransformer(source.loader(), source.artifact(), references, target);
         this.transformer = createdTransformer;
-        final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
-        for (int i = 0; i < loadedClasses.size(); i++) {
-            final String internalName = target.targetClasses().get(i);
-            final Class<?> loaded = loadedClasses.get(i);
+        final List<WeaveTarget> weaveTargets =
+                new ArrayList<>(target.targetClasses().size());
+        for (final String internalName : target.targetClasses()) {
             final int expectedForOwner = createdTransformer.expectedMatchesFor(internalName);
-            weaveTargets.add(WeaveTarget.single(
-                    loaded,
+            weaveTargets.add(source.target(
+                    internalName,
                     createdTransformer,
                     expectedForOwner,
                     () -> createdTransformer.matchesFor(internalName),

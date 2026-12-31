@@ -6,7 +6,9 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 /** Uses the native lasso's editable objects and IPointRefEx canvas coordinates, for both point families. */
 final class NativeModelingPointProjector {
@@ -45,7 +47,7 @@ final class NativeModelingPointProjector {
             }
             if (candidates.size() > start) owners.add(new Owner(source, object, pointSelector));
         }
-        return new Snapshot(List.copyOf(sources), List.copyOf(owners), List.copyOf(candidates));
+        return new Snapshot(sources, owners, candidates);
     }
 
     static Key key(VerifiedMemberResolver resolver, Object ref) {
@@ -115,9 +117,49 @@ final class NativeModelingPointProjector {
 
     record Candidate(Key key, Object ref, Point2 canvas, Point2 component, long topologyIdentity) {}
 
-    record Snapshot(List<?> selectedSources, List<Owner> owners, List<Candidate> candidates) {
+    static final class Snapshot {
+        private final List<?> selectedSources;
+        private final List<Owner> owners;
+        private final List<Candidate> candidates;
+        private final List<Point2> positions;
+        private final IdentityHashMap<Object, Object> selectorsBySource;
+
+        Snapshot(List<?> selectedSources, List<Owner> owners, List<Candidate> candidates) {
+            this.selectedSources = List.copyOf(selectedSources);
+            this.owners = List.copyOf(owners);
+            this.candidates = List.copyOf(candidates);
+            final List<Point2> projected = new ArrayList<>(this.candidates.size());
+            for (Candidate candidate : this.candidates) {
+                projected.add(candidate.component());
+            }
+            this.positions = List.copyOf(projected);
+            this.selectorsBySource = new IdentityHashMap<>(this.owners.size());
+            for (Owner owner : this.owners) {
+                this.selectorsBySource.putIfAbsent(owner.source(), owner.pointSelector());
+            }
+        }
+
+        List<?> selectedSources() {
+            return selectedSources;
+        }
+
+        List<Owner> owners() {
+            return owners;
+        }
+
+        List<Candidate> candidates() {
+            return candidates;
+        }
+
         List<Point2> positions() {
-            return candidates.stream().map(Candidate::component).toList();
+            return positions;
+        }
+
+        Object selectorFor(Object source) {
+            if (!selectorsBySource.containsKey(source)) {
+                throw new NoSuchElementException("native modeling owner selector not found");
+            }
+            return selectorsBySource.get(source);
         }
 
         boolean sameTargets(Snapshot other) {

@@ -40,6 +40,7 @@ from ci_coverage_tests.selftest_core import (
     self_test,
 )
 from ci_coverage_tests.workflow_checks import (
+    check_audit_rulesets_workflow_contract,
     check_main_ruleset_merge_queue_contract,
     check_workflow,
     check_workflow_run_expressions,
@@ -53,6 +54,7 @@ def contract(root: Path) -> None:
     gates = workflow_gates(root, gate_options(manifest))
     check_workflow(root, gates)
     check_main_ruleset_merge_queue_contract(root)
+    check_audit_rulesets_workflow_contract(root)
     check_declarations(root, manifest)
     check_gate_ownership(root, manifest, gates)
     check_via_owners(manifest)
