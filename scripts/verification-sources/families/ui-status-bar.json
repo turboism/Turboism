@@ -13,5 +13,22 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "StatusBarVerificationManifest",
+    "recordSlug": "ui-status-bar",
+    "label": "status-bar",
+    "javadoc": "Runtime trust root for the Cubism status-bar UI binding.",
+    "capabilityId": "ui.status.notify",
+    "reviewedVersionsSince": "5.0.00",
+    "admissionEvidence": true,
+    "validation5303": {
+      "label": "status-bar",
+      "property": "turboism.validation.statusBar",
+      "token": "EXACT_5303_STATUS_BAR_CANDIDATE",
+      "modeProperty": "turboism.validation.statusBar.mode",
+      "mode": "manager"
+    }
   }
 }

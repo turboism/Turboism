@@ -15,6 +15,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -30,10 +33,10 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -52,6 +55,10 @@ public final class BatchTransferDialog extends JDialog {
     private static final int SCROLL_MAX_HEIGHT = 420;
     private static final int SCROLL_MIN_HEIGHT = 180;
     private static final int ROW_HEIGHT = 32;
+    private static final int SIMILAR_DIALOG_WIDTH = 460;
+    private static final int SIMILAR_SCROLL_MAX_HEIGHT = 240;
+    private static final int SIMILAR_SCROLL_MIN_HEIGHT = 72;
+    private static final int SIMILAR_ROW_HEIGHT = 22;
     private static final int HEADER_VERTICAL_GAP = 6;
     private static final int COLUMN_HORIZONTAL_GAP = 8;
     private static final int LEGEND_HORIZONTAL_GAP = 4;
@@ -70,6 +77,15 @@ public final class BatchTransferDialog extends JDialog {
     private static final String KEY_SIMILAR_CHANGE_QUESTION = "dialog.similarChange.question";
     private static final String KEY_SIMILAR_CHANGE_YES = "dialog.similarChange.yes";
     private static final String KEY_SIMILAR_CHANGE_NO = "dialog.similarChange.no";
+    private static final String KEY_STATUS_NO_CHANGES = "dialog.status.noChanges";
+    private static final String KEY_STATUS_PENDING_CHANGES = "dialog.status.pendingChanges";
+    private static final String KEY_STATUS_MIRROR_MATCHED = "dialog.status.mirrorMatched";
+    private static final String KEY_STATUS_MIRROR_NONE = "dialog.status.mirrorNone";
+    private static final String KEY_STATUS_SCOPE_PRESERVED = "dialog.status.scopePreserved";
+    private static final String KEY_STATUS_SCOPE_PRESERVED_HIDDEN = "dialog.status.scopePreservedHidden";
+    private static final String KEY_STATUS_SCOPE_HIDDEN = "dialog.status.scopeHidden";
+    private static final String KEY_STATUS_SCOPE_CONFLICTS = "dialog.status.scopeConflicts";
+    private static final String KEY_STATUS_SCOPE_CONFLICTS_HIDDEN = "dialog.status.scopeConflictsHidden";
     private static final String CHANGE_ARROW = " => ";
     private static final String OWNER_COUNT_PREFIX = "x";
 
@@ -99,6 +115,30 @@ public final class BatchTransferDialog extends JDialog {
         }
     }
 
+    record RowDraft(ParameterId target, boolean invert) {
+        RowDraft {
+            target = Objects.requireNonNull(target, "target");
+        }
+
+        boolean isActive(final ParameterId sourceId) {
+            return invert || !sourceId.equals(target);
+        }
+    }
+
+    record ResolvedDrafts(
+            List<ParameterId> targets,
+            List<Boolean> inverts,
+            int preservedCount,
+            int conflictResetCount,
+            int hiddenCount) {
+        ResolvedDrafts {
+            targets = List.copyOf(Objects.requireNonNull(targets, "targets"));
+            inverts = List.copyOf(Objects.requireNonNull(inverts, "inverts"));
+        }
+    }
+
+    record SimilarChangesView(JPanel content, JScrollPane scrollPane, JButton confirmButton, JButton cancelButton) {}
+
     /** Localization. */
     private final PluginLocalization localization;
     /** Service. */
@@ -109,18 +149,26 @@ public final class BatchTransferDialog extends JDialog {
     private final JCheckBox autoReplaceSimilar;
     /** Invert all. */
     private final JCheckBox invertAll;
+    /** Confirm button. */
+    private final JButton confirmButton;
+    /** Inline status feedback label. */
+    private final JLabel statusLabel;
     /** Rows container. */
     private final JPanel rowsContainer;
     /** Target combos. */
     private final List<JComboBox<BoundParameterSnapshot>> targetCombos = new ArrayList<>();
     /** Invert checks. */
     private final List<JCheckBox> invertChecks = new ArrayList<>();
+    /** Draft edits keyed by source parameter across owner scopes. */
+    private final Map<ParameterId, RowDraft> drafts = new HashMap<>();
     /** Active session. */
     private ParameterBatchTransferService.Session activeSession;
     /** Last targets. */
     private List<ParameterId> lastTargets = List.of();
     /** Updating targets. */
     private boolean updatingTargets;
+    /** Updating invert checkboxes. */
+    private boolean updatingInverts;
     /** Result. */
     private SelectionResult result;
 
@@ -144,6 +192,9 @@ public final class BatchTransferDialog extends JDialog {
         this.autoReplaceSimilar = new JCheckBox(localization.text(KEY_AUTO_REPLACE_SIMILAR), true);
         this.autoReplaceSimilar.setOpaque(false);
         this.invertAll = new JCheckBox(localization.text("dialog.invertAll"));
+        this.confirmButton = new JButton(localization.text("dialog.confirm"));
+        this.statusLabel = new JLabel(pendingStatusMessage(localization, 0));
+        this.statusLabel.setHorizontalAlignment(SwingConstants.LEFT);
         this.rowsContainer = new JPanel(new BorderLayout());
 
         final JPanel root = new JPanel(new BorderLayout(0, 8));
@@ -153,6 +204,12 @@ public final class BatchTransferDialog extends JDialog {
         root.add(buildActions(), BorderLayout.SOUTH);
 
         setContentPane(root);
+        getRootPane()
+                .registerKeyboardAction(
+                        event -> dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        syncConfirmState(null);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
         setLocationRelativeTo(getOwner());
@@ -223,10 +280,7 @@ public final class BatchTransferDialog extends JDialog {
         final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invertAll.getPreferredSize().height);
         invertAll.setPreferredSize(invertColumnSize);
         invertAll.setMinimumSize(invertColumnSize);
-        invertAll.addActionListener(event -> {
-            final boolean selected = invertAll.isSelected();
-            invertChecks.forEach(check -> check.setSelected(selected));
-        });
+        invertAll.addActionListener(event -> onInvertAllChanged());
         constraints.gridx = 2;
         constraints.weightx = 0.0;
         constraints.fill = GridBagConstraints.NONE;
@@ -263,25 +317,179 @@ public final class BatchTransferDialog extends JDialog {
 
     private void onScopeChanged(final ParameterBindingTarget selectedOwner) {
         activeSession = resolveScopeSession(rootSession, selectedOwner);
-        invertAll.setSelected(false);
-        populateRows(activeSession);
+        final ResolvedDrafts resolved = populateRows(activeSession);
+        syncInvertAllCheckBox();
+        syncConfirmState(scopeFeedbackMessage(localization, resolved));
         rowsContainer.revalidate();
         rowsContainer.repaint();
     }
 
-    static String formatSimilarChangesMessage(
-            final PluginLocalization localization,
-            final List<ParameterBatchTransferService.SimilarChange> suggestions) {
-        final StringBuilder builder = new StringBuilder();
-        builder.append(localization.text(KEY_SIMILAR_CHANGE_HEADER)).append("\n\n");
-        for (final ParameterBatchTransferService.SimilarChange change : suggestions) {
-            builder.append(change.source().label())
-                    .append(CHANGE_ARROW)
-                    .append(change.target().label())
-                    .append('\n');
+    static ResolvedDrafts resolveDrafts(
+            final ParameterBatchTransferService service,
+            final ParameterBatchTransferService.Session session,
+            final Map<ParameterId, RowDraft> drafts) {
+        Objects.requireNonNull(service, "service");
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(drafts, "drafts");
+        final int rowCount = session.bound().size();
+        final List<ParameterId> requestedTargets = new ArrayList<>(rowCount);
+        final List<Boolean> inverts = new ArrayList<>(rowCount);
+        final Set<ParameterId> visibleSources = new HashSet<>(rowCount);
+        for (final BoundParameterSnapshot source : session.bound()) {
+            final ParameterId sourceId = source.parameterId();
+            visibleSources.add(sourceId);
+            final RowDraft draft = drafts.get(sourceId);
+            if (draft != null && draft.isActive(sourceId)) {
+                requestedTargets.add(draft.target());
+                inverts.add(draft.invert());
+            } else {
+                requestedTargets.add(sourceId);
+                inverts.add(false);
+            }
         }
-        builder.append('\n').append(localization.text(KEY_SIMILAR_CHANGE_QUESTION));
-        return builder.toString();
+        final List<ParameterId> normalizedTargets = normalizeTargets(service, session, requestedTargets);
+        int preservedCount = 0;
+        int conflictResetCount = 0;
+        for (int index = 0; index < rowCount; index++) {
+            final ParameterId sourceId = session.bound().get(index).parameterId();
+            final RowDraft draft = drafts.get(sourceId);
+            if (draft == null || !draft.isActive(sourceId)) {
+                continue;
+            }
+            final ParameterId requestedTarget = requestedTargets.get(index);
+            final ParameterId normalizedTarget = normalizedTargets.get(index);
+            if (!requestedTarget.equals(sourceId) && !normalizedTarget.equals(requestedTarget)) {
+                conflictResetCount++;
+            }
+            if (Boolean.TRUE.equals(inverts.get(index)) || !normalizedTarget.equals(sourceId)) {
+                preservedCount++;
+            }
+        }
+        int hiddenCount = 0;
+        for (final Map.Entry<ParameterId, RowDraft> entry : drafts.entrySet()) {
+            if (!visibleSources.contains(entry.getKey()) && entry.getValue().isActive(entry.getKey())) {
+                hiddenCount++;
+            }
+        }
+        return new ResolvedDrafts(normalizedTargets, inverts, preservedCount, conflictResetCount, hiddenCount);
+    }
+
+    static int countActiveChanges(
+            final ParameterBatchTransferService.Session session,
+            final List<ParameterId> targets,
+            final List<Boolean> inverts) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(targets, "targets");
+        Objects.requireNonNull(inverts, "inverts");
+        final int rowCount = session.bound().size();
+        if (targets.size() != rowCount || inverts.size() != rowCount) {
+            throw new IllegalArgumentException("targets and inverts must match bound row count");
+        }
+        int count = 0;
+        for (int index = 0; index < rowCount; index++) {
+            final ParameterId sourceId = session.bound().get(index).parameterId();
+            final ParameterId targetId = targets.get(index);
+            if (Boolean.TRUE.equals(inverts.get(index)) || (targetId != null && !sourceId.equals(targetId))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    static String pendingStatusMessage(final PluginLocalization localization, final int activeChangeCount) {
+        Objects.requireNonNull(localization, "localization");
+        if (activeChangeCount <= 0) {
+            return localization.text(KEY_STATUS_NO_CHANGES);
+        }
+        return localization.format(KEY_STATUS_PENDING_CHANGES, activeChangeCount);
+    }
+
+    static String mirrorFeedbackMessage(final PluginLocalization localization, final int matchedCount) {
+        Objects.requireNonNull(localization, "localization");
+        if (matchedCount <= 0) {
+            return localization.text(KEY_STATUS_MIRROR_NONE);
+        }
+        return localization.format(KEY_STATUS_MIRROR_MATCHED, matchedCount);
+    }
+
+    static String scopeFeedbackMessage(final PluginLocalization localization, final ResolvedDrafts resolved) {
+        Objects.requireNonNull(localization, "localization");
+        Objects.requireNonNull(resolved, "resolved");
+        final int preserved = resolved.preservedCount();
+        final int conflicts = resolved.conflictResetCount();
+        final int hidden = resolved.hiddenCount();
+        if (preserved == 0 && conflicts == 0 && hidden == 0) {
+            return null;
+        }
+        if (conflicts > 0) {
+            if (hidden > 0) {
+                return localization.format(KEY_STATUS_SCOPE_CONFLICTS_HIDDEN, preserved, conflicts, hidden);
+            }
+            return localization.format(KEY_STATUS_SCOPE_CONFLICTS, preserved, conflicts);
+        }
+        if (preserved > 0 && hidden > 0) {
+            return localization.format(KEY_STATUS_SCOPE_PRESERVED_HIDDEN, preserved, hidden);
+        }
+        if (preserved > 0) {
+            return localization.format(KEY_STATUS_SCOPE_PRESERVED, preserved);
+        }
+        return localization.format(KEY_STATUS_SCOPE_HIDDEN, hidden);
+    }
+
+    static String formatSimilarChangeLine(final ParameterBatchTransferService.SimilarChange change) {
+        Objects.requireNonNull(change, "change");
+        return change.source().label() + CHANGE_ARROW + change.target().label();
+    }
+
+    static SimilarChangesView buildSimilarChangesView(
+            final PluginLocalization localization,
+            final List<ParameterBatchTransferService.SimilarChange> suggestions,
+            final Runnable onConfirm,
+            final Runnable onCancel) {
+        Objects.requireNonNull(localization, "localization");
+        Objects.requireNonNull(suggestions, "suggestions");
+        Objects.requireNonNull(onConfirm, "onConfirm");
+        Objects.requireNonNull(onCancel, "onCancel");
+
+        final JPanel listPanel = new JPanel();
+        listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
+        listPanel.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        for (final ParameterBatchTransferService.SimilarChange change : suggestions) {
+            final JLabel rowLabel = new JLabel(formatSimilarChangeLine(change));
+            rowLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            rowLabel.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+            listPanel.add(rowLabel);
+        }
+
+        final JPanel listWrapper = new JPanel(new BorderLayout());
+        listWrapper.add(listPanel, BorderLayout.NORTH);
+        final JScrollPane scrollPane = new JScrollPane(listWrapper);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        final int preferredHeight = Math.min(
+                SIMILAR_SCROLL_MAX_HEIGHT,
+                Math.max(SIMILAR_SCROLL_MIN_HEIGHT, suggestions.size() * SIMILAR_ROW_HEIGHT + 16));
+        scrollPane.setPreferredSize(new Dimension(SIMILAR_DIALOG_WIDTH, preferredHeight));
+
+        final JButton yesButton = new JButton(localization.text(KEY_SIMILAR_CHANGE_YES));
+        yesButton.addActionListener(event -> onConfirm.run());
+        final JButton noButton = new JButton(localization.text(KEY_SIMILAR_CHANGE_NO));
+        noButton.addActionListener(event -> onCancel.run());
+
+        final JPanel buttonBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, COLUMN_HORIZONTAL_GAP, 0));
+        buttonBar.add(yesButton);
+        buttonBar.add(noButton);
+
+        final JPanel footer = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
+        footer.add(new JLabel(localization.text(KEY_SIMILAR_CHANGE_QUESTION)), BorderLayout.NORTH);
+        footer.add(buttonBar, BorderLayout.SOUTH);
+
+        final JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(new JLabel(localization.text(KEY_SIMILAR_CHANGE_HEADER)), BorderLayout.NORTH);
+        content.add(scrollPane, BorderLayout.CENTER);
+        content.add(footer, BorderLayout.SOUTH);
+
+        return new SimilarChangesView(content, scrollPane, yesButton, noButton);
     }
 
     private JScrollPane buildRows(final ParameterBatchTransferService.Session session) {
@@ -296,24 +504,26 @@ public final class BatchTransferDialog extends JDialog {
         return scroll;
     }
 
-    private void populateRows(final ParameterBatchTransferService.Session session) {
+    private ResolvedDrafts populateRows(final ParameterBatchTransferService.Session session) {
         targetCombos.clear();
         invertChecks.clear();
         lastTargets = List.of();
         rowsContainer.removeAll();
+        final ResolvedDrafts resolved = resolveDrafts(service, session, drafts);
         final List<RowComponents> components = new ArrayList<>(session.bound().size());
-        final List<ParameterId> initialTargets = new ArrayList<>(session.bound().size());
         final MarkerListRenderer renderer = new MarkerListRenderer();
-        for (final BoundParameterSnapshot source : session.bound()) {
-            final int rowIndex = targetCombos.size();
+        for (int rowIndex = 0; rowIndex < session.bound().size(); rowIndex++) {
+            final BoundParameterSnapshot source = session.bound().get(rowIndex);
+            final int capturedRowIndex = rowIndex;
             final JComboBox<BoundParameterSnapshot> combo = new JComboBox<>();
             combo.setRenderer(renderer);
             combo.setPreferredSize(new Dimension(0, combo.getPreferredSize().height));
             targetCombos.add(combo);
-            initialTargets.add(source.parameterId());
-            combo.addActionListener(event -> onTargetChanged(rowIndex));
+            combo.addActionListener(event -> onTargetChanged(capturedRowIndex));
             final JCheckBox invert = new JCheckBox();
             invert.setHorizontalAlignment(SwingConstants.CENTER);
+            invert.setSelected(Boolean.TRUE.equals(resolved.inverts().get(rowIndex)));
+            invert.addActionListener(event -> onInvertChanged());
             final Dimension invertColumnSize = new Dimension(INVERT_COLUMN_WIDTH, invert.getPreferredSize().height);
             invert.setPreferredSize(invertColumnSize);
             invert.setMinimumSize(invertColumnSize);
@@ -323,8 +533,9 @@ public final class BatchTransferDialog extends JDialog {
             components.add(new RowComponents(sourceComponent, combo, invert));
         }
         final JPanel rows = layoutRows(components);
-        applyTargetSelection(initialTargets);
+        applyTargetSelection(resolved.targets());
         rowsContainer.add(rows, BorderLayout.NORTH);
+        return resolved;
     }
 
     static JPanel layoutRows(final List<RowComponents> components) {
@@ -358,9 +569,8 @@ public final class BatchTransferDialog extends JDialog {
     record RowComponents(JComponent source, JComponent target, JComponent invert) {}
 
     private JPanel buildActions() {
-        final JButton confirm = new JButton(localization.text("dialog.confirm"));
         final JButton cancel = new JButton(localization.text("dialog.cancel"));
-        confirm.addActionListener(event -> {
+        confirmButton.addActionListener(event -> {
             final List<BatchTransferRow> rows = new ArrayList<>();
             for (int index = 0; index < targetCombos.size(); index++) {
                 rows.add(new BatchTransferRow(
@@ -373,10 +583,19 @@ public final class BatchTransferDialog extends JDialog {
         });
         cancel.addActionListener(event -> dispose());
         final JPanel actions = new JPanel();
-        actions.add(confirm);
+        actions.add(confirmButton);
         actions.add(cancel);
-        getRootPane().setDefaultButton(confirm);
-        return actions;
+        getRootPane().setDefaultButton(confirmButton);
+
+        final JPanel statusBar = new JPanel(new BorderLayout());
+        statusBar.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 2));
+        statusBar.add(statusLabel, BorderLayout.CENTER);
+
+        final JPanel south = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
+        south.add(new JSeparator(), BorderLayout.NORTH);
+        south.add(statusBar, BorderLayout.CENTER);
+        south.add(actions, BorderLayout.SOUTH);
+        return south;
     }
 
     static List<BoundParameterSnapshot> availableTargets(
@@ -444,6 +663,7 @@ public final class BatchTransferDialog extends JDialog {
         final List<ParameterBatchTransferService.SimilarChange> matches =
                 service.findMirrorChanges(activeSession, lastTargets);
         if (matches.isEmpty()) {
+            syncConfirmState(mirrorFeedbackMessage(localization, 0));
             return;
         }
         final List<ParameterId> updated = new ArrayList<>(lastTargets);
@@ -451,12 +671,16 @@ public final class BatchTransferDialog extends JDialog {
             updated.set(match.rowIndex(), match.target().parameterId());
         }
         applyTargetSelection(updated);
+        recordActiveDrafts();
+        syncConfirmState(mirrorFeedbackMessage(localization, matches.size()));
     }
 
     private void onTargetChanged(final int editedRowIndex) {
         if (updatingTargets) return;
         final ParameterId previousTarget = editedRowIndex < lastTargets.size() ? lastTargets.get(editedRowIndex) : null;
         refreshTargetCombos();
+        recordActiveDrafts();
+        syncConfirmState(null);
         if (!autoReplaceSimilar.isSelected() || editedRowIndex >= lastTargets.size()) {
             return;
         }
@@ -472,21 +696,99 @@ public final class BatchTransferDialog extends JDialog {
         }
     }
 
+    private void onInvertChanged() {
+        if (updatingInverts) {
+            return;
+        }
+        recordActiveDrafts();
+        syncInvertAllCheckBox();
+        syncConfirmState(null);
+    }
+
+    private void onInvertAllChanged() {
+        if (updatingInverts) {
+            return;
+        }
+        final boolean selected = invertAll.isSelected();
+        updatingInverts = true;
+        try {
+            invertChecks.forEach(check -> check.setSelected(selected));
+        } finally {
+            updatingInverts = false;
+        }
+        recordActiveDrafts();
+        syncConfirmState(null);
+    }
+
+    private void syncInvertAllCheckBox() {
+        final boolean allSelected =
+                !invertChecks.isEmpty() && invertChecks.stream().allMatch(JCheckBox::isSelected);
+        updatingInverts = true;
+        try {
+            invertAll.setSelected(allSelected);
+        } finally {
+            updatingInverts = false;
+        }
+    }
+
+    private void recordActiveDrafts() {
+        for (int index = 0; index < activeSession.bound().size(); index++) {
+            final ParameterId sourceId = activeSession.bound().get(index).parameterId();
+            final ParameterId targetId = index < lastTargets.size() ? lastTargets.get(index) : sourceId;
+            final boolean invert =
+                    index < invertChecks.size() && invertChecks.get(index).isSelected();
+            final RowDraft draft = new RowDraft(targetId != null ? targetId : sourceId, invert);
+            if (draft.isActive(sourceId)) {
+                drafts.put(sourceId, draft);
+            } else {
+                drafts.remove(sourceId);
+            }
+        }
+    }
+
+    private void syncConfirmState(final String statusOverride) {
+        final List<Boolean> inverts =
+                invertChecks.stream().map(JCheckBox::isSelected).toList();
+        final int activeCount = lastTargets.size() == activeSession.bound().size()
+                        && inverts.size() == activeSession.bound().size()
+                ? countActiveChanges(activeSession, lastTargets, inverts)
+                : 0;
+        confirmButton.setEnabled(activeCount > 0);
+        statusLabel.setText(statusOverride != null ? statusOverride : pendingStatusMessage(localization, activeCount));
+    }
+
     private void promptAndApplySimilarChanges(final List<ParameterBatchTransferService.SimilarChange> suggestions) {
         if (!isDisplayable()) {
             return;
         }
-        final Object[] options = {localization.text(KEY_SIMILAR_CHANGE_YES), localization.text(KEY_SIMILAR_CHANGE_NO)};
-        final int choice = JOptionPane.showOptionDialog(
-                this,
-                formatSimilarChangesMessage(localization, suggestions),
-                localization.text(KEY_SIMILAR_CHANGE_TITLE),
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                options,
-                options[0]);
-        if (choice != 0) {
+        final JDialog confirmDialog =
+                TurboismWindowFactory.dialog(this, localization.text(KEY_SIMILAR_CHANGE_TITLE), true);
+        if (confirmDialog == null) {
+            return;
+        }
+        TurboismWindowFactory.style(confirmDialog);
+        final AtomicBoolean confirmed = new AtomicBoolean(false);
+        final SimilarChangesView view = buildSimilarChangesView(
+                localization,
+                suggestions,
+                () -> {
+                    confirmed.set(true);
+                    confirmDialog.dispose();
+                },
+                confirmDialog::dispose);
+        confirmDialog.setContentPane(view.content());
+        confirmDialog.getRootPane().setDefaultButton(view.confirmButton());
+        confirmDialog
+                .getRootPane()
+                .registerKeyboardAction(
+                        event -> confirmDialog.dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        confirmDialog.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        confirmDialog.pack();
+        confirmDialog.setLocationRelativeTo(this);
+        confirmDialog.setVisible(true);
+        if (!confirmed.get()) {
             return;
         }
         final List<ParameterId> updated = new ArrayList<>(lastTargets);
@@ -494,6 +796,8 @@ public final class BatchTransferDialog extends JDialog {
             updated.set(suggestion.rowIndex(), suggestion.target().parameterId());
         }
         applyTargetSelection(updated);
+        recordActiveDrafts();
+        syncConfirmState(null);
     }
 
     private void refreshTargetCombos() {

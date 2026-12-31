@@ -3,18 +3,23 @@ import dev.turboism.gradle.internal.boundary.BoundaryConfigLoader
 import dev.turboism.gradle.internal.boundary.JavaSourceScan
 import dev.turboism.gradle.internal.boundary.PermissionVocabulary
 import dev.turboism.gradle.internal.boundary.PluginClassReferences
+import dev.turboism.gradle.internal.boundary.PluginJarClasses
 import dev.turboism.gradle.internal.boundary.PluginPermissionAudit
 import dev.turboism.gradle.internal.boundary.RuntimeBoundaryScanner
 import dev.turboism.gradle.internal.boundary.SourceRatchetEvaluator
 import dev.turboism.gradle.internal.boundary.SubPackageRuleEvaluator
+import java.io.IOException
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.Dependency
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.file.RegularFile
 import org.gradle.api.logging.Logger
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.jvm.tasks.Jar
 
 private class BoundaryState(private val logger: Logger) {
     var failed = false
@@ -156,19 +161,18 @@ tasks.register("checkPluginPermissionAudit") {
     group = "verification"
     description =
         "Cross-checks plugin bytecode JDK risk-boundary calls against manifest permission ids."
-    dependsOn(pluginBoundaryProjects.map { "${it.path}:classes" })
+    val pluginPermissionAuditJars = pluginBoundaryProjects.associateWith { plugin ->
+        plugin.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile }
+    }
     inputs.file("gradle/module-boundaries.gradle.kts")
     inputs.file("gradle/boundaries/plugin-rules.json")
     inputs.file("settings.gradle.kts")
+    inputs.file(rootProject.file(PermissionVocabulary.RESOURCE_PATH))
+    inputs.files(pluginPermissionAuditJars.values)
     pluginBoundaryProjects.forEach { plugin ->
-        inputs.files(
-            fileTree(plugin.layout.buildDirectory.dir("classes/java/main")) {
-                include("**/*.class")
-            }
-        )
         inputs.file(plugin.file("src/main/resources/META-INF/turboism/plugin.json"))
     }
-    doLast { checkPluginPermissionAudit(rootProject, pluginBoundaryProjects) }
+    doLast { checkPluginPermissionAudit(rootProject, pluginPermissionAuditJars) }
     VerificationStamps.apply(this)
 }
 
@@ -829,7 +833,10 @@ private fun checkPluginForbiddenSourceTokens(root: Project, plugin: Project, sta
         }
 }
 
-private fun checkPluginPermissionAudit(root: Project, plugins: List<Project>) {
+private fun checkPluginPermissionAudit(
+    root: Project,
+    pluginJars: Map<Project, Provider<RegularFile>>,
+) {
     val state = BoundaryState(root.logger)
     val vocabulary = PermissionVocabulary.read(root.projectDir.toPath())
     val unexported = PluginPermissionAudit.boundaryPermissions() - vocabulary.toSet()
@@ -838,32 +845,23 @@ private fun checkPluginPermissionAudit(root: Project, plugins: List<Project>) {
             "Plugin permission audit rules name ids the SDK vocabulary does not export: $unexported"
         )
     }
-    plugins.forEach { plugin ->
+    pluginJars.forEach { (plugin, archive) ->
         val descriptor = plugin.file("src/main/resources/META-INF/turboism/plugin.json")
         val declared = PluginPermissionAudit.declaredPermissionIds(descriptor.readText())
-        val classesDir = plugin.layout.buildDirectory.dir("classes/java/main").get().asFile
-        if (!classesDir.isDirectory) {
-            state.reject(
-                "Plugin ${plugin.path} has no compiled classes at ${classesDir.relativeTo(root.projectDir)}"
-            )
-            return@forEach
-        }
-        val waivers = pluginPermissionAuditWaivers[plugin.path].orEmpty()
+        val jarFile = archive.get().asFile
+        val jarRelativePath = jarFile.relativeTo(root.projectDir).invariantSeparatorsPath
         val classes =
-            classesDir
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "class" }
-                .map { classFile ->
-                    PluginPermissionAudit.ClassFile(
-                        classFile.relativeTo(root.projectDir).toString(),
-                        classFile.readBytes(),
-                    )
-                }
-                .toList()
+            try {
+                PluginJarClasses.read(jarFile.toPath(), jarRelativePath)
+            } catch (failure: IOException) {
+                state.reject("Cannot audit ${plugin.path} at $jarRelativePath: ${failure.message}")
+                return@forEach
+            }
+        val waivers = pluginPermissionAuditWaivers[plugin.path].orEmpty()
         PluginPermissionAudit.audit(plugin.path, classes, declared, waivers).forEach(state::reject)
     }
     if (state.failed) {
         throw GradleException("Plugin permission audit failed.")
     }
-    root.logger.lifecycle("Plugin permission audit passed for ${plugins.size} plugins.")
+    root.logger.lifecycle("Plugin permission audit passed for ${pluginJars.size} plugins.")
 }

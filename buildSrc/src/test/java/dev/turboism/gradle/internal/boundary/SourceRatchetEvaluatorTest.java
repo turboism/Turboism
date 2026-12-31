@@ -305,6 +305,7 @@ class SourceRatchetEvaluatorTest {
         }
         Map<String, String> sharedLibDirs = Map.of(
                 ":plugins:shared:declarative-mesh", "plugins/shared/declarative-mesh/src/main/java",
+                ":plugins:shared:digest-utils", "plugins/shared/digest-utils/src/main/java",
                 ":plugins:shared:io-utils", "plugins/shared/io-utils/src/main/java",
                 ":plugins:shared:psd", "plugins/shared/psd/src/main/java",
                 ":plugins:shared:settings-binding", "plugins/shared/settings-binding/src/main/java");

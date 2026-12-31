@@ -13,5 +13,18 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "autobackup",
+    "className": "AutoBackupVerificationManifest",
+    "recordSlug": "autobackup",
+    "javadoc": "Runtime trust root for the Cubism auto-backup binding.",
+    "validation5303": {
+      "label": "auto-backup",
+      "property": "turboism.validation.autoBackup",
+      "token": "EXACT_5303_AUTOBACKUP_CANDIDATE",
+      "modeProperty": "turboism.validation.autoBackup.mode",
+      "mode": "matrix"
+    }
   }
 }

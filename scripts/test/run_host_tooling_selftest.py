@@ -22,6 +22,7 @@ PATTERNS = (
     "test_cubism_validation_inventory.py",
     "test_external_psd_*.py",
     "test_cubism_version_matrix_*.py",
+    "test_manifest_renderer.py",
     "test_cubism_host_validation_*.py",
     "test_cleanup_host_artifacts.py",
     "test_turboism_dev.py",
