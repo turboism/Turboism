@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -580,7 +581,7 @@ class NativeCsvEngineBridgeTest {
             }
             if ("5.3.04".equals(cubismVersion) || "5.3.05".equals(cubismVersion)) {
                 s.add(StaticSelector.staticMethod(
-                        VerifiedCsvEngineCallSites.CSV_FORMAT_PARAM_GUID_V534,
+                        CsvParameterReplaceSupport.CSV_FORMAT_PARAM_GUID_V534,
                         EditorTestFixtures.internal(FakeCsvEngine.class),
                         "formatParamGuidV534",
                         "(Ljava/lang/Object;" + EditorTestFixtures.type(FakeGuid.class) + ")Ljava/lang/String;",
@@ -723,7 +724,7 @@ class NativeCsvEngineBridgeTest {
                     "idTable",
                     "()L" + FakeIdTable.class.getName().replace('.', '/') + ";"));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.MODEL_HANDLER_REMOVE_PARAM,
+                    CsvParameterReplaceSupport.MODEL_HANDLER_REMOVE_PARAM,
                     FakeModelHandler.class,
                     "removeParam",
                     "("
@@ -732,12 +733,12 @@ class NativeCsvEngineBridgeTest {
                             + "Z)"
                             + EditorTestFixtures.type(FakeUndoable.class)));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.MODELING_VIEW_MODEL,
+                    CsvParameterReplaceSupport.MODELING_VIEW_MODEL,
                     FakeModelingView.class,
                     "getModel",
                     "()" + EditorTestFixtures.type(FakeModel.class)));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.MODEL_PARAMETER_SET,
+                    CsvParameterReplaceSupport.MODEL_PARAMETER_SET,
                     FakeModel.class,
                     "getParameterSet",
                     "()" + EditorTestFixtures.type(FakeParameterSet.class)));
@@ -816,17 +817,17 @@ class NativeCsvEngineBridgeTest {
                     "getVisibilityColor",
                     "()Ljava/lang/String;"));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.PARAM_GROUP_PARENT_GROUP,
+                    CsvParameterReplaceSupport.PARAM_GROUP_PARENT_GROUP,
                     FakeParamGroup.class,
                     "getParentGroup",
                     "()" + EditorTestFixtures.type(FakeParamGroup.class)));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.PARAM_GROUP_HANDLER,
+                    CsvParameterReplaceSupport.PARAM_GROUP_HANDLER,
                     FakeParamGroup.class,
                     "getHandler",
                     "()" + EditorTestFixtures.type(FakeParamGroupHandler.class)));
             s.add(EditorTestFixtures.method(
-                    VerifiedCsvEngineCallSites.PARAM_GROUP_HANDLER_REMOVE_GROUP,
+                    CsvParameterReplaceSupport.PARAM_GROUP_HANDLER_REMOVE_GROUP,
                     FakeParamGroupHandler.class,
                     "removeGroup",
                     "("

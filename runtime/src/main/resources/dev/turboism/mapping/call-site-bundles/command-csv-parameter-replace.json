@@ -1,0 +1,115 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.csv",
+  "className": "GeneratedCsvParameterReplaceCallSites",
+  "description": "Generated prebound call sites for CSV model-ID and parameter-ID verification, replace-existing parameter import, and unified empty-GUID template export.",
+  "strictAccessors": true,
+  "entries": {
+    "csvFormatParamGuidV534": {
+      "alias": "cubism.editor-command.file.csv.format-param-guid-v534",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "groupUndoAddEdit": {
+      "alias": "cubism.editor-command.file.group-undo.add-edit",
+      "kind": "method"
+    },
+    "guidValue": {
+      "alias": "cubism.editor-command.file.guid.value",
+      "kind": "method"
+    },
+    "idTableAllIds": {
+      "alias": "cubism.editor-command.file.id-table.all-ids",
+      "kind": "method"
+    },
+    "modelAllObjects": {
+      "alias": "cubism.editor-command.file.model.all-objects",
+      "kind": "method"
+    },
+    "modelHandler": {
+      "alias": "cubism.editor-command.file.model.handler",
+      "kind": "method"
+    },
+    "modelHandlerIdTable": {
+      "alias": "cubism.editor-command.file.model-handler.id-table",
+      "kind": "method"
+    },
+    "modelHandlerRemoveParam": {
+      "alias": "cubism.editor-command.file.model-handler.remove-param",
+      "kind": "method"
+    },
+    "modelParameterSet": {
+      "alias": "cubism.editor-command.file.model.parameter-set",
+      "kind": "method"
+    },
+    "modelingViewModel": {
+      "alias": "cubism.editor-command.file.modeling-view.model",
+      "kind": "method"
+    },
+    "objectGetGuid": {
+      "alias": "cubism.editor-command.file.object.get-guid",
+      "kind": "method"
+    },
+    "objectGetId": {
+      "alias": "cubism.editor-command.file.object.get-id",
+      "kind": "method"
+    },
+    "objectGetName": {
+      "alias": "cubism.editor-command.file.object.get-name",
+      "kind": "method"
+    },
+    "paramGetId": {
+      "alias": "cubism.editor-command.file.param.get-id",
+      "kind": "method"
+    },
+    "paramGetName": {
+      "alias": "cubism.editor-command.file.param.get-name",
+      "kind": "method"
+    },
+    "paramGroupGuid": {
+      "alias": "cubism.editor-command.file.param-group.guid",
+      "kind": "method"
+    },
+    "paramGroupHandler": {
+      "alias": "cubism.editor-command.file.param-group.handler",
+      "kind": "method"
+    },
+    "paramGroupHandlerRemoveGroup": {
+      "alias": "cubism.editor-command.file.param-group-handler.remove-group",
+      "kind": "method"
+    },
+    "paramGroupId": {
+      "alias": "cubism.editor-command.file.param-group.id",
+      "kind": "method"
+    },
+    "paramGroupIdString": {
+      "alias": "cubism.editor-command.file.param-group-id.id-string",
+      "kind": "method"
+    },
+    "paramGroupName": {
+      "alias": "cubism.editor-command.file.param-group.name",
+      "kind": "method"
+    },
+    "paramGroupParentGroup": {
+      "alias": "cubism.editor-command.file.param-group.parent-group",
+      "kind": "method"
+    },
+    "paramGuid": {
+      "alias": "cubism.editor-command.file.param.guid",
+      "kind": "method"
+    },
+    "paramIdString": {
+      "alias": "cubism.editor-command.file.param-id.id-string",
+      "kind": "method"
+    },
+    "paramSetGroups": {
+      "alias": "cubism.editor-command.file.param-set.groups",
+      "kind": "method"
+    },
+    "paramSetParams": {
+      "alias": "cubism.editor-command.file.param-set.params",
+      "kind": "method"
+    }
+  }
+}
