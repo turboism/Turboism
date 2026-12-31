@@ -5,22 +5,27 @@ import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveEffects;
 import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -66,6 +71,26 @@ public final class CanvasOverlayHookInstaller {
             final StaticSelector updateSceneSelector,
             final StaticSelector keyPressedSelector,
             final StaticSelector mouseActionSelector) {
+        return install(hostClassLoader, null, updateSceneSelector, keyPressedSelector, mouseActionSelector);
+    }
+
+    /**
+     * Installs the verified canvas overlay transformer, statically verifying unloaded owners
+     * against {@code hostArtifact} when supplied, and returns a reversible cleanup handle.
+     *
+     * @param hostClassLoader verified host classloader
+     * @param hostArtifact optional Cubism JAR path for static verification of unloaded owners
+     * @param updateSceneSelector verified modeling view {@code updateScene} selector
+     * @param keyPressedSelector verified modeling view {@code keyPressed} selector
+     * @param mouseActionSelector verified action manager {@code mouseAction} selector
+     * @return registration that deactivates callbacks, removes the transformer, and restores owners
+     */
+    public Registration install(
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact,
+            final StaticSelector updateSceneSelector,
+            final StaticSelector keyPressedSelector,
+            final StaticSelector mouseActionSelector) {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("class retransformation is unavailable");
         }
@@ -76,8 +101,28 @@ public final class CanvasOverlayHookInstaller {
 
         final String modelingViewOwner = updateSceneSelector.ownerInternalName();
         final String actionManagerOwner = mouseActionSelector.ownerInternalName();
-        final ClassFileTransformer transformer = new CanvasOverlayHookTransformer(
-                hostClassLoader, updateSceneSelector, keyPressedSelector, mouseActionSelector);
+        final Map<String, AtomicInteger> matchesByOwner = new ConcurrentHashMap<>();
+        final ClassFileTransformer transformer =
+                new CanvasOverlayHookTransformer(
+                        hostClassLoader, updateSceneSelector, keyPressedSelector, mouseActionSelector) {
+                    @Override
+                    public byte[] transform(
+                            final Module module,
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> classBeingRedefined,
+                            final ProtectionDomain protectionDomain,
+                            final byte[] classfileBuffer) {
+                        final byte[] candidate = super.transform(
+                                module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                        if (candidate != null && className != null) {
+                            matchesByOwner
+                                    .computeIfAbsent(className, ignored -> new AtomicInteger())
+                                    .incrementAndGet();
+                        }
+                        return candidate;
+                    }
+                };
         final AtomicReference<Registration> stableSlotsRef = new AtomicReference<>();
 
         final WeaveSpec<List<String>> spec = new WeaveSpec<>(
@@ -86,13 +131,20 @@ public final class CanvasOverlayHookInstaller {
                 ctx -> Optional.of(List.of(modelingViewOwner, actionManagerOwner)),
                 new WeavePlan<>(
                         (owners, source) -> {
+                            final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
                             final List<WeaveTarget> targets = new ArrayList<>(owners.size());
                             for (final String owner : owners) {
-                                final Class<?> loaded = exactClass(hostClassLoader, owner);
+                                final Class<?> loaded = findLoadedOwner(loadedIndex, hostClassLoader, owner);
                                 if (loaded != null) {
                                     targets.add(WeaveTarget.single(loaded, transformer, -1, () -> 0, () -> null));
                                 } else {
-                                    targets.add(WeaveTarget.onLoad(owner, transformer, -1, () -> 0, () -> null));
+                                    if (hostArtifact != null) {
+                                        source.referenceBytes(owner);
+                                    }
+                                    final AtomicInteger ownerMatches =
+                                            matchesByOwner.computeIfAbsent(owner, ignored -> new AtomicInteger());
+                                    targets.add(
+                                            WeaveTarget.onLoad(owner, transformer, 1, ownerMatches::get, () -> null));
                                 }
                             }
                             return targets;
@@ -119,10 +171,12 @@ public final class CanvasOverlayHookInstaller {
                     }
                 });
 
+        final InstallContext context = hostArtifact != null
+                ? InstallContext.of(instrumentation, hostArtifact, hostClassLoader)
+                : InstallContext.withoutArtifact(instrumentation, hostClassLoader);
         final VerifiedInstall<List<String>> hook;
         try {
-            final VerifiedInstall.Attempt<List<String>> attempt =
-                    VerifiedInstall.install(spec, InstallContext.withoutArtifact(instrumentation, hostClassLoader));
+            final VerifiedInstall.Attempt<List<String>> attempt = VerifiedInstall.install(spec, context);
             if (attempt instanceof VerifiedInstall.Attempt.Installed<List<String>> installed) {
                 hook = installed.hook();
             } else {
@@ -152,15 +206,18 @@ public final class CanvasOverlayHookInstaller {
         };
     }
 
-    private static Class<?> exactClass(final ClassLoader hostClassLoader, final String ownerInternalName) {
-        try {
-            final Class<?> target = HostClassCache.load(hostClassLoader, ownerInternalName.replace('/', '.'), false);
-            if (target.getClassLoader() != hostClassLoader) {
+    private static Class<?> findLoadedOwner(
+            final LoadedClassIndex loadedIndex, final ClassLoader hostClassLoader, final String ownerInternalName) {
+        final String binaryName = ownerInternalName.replace('/', '.');
+        final List<Class<?>> onHostLoader = loadedIndex.select(List.of(binaryName), hostClassLoader);
+        if (!onHostLoader.isEmpty()) {
+            return onHostLoader.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.all()) {
+            if (candidate != null && binaryName.equals(candidate.getName())) {
                 throw new IllegalStateException("canvas overlay classloader identity is stale");
             }
-            return target;
-        } catch (ClassNotFoundException ignored) {
-            return null;
         }
+        return null;
     }
 }

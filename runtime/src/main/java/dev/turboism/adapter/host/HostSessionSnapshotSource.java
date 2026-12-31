@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.ParameterSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectResourceSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.SelectionSnapshot;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -124,6 +125,16 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     @Override
     public HostSelection selection() {
         return selectionReader.get();
+    }
+
+    @Override
+    public SelectionSnapshot observeSdkSelection() {
+        final HostSelection selected = Objects.requireNonNull(selection(), "selection");
+        return new SelectionSnapshot(
+                selected.selectedObjectIds(),
+                selected.activeParameterId(),
+                selected.activeArtMeshId(),
+                selected.activeDeformerId());
     }
 
     @Override

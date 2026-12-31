@@ -7,13 +7,18 @@ import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ArtifactJarSession;
+import java.io.IOException;
+import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -41,6 +46,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
 
     private final Instrumentation instrumentation;
     private final WarpAltMirrorNativeMethodTransformer transformer;
+    private final ClassFileTransformer registeredTransformer;
     private final WarpAltMirrorHostProfile profile;
     private final String pointMoveClassName;
     private final String dragTickClassName;
@@ -52,6 +58,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
     private final Consumer<String> diagnostic;
     private final LoadedClassIndex loadedClasses;
     private final Object lifecycleLock = new Object();
+    private volatile ClassLoader expectedHostLoader;
     private boolean installed;
     private boolean bound;
     private boolean closed;
@@ -146,6 +153,72 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
         this.greenTickClassName = VerifiedHookInstallerSupport.toBinaryName(profile.greenTickOwner());
         this.actionDispatchClassName = VerifiedHookInstallerSupport.toBinaryName(profile.actionDispatchOwner());
         this.inputIngressClassName = VerifiedHookInstallerSupport.toBinaryName(profile.inputIngressOwner());
+        this.expectedHostLoader = hostClassLoader;
+        final Set<String> requiredInternalNames = Set.of(
+                profile.artMeshMoveOwner(),
+                profile.pointMoveOwner(),
+                profile.dragTickOwner(),
+                profile.greenTickOwner(),
+                profile.weightWriteOwner(),
+                profile.actionDispatchOwner(),
+                profile.inputIngressOwner());
+        this.registeredTransformer = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer)
+                    throws IllegalClassFormatException {
+                final boolean isLazyTargetLoad = classBeingRedefined == null
+                        && className != null
+                        && requiredInternalNames.contains(className)
+                        && isAdmittedOrExpectedLoader(loader);
+                final byte[] result;
+                try {
+                    result = transformer.transform(
+                            module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+                } catch (final Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    if (isLazyTargetLoad) {
+                        closeQuietlyOnLazyFailure();
+                    }
+                    if (failure instanceof IllegalClassFormatException icfe) {
+                        throw icfe;
+                    }
+                    if (failure instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    throw new IllegalStateException("warp alt mirror lazy transform failed for " + className, failure);
+                }
+                if (isLazyTargetLoad && result == null && !closed) {
+                    closeQuietlyOnLazyFailure();
+                }
+                return result;
+            }
+        };
+    }
+
+    private boolean isAdmittedOrExpectedLoader(final ClassLoader loader) {
+        if (loader == null) {
+            return false;
+        }
+        final ClassLoader admitted = transformer.admittedClassLoader();
+        if (admitted != null) {
+            return loader == admitted;
+        }
+        final ClassLoader expected = expectedHostLoader;
+        return expected == null || loader == expected;
+    }
+
+    private void closeQuietlyOnLazyFailure() {
+        try {
+            close();
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
     }
 
     /** Installs the transformer during premain; it intentionally stays unbound. */
@@ -160,7 +233,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                 rejectLoadedTargets();
                 HookInstrumentation.addTargetedTransformer(
                         instrumentation,
-                        transformer,
+                        registeredTransformer,
                         true,
                         java.util.Set.copyOf(List.of(
                                 profile.artMeshMoveOwner(),
@@ -178,7 +251,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                 closed = true;
                 transformer.deactivate();
                 try {
-                    instrumentation.removeTransformer(transformer);
+                    instrumentation.removeTransformer(registeredTransformer);
                 } catch (Throwable cleanupFailure) {
                     FatalErrors.rethrowIfFatal(cleanupFailure);
                     if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
@@ -189,61 +262,90 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
     }
 
     /**
-     * Loads the still-lazy exact target through the admitted host loader. The hook is
-     * fail-closed: the target must be defined by the admitted loader — forced through
-     * the supplied host loader when the drag tick has not loaded it yet — and the
-     * exact method must have been transformed.
+     * Verifies already-loaded targets were transformed and statically verifies unloaded targets
+     * without forcing class loading. Unloaded targets remain deferred for load-time weaving by the
+     * registered premain transformer.
+     *
      * @param hostClassLoader the hostClassLoader
      */
     public void defineLazyTargets(final ClassLoader hostClassLoader) {
+        defineLazyTargets(hostClassLoader, null);
+    }
+
+    /**
+     * Verifies already-loaded targets were transformed and statically verifies unloaded targets
+     * against {@code hostArtifact} (when supplied) without forcing class loading.
+     *
+     * @param hostClassLoader the hostClassLoader
+     * @param hostArtifact optional Cubism JAR path for static verification of unloaded targets
+     */
+    public void defineLazyTargets(final ClassLoader hostClassLoader, final Path hostArtifact) {
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("warp alt mirror hook installer is closed");
             if (!installed) throw new IllegalStateException("warp alt mirror transformer is not installed");
-            String currentName = pointMoveClassName;
-            try {
-                final ClassLoader admitted = transformer.admittedClassLoader();
-                if (admitted != null && hostClassLoader != null && admitted != hostClassLoader) {
-                    throw new IllegalStateException("warp alt mirror runtime loader differs from the transformed host");
-                }
-                final ClassLoader loader = admitted != null ? admitted : hostClassLoader;
-                if (loader == null) {
-                    throw new IllegalStateException("warp alt mirror host loader is not admitted");
-                }
-                for (final String name : List.of(
-                        artMeshMoveClassName,
-                        pointMoveClassName,
-                        dragTickClassName,
-                        weightWriteClassName,
-                        greenTickClassName,
-                        actionDispatchClassName,
-                        inputIngressClassName)) {
-                    currentName = name;
-                    final Class<?> defined = HostClassCache.load(loader, name, false);
-                    if (defined.getClassLoader() != loader) {
-                        throw new IllegalStateException("warp alt mirror lazy target loader mismatch: " + name);
-                    }
-                }
-            } catch (ClassNotFoundException | LinkageError failure) {
-                throw new IllegalStateException(
-                        "warp alt mirror lazy target definition failed for " + currentName, failure);
+            final ClassLoader admitted = transformer.admittedClassLoader();
+            if (admitted != null && hostClassLoader != null && admitted != hostClassLoader) {
+                throw new IllegalStateException("warp alt mirror runtime loader differs from the transformed host");
             }
-            if (transformer.admittedClassLoader() == null) {
+            final ClassLoader loader = admitted != null ? admitted : hostClassLoader;
+            if (loader == null) {
                 throw new IllegalStateException("warp alt mirror host loader is not admitted");
             }
-            if (!transformer
-                    .transformedOwners()
-                    .containsAll(List.of(
-                            artMeshMoveClassName.replace('.', '/'),
-                            pointMoveClassName.replace('.', '/'),
-                            dragTickClassName.replace('.', '/'),
-                            weightWriteClassName.replace('.', '/'),
-                            greenTickClassName.replace('.', '/'),
-                            actionDispatchClassName.replace('.', '/'),
-                            inputIngressClassName.replace('.', '/')))) {
-                throw new IllegalStateException(
-                        "warp alt mirror required targets were not transformed: outcome=" + transformer.outcome());
+            this.expectedHostLoader = loader;
+            final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
+            final Set<String> transformedOwners = transformer.transformedOwners();
+            for (final String name : List.of(
+                    artMeshMoveClassName,
+                    pointMoveClassName,
+                    dragTickClassName,
+                    weightWriteClassName,
+                    greenTickClassName,
+                    actionDispatchClassName,
+                    inputIngressClassName)) {
+                final String internalName = name.replace('.', '/');
+                final Class<?> loaded = findLoadedTarget(loadedIndex, loader, name);
+                if (loaded != null) {
+                    if (loaded.getClassLoader() != loader) {
+                        throw new IllegalStateException("warp alt mirror lazy target loader mismatch: " + name);
+                    }
+                    if (!transformedOwners.contains(internalName)) {
+                        throw new IllegalStateException(
+                                "warp alt mirror required targets were not transformed: outcome="
+                                        + transformer.outcome());
+                    }
+                } else if (!staticTargetExists(loader, hostArtifact, internalName)) {
+                    throw new IllegalStateException("warp alt mirror lazy target definition failed for " + name);
+                }
             }
         }
+    }
+
+    private static Class<?> findLoadedTarget(
+            final LoadedClassIndex loadedIndex, final ClassLoader expectedLoader, final String binaryName) {
+        final List<Class<?>> onExpected = loadedIndex.select(List.of(binaryName), expectedLoader);
+        if (!onExpected.isEmpty()) {
+            return onExpected.get(0);
+        }
+        for (final Class<?> candidate : loadedIndex.all()) {
+            if (candidate != null && binaryName.equals(candidate.getName())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean staticTargetExists(
+            final ClassLoader loader, final Path hostArtifact, final String internalName) {
+        final String entryName = internalName + ".class";
+        if (hostArtifact != null) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
+                return handle.jar().getJarEntry(entryName) != null;
+            } catch (final IOException failure) {
+                throw new IllegalStateException(
+                        "warp alt mirror static artifact verification failed for " + internalName, failure);
+            }
+        }
+        return loader.getResource(entryName) != null;
     }
 
     /** Binds the runtime bridge to this already-installed transformer exactly once. */
@@ -313,7 +415,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
             if (installed) {
                 installed = false;
                 try {
-                    if (!instrumentation.removeTransformer(transformer)) {
+                    if (!instrumentation.removeTransformer(registeredTransformer)) {
                         failures.add(new IllegalStateException("warp transformer removal was not confirmed"));
                     }
                 } catch (Throwable failure) {
@@ -338,7 +440,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
         try {
             // One enumeration, but one request per owner: a refused owner must not hide the
             // restore of the owners that follow it.
-            final List<Class<?>> targets = LoadedClassIndex.snapshot(instrumentation)
+            final List<Class<?>> targets = VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
                     .select(owner, type -> transformed.contains(type.getName().replace('.', '/')));
             for (final Class<?> type : targets) {
                 try {

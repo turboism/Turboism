@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.installer;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.adapter.cubism.temporarydeform.NativeTemporaryDeformBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformComboBoxCallbackBridge;
@@ -38,6 +39,7 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
     private Registration comboBridgeRegistration;
     private boolean transformerAdded;
     private boolean installed;
+    private int stagedTargetCount;
 
     /**
      * Creates a new {@code VerifiedTemporaryDeformHookInstaller} instance.
@@ -81,28 +83,33 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("temporary deform retransformation is unavailable");
         }
-        final List<Class<?>> alreadyLoaded = findLoadedTargets();
         try {
-            bridgeRegistration = NativeTemporaryDeformBridge.install(coordinator);
-            comboBridgeRegistration = TemporaryDeformComboBoxCallbackBridge.install();
-            transformer.resetTransformedCount();
-            HookInstrumentation.addTargetedTransformer(
-                    instrumentation, transformer, true, transformer.targetClassNames());
-            transformerAdded = true;
-            if (!alreadyLoaded.isEmpty()) {
-                try {
-                    VerifiedHookInstallerSupport.retransformAll(instrumentation, alreadyLoaded);
-                } catch (Exception failure) {
-                    throw new IllegalStateException("temporary deform target retransform failed", failure);
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
                 }
-                if (transformer.transformedCount() != alreadyLoaded.size()) {
-                    throw new IllegalStateException("temporary deform retransform count mismatch: expected "
-                            + alreadyLoaded.size()
-                            + ", got "
-                            + transformer.transformedCount());
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return prepareAndRegisterLocked();
                 }
-            }
-            installed = true;
+
+                @Override
+                public void finishAfterRetransform() {
+                    finishAfterRetransformLocked();
+                }
+
+                @Override
+                public void weave() {
+                    weaveInlineLocked();
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    close();
+                }
+            });
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: cleans up transformer and bridge before rethrowing with fatal prioritized
             Throwable toThrow = failure;
@@ -113,7 +120,49 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
                 toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
             }
             throw FatalErrors.propagate(toThrow);
+        } catch (Exception failure) {
+            Throwable toThrow = new IllegalStateException("temporary deform target retransform failed", failure);
+            try {
+                closeLocked();
+            } catch (Throwable cleanup) {
+                // @containment-exempt: cleanup failure merged, prioritizing fatal error
+                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
+            }
+            throw FatalErrors.propagate(toThrow);
         }
+    }
+
+    private synchronized List<Class<?>> prepareAndRegisterLocked() {
+        final List<Class<?>> alreadyLoaded = findLoadedTargets(false);
+        bridgeRegistration = NativeTemporaryDeformBridge.install(coordinator);
+        comboBridgeRegistration = TemporaryDeformComboBoxCallbackBridge.install();
+        transformer.resetTransformedCount();
+        HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, transformer.targetClassNames());
+        transformerAdded = true;
+        stagedTargetCount = alreadyLoaded.size();
+        return alreadyLoaded;
+    }
+
+    private synchronized void finishAfterRetransformLocked() {
+        if (stagedTargetCount > 0 && transformer.transformedCount() != stagedTargetCount) {
+            throw new IllegalStateException("temporary deform retransform count mismatch: expected "
+                    + stagedTargetCount
+                    + ", got "
+                    + transformer.transformedCount());
+        }
+        installed = true;
+    }
+
+    private synchronized void weaveInlineLocked() {
+        final List<Class<?>> alreadyLoaded = prepareAndRegisterLocked();
+        if (!alreadyLoaded.isEmpty()) {
+            try {
+                VerifiedHookInstallerSupport.retransformAll(instrumentation, alreadyLoaded);
+            } catch (Exception failure) {
+                throw new IllegalStateException("temporary deform target retransform failed", failure);
+            }
+        }
+        finishAfterRetransformLocked();
     }
 
     @Override
@@ -127,7 +176,7 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
         if (transformerAdded) {
             try {
                 instrumentation.removeTransformer(transformer);
-                final List<Class<?>> loaded = findLoadedTargets();
+                final List<Class<?>> loaded = findLoadedTargets(true);
                 if (!loaded.isEmpty()) {
                     VerifiedHookInstallerSupport.retransformAll(instrumentation, loaded);
                 }
@@ -175,9 +224,11 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
         }
     }
 
-    private List<Class<?>> findLoadedTargets() {
-        final Class<?>[] all =
-                (loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation)).all();
+    private List<Class<?>> findLoadedTargets(final boolean captureFresh) {
+        final Class<?>[] all = (captureFresh
+                        ? VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
+                        : (loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation)))
+                .all();
         final var expectedBinaryNames = transformer.targetClassNames().stream()
                 .map(name -> VerifiedHookInstallerSupport.toBinaryName(name))
                 .collect(java.util.stream.Collectors.toSet());

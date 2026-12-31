@@ -65,7 +65,7 @@ public final class SwingUndoHookContributor implements HookContributor {
         VerifiedSwingUndoHookInstaller installer = null;
         try {
             installer = VerifiedSwingUndoHookInstaller.fromVerifiedResolver(
-                    environment.instrumentation(), swingResolver.orElseThrow(), host.classLoader());
+                    environment.instrumentation(), swingResolver.orElseThrow(), host.classLoader(), host.artifact());
             installer.install(SwingUndoBridge.ingress());
             final VerifiedSwingUndoHookInstaller installed = installer;
             WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
