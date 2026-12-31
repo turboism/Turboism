@@ -798,7 +798,7 @@ final class SharedComponentPortal {
         if (!mirrorRepaintQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("shared-component-portal", () -> {
             mirrorRepaintQueued.set(false);
             final List<SharedComponentView> mirrors;
             stateLock.lock();
@@ -936,7 +936,7 @@ final class SharedComponentPortal {
             }
         }
         if (shouldActivateHiddenOwner) {
-            SwingUtilities.invokeLater(() -> activateIfShowing(passiveView));
+            EdtDispatch.postDeferred("shared-component-portal", () -> activateIfShowing(passiveView));
         }
     }
 

@@ -23,7 +23,7 @@ import java.util.Set;
  */
 final class EditorRawImagePsdSourceBinding implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorRawImagePsdIntegrityAccess integrityAccess;
 
@@ -35,10 +35,11 @@ final class EditorRawImagePsdSourceBinding implements AutoCloseable {
     EditorRawImagePsdSourceBinding(
             final VerifiedMemberResolver resolver,
             final EditorRawImagePsdIntegrityAccess integrityAccess,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.integrityAccess = Objects.requireNonNull(integrityAccess, "integrityAccess");
     }
 

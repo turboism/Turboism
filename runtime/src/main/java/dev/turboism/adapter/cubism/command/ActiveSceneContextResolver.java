@@ -12,12 +12,12 @@ import java.util.Objects;
 final class ActiveSceneContextResolver implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final VerifiedCommandCallSites callSites;
+    private final GeneratedCommandCallSites callSites;
     private final String appInstanceAlias;
 
     ActiveSceneContextResolver(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = VerifiedCommandCallSites.open(this.resolver, appInstanceAlias);
+        this.callSites = GeneratedCommandCallSites.bind(this.resolver);
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
     }
 
@@ -53,7 +53,7 @@ final class ActiveSceneContextResolver implements AutoCloseable {
     }
 
     Object activeSceneDocument() {
-        final Object app = callSites.appInstance().invokeStatic();
+        final Object app = CommandAppInstanceRouting.invokeAppInstance(callSites, resolver, appInstanceAlias);
         if (app == null) {
             return null;
         }

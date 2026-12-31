@@ -172,7 +172,9 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                                         + " advised=" + failure.advised()
                                         + (failure.message() != null ? " message=" + failure.message() : ""),
                                 null,
-                                1L)));
+                                1L)),
+                java.time.Duration.ofSeconds(5),
+                dev.turboism.ui.host.EdtDispatch::postDeferred);
         Objects.requireNonNull(parameterLifecycle, "parameterLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(partLifecycle, "partLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle").attachEventBroker(eventBroker);

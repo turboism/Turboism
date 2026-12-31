@@ -47,7 +47,7 @@ import java.util.Set;
 public final class EditorSelectionReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
     private volatile ModelSelectionCache cache;
@@ -71,7 +71,7 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
      * @param sharedCallSites optional shared call-site bundle owned by the caller
      */
     public EditorSelectionReadAccess(
-            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedCallSites) {
+            final VerifiedMemberResolver resolver, final GeneratedEditorObjectCallSites sharedCallSites) {
         this(
                 resolver,
                 dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources,
@@ -100,10 +100,10 @@ public final class EditorSelectionReadAccess implements AutoCloseable {
     public EditorSelectionReadAccess(
             final VerifiedMemberResolver resolver,
             final java.util.function.Supplier<List<Object>> parameterPaletteSelection,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.parameterPaletteSelection = Objects.requireNonNull(parameterPaletteSelection, "parameterPaletteSelection");
     }
 

@@ -565,15 +565,12 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
         Objects.requireNonNull(color, "color");
         final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
         final Object form = core.artPathForm(model, value.source());
-        final String getterAlias = multiply
-                ? "cubism.editor-model.drawable-form.multiply-color"
-                : "cubism.editor-model.drawable-form.screen-color";
-        final String setterAlias = multiply
-                ? "cubism.editor-model.drawable-form.set-multiply-color"
-                : "cubism.editor-model.drawable-form.set-screen-color";
+        final var getter =
+                multiply ? handles().drawableFormMultiplyColor() : handles().drawableFormScreenColor();
+        final var setter =
+                multiply ? handles().drawableFormSetMultiplyColor() : handles().drawableFormSetScreenColor();
         final String action = multiply ? "Turboism: Set ArtPath Multiply Color" : "Turboism: Set ArtPath Screen Color";
-        final Color current =
-                core.readColor(handles().methodByAlias(getterAlias).invoke(form));
+        final Color current = core.readColor(getter.invoke(form));
         if (current.equals(color)) return;
         writeInspector(
                 modelSource,
@@ -588,10 +585,9 @@ abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHos
                                     Float.valueOf(color.green()),
                                     Float.valueOf(color.blue()),
                                     Float.valueOf(color.alpha()));
-                    handles().methodByAlias(setterAlias).invoke(form, hostColor);
+                    setter.invoke(form, hostColor);
                 },
-                () -> core.readColor(handles().methodByAlias(getterAlias).invoke(form))
-                        .equals(color));
+                () -> core.readColor(getter.invoke(form)).equals(color));
     }
 
     /**

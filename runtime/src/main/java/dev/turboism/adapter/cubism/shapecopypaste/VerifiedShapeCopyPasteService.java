@@ -271,6 +271,14 @@ public final class VerifiedShapeCopyPasteService
     public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
         Objects.requireNonNull(request, "request");
         return uiRunner.run("headless blend paste", () -> {
+            if (request.usesPasteOptions() && !bridge.supportsPasteOptions()) {
+                return failure(
+                        Status.UNSUPPORTED_VERSION,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Selective attribute filtering and mirrored paste are not supported on Cubism "
+                                + bridge.cubismVersion());
+            }
             if (bridge.isCanvasEditing()) {
                 return failure(
                         Status.INVALID_STATE,
@@ -332,7 +340,12 @@ public final class VerifiedShapeCopyPasteService
                     request.overwriteKeyform(),
                     () -> {
                         bridge.applyBlendPaste(
-                                pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_BLEND_PASTE);
+                                pairs,
+                                request.blendWeight(),
+                                request.overwriteKeyform(),
+                                UNDO_LABEL_BLEND_PASTE,
+                                request.attributeFilter(),
+                                request.mirrorConfig());
                         return new ShapeCopyPasteResult(
                                 Status.EXECUTED,
                                 targetIds,
@@ -354,6 +367,14 @@ public final class VerifiedShapeCopyPasteService
                         request.blendWeight(),
                         request.overwriteKeyform(),
                         "Multi-object mapped paste is not supported on Cubism " + bridge.cubismVersion());
+            }
+            if (request.usesPasteOptions() && !bridge.supportsPasteOptions()) {
+                return failure(
+                        Status.UNSUPPORTED_VERSION,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Selective attribute filtering and mirrored paste are not supported on Cubism "
+                                + bridge.cubismVersion());
             }
             if (bridge.isCanvasEditing()) {
                 return failure(
@@ -415,7 +436,12 @@ public final class VerifiedShapeCopyPasteService
                     request.overwriteKeyform(),
                     () -> {
                         bridge.applyMappedPaste(
-                                pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_MAPPED_PASTE);
+                                pairs,
+                                request.blendWeight(),
+                                request.overwriteKeyform(),
+                                UNDO_LABEL_MAPPED_PASTE,
+                                request.attributeFilter(),
+                                request.mirrorConfig());
                         return new ShapeCopyPasteResult(
                                 Status.EXECUTED,
                                 affectedIds,

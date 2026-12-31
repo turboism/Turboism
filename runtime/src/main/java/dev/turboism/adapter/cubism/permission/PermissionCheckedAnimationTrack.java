@@ -422,6 +422,38 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     }
 
     @Override
+    public EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
+        facade.requireModelWrite("model.animationTrack.bakeLipSyncToParameters");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.bakeLipSyncToParameters(clearSourceEffect));
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeLipSyncToParameters() {
+        facade.requireModelWrite("model.animationTrack.bakeLipSyncToParameters");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeLipSyncToParameters);
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
+        facade.requireModelWrite("model.animationTrack.bakeEyeBlinkToParameters");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.bakeEyeBlinkToParameters(clearSourceEffect));
+    }
+
+    @Override
+    public EffectParameterBakeResult bakeEyeBlinkToParameters() {
+        facade.requireModelWrite("model.animationTrack.bakeEyeBlinkToParameters");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), delegate::bakeEyeBlinkToParameters);
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         facade.requireModelRead("model.animationTrack.formEditEffect");
         return delegate.formEditEffect();

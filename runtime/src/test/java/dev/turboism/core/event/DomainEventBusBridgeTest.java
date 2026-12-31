@@ -147,7 +147,8 @@ class DomainEventBusBridgeTest {
     void multiSurfaceKeyedRetentionReplaysLiveSurfacesInOrderAndEvictsClosedSurfaces() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
-            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, dev.turboism.ui.host.EdtDispatch::postDeferred);
             final HostTableSurface table1 = stubTableSurface("table-1");
             final HostTableSurface table2 = stubTableSurface("table-2");
             final HostPanelSurface panel1 = stubPanelSurface("panel-1");

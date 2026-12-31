@@ -66,7 +66,7 @@ final class EditorTextureLibraryAccess {
     }
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
@@ -83,10 +83,11 @@ final class EditorTextureLibraryAccess {
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
     }
@@ -594,7 +595,14 @@ final class EditorTextureLibraryAccess {
     }
 
     private String name(final Object image, final String alias, final String label) {
-        final Object raw = callSites.methodByAlias(alias).invoke(image);
+        final Object raw = (switch (alias) {
+                    case "cubism.editor-model.layered-image.name" -> callSites.layeredImageName();
+                    case "cubism.editor-model.model-image-group.group-name" -> callSites.modelImageGroupGroupName();
+                    case "cubism.editor-model.model-image.name" -> callSites.modelImageName();
+                    case "cubism.editor-model.texture-atlas.name" -> callSites.textureAtlasName();
+                    default -> throw new IllegalArgumentException("Unknown texture name alias: " + alias);
+                })
+                .invoke(image);
         if (!(raw instanceof String value) || value.isBlank()) {
             throw new IllegalStateException("Editor " + label + " name is invalid.");
         }

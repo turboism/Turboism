@@ -2,6 +2,7 @@ package dev.turboism.ui.menu;
 
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
@@ -19,6 +20,8 @@ import javax.swing.JMenuBar;
 
 /** Exact-version top-menu operations restricted to pinned verified aliases. */
 public final class VerifiedTopMenuHostOperations implements TopMenuHostOperations {
+    private static final CallSiteScope<GeneratedTopMenuCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedTopMenuCallSites::bind, GeneratedTopMenuCallSites::isClosed, GeneratedTopMenuCallSites::close);
 
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
     private static final String APP_MAIN_FRAME = "cubism.ui-top-menu.app-controller.main-frame";
@@ -63,12 +66,16 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     private Registration installMenu(final TopMenuDescriptor descriptor, final Consumer<TopMenuItemDescriptor> action) {
         final Object menuBar = resolveMenuBar();
         final List<?> menus = menus(menuBar);
-        if (menus.stream().anyMatch(menu -> descriptor.menuId().equals(resolver.invoke(WIDGET_NAME, menu)))) {
+        if (menus.stream()
+                .anyMatch(menu -> descriptor
+                        .menuId()
+                        .equals(CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::widgetName, menu)))) {
             throw new IllegalStateException("plugin-owned top menu is already materialized");
         }
 
-        final Object menu = resolver.construct(MENU_CREATE, descriptor.label());
-        resolver.invoke(WIDGET_SET_NAME, menu, descriptor.menuId());
+        final Object menu =
+                CALL_SITE_SCOPE.instantiate(resolver, GeneratedTopMenuCallSites::menuCreate, descriptor.label());
+        CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::widgetSetName, menu, descriptor.menuId());
         final Map<List<String>, Object> submenus = new LinkedHashMap<>();
         for (TopMenuItemDescriptor item : descriptor.items()) {
             Object parent = menu;
@@ -78,9 +85,13 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
                 final List<String> key = List.copyOf(prefix);
                 Object submenu = submenus.get(key);
                 if (submenu == null) {
-                    submenu = resolver.construct(MENU_CREATE, segment);
-                    resolver.invoke(WIDGET_SET_NAME, submenu, submenuId(descriptor.menuId(), key));
-                    resolver.invoke(MENU_ADD, parent, submenu);
+                    submenu = CALL_SITE_SCOPE.instantiate(resolver, GeneratedTopMenuCallSites::menuCreate, segment);
+                    CALL_SITE_SCOPE.call(
+                            resolver,
+                            GeneratedTopMenuCallSites::widgetSetName,
+                            submenu,
+                            submenuId(descriptor.menuId(), key));
+                    CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuAdd, parent, submenu);
                     submenus.put(key, submenu);
                 }
                 parent = submenu;
@@ -89,14 +100,15 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
                 action.accept(item);
                 return kotlinUnit();
             });
-            final Object nativeItem = resolver.construct(MENU_ITEM_CREATE, item.label(), null, callback);
-            resolver.invoke(WIDGET_SET_NAME, nativeItem, item.nativeItemId());
-            resolver.invoke(MENU_ADD, parent, nativeItem);
+            final Object nativeItem = CALL_SITE_SCOPE.instantiate(
+                    resolver, GeneratedTopMenuCallSites::menuItemCreate, item.label(), null, callback);
+            CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::widgetSetName, nativeItem, item.nativeItemId());
+            CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuAdd, parent, nativeItem);
         }
 
         boolean added = false;
         try {
-            resolver.invoke(MENU_BAR_ADD, menuBar, menu);
+            CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuBarAdd, menuBar, menu);
             added = true;
             refresh(menuBar);
         } catch (RuntimeException | Error failure) {
@@ -123,16 +135,16 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     }
 
     private Object resolveMenuBar() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object mainFrame = resolver.invoke(APP_MAIN_FRAME, app);
+        final Object app = CALL_SITE_SCOPE.callStatic(resolver, GeneratedTopMenuCallSites::appControllerInstance);
+        final Object mainFrame = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::appControllerMainFrame, app);
         if (mainFrame == null) {
             throw new IllegalStateException("Cubism main-frame controller is not ready");
         }
-        final Object window = resolver.invoke(MAIN_FRAME_WINDOW, mainFrame);
+        final Object window = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::mainFrameWindow, mainFrame);
         if (window == null) {
             throw new IllegalStateException("Cubism main window is not ready");
         }
-        final Object menuBar = resolver.invoke(WINDOW_MENU_BAR, window);
+        final Object menuBar = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::windowMenuBar, window);
         if (menuBar == null) {
             throw new IllegalStateException("Cubism top menu bar is not ready");
         }
@@ -140,7 +152,7 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     }
 
     private List<?> menus(final Object menuBar) {
-        final Object value = resolver.invoke(MENU_BAR_MENUS, menuBar);
+        final Object value = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuBarMenus, menuBar);
         if (!(value instanceof List<?> list)) {
             throw new IllegalStateException("Cubism top menu collection is unavailable");
         }
@@ -164,8 +176,8 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     }
 
     private void removeFromSwingMenuBar(final Object menuBar, final Object menu) {
-        final Object swingBar = resolver.invoke(MENU_BAR_SWING, menuBar);
-        final Object swingMenu = resolver.invoke(MENU_SWING, menu);
+        final Object swingBar = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuBarSwing, menuBar);
+        final Object swingMenu = CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::menuSwing, menu);
         if (!(swingBar instanceof JMenuBar bar) || !(swingMenu instanceof JMenu item)) {
             throw new IllegalStateException("Cubism Swing top-menu peers are unavailable");
         }
@@ -187,8 +199,8 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     }
 
     private void refresh(final Object menuBar) {
-        resolver.invoke(WIDGET_REVALIDATE, menuBar);
-        resolver.invoke(WIDGET_REPAINT, menuBar);
+        CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::widgetRevalidate, menuBar);
+        CALL_SITE_SCOPE.call(resolver, GeneratedTopMenuCallSites::widgetRepaint, menuBar);
     }
 
     static void cleanupMenu(final Runnable removeHostEntry, final Runnable removeSwingEntry, final Runnable refresh) {

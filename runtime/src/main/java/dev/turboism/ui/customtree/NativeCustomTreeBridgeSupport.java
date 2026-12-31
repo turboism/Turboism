@@ -3,6 +3,7 @@ package dev.turboism.ui.customtree;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.panel.SwingPanelViewRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -156,7 +157,7 @@ public final class NativeCustomTreeBridgeSupport<T, O, E extends CustomTreeSynth
                         .orElse(entry);
                 dispatchInspectorAction(latest, actionId, event == null ? Optional.empty() : event);
                 if (afterActionCallback != null) {
-                    SwingUtilities.invokeLater(afterActionCallback);
+                    EdtDispatch.postDeferred("native-custom-tree-bridge-support", afterActionCallback);
                 }
             });
         } catch (final Throwable failure) {

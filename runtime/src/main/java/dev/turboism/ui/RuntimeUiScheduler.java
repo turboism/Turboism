@@ -192,7 +192,7 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
 
         RuntimeCancellationToken token = CancellationContext.get();
         EdtCallback callback = new EdtCallback(work, cancelled, token, slowAwaitWarnMillis);
-        SwingUtilities.invokeLater(callback);
+        EdtDispatch.enqueueScheduled(callback);
         try {
             callback.awaitCompletion();
         } catch (InterruptedException exception) {

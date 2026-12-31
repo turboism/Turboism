@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance.control;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
@@ -29,7 +30,7 @@ final class CoalescedEdtAction {
             return;
         }
         if (!pending.compareAndSet(false, true)) return;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("coalesced-edt-action", () -> {
             if (pending.compareAndSet(true, false)) {
                 action.run();
             }

@@ -15,7 +15,7 @@ public final class TimelineCloseTestBridge {
             final EditorModelGuard guard,
             final String modelId,
             final Object modelSource,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         return new EditorAnimationTimelineAccess(resolver, guard, modelId, modelSource, null, sharedHandles);
     }
 
@@ -27,7 +27,7 @@ public final class TimelineCloseTestBridge {
         return new EditorTimelineAccessCore(resolver, guard, modelId, modelSource, null);
     }
 
-    public static EditorTimelineCallSites handlesOf(final Object core) {
+    public static GeneratedEditorTimelineCallSites handlesOf(final Object core) {
         return ((EditorTimelineAccessCore) core).handles();
     }
 

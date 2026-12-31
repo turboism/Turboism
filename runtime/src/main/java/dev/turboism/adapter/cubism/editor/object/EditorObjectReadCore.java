@@ -88,7 +88,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish,
             final EditorAuthoringTransactionCoordinator coordinator,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this.coordinator = coordinator;
         this.resolver = resolver;
         this.currentGuard = currentGuard;
@@ -101,10 +101,16 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     @Override
     public synchronized void close() {
         closed = true;
-        final EditorObjectReadCallSites current = callSites;
+        final GeneratedEditorObjectReadCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();
+        }
+        final var currentCompositionBundle = compositionBundle;
+        compositionBundle = null;
+        compositionSupport = null;
+        if (currentCompositionBundle != null) {
+            currentCompositionBundle.close();
         }
     }
 
@@ -321,9 +327,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return Optional.of(new TexturePixels(width, height, argb, uvToPixel));
     }
 
-    private static final dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<
-                    GeneratedEditorObjectImageReadCallSites>
-            IMAGE_READ_CALL_SITES = new dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<>(
+    private static final dev.turboism.mapping.callsite.CallSiteScope<GeneratedEditorObjectImageReadCallSites>
+            IMAGE_READ_CALL_SITES = new dev.turboism.mapping.callsite.CallSiteScope<>(
                     GeneratedEditorObjectImageReadCallSites::bind,
                     GeneratedEditorObjectImageReadCallSites::isClosed,
                     GeneratedEditorObjectImageReadCallSites::close);
@@ -392,7 +397,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * image is the fallback for cached images that only expose a buffered surface.
      */
     int[] argbRaster(final Object image, final int width, final int height) {
-        final EditorObjectReadCallSites h = handles();
+        final GeneratedEditorObjectReadCallSites h = handles();
         return TextureThumbnail.readArgbRaster(
                 h.writableImageIntBuffer(), h.writableImageJbuffered(), image, width, height);
     }

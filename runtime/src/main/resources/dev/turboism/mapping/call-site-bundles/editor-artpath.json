@@ -1,0 +1,240 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.artpath",
+  "className": "GeneratedEditorArtPathCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Editor ArtPath keyform, point-binding, and read views.",
+  "strictAccessors": true,
+  "entries": {
+    "artMeshPointInTriangleClass": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshPointInTriangleCreate": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "artMeshPointInTrianglePtIndex1": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.pt-index-1",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshPointInTrianglePtIndex2": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.pt-index-2",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshPointInTrianglePtIndex3": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.pt-index-3",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshPointInTriangleWeight1": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.weight-1",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshPointInTriangleWeight2": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.weight-2",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshPointInTriangleWeight3": {
+      "alias": "cubism.editor-model.art-mesh-point-in-triangle.weight-3",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSourceGuid": {
+      "alias": "cubism.editor-model.art-mesh-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceIndices": {
+      "alias": "cubism.editor-model.art-mesh-source.indices",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourcePositions": {
+      "alias": "cubism.editor-model.art-mesh-source.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathFormPositions": {
+      "alias": "cubism.editor-model.art-path-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointClass": {
+      "alias": "cubism.editor-model.art-path-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathPointColor": {
+      "alias": "cubism.editor-model.art-path-point.color",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointCurvePosition": {
+      "alias": "cubism.editor-model.art-path-point.curve-position",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointId": {
+      "alias": "cubism.editor-model.art-path-point.id",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetCorner": {
+      "alias": "cubism.editor-model.art-path-point.set-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetOpacity": {
+      "alias": "cubism.editor-model.art-path-point.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointSetWidth": {
+      "alias": "cubism.editor-model.art-path-point.set-width",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointToArtMeshBindingDataClass": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-binding-data.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathPointToArtMeshBindingDataCreate": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "artPathPointToArtMeshBindingDataGuid": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-binding-data.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointToArtMeshBindingDataPointInTriangle": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-binding-data.point-in-triangle",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointToArtMeshExtensionBindings": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointToArtMeshExtensionClass": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathPointToArtMeshExtensionCreate": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "artPathPointToArtMeshExtensionHandler": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointToArtMeshExtensionHandlerCreateUndo": {
+      "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension-handler.create-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathSourceDefaultKeyForm": {
+      "alias": "cubism.editor-model.art-path-source.default-key-form",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormDrawOrder": {
+      "alias": "cubism.editor-model.drawable-form.draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormOpacity": {
+      "alias": "cubism.editor-model.drawable-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetAlpha": {
+      "alias": "cubism.editor-model.float-color.set-alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetBlue": {
+      "alias": "cubism.editor-model.float-color.set-blue",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetGreen": {
+      "alias": "cubism.editor-model.float-color.set-green",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetRed": {
+      "alias": "cubism.editor-model.float-color.set-red",
+      "kind": "method",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllArtMeshes": {
+      "alias": "cubism.editor-model.model-source.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceParts": {
+      "alias": "cubism.editor-model.model-source.parts",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceAddExtension": {
+      "alias": "cubism.editor-model.parameter-controllable-source.add-extension",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "splineCurvePointSetPoint": {
+      "alias": "cubism.editor-model.spline-curve-point.set-point",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAdd": {
+      "alias": "cubism.editor-model.undo.add",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorCreate": {
+      "alias": "cubism.editor-model.vector.create",
+      "kind": "constructor",
+      "optional": true
+    }
+  }
+}

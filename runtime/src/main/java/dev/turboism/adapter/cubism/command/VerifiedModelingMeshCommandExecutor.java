@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
+import dev.turboism.adapter.cubism.command.modeling.GeneratedModelingScaleCallSites;
+import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
@@ -65,7 +66,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
-    private VerifiedModelingScaleCallSites scaleCallSites;
+    private GeneratedModelingScaleCallSites scaleCallSites;
     private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
             (operation, commandId, action) -> DeferredSemanticLifecycleScope.enterIfPresent(
                     action, result -> result != null && result.executed());
@@ -76,9 +77,9 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         this.modelingCommandResolver = modelingCommandResolver;
     }
 
-    private synchronized VerifiedModelingScaleCallSites scaleCallSites() {
+    private synchronized GeneratedModelingScaleCallSites scaleCallSites() {
         if (scaleCallSites == null) {
-            scaleCallSites = VerifiedModelingScaleCallSites.bind(modelingCommandResolver);
+            scaleCallSites = GeneratedModelingScaleCallSites.bind(modelingCommandResolver);
         }
         return scaleCallSites;
     }
@@ -179,31 +180,31 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 Aliases.MODELING_CONTROLLABLE_KEYFORMS,
                 Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
                 Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT,
-                VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
-                VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
-                VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS,
-                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_CLASS,
-                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
-                VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR,
-                VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
-                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_X,
-                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_Y,
-                VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR,
-                VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
-                VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE,
-                VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
-                VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
-                VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
-                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS,
-                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
-                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                ModelingScaleSelectorContract.MODELING_MODEL_GET_OBJECT,
+                ModelingScaleSelectorContract.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                ModelingScaleSelectorContract.MODELING_WARP_DEFORMER_FORM_CLASS,
+                ModelingScaleSelectorContract.MODELING_DRAWABLE_FORM_CLASS,
+                ModelingScaleSelectorContract.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                ModelingScaleSelectorContract.MODELING_GRECTF_CTOR,
+                ModelingScaleSelectorContract.MODELING_GRECTF_GET_CENTER,
+                ModelingScaleSelectorContract.MODELING_GVECTOR2_GET_X,
+                ModelingScaleSelectorContract.MODELING_GVECTOR2_GET_Y,
+                ModelingScaleSelectorContract.MODELING_CAFFINE_CTOR,
+                ModelingScaleSelectorContract.MODELING_CAFFINE_TRANSLATE,
+                ModelingScaleSelectorContract.MODELING_CAFFINE_SCALE,
+                ModelingScaleSelectorContract.MODELING_AFFINE_TRANSFORM_CTOR,
+                ModelingScaleSelectorContract.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                ModelingScaleSelectorContract.MODELING_COPYABLE_COPY_DEFAULT,
+                ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_CLASS,
+                ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
                 Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
         VerifiedCommandSupport.requireResolvable(
                 modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
 
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
-        final VerifiedModelingScaleCallSites scaleSites = scaleCallSites();
+        final GeneratedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final GeneratedModelingScaleCallSites scaleSites = scaleCallSites();
 
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -333,7 +334,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private void applyAffineFormScale(
-            final VerifiedModelingScaleCallSites scaleSites,
+            final GeneratedModelingScaleCallSites scaleSites,
             final Object form,
             final Object boundsRect,
             final float scaleX,
@@ -489,7 +490,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                                 .invoke(support.appInstance()),
                         "completePack must not be null")
                 : null;
-        final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final GeneratedCommandCallSites sites = support.callSites(modelingCommandResolver);
         final GeneratedCommandDomainCallSites domainSites = support.domainCallSites(modelingCommandResolver);
         for (Object artMesh : artMeshes) {
             registerSimpleUndo(undoLabel, artMesh, groupUndo);

@@ -28,7 +28,7 @@ import java.util.Objects;
 final class EditorModelGeneration implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorCoreCallSites callSites;
+    private final GeneratedEditorCoreCallSites callSites;
     private final boolean ownsCallSites;
     private final String sessionIdentity;
     private final Runnable onRebind;
@@ -70,10 +70,10 @@ final class EditorModelGeneration implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final String sessionIdentity,
             final Runnable onRebind,
-            final EditorCoreCallSites sharedCallSites) {
+            final GeneratedEditorCoreCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorCoreCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorCoreCallSites.bind(this.resolver);
         this.sessionIdentity = Requirements.text(sessionIdentity, "sessionIdentity");
         this.onRebind = onRebind == null ? () -> {} : onRebind;
     }

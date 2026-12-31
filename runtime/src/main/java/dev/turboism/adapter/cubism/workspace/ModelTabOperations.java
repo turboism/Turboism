@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.workspace;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.CubismFacade.ModelTabAction;
@@ -40,14 +39,18 @@ final class ModelTabOperations {
             ModelTabAction action) {
         if (!EventQueue.isDispatchThread() || !SUPPORTED.contains(version) || modelType.isEmpty() || action == null)
             return false;
-        Object controller = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+        Object controller = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                resolver, GeneratedProjectWorkspaceCallSites::instance);
         if (controller == null) return false;
-        Object active = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller);
+        Object active = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller);
         if (active == null || !identities.idFor(active, DOCUMENT).equals(expectedId)) return false;
-        Object project = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_PROJECT, controller);
+        Object project = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::currentProject, controller);
         if (project == null
-                || !(resolver.invoke(ProjectWorkspaceAliases.PROJECT_DOCUMENTS, project) instanceof Iterable<?> docs))
-            return false;
+                || !(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::documents, project)
+                        instanceof Iterable<?> docs)) return false;
         Object target = null;
         for (Object doc : docs) {
             if (doc != null && identities.idFor(doc, DOCUMENT).equals(targetId)) {
@@ -67,25 +70,34 @@ final class ModelTabOperations {
                         SELECT,
                         MethodHandleCache.method(type, CURRENT_VIEW).getReturnType());
                 var front = MethodHandleCache.method(type, FRONT);
-                if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != active)
-                    return false;
+                if (VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller)
+                        != active) return false;
                 HostHandleBinder.invokeMethod(select, controller, view);
-                if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target)
-                    return false;
+                if (VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller)
+                        != target) return false;
                 HostHandleBinder.invokeMethod(front, controller);
-                return resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) == target;
+                return VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller)
+                        == target;
             }
             if (action != ModelTabAction.CLOSE_CLEAN || active != target) return false;
-            Object content = resolver.invoke(ProjectWorkspaceAliases.DOCUMENT_FILE_CONTENT, target);
+            Object content = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::fileContent, target);
             if (content == null
-                    || !(resolver.invoke(ProjectWorkspaceAliases.FILE_CONTENT_FILE, content) instanceof File file)
+                    || !(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                    resolver, GeneratedProjectWorkspaceCallSites::file, content)
+                            instanceof File file)
                     || !file.isFile()
                     || single(content, CONTENT_DOCS) != target) return false;
             var close = MethodHandleCache.method(
                     type,
                     CLOSE,
                     MethodHandleCache.method(view.getClass(), OWNER).getReturnType());
-            if (resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller) != target
+            if (VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                    resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller)
+                            != target
                     || !Boolean.FALSE.equals(read(content, DIRTY))) return false;
             HostHandleBinder.invokeMethod(close, controller, target);
             return true;

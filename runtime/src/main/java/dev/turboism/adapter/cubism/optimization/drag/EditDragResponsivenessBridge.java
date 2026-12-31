@@ -421,7 +421,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                     shouldScheduleCheck = canvasDragging && insideReleaseDepth == 0;
                 }
                 if (shouldScheduleCheck) {
-                    SwingUtilities.invokeLater(this::endDragIfStillIdleAfterRelease);
+                    EdtDispatch.postDeferred("edit-drag-responsiveness-bridge", this::endDragIfStillIdleAfterRelease);
                 }
             }
         } catch (final Throwable failure) {

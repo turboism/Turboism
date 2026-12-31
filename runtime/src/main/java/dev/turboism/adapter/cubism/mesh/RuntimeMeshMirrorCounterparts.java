@@ -12,8 +12,12 @@ import dev.turboism.sdk.cubism.mesh.MeshPointRef;
 import dev.turboism.sdk.cubism.mesh.MeshSnapshot;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Mirror counterpart resolution over the live host edit. */
 public final class RuntimeMeshMirrorCounterparts {
@@ -68,18 +72,19 @@ public final class RuntimeMeshMirrorCounterparts {
             throws ReflectiveOperationException {
         final List<MeshPointRef> points = new ArrayList<>();
         final List<MeshEdgeRef> edges = new ArrayList<>();
-        final List<Object> seenPoints = new ArrayList<>();
+        final Set<Object> seenPoints = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<MeshEdgeRef> seenEdges = new HashSet<>();
         for (Object context : NativeMeshMirrorBridge.contexts(live.pack())) {
             final Object mesh = NativeMeshMirrorBridge.call(context, HOST_RESOLVE_IN_PROCESS_MESH, new Class<?>[0]);
             if (mesh == null) continue;
             final MeshFrameIndex index = new MeshFrameIndex(mesh);
             final List<Object> compatibleSources = new ArrayList<>();
+            final Set<Object> compatibleSourceSet = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Object source : live.sourcePoints()) {
                 final Object compatible = live.pointSourcesById()
                         ? index.pointsById().get(NativeMeshMirrorBridge.pointId(source))
                         : NativeMeshMirrorBridge.compatiblePoint(mesh, source, index);
-                if (compatible != null && !NativeMeshMirrorBridge.containsIdentity(compatibleSources, compatible))
-                    compatibleSources.add(compatible);
+                if (compatible != null && compatibleSourceSet.add(compatible)) compatibleSources.add(compatible);
             }
             final Object scale =
                     NativeMeshMirrorBridge.call(live.pack(), HOST_RESOLVE_IN_PROCESS_SCALE, new Class<?>[0]);
@@ -91,8 +96,8 @@ public final class RuntimeMeshMirrorCounterparts {
                         : NativeMeshMirrorBridge.counterpartPoint(
                                 live.mirror(), compatible, mesh, live.pack(), context, tolerance, index);
                 if (counterpart == null
-                        || NativeMeshMirrorBridge.containsIdentity(compatibleSources, counterpart)
-                        || NativeMeshMirrorBridge.containsIdentity(seenPoints, counterpart)) continue;
+                        || compatibleSourceSet.contains(counterpart)
+                        || seenPoints.contains(counterpart)) continue;
                 final int id = NativeMeshMirrorBridge.pointId(counterpart);
                 final MeshPointRef ref = toRef(counterpart, id);
                 if (ref != null) {
@@ -102,24 +107,23 @@ public final class RuntimeMeshMirrorCounterparts {
                 }
             }
             final List<Object> compatibleEdges = new ArrayList<>();
+            final Set<Object> compatibleEdgeSet = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Object source : live.sourceEdges()) {
                 final Object compatible = live.endpointEdgeSources()
                         ? endpointCompatibleEdge(index, source)
                         : compatibleEdge(index, source);
-                if (compatible != null && !NativeMeshMirrorBridge.containsIdentity(compatibleEdges, compatible))
-                    compatibleEdges.add(compatible);
+                if (compatible != null && compatibleEdgeSet.add(compatible)) compatibleEdges.add(compatible);
             }
             for (Object compatible : compatibleEdges) {
                 final Object counterpart = !toleranceKnown
                         ? null
                         : NativeMeshMirrorBridge.counterpartEdge(
                                 live.mirror(), compatible, mesh, live.pack(), context, tolerance, index);
-                if (counterpart == null || NativeMeshMirrorBridge.containsIdentity(compatibleEdges, counterpart))
-                    continue;
+                if (counterpart == null || compatibleEdgeSet.contains(counterpart)) continue;
                 final MeshEdgeRef ref = toEdgeRef(counterpart);
                 if (ref != null) {
                     NativeMeshMirrorBridge.rememberDefaultCounterpartEdge(counterpart);
-                    if (!edges.contains(ref)) edges.add(ref);
+                    if (seenEdges.add(ref)) edges.add(ref);
                 }
             }
         }
@@ -197,8 +201,14 @@ public final class RuntimeMeshMirrorCounterparts {
 
     private static MeshPointRef toRef(final Object point, final int id) throws ReflectiveOperationException {
         if (id < 0) return null;
-        final Object position = NativeMeshMirrorBridge.call(point, "getPos", new Class<?>[0]);
+        final Object position = NativeMeshMirrorCounterpartOps.pointPos(point);
         if (position == null) return null;
+        if (NativeMeshMirrorReflectionOps.hasVectorCoordinates(position.getClass())) {
+            return new MeshPointRef(
+                    id,
+                    NativeMeshMirrorReflectionOps.vectorX(position),
+                    NativeMeshMirrorReflectionOps.vectorY(position));
+        }
         final Object x = NativeMeshMirrorBridge.call(position, "getX", new Class<?>[0]);
         final Object y = NativeMeshMirrorBridge.call(position, "getY", new Class<?>[0]);
         if (!(x instanceof Number first) || !(y instanceof Number second)) return null;
@@ -206,11 +216,11 @@ public final class RuntimeMeshMirrorCounterparts {
     }
 
     private static MeshEdgeRef toEdgeRef(final Object edge) throws ReflectiveOperationException {
-        final Object first = NativeMeshMirrorBridge.call(edge, "getIndex1", new Class<?>[0]);
-        final Object second = NativeMeshMirrorBridge.call(edge, "getIndex2", new Class<?>[0]);
-        if (!(first instanceof Number start) || !(second instanceof Number end)) return null;
+        final Integer start = NativeMeshMirrorCounterpartOps.edgeIndex1(edge);
+        final Integer end = NativeMeshMirrorCounterpartOps.edgeIndex2(edge);
+        if (start == null || end == null) return null;
         if (start.intValue() == end.intValue()) return null;
-        return new MeshEdgeRef(start.intValue(), end.intValue(), MeshEdgeKind.UNKNOWN);
+        return new MeshEdgeRef(start, end, MeshEdgeKind.UNKNOWN);
     }
 
     private static Object liveEdge(final MeshFrameIndex index, final MeshEdgeRef ref)

@@ -21,7 +21,7 @@ import java.util.Objects;
 final class VerifiedCommandSupport implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
     private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedFadeCommandCallSites>
             fadeCallSitesByResolver = new java.util.IdentityHashMap<>();
@@ -55,7 +55,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
     }
 
     Object appInstance() {
-        return callSites(resolver).appInstance().invokeStatic();
+        return CommandAppInstanceRouting.invokeAppInstance(callSites(resolver), resolver, appInstanceAlias);
     }
 
     Object modelingDocument(final Object viewContext) {
@@ -647,10 +647,9 @@ final class VerifiedCommandSupport implements AutoCloseable {
     record ModelingContext(
             Object viewContext, Object document, Object editMode, Object modelSource, Object canvas, Object model) {}
 
-    synchronized VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
+    synchronized GeneratedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
         return callSitesByResolver.computeIfAbsent(
-                Objects.requireNonNull(targetResolver, "resolver"),
-                r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
+                Objects.requireNonNull(targetResolver, "resolver"), r -> GeneratedCommandCallSites.bind(r));
     }
 
     synchronized GeneratedFadeCommandCallSites fadeCallSites(final VerifiedMemberResolver targetResolver) {
@@ -731,7 +730,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
             }
         }
         keyformCallSitesByResolver.clear();
-        for (final VerifiedCommandCallSites sites : callSitesByResolver.values()) {
+        for (final GeneratedCommandCallSites sites : callSitesByResolver.values()) {
             try {
                 sites.close();
             } catch (RuntimeException failure) {

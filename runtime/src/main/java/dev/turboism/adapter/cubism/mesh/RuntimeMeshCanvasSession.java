@@ -483,7 +483,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
 
     private void schedulePreviewRefresh() {
         if (!operational() || preview == null) return;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("runtime-mesh-canvas-session", () -> {
             if (operational() && preview != null) {
                 refreshOverlayPreview();
             }

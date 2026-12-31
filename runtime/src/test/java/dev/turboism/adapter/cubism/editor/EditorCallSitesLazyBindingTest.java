@@ -6,14 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.object.EditorObjectCallSites;
+import dev.turboism.adapter.cubism.editor.object.GeneratedEditorObjectCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
-import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
-import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
+import dev.turboism.adapter.cubism.editor.parameter.GeneratedEditorParameterCallSites;
+import dev.turboism.adapter.cubism.editor.texture.GeneratedEditorTextureCallSites;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedAccessException;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.List;
@@ -25,62 +24,53 @@ final class EditorCallSitesLazyBindingTest {
     private static final String OWNER = SampleHost.class.getName().replace('.', '/');
 
     @Test
-    void editorCoreCallSitesBindsLazilyCachesAndRejectsAfterClose() {
+    void generatedEditorCoreCallSitesPrebindsCachesAndRejectsAfterClose() {
         final VerifiedMemberResolver resolver = createResolver();
-        final EditorCoreCallSites callSites = EditorCoreCallSites.open(resolver);
-        assertEquals(0, callSites.boundHandleCount());
+        final GeneratedEditorCoreCallSites callSites = GeneratedEditorCoreCallSites.bind(resolver);
         assertFalse(callSites.isClosed());
 
         final SampleHost host = new SampleHost();
         final VerifiedMethodCallSite first = callSites.appControllerInstance();
-        assertEquals(1, callSites.boundHandleCount());
         assertSame(first, callSites.appControllerInstance());
-        assertSame(first, callSites.methodByAlias("cubism.editor-model.app-controller.instance"));
         assertEquals("app", first.invokeStatic());
 
-        final VerifiedFieldHandle staticField = callSites.fieldByAlias("cubism.editor-model.document.static-flag");
-        assertEquals(2, callSites.boundHandleCount());
-        assertEquals("flag-value", staticField.readStatic());
-
         final VerifiedMethodCallSite instanceMethod = callSites.appControllerCurrentDocument();
-        assertEquals(3, callSites.boundHandleCount());
         assertEquals("doc", instanceMethod.invoke(host));
 
         assertThrows(VerifiedAccessException.class, callSites::animationName);
 
         callSites.close();
         assertTrue(callSites.isClosed());
-        assertEquals(0, callSites.boundHandleCount());
-        assertThrows(VerifiedAccessException.class, callSites::appControllerInstance);
-        assertThrows(
-                VerifiedAccessException.class,
-                () -> callSites.fieldByAlias("cubism.editor-model.document.static-flag"));
+        assertThrows(VerifiedAccessException.class, first::invokeStatic);
+        assertThrows(VerifiedAccessException.class, () -> instanceMethod.invoke(host));
     }
 
     @Test
-    void parameterObjectAndTextureCallSitesBindZeroHandlesAtConstruction() {
+    void parameterObjectAndTextureCallSitesBindAndCloseCleanly() {
         final VerifiedMemberResolver resolver = createResolver();
-        try (EditorParameterCallSites parameterCallSites = EditorParameterCallSites.open(resolver);
-                EditorObjectCallSites objectCallSites = EditorObjectCallSites.open(resolver);
-                EditorTextureCallSites textureCallSites = EditorTextureCallSites.open(resolver)) {
-            assertEquals(0, objectCallSites.boundHandleCount());
+        try (GeneratedEditorParameterCallSites parameterCallSites = GeneratedEditorParameterCallSites.bind(resolver);
+                GeneratedEditorObjectCallSites objectCallSites = GeneratedEditorObjectCallSites.bind(resolver);
+                GeneratedEditorTextureCallSites textureCallSites = GeneratedEditorTextureCallSites.bind(resolver)) {
+            assertFalse(parameterCallSites.isClosed());
+            assertFalse(objectCallSites.isClosed());
+            assertFalse(textureCallSites.isClosed());
         }
     }
 
     @Test
     void editorObjectReadAccessReusesSharedCoreAndObjectCallSitesWithoutClosingThem() {
         final VerifiedMemberResolver resolver = createResolver();
-        final EditorCoreCallSites sharedCore = EditorCoreCallSites.open(resolver);
-        final EditorObjectCallSites sharedObject = EditorObjectCallSites.open(resolver);
-        final EditorParameterCallSites parameterCallSites = EditorParameterCallSites.open(resolver);
+        final GeneratedEditorCoreCallSites sharedCore = GeneratedEditorCoreCallSites.bind(resolver);
+        final GeneratedEditorObjectCallSites sharedObject = GeneratedEditorObjectCallSites.bind(resolver);
+        final GeneratedEditorParameterCallSites parameterCallSites = GeneratedEditorParameterCallSites.bind(resolver);
         try {
             final EditorMorphTargetAccess morphTargetAccess =
                     new EditorMorphTargetAccess(resolver, (id, model) -> {}, null, parameterCallSites);
             final EditorObjectReadAccess readAccess = new EditorObjectReadAccess(
                     resolver, (id, model) -> {}, morphTargetAccess, null, null, null, null, sharedObject, sharedCore);
 
-            assertEquals(0, sharedCore.boundHandleCount());
-            assertEquals(0, sharedObject.boundHandleCount());
+            assertFalse(sharedCore.isClosed());
+            assertFalse(sharedObject.isClosed());
             assertSame(sharedCore, readAccess.coreCallSites);
             assertSame(sharedObject, readAccess.objectCallSites);
             assertFalse(readAccess.ownsCoreCallSites);
@@ -89,9 +79,13 @@ final class EditorCallSitesLazyBindingTest {
             readAccess.close();
 
             assertFalse(
-                    sharedCore.isClosed(), "Closing EditorObjectReadAccess must not close shared EditorCoreCallSites");
+                    sharedCore.isClosed(),
+                    "Closing EditorObjectReadAccess must not close shared GeneratedEditorCoreCallSites");
+            assertFalse(
+                    sharedObject.isClosed(),
+                    "Closing EditorObjectReadAccess must not close shared GeneratedEditorObjectCallSites");
             assertEquals("app", sharedCore.appControllerInstance().invokeStatic());
-            assertEquals(0, sharedObject.boundHandleCount());
+            assertEquals("app", sharedObject.appControllerInstanceStatic().invokeStatic());
         } finally {
             parameterCallSites.close();
             sharedObject.close();

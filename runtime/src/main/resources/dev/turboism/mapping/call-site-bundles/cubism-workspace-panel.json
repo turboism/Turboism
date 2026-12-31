@@ -1,0 +1,40 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.workspace",
+  "className": "GeneratedWorkspacePanelCallSites",
+  "description": "Prebound verified UI panel call-site handle table for workspace recent-menu and preview capture operations.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.ui-panel.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "alias": "cubism.ui-panel.app-controller.main-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameWindow": {
+      "alias": "cubism.ui-panel.main-frame.window",
+      "kind": "method",
+      "optional": true
+    },
+    "menuBarMenus": {
+      "alias": "cubism.ui-panel.menu-bar.menus",
+      "kind": "method",
+      "optional": true
+    },
+    "menuSwing": {
+      "alias": "cubism.ui-panel.menu.swing",
+      "kind": "method",
+      "optional": true
+    },
+    "windowMenuBar": {
+      "alias": "cubism.ui-panel.window.menu-bar",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

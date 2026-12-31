@@ -1,5 +1,6 @@
 package dev.turboism.shell.settings;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Color;
 import java.awt.Rectangle;
 import java.util.IdentityHashMap;
@@ -13,7 +14,6 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 
 /**
@@ -113,7 +113,7 @@ public final class SettingsSearchSupport {
             }
         };
         scroll.run();
-        SwingUtilities.invokeLater(scroll);
+        EdtDispatch.postDeferred("settings-search-support", scroll);
     }
 
     private record OriginalStyle(boolean opaque, Color background, Border border, boolean borderPainted) {}

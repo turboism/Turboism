@@ -18,7 +18,7 @@ import javax.swing.SwingUtilities;
 /** Caller validates source/instance/model identity inside the same EDT dispatch as this read. */
 public final class EditorArtMeshEvaluationReadAccess {
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
 
     /**
      * Creates a new editor art mesh evaluation read access instance.
@@ -27,7 +27,7 @@ public final class EditorArtMeshEvaluationReadAccess {
      */
     public EditorArtMeshEvaluationReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
     }
 
     /**
@@ -115,7 +115,7 @@ public final class EditorArtMeshEvaluationReadAccess {
     }
 
     private Object invoke(final String alias, final Object target) {
-        return callSites.methodByAlias(alias).invoke(Objects.requireNonNull(target, alias));
+        return EditorObjectCallSiteRouting.method(callSites, alias).invoke(Objects.requireNonNull(target, alias));
     }
 
     private static String text(final Object value) {

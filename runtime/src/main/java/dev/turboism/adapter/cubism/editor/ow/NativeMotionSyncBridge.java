@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
+import dev.turboism.ui.host.EdtDispatch;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,7 +33,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.SwingUtilities;
 
 /**
  * Reads, replaces, and programmatically bakes Cubism 5.0.00+ MotionSync settings
@@ -311,7 +311,7 @@ public final class NativeMotionSyncBridge {
                         computed.keyframesByParam()));
                 return;
             }
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("native-motion-sync-bridge", () -> {
                 if (resultFuture.isCancelled() || cancelled.get()) {
                     return;
                 }
@@ -605,7 +605,7 @@ public final class NativeMotionSyncBridge {
                         computed.keyframesByParam()));
                 return;
             }
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("native-motion-sync-bridge", () -> {
                 if (resultFuture.isCancelled() || cancelled.get()) {
                     return;
                 }

@@ -28,7 +28,6 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /**
  * Owns the asynchronous delivery lane of one broker session: mailbox admission, drain scheduling,
@@ -69,6 +68,7 @@ final class EventDeliveryPipeline {
     private final EventSubscriptionRegistry registry;
     private final EventDeliveryDiagnostics diagnostics;
     private final PublicEventRouteCatalog publicRoutes;
+    private final RuntimeEventBroker.UiDeferredDispatcher uiDeferredDispatcher;
     private final ConcurrentMap<PluginEventOwnerKey, PermissionChecker> ownerPermissions = new ConcurrentHashMap<>();
 
     EventDeliveryPipeline(
@@ -76,12 +76,47 @@ final class EventDeliveryPipeline {
             final EventOwnerGenerations generations,
             final EventSubscriptionRegistry registry,
             final EventDeliveryDiagnostics diagnostics,
-            final PublicEventRouteCatalog publicRoutes) {
+            final PublicEventRouteCatalog publicRoutes,
+            final RuntimeEventBroker.UiDeferredDispatcher uiDeferredDispatcher) {
         this.scheduler = scheduler;
         this.generations = Objects.requireNonNull(generations, "generations");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.publicRoutes = Objects.requireNonNull(publicRoutes, "publicRoutes");
+        this.uiDeferredDispatcher = uiDeferredDispatcher;
+    }
+
+    void reportAsyncSubscriberFailure(
+            final EventSubscriberFailureRecorder failureRecorder,
+            final String programmaticFailureBoundary,
+            final PluginEventOwnerKey owner,
+            final String eventTypeName,
+            final long routeId,
+            final int callbackId,
+            final String exceptionType,
+            final String message) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        if (generations.find(key) == null) {
+            return;
+        }
+        diagnostics.reportAsyncSubscriberFailed(key, eventTypeName);
+        final EventSubscription<? extends EventBus.TurboismEvent> route =
+                routeId > 0L ? registry.findBySequence(key, routeId) : null;
+        final String operationId;
+        if (route != null && route.operationId() != null && !route.operationId().isBlank()) {
+            operationId = route.operationId();
+        } else if (callbackId >= 0) {
+            operationId = programmaticFailureBoundary + "#cb" + callbackId;
+        } else {
+            operationId = programmaticFailureBoundary;
+        }
+        final String resolvedExceptionType = exceptionType != null && !exceptionType.isBlank()
+                ? exceptionType.trim()
+                : "PythonAsyncCallbackException";
+        failureRecorder.record(key, operationId, eventTypeName, resolvedExceptionType, false, message);
     }
 
     /**
@@ -309,7 +344,11 @@ final class EventDeliveryPipeline {
         final EventOwnerGenerations.PendingEdtDelivery pending =
                 generations.registerEdtDelivery(owner, () -> deliverOnEdt(owner, delivery));
         try {
-            SwingUtilities.invokeLater(pending::runIfUnclaimed);
+            if (uiDeferredDispatcher == null) {
+                throw new IllegalStateException("UI deferred dispatcher is not configured for "
+                        + owner.key().pluginId());
+            }
+            uiDeferredDispatcher.postDeferred("event-delivery:" + owner.key().pluginId(), pending::runIfUnclaimed);
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

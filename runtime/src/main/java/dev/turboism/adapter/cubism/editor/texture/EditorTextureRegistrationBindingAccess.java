@@ -78,7 +78,7 @@ final class EditorTextureRegistrationBindingAccess {
     static final String REGISTER_PLUGIN_ID = "runtime.editor-model";
 
     final VerifiedMemberResolver resolver;
-    final EditorTextureCallSites callSites;
+    final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     final EditorModelGuard modelGuard;
     final EditorAuthoringTransactionCoordinator authoringCoordinator;
@@ -109,10 +109,11 @@ final class EditorTextureRegistrationBindingAccess {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
             final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.bindingSupplier = bindingSupplier;
@@ -1553,9 +1554,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
 
         private String describeInputSummary(final Object input) {
-            if (input == null) {
-                return "none";
-            }
+            if (input == null) return "none";
             if (callSites.textureInputModelImageClass().isInstance(input)) {
                 final Object guid =
                         callSites.textureInputModelImageModelImageGuid().invoke(input);
