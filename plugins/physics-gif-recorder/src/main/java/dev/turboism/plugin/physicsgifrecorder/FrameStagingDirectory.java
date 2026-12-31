@@ -122,10 +122,10 @@ final class FrameStagingDirectory implements AutoCloseable {
             return;
         }
         closed = true;
-        deleteRecursively(directory, logger);
+        cleanupDirectory(directory, logger);
     }
 
-    static void deleteRecursively(final Path root, final PluginLogger logger) {
+    static void cleanupDirectory(final Path root, final PluginLogger logger) {
         if (root == null || !Files.exists(root)) {
             return;
         }

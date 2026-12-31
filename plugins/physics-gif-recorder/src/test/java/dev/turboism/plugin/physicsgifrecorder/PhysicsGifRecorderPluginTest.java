@@ -496,7 +496,7 @@ class PhysicsGifRecorderPluginTest {
                 controller.close();
             }
         } finally {
-            FrameStagingDirectory.deleteRecursively(tempRoot, NoopPluginLogger.INSTANCE);
+            FrameStagingDirectory.cleanupDirectory(tempRoot, NoopPluginLogger.INSTANCE);
         }
     }
 
