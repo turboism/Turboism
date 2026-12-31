@@ -669,7 +669,7 @@ abstract class EditorObjectReadAccessSupport {
         public void setParent(final Part parent, final int index) {
             final ObjectRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            core.requireCurrentPartSource(modelSource, parentSource);
+            core.requireCurrentPartSource(identity, modelSource, model, parentSource);
             requireHierarchyEditAccess();
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,

@@ -86,19 +86,72 @@ final class PsdStableSnapshot {
                 .sha256();
     }
 
+    /**
+     * Metadata-gated single-pass snapshot capture of the live allocation. Compares
+     * {@code (fileKey, size, lastModifiedTime)} against {@code lastVerified} and returns
+     * {@link Optional#empty()} without creating a temporary stage file or opening a data channel
+     * when metadata is unchanged.
+     */
+    static Optional<Snapshot> captureIfMetadataChanged(
+            final PsdTemporaryFile allocation, final FileMetadata lastVerified) throws IOException {
+        return captureIfMetadataChanged(allocation, lastVerified, MAX_BYTES, () -> {});
+    }
+
+    /** Smaller bounds support tests; callers cannot increase the approved workflow limit. */
+    static Optional<Snapshot> captureIfMetadataChanged(
+            final PsdTemporaryFile allocation, final FileMetadata lastVerified, final long limit) throws IOException {
+        return captureIfMetadataChanged(allocation, lastVerified, limit, () -> {});
+    }
+
+    /** Package-private test seam invoked only when metadata changed and staging is about to run. */
+    static Optional<Snapshot> captureIfMetadataChanged(
+            final PsdTemporaryFile allocation, final FileMetadata lastVerified, final Runnable onBeforeRead)
+            throws IOException {
+        return captureIfMetadataChanged(allocation, lastVerified, MAX_BYTES, onBeforeRead);
+    }
+
+    /** Package-private test seam invoked only when metadata changed and staging is about to run. */
+    static Optional<Snapshot> captureIfMetadataChanged(
+            final PsdTemporaryFile allocation,
+            final FileMetadata lastVerified,
+            final long limit,
+            final Runnable onBeforeRead)
+            throws IOException {
+        Objects.requireNonNull(allocation, "allocation");
+        Objects.requireNonNull(onBeforeRead, "onBeforeRead");
+        if (limit <= 0 || limit > MAX_BYTES) throw new IllegalArgumentException("invalid PSD snapshot limit");
+        final Path live = allocation.validatedPath();
+        final BasicFileAttributes before = inspect(live, limit);
+        final FileMetadata beforeMetadata = FileMetadata.from(before);
+        if (beforeMetadata.equals(lastVerified)) {
+            return Optional.empty();
+        }
+        onBeforeRead.run();
+        return Optional.of(captureStaged(allocation, live, before, beforeMetadata, limit));
+    }
+
     /** Smaller bounds support tests; callers cannot increase the approved workflow limit. */
     static Snapshot capture(final PsdTemporaryFile allocation, final long limit) throws IOException {
         Objects.requireNonNull(allocation, "allocation");
         if (limit <= 0 || limit > MAX_BYTES) throw new IllegalArgumentException("invalid PSD snapshot limit");
         final Path live = allocation.validatedPath();
         final BasicFileAttributes before = inspect(live, limit);
+        return captureStaged(allocation, live, before, FileMetadata.from(before), limit);
+    }
+
+    private static Snapshot captureStaged(
+            final PsdTemporaryFile allocation,
+            final Path live,
+            final BasicFileAttributes before,
+            final FileMetadata beforeMetadata,
+            final long limit)
+            throws IOException {
         final Path stage = TempFiles.createPathIn(live.getParent(), "revision-", ".psd");
         // Revalidate the allocation after stage allocation, before opening either data stream.
         allocation.validatedPath();
         final Digest copied;
         try (FileChannel output = FileChannel.open(stage, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
             copied = read(live, output, limit);
-            output.force(true);
         }
         final BasicFileAttributes after = inspect(allocation.validatedPath(), limit);
         requireSame(before, after);
@@ -109,7 +162,7 @@ final class PsdStableSnapshot {
         if (staged.size() != copied.size() || !stage.toRealPath().equals(stage)) {
             throw new IOException("PSD stage identity or size changed");
         }
-        return new Snapshot(stage, copied.sha256(), copied.size(), FileMetadata.from(before));
+        return new Snapshot(stage, copied.sha256(), copied.size(), beforeMetadata);
     }
 
     private static Digest read(final Path path, final FileChannel output, final long limit) throws IOException {

@@ -20,11 +20,6 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
                 Set<String> requiredAliases,
                 NativeHistoryDecoder handler,
                 WriterFootprint writerFootprint);
-
-        default void register(
-                final String classAlias, final Set<String> requiredAliases, final NativeHistoryDecoder handler) {
-            register(classAlias, requiredAliases, handler, WriterFootprint.unknown());
-        }
     }
 
     record ExactRoute(
@@ -326,7 +321,9 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
             /** {@code CDeformerOriginalShapeExtension.originalShape} state on a deformer source. */
             ORIGINAL_SHAPE(false),
             /** Auto-face deformer slider controller state. */
-            AUTO_FACE_SLIDER(false);
+            AUTO_FACE_SLIDER(false),
+            /** Texture atlas collection state on a {@code CModelSource} texture manager. */
+            TEXTURE_ATLAS(false);
 
             private final boolean conflictsWithDefaultScope;
 
@@ -382,7 +379,6 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
         private static final WriterFootprint GROUP = new WriterFootprint(Kind.GROUP, null);
         private static final WriterFootprint KNOWN_LEAF = new WriterFootprint(Kind.KNOWN_LEAF, null);
-        private static final WriterFootprint UNKNOWN = new WriterFootprint(Kind.UNKNOWN, null);
 
         private final Kind kind;
         private final TargetExtractor extractor;
@@ -402,10 +398,6 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
 
         static WriterFootprint knownLeaf() {
             return KNOWN_LEAF;
-        }
-
-        static WriterFootprint unknown() {
-            return UNKNOWN;
         }
 
         Kind kind() {
