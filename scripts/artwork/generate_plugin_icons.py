@@ -20,6 +20,7 @@ ASSETS = {
 
 
 def main():
+    """Regenerate standalone badge assets and badged first-party plugin icons."""
     export_badge_assets()
     runpy.run_path(
         str(ROOT / "plugins/selection-brush/artwork/generate_icons.py"), run_name="__main__"

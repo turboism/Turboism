@@ -13,6 +13,7 @@ from .render_markdown import render_capabilities_doc, render_plugins_doc
 
 
 def render_all(root: Path) -> dict[str, str]:
+    """Generate all compatibility matrix JSON, localized docs, README blocks, and manifests."""
     matrix = build_matrix(root)
     outputs: dict[str, str] = {
         MATRIX_JSON.as_posix(): json.dumps(matrix, ensure_ascii=False, indent=1) + "\n"

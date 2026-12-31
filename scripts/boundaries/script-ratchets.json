@@ -5,46 +5,12 @@
   "managedRoots": [ "scripts/", "packaging/" ],
   "includedExtensions": [ ".py", ".sh" ],
   "excludedPathPrefixes": [ "scripts/test/" ],
-  "legacyFileLimits": {
-    "scripts/check_cubism_version_coverage.py": 1022,
-    "scripts/check_remote_hygiene.py": 1256,
-    "scripts/dev/cubism_symbol_map.py": 1040,
-    "scripts/preview/host_validation_containment.py": 1392,
-    "scripts/preview/host_validation_retention.py": 1198,
-    "scripts/preview/hvq/snapshot.py": 1259,
-    "scripts/preview/run-atlas-image-shadow-host-validation.sh": 1196
-  },
-  "legacyFunctionLimits": {
-    "scripts/check_cubism_version_coverage.py::check_cubism_version_coverage": 259,
-    "scripts/compat_matrix/model.py::build_matrix": 398,
-    "scripts/dev/axiomatic_design_matrix.py::validate_repository_matrix": 323,
-    "scripts/preview/host_validation.py::main": 344,
-    "scripts/preview/host_validation_dispatch.py::resolve_dispatch_argv": 346,
-    "scripts/preview/host_validation_official_core.py::finalize": 267,
-    "scripts/preview/hvq/snapshot.py::PreparedStore._capture": 382,
-    "scripts/preview/verify-cubism-performance-probe.py::self_test": 302
-  },
+  "legacyFileLimits": { },
+  "legacyFunctionLimits": { },
   "testFileRatchet": {
     "defaultMaxFileLines": 1000,
     "managedRoots": [ "scripts/test/" ],
     "includedExtensions": [ ".py" ],
-    "legacyFileLimits": {
-      "scripts/test/test_bootstrap_receipt.py": 1215,
-      "scripts/test/test_check_cubism_version_coverage.py": 2328,
-      "scripts/test/test_check_remote_hygiene.py": 1431,
-      "scripts/test/test_framework_release.py": 1237,
-      "scripts/test/test_generate_compatibility_matrix.py": 1038,
-      "scripts/test/test_host_validation_scheduler.py": 1213,
-      "scripts/test/test_mcp_host_validation_client.py": 2816,
-      "scripts/test/test_model_import_3d_host_validation.py": 1486,
-      "scripts/test/test_model_import_3d_morph_order.py": 1385,
-      "scripts/test/test_model_import_3d_persistence.py": 1017,
-      "scripts/test/test_module_boundaries.py": 1120,
-      "scripts/test/test_prepare_market_release.py": 2461,
-      "scripts/test/test_python_event_subscription.py": 2026,
-      "scripts/test/test_python_worker_sandbox.py": 1281,
-      "scripts/test/test_release_promotion.py": 1010,
-      "scripts/test/test_release_tooling.py": 1505
-    }
+    "legacyFileLimits": { }
   }
 }
