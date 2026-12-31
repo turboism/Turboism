@@ -675,4 +675,79 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             }
         };
     }
+
+    dev.turboism.sdk.cubism.model.RotationChainPoseService rotationChainPose() {
+        facade.requireActiveScope();
+        final dev.turboism.sdk.cubism.model.RotationChainPoseService unavailable =
+                dev.turboism.sdk.cubism.model.RotationChainPoseService.unavailable();
+        return new dev.turboism.sdk.cubism.model.RotationChainPoseService() {
+            @Override
+            public ChainValidationResult validateChain(
+                    final List<dev.turboism.sdk.cubism.id.DeformerId> chainDeformerIds) {
+                facade.requireModelRead("cubism.rotationChainPose.validateChain");
+                if (!facade.source.isHostPresent() || !facade.hasActiveModel()) {
+                    return unavailable.validateChain(chainDeformerIds);
+                }
+                return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
+                                facade.model().active(), facade.authoringTransactions())
+                        .validateChain(chainDeformerIds);
+            }
+
+            @Override
+            public PoseSolveResult solveFk(final FkPoseRequest request) {
+                Objects.requireNonNull(request, "request");
+                if (request.executionMode() == ExecutionMode.DRY_RUN) {
+                    facade.requireModelRead("cubism.rotationChainPose.solveFk.dryRun");
+                    if (!facade.source.isHostPresent() || !facade.hasActiveModel()) return unavailable.solveFk(request);
+                    return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
+                                    facade.model().active(), facade.authoringTransactions())
+                            .solveFk(request);
+                }
+                facade.requireModelWrite("cubism.rotationChainPose.solveFk.commit");
+                if (!facade.source.isHostPresent() || !facade.hasActiveModel()) return unavailable.solveFk(request);
+                final CubismOperation operation = request.writeTargetKind() == WriteTargetKind.ORDINARY_KEYFORM
+                        ? CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH
+                        : CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
+                final String subject = request.chainDeformerIds().isEmpty()
+                        ? "cubism.rotationChainPose.solveFk.commit"
+                        : request.chainDeformerIds().get(0).value();
+                return CubismFacadeAdapters.runSemanticWithOutcome(
+                        facade,
+                        operation,
+                        subject,
+                        () -> dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
+                                        facade.model().active(), facade.authoringTransactions())
+                                .solveFk(request),
+                        result -> result != null && result.status() == Status.APPLIED);
+            }
+
+            @Override
+            public PoseSolveResult solveIk(final IkPoseRequest request) {
+                Objects.requireNonNull(request, "request");
+                if (request.executionMode() == ExecutionMode.DRY_RUN) {
+                    facade.requireModelRead("cubism.rotationChainPose.solveIk.dryRun");
+                    if (!facade.source.isHostPresent() || !facade.hasActiveModel()) return unavailable.solveIk(request);
+                    return dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
+                                    facade.model().active(), facade.authoringTransactions())
+                            .solveIk(request);
+                }
+                facade.requireModelWrite("cubism.rotationChainPose.solveIk.commit");
+                if (!facade.source.isHostPresent() || !facade.hasActiveModel()) return unavailable.solveIk(request);
+                final CubismOperation operation = request.writeTargetKind() == WriteTargetKind.ORDINARY_KEYFORM
+                        ? CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH
+                        : CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
+                final String subject = request.chainDeformerIds().isEmpty()
+                        ? "cubism.rotationChainPose.solveIk.commit"
+                        : request.chainDeformerIds().get(0).value();
+                return CubismFacadeAdapters.runSemanticWithOutcome(
+                        facade,
+                        operation,
+                        subject,
+                        () -> dev.turboism.sdk.cubism.model.RotationChainPoseService.forModel(
+                                        facade.model().active(), facade.authoringTransactions())
+                                .solveIk(request),
+                        result -> result != null && result.status() == Status.APPLIED);
+            }
+        };
+    }
 }

@@ -1392,6 +1392,122 @@ class PermissionCheckedSemanticCoverageTest {
         }
     }
 
+    @Test
+    void rotationChainPoseCommitDispatchesSemanticLifecycleAndDryRunStaysReadOnly() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final FixtureGraph graph = new FixtureGraph(new AtomicBoolean(true), new AtomicInteger(1));
+            final boolean[] read = {true};
+            final boolean[] write = {false};
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                            CubismFacadeTestFixtures.sampleSource(),
+                            new CubismPermissionGate(
+                                    "plugin.semantic",
+                                    List.of(readPermission(read), writePermission(write)),
+                                    ignored -> {},
+                                    FIXED_CLOCK))
+                    .modelAccess(new CubismModelAccess() {
+                        @Override
+                        public boolean isAvailable() {
+                            return true;
+                        }
+
+                        @Override
+                        public CubismModel active() {
+                            return graph.model;
+                        }
+                    })
+                    .editorObjectLifecycle(lifecycle)
+                    .activeScope(() -> true)
+                    .build();
+            final var poseService = facade.rotationChainPose();
+            final DeformerId rootId = new DeformerId("RotRoot");
+
+            final var fkDryRun = new dev.turboism.sdk.cubism.model.RotationChainPoseService.FkPoseRequest(
+                    List.of(rootId),
+                    List.of(),
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.ExecutionMode.DRY_RUN,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.WriteTargetKind.CURRENT_POSE,
+                    List.of(),
+                    "fk-dry-run");
+            final var fkCommit = new dev.turboism.sdk.cubism.model.RotationChainPoseService.FkPoseRequest(
+                    List.of(rootId),
+                    List.of(),
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.ExecutionMode.COMMIT,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.WriteTargetKind.CURRENT_POSE,
+                    List.of(),
+                    "fk-commit");
+            final var ikDryRun = new dev.turboism.sdk.cubism.model.RotationChainPoseService.IkPoseRequest(
+                    List.of(rootId),
+                    new dev.turboism.sdk.cubism.model.Point2(10f, 0f),
+                    Optional.empty(),
+                    Optional.of(new dev.turboism.sdk.cubism.model.Point2(10f, 0f)),
+                    Optional.empty(),
+                    0f,
+                    false,
+                    false,
+                    1f,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.ExecutionMode.DRY_RUN,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.WriteTargetKind.ORDINARY_KEYFORM,
+                    List.of(),
+                    "ik-dry-run");
+            final var ikCommit = new dev.turboism.sdk.cubism.model.RotationChainPoseService.IkPoseRequest(
+                    List.of(rootId),
+                    new dev.turboism.sdk.cubism.model.Point2(10f, 0f),
+                    Optional.empty(),
+                    Optional.of(new dev.turboism.sdk.cubism.model.Point2(10f, 0f)),
+                    Optional.empty(),
+                    0f,
+                    false,
+                    false,
+                    1f,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.ExecutionMode.COMMIT,
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.WriteTargetKind.ORDINARY_KEYFORM,
+                    List.of(),
+                    "ik-commit");
+
+            // DRY_RUN works with read-only grant and emits no semantic write events.
+            assertEquals(
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.Status.VALIDATION_FAILED,
+                    poseService.solveFk(fkDryRun).status());
+            assertEquals(
+                    dev.turboism.sdk.cubism.model.RotationChainPoseService.Status.VALIDATION_FAILED,
+                    poseService.solveIk(ikDryRun).status());
+            assertThrows(CubismPermissionException.class, () -> poseService.solveFk(fkCommit));
+            assertThrows(CubismPermissionException.class, () -> poseService.solveIk(ikCommit));
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // COMMIT dispatches through semantic lifecycle; unconfirmed validation failure emits before/after only.
+            write[0] = true;
+            runAndAwait(
+                    lifecycle,
+                    () -> assertEquals(
+                            dev.turboism.sdk.cubism.model.RotationChainPoseService.Status.VALIDATION_FAILED,
+                            poseService.solveFk(fkCommit).status()));
+            runAndAwait(
+                    lifecycle,
+                    () -> assertEquals(
+                            dev.turboism.sdk.cubism.model.RotationChainPoseService.Status.VALIDATION_FAILED,
+                            poseService.solveIk(ikCommit).status()));
+            assertEquals(
+                    List.of(
+                            "before:REPLACE_ROTATION_DEFORMER_FORM:RotRoot",
+                            "after:REPLACE_ROTATION_DEFORMER_FORM:RotRoot",
+                            "before:SET_ROTATION_KEYFORM_FORMS_BATCH:RotRoot",
+                            "after:SET_ROTATION_KEYFORM_FORMS_BATCH:RotRoot"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
     private static List<String> findUninstrumentedDelegateWriteMethods(
             final String fileClassName, final String source) {
         final String stripped = stripCommentsAndStrings(source);
