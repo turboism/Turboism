@@ -140,6 +140,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "frame-animation-import",
             "geometric-mesh-layout",
             "main-view-ime-lock",
+            "skinning-weight-tools",
             "virtual-bone-deformer",
         }
         self.assertEqual(expected, set(self.manifest.tasks))
