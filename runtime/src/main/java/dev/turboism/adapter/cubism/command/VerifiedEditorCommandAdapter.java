@@ -16,6 +16,8 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
@@ -734,6 +736,33 @@ public final class VerifiedEditorCommandAdapter
      */
     public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
+    }
+
+    /**
+     * Delegate for starting the external-application WebSocket server from parameterized commands,
+     * decoupling {@code adapter.cubism.command} from {@code adapter.cubism.externalapp}.
+     */
+    @FunctionalInterface
+    public interface ExternalAppStartDelegate {
+
+        /**
+         * Starts the external-application WebSocket server with {@code config} through the
+         * session's unified external-app link lifecycle and synchronization path.
+         *
+         * @param config the requested external-application WebSocket server configuration
+         * @return the external-application operation result
+         */
+        ExternalAppOperationResult start(ExternalAppLinkConfig config);
+    }
+
+    /**
+     * Binds the session-owned {@link ExternalAppStartDelegate} for parameterized external-application
+     * settings commands.
+     *
+     * @param delegate the session external-app start delegate
+     */
+    public void bindExternalAppStartDelegate(final ExternalAppStartDelegate delegate) {
+        state.bindExternalAppStartDelegate(delegate);
     }
 
     /**

@@ -73,10 +73,12 @@ interface VerifiedParameterizedCommandExecutor {
         private final Object initLock = new Object();
         private volatile boolean closed;
         private volatile VerifiedCommandSupport support;
+        private volatile VerifiedExternalAppCommandExecutor externalAppExecutor;
         private volatile VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
         private volatile VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
         private volatile VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor;
         private volatile Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
+        private volatile VerifiedEditorCommandAdapter.ExternalAppStartDelegate boundExternalAppStartDelegate;
         private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
@@ -168,10 +170,17 @@ interface VerifiedParameterizedCommandExecutor {
                     settingsExecutor.bindParameterStructureLifecycleEvents(
                             paramStructureEvents, boundParameterStructureModelIdentitySupplier);
                 }
+                final VerifiedExternalAppCommandExecutor externalExecutor =
+                        new VerifiedExternalAppCommandExecutor(currentSupport, externalAppResolver);
+                final VerifiedEditorCommandAdapter.ExternalAppStartDelegate externalStartDelegate =
+                        boundExternalAppStartDelegate;
+                if (externalStartDelegate != null) {
+                    externalExecutor.bindExternalAppStartDelegate(externalStartDelegate);
+                }
                 final EnumMap<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> map =
                         new EnumMap<>(EditorParameterizedCommand.class);
                 for (VerifiedParameterizedCommandExecutor executor : List.of(
-                        new VerifiedExternalAppCommandExecutor(currentSupport, externalAppResolver),
+                        externalExecutor,
                         new VerifiedGridSettingsCommandExecutor(currentSupport),
                         new VerifiedParamControllerDisplaySettingsCommandExecutor(currentSupport),
                         new VerifiedModelingCommandExecutor(
@@ -193,10 +202,20 @@ interface VerifiedParameterizedCommandExecutor {
                         }
                     }
                 }
+                externalAppExecutor = externalExecutor;
                 validationAndToolsExecutor = validationExecutor;
                 modelingMeshExecutor = meshExecutor;
                 parameterSettingsExecutor = settingsExecutor;
                 parameterizedExecutors = Map.copyOf(map);
+            }
+        }
+
+        void bindExternalAppStartDelegate(final VerifiedEditorCommandAdapter.ExternalAppStartDelegate delegate) {
+            final VerifiedEditorCommandAdapter.ExternalAppStartDelegate checked =
+                    Objects.requireNonNull(delegate, "delegate");
+            synchronized (initLock) {
+                boundExternalAppStartDelegate = checked;
+                if (externalAppExecutor != null) externalAppExecutor.bindExternalAppStartDelegate(checked);
             }
         }
 
@@ -228,10 +247,12 @@ interface VerifiedParameterizedCommandExecutor {
                 closed = true;
                 currentSupport = support;
                 support = null;
+                externalAppExecutor = null;
                 validationAndToolsExecutor = null;
                 modelingMeshExecutor = null;
                 parameterSettingsExecutor = null;
                 parameterizedExecutors = null;
+                boundExternalAppStartDelegate = null;
                 boundMeshEditLifecycle = null;
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
@@ -269,6 +290,7 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile VerifiedTypedEditorCommandOperations typedFileCommands;
         private volatile PsdTextureReplaceLifecycleEvents boundPsdLifecycleEvents;
         private volatile Supplier<String> boundPsdModelIdentitySupplier;
+        private volatile VerifiedEditorCommandAdapter.ExternalAppStartDelegate boundExternalAppStartDelegate;
         private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle boundMeshEditLifecycle;
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
@@ -426,6 +448,11 @@ interface VerifiedParameterizedCommandExecutor {
             if (psdEvents != null) {
                 operations.bindPsdTextureReplaceLifecycleEvents(psdEvents, boundPsdModelIdentitySupplier);
             }
+            final VerifiedEditorCommandAdapter.ExternalAppStartDelegate externalStartDelegate =
+                    boundExternalAppStartDelegate;
+            if (externalStartDelegate != null) {
+                operations.bindExternalAppStartDelegate(externalStartDelegate);
+            }
             final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshLifecycle = boundMeshEditLifecycle;
             if (meshLifecycle != null) {
                 operations.bindMeshEditCommandLifecycle(meshLifecycle);
@@ -447,6 +474,15 @@ interface VerifiedParameterizedCommandExecutor {
                 if (typedFileCommands != null) {
                     typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
                 }
+            }
+        }
+
+        void bindExternalAppStartDelegate(final VerifiedEditorCommandAdapter.ExternalAppStartDelegate delegate) {
+            Objects.requireNonNull(delegate, "delegate");
+            synchronized (initLock) {
+                boundExternalAppStartDelegate = delegate;
+                if (typed != null) typed.bindExternalAppStartDelegate(delegate);
+                if (typedFileCommands != null) typedFileCommands.bindExternalAppStartDelegate(delegate);
             }
         }
 
@@ -487,6 +523,7 @@ interface VerifiedParameterizedCommandExecutor {
                 typedFileCommands = null;
                 boundPsdLifecycleEvents = null;
                 boundPsdModelIdentitySupplier = null;
+                boundExternalAppStartDelegate = null;
                 boundMeshEditLifecycle = null;
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;

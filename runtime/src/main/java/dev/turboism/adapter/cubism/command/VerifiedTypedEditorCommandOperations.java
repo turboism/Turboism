@@ -1081,6 +1081,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
+    void bindExternalAppStartDelegate(final VerifiedEditorCommandAdapter.ExternalAppStartDelegate delegate) {
+        state.bindExternalAppStartDelegate(delegate);
+    }
+
     void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         bindParameterStructureLifecycleEvents(events, null);
     }
