@@ -246,19 +246,27 @@ final class HookInstallPipeline {
                     || ordered.isEmpty()) {
                 return;
             }
-            final List<HookContributor> precaptureContributors = new ArrayList<>(ordered.size());
-            for (final HookContributor contributor : ordered) {
-                if (contributor.hasPrecaptureTargets()) {
-                    precaptureContributors.add(contributor);
-                }
-            }
+            final List<HookContributor> precaptureContributors = ordered.stream()
+                    .filter(HookContributor::hasPrecaptureTargets)
+                    .toList();
             if (precaptureContributors.isEmpty()) {
                 return;
             }
             final Set<Class<?>> unionTargets = new LinkedHashSet<>();
             if (precaptureContributors.size() == 1) {
-                collectContributorPrecaptureTargets(
-                        precaptureContributors.get(0), environment, rawInstrumentation, unionTargets, phaseCost);
+                final HookContributor single = precaptureContributors.get(0);
+                HookInstallCostProbe.begin();
+                try {
+                    addModifiableTargets(rawInstrumentation, readPrecaptureTargets(single, environment), unionTargets);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    RuntimeDiagnostics.debug(
+                            "bootstrap",
+                            "Turboism phase pre-capture skipped contributor " + single.id() + ": "
+                                    + failure.getClass().getSimpleName());
+                } finally {
+                    phaseCost.recordProbeTotals();
+                }
             } else {
                 final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
                 final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
@@ -271,12 +279,7 @@ final class HookInstallPipeline {
                     futures.add(pool.submit(() -> {
                         HookInstallCostProbe.begin();
                         try (ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
-                            if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
-                                    || !contributor.admitted(environment)) {
-                                return List.of();
-                            }
-                            final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
-                            return declared == null || declared.isEmpty() ? List.of() : List.copyOf(declared);
+                            return readPrecaptureTargets(contributor, environment);
                         } catch (Throwable failure) {
                             // @containment-exempt: records first fatal failure and cancels siblings before rethrowing
                             // via FatalErrors.rethrowIfFatal
@@ -315,14 +318,7 @@ final class HookInstallPipeline {
                 }
                 // Merge in manifest declaration order so unionTargets is deterministic.
                 for (final Collection<Class<?>> declared : collected) {
-                    if (declared == null || declared.isEmpty()) {
-                        continue;
-                    }
-                    for (final Class<?> type : declared) {
-                        if (type != null && rawInstrumentation.isModifiableClass(type)) {
-                            unionTargets.add(type);
-                        }
-                    }
+                    addModifiableTargets(rawInstrumentation, declared, unionTargets);
                 }
             }
             if (unionTargets.isEmpty()) {
@@ -351,35 +347,27 @@ final class HookInstallPipeline {
         }
     }
 
-    private static void collectContributorPrecaptureTargets(
-            final HookContributor contributor,
-            final HookEnvironment environment,
+    private static Collection<Class<?>> readPrecaptureTargets(
+            final HookContributor contributor, final HookEnvironment environment) {
+        if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
+                || !contributor.admitted(environment)) {
+            return List.of();
+        }
+        final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
+        return declared == null || declared.isEmpty() ? List.of() : List.copyOf(declared);
+    }
+
+    private static void addModifiableTargets(
             final java.lang.instrument.Instrumentation rawInstrumentation,
-            final Set<Class<?>> unionTargets,
-            final PhaseTotals phaseCost) {
-        HookInstallCostProbe.begin();
-        try {
-            if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
-                    || !contributor.admitted(environment)) {
-                return;
+            final Collection<Class<?>> declared,
+            final Set<Class<?>> unionTargets) {
+        if (declared == null || declared.isEmpty()) {
+            return;
+        }
+        for (final Class<?> type : declared) {
+            if (type != null && rawInstrumentation.isModifiableClass(type)) {
+                unionTargets.add(type);
             }
-            final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
-            if (declared == null || declared.isEmpty()) {
-                return;
-            }
-            for (final Class<?> type : declared) {
-                if (type != null && rawInstrumentation.isModifiableClass(type)) {
-                    unionTargets.add(type);
-                }
-            }
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            RuntimeDiagnostics.debug(
-                    "bootstrap",
-                    "Turboism phase pre-capture skipped contributor " + contributor.id() + ": "
-                            + failure.getClass().getSimpleName());
-        } finally {
-            phaseCost.recordProbeTotals();
         }
     }
 
