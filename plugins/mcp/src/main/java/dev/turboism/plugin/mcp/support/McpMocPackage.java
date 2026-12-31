@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.plugin.mcp.support.moc.McpMocBoundedBuffer;
 import dev.turboism.plugin.mcp.support.moc.McpMocNizimaPackage;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.export.RuntimeExportFidelityLoss;
@@ -10,7 +10,6 @@ import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -423,7 +422,7 @@ public final class McpMocPackage {
         long pixels = 0;
         for (var texture : export.textures()) pixels += (long) texture.width() * texture.height();
         if (pixels > budgets.pixels() || pixels > MAX_PIXELS) throw new Budget();
-        var out = new Bounded(budgets.archiveBytes());
+        var out = new McpMocBoundedBuffer(budgets.archiveBytes(), MAX_ARCHIVE, Budget::new);
         var entries = new ArrayList<Map<String, Object>>();
         var references = new ArrayList<String>();
         var fileRefs = new LinkedHashMap<String, Object>();
@@ -791,7 +790,7 @@ public final class McpMocPackage {
     }
 
     private static byte[] png(CubismExportTexture texture, int limit, boolean allowParallelStrips) throws IOException {
-        var out = new Bounded(limit, false);
+        var out = new McpMocBoundedBuffer(limit, MAX_ARCHIVE, false, Budget::new);
         texture.writePng(out, allowParallelStrips);
         return out.toByteArray();
     }
@@ -839,7 +838,6 @@ public final class McpMocPackage {
         return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
     }
 
-    @SuppressWarnings("ReferenceEquality")
     private static boolean sameTextureList(List<CubismExportTexture> left, List<CubismExportTexture> right) {
         if (left == right) {
             return true;
@@ -848,7 +846,9 @@ public final class McpMocPackage {
             return false;
         }
         for (int i = 0; i < left.size(); i++) {
-            if (left.get(i) != right.get(i)) {
+            Object leftTexture = left.get(i);
+            Object rightTexture = right.get(i);
+            if (leftTexture != rightTexture) {
                 return false;
             }
         }
@@ -939,69 +939,6 @@ public final class McpMocPackage {
     private static boolean bool(Object value) {
         if (!(value instanceof Boolean b)) throw new IllegalArgumentException();
         return b;
-    }
-
-    private static final class DirectByteArrayOutputStream extends ByteArrayOutputStream {
-        int rawCount() {
-            return count;
-        }
-
-        byte[] toOwnedByteArray() {
-            return buf.length == count ? buf : Arrays.copyOf(buf, count);
-        }
-    }
-
-    private static final class Bounded extends OutputStream {
-        private final DirectByteArrayOutputStream bytes = new DirectByteArrayOutputStream();
-        private final int limit;
-        private final MessageDigest sha256;
-        private String cachedSha256Hex;
-
-        Bounded(int limit) {
-            this(limit, true);
-        }
-
-        Bounded(int limit, boolean trackSha256) {
-            if (limit < 1 || limit > MAX_ARCHIVE) throw new IllegalArgumentException();
-            this.limit = limit;
-            this.sha256 = trackSha256 ? PluginSha256.digest() : null;
-        }
-
-        @Override
-        public void write(int value) throws IOException {
-            if (bytes.rawCount() >= limit) throw new Budget();
-            bytes.write(value);
-            if (sha256 != null) {
-                sha256.update((byte) value);
-            }
-        }
-
-        @Override
-        public void write(byte[] value, int off, int length) throws IOException {
-            Objects.checkFromIndexSize(off, length, value.length);
-            if ((long) bytes.rawCount() + length > limit) throw new Budget();
-            if (length == 0) {
-                return;
-            }
-            bytes.write(value, off, length);
-            if (sha256 != null) {
-                sha256.update(value, off, length);
-            }
-        }
-
-        String sha256Hex() {
-            if (sha256 == null) {
-                throw new IllegalStateException("SHA-256 tracking was not enabled for this buffer.");
-            }
-            if (cachedSha256Hex == null) {
-                cachedSha256Hex = PluginSha256.hex(sha256);
-            }
-            return cachedSha256Hex;
-        }
-
-        byte[] toByteArray() {
-            return bytes.toOwnedByteArray();
-        }
     }
 
     /** Cross-package type {@code Budget}. */
