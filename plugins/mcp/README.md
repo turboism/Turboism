@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.56
+version: 0.68.57
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.56` |
+| Version | `0.68.57` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -714,6 +714,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.57
+
+- Add `extend_texture_edge_color` action to `turboism.ow.model_settings` (Cubism 5.0.03–5.3.05, default 8 px) with atomic PNG write-back and synchronous GPU texture reload, and fix relative texture path storage plus GPU texture reload on `update_texture_settings`.
+
 ### 0.68.56
 
 - Extend `generate_mesh_in_modeling_mode` and `generate_mesh_in_mesh_editor_mode` parameterized editor commands with optional `preset` (`light`, `standard`, `heavy`, `deformation`) and all five remaining native `MeshGenerateSetting` fields (`innerMargin`, `minMargin`, `densityScale`, `minBoundsPt`, `thresholdAlpha`), relaxing `innerDensity` minimum to `0`.
@@ -721,7 +725,6 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.55
 
 - Complete native `NIZIMA` dual-resolution three-bundle MOC export (`export.zip`, `preview.zip`, `original.zip`) in `turboism.export.moc.plan` / `execute` with `settings.nizimaModelName` and `settings.nizimaPreviewTextureScale`, saved `.cmo3` availability checks, unified dual-resolution pixel budgets, and `MOC_NIZIMA_PACKAGE` manifest output while preserving `SDK` mode unchanged.
-- Add `extend_texture_edge_color` action to `turboism.ow.model_settings` (Cubism 5.0.03–5.3.05, default 8 px) with atomic PNG write-back and synchronous GPU texture reload, and fix relative texture path storage plus GPU texture reload on `update_texture_settings`.
 
 ### 0.68.54
 
