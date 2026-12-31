@@ -81,6 +81,21 @@
   }, {
     "targetType": "ART_MESH",
     "changeOperation": "SET",
+    "property": "uvs",
+    "operation": "REPLACE_DRAWABLE_GEOMETRY"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "selection",
+    "operation": "CHANGE_SELECTION"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "vertexSelection",
+    "operation": "CHANGE_SELECTION"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
     "property": "keyforms",
     "operation": "BIND_PARAMETER"
   }, {
@@ -417,6 +432,11 @@
     "targetType": "TRACK",
     "changeOperation": "SET",
     "property": "formAnimation",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "formEditEffect",
     "operation": "UPDATE_ANIMATION_ATTRIBUTE"
   }, {
     "targetType": "PARAMETER",
@@ -782,6 +802,11 @@
     "targetType": "PARAMETER",
     "changeOperation": "SET",
     "property": "snapEpsilon",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "paramType",
     "operation": "UPDATE_PARAMETER_DEFINITION"
   }, {
     "targetType": "PARAMETER_GROUP",
