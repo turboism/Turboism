@@ -520,7 +520,8 @@ class BasicDataUndoDecoderTest {
                 "Edit Mesh Topology UVs and Culling",
                 false);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCompound.outcome());
-        final var compoundProps = changesByProperty(rCompound.detail().orElseThrow().changes());
+        final var compoundProps =
+                changesByProperty(rCompound.detail().orElseThrow().changes());
         assertEquals(Set.of("meshTopology", "uvs", "culling"), compoundProps.keySet());
         assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("Mesh1")),
@@ -578,8 +579,8 @@ class BasicDataUndoDecoderTest {
                 NativeHistoryOperations.resolve(rEffect.detail().orElseThrow()));
 
         // Same-leaf compound mutation: formAnimation + formEditEffect -> UPDATE_ANIMATION_ATTRIBUTE
-        final FormAnimationSetDouble afterAnim = new FormAnimationSetDouble(
-                new java.util.HashMap<>(Map.of("mesh-1", List.of("frame-0", "frame-10"))));
+        final FormAnimationSetDouble afterAnim =
+                new FormAnimationSetDouble(new java.util.HashMap<>(Map.of("mesh-1", List.of("frame-0", "frame-10"))));
         final TrackFormAnimationDouble combinedBefore =
                 new TrackFormAnimationDouble(track, sameAnim, new FormEditEffectDouble(true, false, false));
         final TrackFormAnimationDouble combinedAfter =
@@ -590,7 +591,8 @@ class BasicDataUndoDecoderTest {
                 "Edit Track Form Animation and Effect",
                 false);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCombined.outcome());
-        final var combinedProps = changesByProperty(rCombined.detail().orElseThrow().changes());
+        final var combinedProps =
+                changesByProperty(rCombined.detail().orElseThrow().changes());
         assertEquals(Set.of("formAnimation", "formEditEffect"), combinedProps.keySet());
         assertEquals(
                 new NativeHistoryOperations.Resolution(

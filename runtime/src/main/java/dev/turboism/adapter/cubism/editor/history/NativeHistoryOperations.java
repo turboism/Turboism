@@ -281,10 +281,7 @@ public final class NativeHistoryOperations {
             return CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
         }
         if (matchesPair(
-                current,
-                next,
-                CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+                current, next, CubismOperation.REPLACE_DRAWABLE_GEOMETRY, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
             return CubismOperation.REPLACE_DRAWABLE_GEOMETRY;
         }
         if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {

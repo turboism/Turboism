@@ -1810,7 +1810,8 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_MESH", "selection", HistoryChange.Operation.SET, CubismOperation.CHANGE_SELECTION);
         assertMapped("ART_MESH", "vertexSelection", HistoryChange.Operation.SET, CubismOperation.CHANGE_SELECTION);
         assertMapped("ART_MESH", "uvs", HistoryChange.Operation.SET, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
-        assertMapped("TRACK", "formEditEffect", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertMapped(
+                "TRACK", "formEditEffect", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
         assertMapped(
                 "PARAMETER", "paramType", HistoryChange.Operation.SET, CubismOperation.UPDATE_PARAMETER_DEFINITION);
 
@@ -1931,8 +1932,7 @@ class SemanticHistoryContractParityTest {
 
         int scannedFiles = 0;
         try (Stream<Path> stream = Files.walk(decoderRoot)) {
-            final List<Path> javaFiles = stream.filter(
-                            path -> path.toString().endsWith(".java"))
+            final List<Path> javaFiles = stream.filter(path -> path.toString().endsWith(".java"))
                     .sorted()
                     .toList();
             for (final Path file : javaFiles) {
@@ -1945,7 +1945,8 @@ class SemanticHistoryContractParityTest {
                     continue;
                 }
                 scannedFiles++;
-                final String relativePath = decoderRoot.relativize(file).toString().replace('\\', '/');
+                final String relativePath =
+                        decoderRoot.relativize(file).toString().replace('\\', '/');
                 final String stripped =
                         stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
                 final Set<String> emittedProperties = extractDecoderEmittedProperties(stripped);
@@ -1967,12 +1968,13 @@ class SemanticHistoryContractParityTest {
                                 + "' which is missing from SemanticHistoryOperationCatalog");
                     }
                     if (!auditedPropsForFile.contains(prop)) {
-                        violations.add("Decoder "
-                                + relativePath
-                                + " emits unaudited property '"
-                                + prop
-                                + "'; register its (targetType, property) channel in auditedNativeDecoderChannels()"
-                                + " and ensure SemanticHistoryOperationCatalog + editor-history-operations.json cover it");
+                        violations.add(
+                                "Decoder "
+                                        + relativePath
+                                        + " emits unaudited property '"
+                                        + prop
+                                        + "'; register its (targetType, property) channel in auditedNativeDecoderChannels()"
+                                        + " and ensure SemanticHistoryOperationCatalog + editor-history-operations.json cover it");
                     }
                 }
             }
@@ -2204,8 +2206,7 @@ class SemanticHistoryContractParityTest {
         return emitted;
     }
 
-    private static void collectLiteralGroup(
-            final Pattern pattern, final String source, final Set<String> out) {
+    private static void collectLiteralGroup(final Pattern pattern, final String source, final Set<String> out) {
         final Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
             out.add(matcher.group(1));
@@ -2213,10 +2214,7 @@ class SemanticHistoryContractParityTest {
     }
 
     private static void collectConstantGroup(
-            final Pattern pattern,
-            final String source,
-            final Map<String, String> constants,
-            final Set<String> out) {
+            final Pattern pattern, final String source, final Map<String, String> constants, final Set<String> out) {
         final Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
             final String value = constants.get(matcher.group(1));

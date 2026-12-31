@@ -78,8 +78,8 @@ class NativeSelectionProjectionTest {
 
         // Single ArtMesh object selection change -> (ART_MESH, SET, selection) -> CHANGE_SELECTION
         final FakeSelection meshASelected = new FakeSelection(meshA, new FakePointSelector(List.of()));
-        final FakeUndoEntry objectSelectEntry =
-                new FakeUndoEntry(List.of(new FakeSnapshot(List.of())), List.of(new FakeSnapshot(List.of(meshASelected))));
+        final FakeUndoEntry objectSelectEntry = new FakeUndoEntry(
+                List.of(new FakeSnapshot(List.of())), List.of(new FakeSnapshot(List.of(meshASelected))));
         final HistoryEntryDetail objectDetail = NativeSelectionProjection.decode(
                         resolver, objectSelectEntry, "Select ArtMesh")
                 .orElseThrow();
@@ -94,8 +94,8 @@ class NativeSelectionProjectionTest {
         // Same-leaf mixed selection + vertexSelection across two ArtMeshes -> CHANGE_SELECTION
         final FakeSelection meshBPointsBefore =
                 new FakeSelection(meshB, new FakePointSelector(List.of(new FakeMeshPoint(0))));
-        final FakeSelection meshBPointsAfter = new FakeSelection(
-                meshB, new FakePointSelector(List.of(new FakeMeshPoint(0), new FakeMeshPoint(1))));
+        final FakeSelection meshBPointsAfter =
+                new FakeSelection(meshB, new FakePointSelector(List.of(new FakeMeshPoint(0), new FakeMeshPoint(1))));
         final FakeUndoEntry mixedEntry = new FakeUndoEntry(
                 List.of(new FakeSnapshot(List.of(meshBPointsBefore))),
                 List.of(new FakeSnapshot(List.of(meshASelected, meshBPointsAfter))));

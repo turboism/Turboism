@@ -1779,7 +1779,8 @@ class NativeHistoryOperationsTest {
                 Optional.empty(),
                 Optional.empty());
         assertEquals(
-                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
                 NativeHistoryOperations.resolve(topologyCombinedLeaf));
 
         final HistoryEntryDetail cullingFirstLeaf = new HistoryEntryDetail(
@@ -1791,20 +1792,24 @@ class NativeHistoryOperationsTest {
                 Optional.empty(),
                 Optional.empty());
         assertEquals(
-                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
                 NativeHistoryOperations.resolve(cullingFirstLeaf));
 
         // Same-subject group combining REPLACE_DRAWABLE_GEOMETRY + UPDATE_DRAWABLE_PROPERTIES (both orders)
         assertEquals(
-                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
                 NativeHistoryOperations.resolve(
                         group(leaf("ART_MESH", "mesh-1", "meshTopology"), leaf("ART_MESH", "mesh-1", "culling"))));
         assertEquals(
-                new NativeHistoryOperations.Resolution(CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_DRAWABLE_GEOMETRY, Optional.of("mesh-1")),
                 NativeHistoryOperations.resolve(
                         group(leaf("ART_MESH", "mesh-1", "culling"), leaf("ART_MESH", "mesh-1", "uvs"))));
 
-        // 3. Same-leaf and same-subject group combining UPDATE_ANIMATION_ATTRIBUTE + UPDATE_ANIMATION_TRACK (both orders)
+        // 3. Same-leaf and same-subject group combining UPDATE_ANIMATION_ATTRIBUTE + UPDATE_ANIMATION_TRACK (both
+        // orders)
         final HistoryEntryDetail trackAttrAndTrackLeaf = new HistoryEntryDetail(
                 "Edit Track Form",
                 HistoryAction.DetailLevel.FULL,
@@ -1851,8 +1856,8 @@ class NativeHistoryOperationsTest {
                         .operation());
         assertEquals(
                 CubismOperation.EXECUTE_EDITOR_COMMAND,
-                NativeHistoryOperations.resolve(group(
-                                leaf("TRACK", "track-1", "formEditEffect"), leaf("SCENE", "scene-1", "name")))
+                NativeHistoryOperations.resolve(
+                                group(leaf("TRACK", "track-1", "formEditEffect"), leaf("SCENE", "scene-1", "name")))
                         .operation());
     }
 
