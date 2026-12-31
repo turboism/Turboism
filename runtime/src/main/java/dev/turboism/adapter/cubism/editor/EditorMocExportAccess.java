@@ -700,9 +700,9 @@ public final class EditorMocExportAccess implements AutoCloseable {
         final Optional<String> userDataJson = userDataJson(source, settings);
         final Optional<String> trackCursorJson = trackCursorJson(source, settings);
         final List<Map<String, String>> hitAreas = hitAreas(source, settings);
-        final String effectiveIdentity =
-                isNizima ? EditorMocExportBundleLayout.resolveNizimaModelName(settings) : identity;
-        final String effectiveMocFileName = isNizima ? null : mocFileName;
+        final String nizimaModelName = isNizima ? EditorMocExportBundleLayout.resolveNizimaModelName(settings) : null;
+        final String effectiveIdentity = (isNizima && mocFileName == null) ? nizimaModelName : identity;
+        final String effectiveMocFileName = (isNizima && mocFileName == null) ? null : mocFileName;
         final Optional<String> modelJson = modelJson(
                 effectiveIdentity,
                 effectiveMocFileName,
@@ -717,7 +717,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
                 hitAreas);
         if (isNizima) {
             final Optional<String> previewModelJson = modelJson(
-                    effectiveIdentity,
+                    nizimaModelName,
                     null,
                     source,
                     previewTextures,
@@ -729,7 +729,7 @@ public final class EditorMocExportAccess implements AutoCloseable {
                     trackCursorJson,
                     hitAreas);
             final CubismMocExport.NizimaBundle nizimaBundle = new CubismMocExport.NizimaBundle(
-                    effectiveIdentity,
+                    nizimaModelName,
                     previewTextures,
                     previewModelJson,
                     nizimaSourceDocument.fileName(),
