@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -350,11 +351,8 @@ public final class ExtendedInterpolationParallelBridge {
     }
 
     private static ExecutorService createWorkerPool(final int threads) {
-        return RuntimeThreads.fixedLane(
-                threads,
-                WORK_QUEUE_CAPACITY,
-                RuntimeThreads.daemonThreads(
-                        WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExtendedInterpolationParallelBridge.class)));
+        return OptimizationRuntimeSignals.WorkerPools.fixedBounded(
+                threads, WORK_QUEUE_CAPACITY, WORKER_PREFIX, ExtendedInterpolationParallelBridge.class);
     }
 
     private static Handles resolveHandles(final Class<?> modelSourceClass) throws Exception {

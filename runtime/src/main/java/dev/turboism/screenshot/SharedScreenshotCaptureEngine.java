@@ -1,6 +1,7 @@
 package dev.turboism.screenshot;
 
 import dev.turboism.adapter.cubism.workspace.ScreenshotCaptureAdapter;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -11,8 +12,10 @@ import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotImage;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -22,7 +25,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
-import javax.swing.SwingUtilities;
 
 /**
  * Host-session-scoped screenshot capture and PNG encoding engine shared across plugin contexts.
@@ -81,12 +83,8 @@ public final class SharedScreenshotCaptureEngine implements AutoCloseable {
         final CompletableFuture<ScreenshotCaptureResult> result = new CompletableFuture<>();
         final Runnable task = () -> captureOnEdt(target, result);
         // Dispatch asynchronously to the Swing EDT so scheduler worker threads never block on
-        // EdtDispatch and trip task-budget timeouts during model loading or native rendering.
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
-        }
+        // EdtDispatch.call and trip task-budget timeouts during model loading or native rendering.
+        EdtDispatch.post("screenshot-capture", task);
         return result;
     }
 
@@ -275,19 +273,37 @@ public final class SharedScreenshotCaptureEngine implements AutoCloseable {
             final ScreenshotCaptureRequest target,
             final CubismRenderedPixels pixels,
             final CompletableFuture<ScreenshotCaptureResult> result) {
-        final BufferedImage image = new BufferedImage(pixels.width(), pixels.height(), BufferedImage.TYPE_INT_ARGB);
         try {
-            image.setRGB(0, 0, pixels.width(), pixels.height(), pixels.argb(), 0, pixels.width());
-            final ByteArrayOutputStream png = new ByteArrayOutputStream();
-            if (!ImageIO.write(image, "png", png)) {
-                result.completeExceptionally(new IllegalStateException("PNG writer is unavailable"));
-                return;
-            }
+            final byte[] encoded = encodeRenderedPixelsPng(pixels);
             result.complete(new ScreenshotCaptureResult(
-                    target.id(), new ScreenshotImage(image.getWidth(), image.getHeight(), png.toByteArray())));
+                    target.id(), new ScreenshotImage(pixels.width(), pixels.height(), encoded)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             result.completeExceptionally(failure);
+        }
+    }
+
+    static byte[] encodeRenderedPixelsPng(final CubismRenderedPixels pixels) throws IOException {
+        final int width = pixels.width();
+        final int height = pixels.height();
+        final int[] argb = pixels.argb();
+        final byte[] fast = FastPngEncoder.encodeArgbToBytes(argb, width, height);
+        if (fast != null) {
+            return fast;
+        }
+        return encodeRenderedPixelsFallbackPng(argb, width, height);
+    }
+
+    static byte[] encodeRenderedPixelsFallbackPng(final int[] argb, final int width, final int height)
+            throws IOException {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        try {
+            image.setRGB(0, 0, width, height, argb, 0, width);
+            final ByteArrayOutputStream png = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", png)) {
+                throw new IllegalStateException("PNG writer is unavailable");
+            }
+            return png.toByteArray();
         } finally {
             image.flush();
         }

@@ -211,7 +211,7 @@ public final class VerifiedRecentPreviewPopupHostOperations
             selectionHandlingRequested |= handleSelection;
             if (reconcileQueued || renderers.isEmpty()) return;
             reconcileQueued = true;
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("verified-recent-preview-popup-host-operations", () -> {
                 final boolean selected = selectionHandlingRequested;
                 reconcileQueued = false;
                 selectionHandlingRequested = false;

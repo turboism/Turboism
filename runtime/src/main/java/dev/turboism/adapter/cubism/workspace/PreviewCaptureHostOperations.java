@@ -742,7 +742,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             }
             if (--attemptsLeft > 0) {
                 // No sleep on the EDT: the next attempt runs on a later event-dispatch cycle.
-                SwingUtilities.invokeLater(this::attempt);
+                EdtDispatch.postDeferred("preview-capture-host-operations", this::attempt);
             } else {
                 diagnose("captureDrawable:readback-null-after-3 class=" + className(drawable));
                 finish(null);

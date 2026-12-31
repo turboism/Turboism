@@ -413,6 +413,22 @@ public final class EdtDispatch {
             }
             return;
         }
+        postDeferred(label, task);
+    }
+
+    /**
+     * Always enqueues {@code task} for execution on a subsequent turn of the EDT event queue
+     * without blocking the caller, even when invoked on the EDT. Execution runs inside a fresh
+     * {@link HostReadEpoch} with an empty {@link DeferredSemanticLifecycleScope}, and non-fatal
+     * failures are reported to {@link RuntimeDiagnostics} instead of escaping to the AWT uncaught
+     * exception path.
+     *
+     * @param label diagnostic label carried by failures and log records
+     * @param task work to execute on a subsequent EDT turn
+     */
+    public static void postDeferred(final String label, final Runnable task) {
+        Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(task, "task");
         SwingUtilities.invokeLater(() -> {
             HostReadEpoch.enter();
             try {
@@ -424,6 +440,17 @@ public final class EdtDispatch {
                 HostReadEpoch.exit();
             }
         });
+    }
+
+    /**
+     * Internal controlled EDT enqueue entry point for runtime schedulers (such as
+     * {@code RuntimeUiScheduler}) that own their own {@link HostReadEpoch}, cancellation token,
+     * and completion-wait handshake.
+     *
+     * @param task scheduler-owned callback to enqueue onto the EDT
+     */
+    public static void enqueueScheduled(final Runnable task) {
+        SwingUtilities.invokeLater(Objects.requireNonNull(task, "task"));
     }
 
     /**

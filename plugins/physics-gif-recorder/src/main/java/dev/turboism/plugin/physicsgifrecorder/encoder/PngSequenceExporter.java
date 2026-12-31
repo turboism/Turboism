@@ -1,9 +1,15 @@
 package dev.turboism.plugin.physicsgifrecorder.encoder;
 
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferInt;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -124,9 +130,7 @@ public final class PngSequenceExporter {
                     final BufferedImage decoded = FrameImageProcessor.readPng(source);
                     final BufferedImage prepared = FrameImageProcessor.prepare(
                             decoded, targetWidth, targetHeight, transparentBackground, backgroundColor);
-                    if (!ImageIO.write(prepared, "png", temp.toFile())) {
-                        throw new IOException("PNG encoder unavailable");
-                    }
+                    writePreparedPng(prepared, temp);
                 }
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException();
@@ -145,5 +149,44 @@ public final class PngSequenceExporter {
             }
         }
         return exported;
+    }
+
+    private static void writePreparedPng(final BufferedImage prepared, final Path target) throws IOException {
+        final int width = prepared.getWidth();
+        final int height = prepared.getHeight();
+        final int type = prepared.getType();
+        if (type == BufferedImage.TYPE_INT_ARGB || type == BufferedImage.TYPE_INT_RGB) {
+            final int[] pixels = extractPackedIntData(prepared, width, height);
+            if (pixels != null) {
+                try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(target))) {
+                    if (type == BufferedImage.TYPE_INT_ARGB) {
+                        LosslessPngEncoder.writeArgb(pixels, width, height, out);
+                    } else {
+                        LosslessPngEncoder.writeRgb(pixels, width, height, out);
+                    }
+                }
+                return;
+            }
+        }
+        if (!ImageIO.write(prepared, "png", target.toFile())) {
+            throw new IOException("PNG writer is unavailable");
+        }
+    }
+
+    private static int[] extractPackedIntData(final BufferedImage image, final int width, final int height) {
+        final var raster = image.getRaster();
+        if (raster.getMinX() != 0 || raster.getMinY() != 0) {
+            return null;
+        }
+        if (!(raster.getSampleModel() instanceof SinglePixelPackedSampleModel sampleModel)
+                || sampleModel.getScanlineStride() != width) {
+            return null;
+        }
+        final DataBuffer buffer = raster.getDataBuffer();
+        if (!(buffer instanceof DataBufferInt intBuffer) || intBuffer.getOffset() != 0) {
+            return null;
+        }
+        final int[] data = intBuffer.getData();
+        return (long) data.length >= (long) width * height ? data : null;
     }
 }

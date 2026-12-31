@@ -4,10 +4,11 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
@@ -825,14 +826,9 @@ public final class FastPngExporter {
     }
 
     private static ExecutorService createWorkerPool() {
-        final int threads = Math.max(
-                MIN_PARALLEL_PAGES,
-                Math.min(MAX_POOL_THREADS, Runtime.getRuntime().availableProcessors()));
-        return RuntimeThreads.boundedElasticLane(
-                threads,
-                WORK_QUEUE_CAPACITY,
-                WORKER_IDLE_KEEP_ALIVE,
-                RuntimeThreads.daemonThreads(WORKER_PREFIX, RuntimeThreads.contextClassLoader(FastPngExporter.class)));
+        final int threads = OptimizationRuntimeSignals.WorkerPools.clampWorkers(MIN_PARALLEL_PAGES, MAX_POOL_THREADS);
+        return OptimizationRuntimeSignals.WorkerPools.boundedElastic(
+                threads, WORK_QUEUE_CAPACITY, WORKER_IDLE_KEEP_ALIVE, WORKER_PREFIX, FastPngExporter.class);
     }
 
     private static ExportHandles resolveHandles(final Class<?> bundleClass) throws Exception {

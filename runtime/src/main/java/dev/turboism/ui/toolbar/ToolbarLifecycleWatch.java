@@ -11,7 +11,6 @@ import java.beans.PropertyChangeListener;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /** Event-driven native-widget identity observation. Runs only while a toolbar provider is applied. */
@@ -40,7 +39,7 @@ final class ToolbarLifecycleWatch implements Registration {
         structureWatch = event -> queueReconcile();
         appearance = event -> {
             if ("lookAndFeel".equals(event.getPropertyName())) {
-                SwingUtilities.invokeLater(this::appearanceChanged);
+                EdtDispatch.postDeferred("toolbar-lifecycle-watch", this::appearanceChanged);
             }
         };
     }
@@ -59,7 +58,7 @@ final class ToolbarLifecycleWatch implements Registration {
     private void queueReconcile() {
         if (closed || reconcileQueued) return;
         reconcileQueued = true;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("toolbar-lifecycle-watch", () -> {
             reconcileQueued = false;
             poll();
         });
@@ -85,7 +84,7 @@ final class ToolbarLifecycleWatch implements Registration {
     void appearanceChanged() {
         if (closed || appearanceQueued) return;
         appearanceQueued = true;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("toolbar-lifecycle-watch", () -> {
             appearanceQueued = false;
             if (closed) return;
             try {

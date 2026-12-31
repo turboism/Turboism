@@ -9,13 +9,13 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.SwingUtilities;
 
 /**
  * Package-private lifecycle and deferred-semantic scope coordinator for synchronous and
@@ -180,7 +180,7 @@ final class NativePhysicsBakeLifecycleCoordinator {
             if (failure != null) {
                 final Throwable cause =
                         failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
-                SwingUtilities.invokeLater(() -> {
+                EdtDispatch.postDeferred("native-physics-bake-lifecycle-coordinator", () -> {
                     try {
                         NativePhysicsBakeBridge.restoreModelParamsOnce(resolver, snapshot);
                         NativePhysicsBakeBridge.restorePlayheadsAndExitSession(resolver, snapshot);
@@ -198,7 +198,7 @@ final class NativePhysicsBakeLifecycleCoordinator {
                 });
                 return;
             }
-            SwingUtilities.invokeLater(() -> {
+            EdtDispatch.postDeferred("native-physics-bake-lifecycle-coordinator", () -> {
                 boolean committed = false;
                 int bakedParameterCount = 0;
                 int totalKeyframesWritten = 0;

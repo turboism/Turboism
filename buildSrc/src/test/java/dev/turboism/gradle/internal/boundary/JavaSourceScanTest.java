@@ -723,6 +723,67 @@ class JavaSourceScanTest {
     }
 
     @Test
+    void rejectsDirectForkJoinCommonPoolCallsAndStaticImportsAndIgnoresComments() {
+        String note = "pass an explicit bounded executor instead of relying on ForkJoinPool.commonPool()";
+        List<String> violations = JavaSourceScan.commonPoolAsyncCalls(source(
+                "import java.util.concurrent.ForkJoinPool;",
+                "import static java.util.concurrent.ForkJoinPool.commonPool;",
+                "class Fixture {",
+                "    Object a() { return ForkJoinPool.commonPool().submit(() -> {}); }",
+                "    Object b() { return java.util.concurrent.ForkJoinPool . commonPool(); }",
+                "    // ForkJoinPool.commonPool()",
+                "    /* import static java.util.concurrent.ForkJoinPool.commonPool; */",
+                "    String doc = \"ForkJoinPool.commonPool()\";",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden commonPool static import 'ForkJoinPool.commonPool' in " + FIXTURE + ":2: " + note,
+                        "Forbidden commonPool call 'ForkJoinPool.commonPool()' in " + FIXTURE + ":4: " + note,
+                        "Forbidden commonPool call 'ForkJoinPool.commonPool()' in " + FIXTURE + ":5: " + note),
+                violations);
+    }
+
+    @Test
+    void rejectsRawEdtDispatchInRuntimeOutsideEdtDispatchAndAllowsEdtDispatchAndNonRuntime() {
+        String runtimeFile = "runtime/src/main/java/dev/turboism/ui/Fixture.java";
+        String note =
+                "route EDT dispatch through EdtDispatch.post / EdtDispatch.postDeferred / EdtDispatch.call instead of raw SwingUtilities/EventQueue";
+        List<String> violations = JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                runtimeFile,
+                List.of(
+                        "import static javax.swing.SwingUtilities.invokeLater;",
+                        "import static java.awt.EventQueue.invokeAndWait;",
+                        "class Fixture {",
+                        "    void a() { SwingUtilities.invokeLater(() -> {}); }",
+                        "    void b() { EventQueue . invokeLater(() -> {}); }",
+                        "    void c() throws Exception { javax.swing.SwingUtilities.invokeAndWait(() -> {}); }",
+                        "    void d() throws Exception { java.awt.EventQueue.invokeAndWait(() -> {}); }",
+                        "    // SwingUtilities.invokeLater(() -> {})",
+                        "    /* EventQueue.invokeAndWait(() -> {}) */",
+                        "    String doc = \"SwingUtilities.invokeLater(() -> {})\";",
+                        "}")));
+        assertEquals(
+                List.of(
+                        "Forbidden raw EDT dispatch static import in " + runtimeFile + ":1: " + note,
+                        "Forbidden raw EDT dispatch static import in " + runtimeFile + ":2: " + note,
+                        "Forbidden raw EDT dispatch 'SwingUtilities.invokeLater(...)' in " + runtimeFile + ":4: "
+                                + note,
+                        "Forbidden raw EDT dispatch 'EventQueue.invokeLater(...)' in " + runtimeFile + ":5: " + note,
+                        "Forbidden raw EDT dispatch 'SwingUtilities.invokeAndWait(...)' in " + runtimeFile + ":6: "
+                                + note,
+                        "Forbidden raw EDT dispatch 'EventQueue.invokeAndWait(...)' in " + runtimeFile + ":7: " + note),
+                violations);
+
+        assertTrue(JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java",
+                        List.of("class EdtDispatch { void run(Runnable r) { SwingUtilities.invokeLater(r); } }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.rawEdtDispatchCalls(new JavaSourceScan.SourceFile(
+                        FIXTURE, List.of("class Fixture { void run(Runnable r) { SwingUtilities.invokeLater(r); } }")))
+                .isEmpty());
+    }
+
+    @Test
     void rejectsRawPluginEscapeKeyStrokesAndAllowsCommentsStringsImeKeyListenerAndSharedLibs() {
         List<String> violations = JavaSourceScan.rawPluginEscapeKeyStrokes(source(
                 "import java.awt.event.KeyEvent;",

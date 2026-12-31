@@ -17,7 +17,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.SwingUtilities;
 
 /**
  * Verified Cubism Editor host realization for {@link CanvasOverlayContributionProvider}.
@@ -129,20 +128,15 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
 
     /** Requests an event-driven repaint on the currently observed modeling view, if any. */
     void requestRepaint() {
-        final Object view = boundModelingView;
-        if (view == null) {
+        if (boundModelingView == null) {
             return;
         }
-        if (SwingUtilities.isEventDispatchThread()) {
-            invokeRepaintCanvas(view);
-        } else {
-            SwingUtilities.invokeLater(() -> {
-                final Object currentView = boundModelingView;
-                if (currentView != null) {
-                    invokeRepaintCanvas(currentView);
-                }
-            });
-        }
+        dev.turboism.ui.host.EdtDispatch.post("canvas-overlay-repaint", () -> {
+            final Object currentView = boundModelingView;
+            if (currentView != null) {
+                invokeRepaintCanvas(currentView);
+            }
+        });
     }
 
     private void invokeRepaintCanvas(final Object view) {
