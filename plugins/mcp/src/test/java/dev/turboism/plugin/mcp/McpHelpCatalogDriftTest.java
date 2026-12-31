@@ -65,8 +65,8 @@ final class McpHelpCatalogDriftTest {
      * Explicit allowlist of non-tool {@code turboism.*} identifiers (manifest formats, system
      * properties, and Python SDK module paths) legitimately referenced in bundled developer guides.
      */
-    private static final Set<String> ALLOWED_NON_TOOL_GUIDE_IDENTIFIERS =
-            Set.of("turboism.plugin.meta", "turboism.python.executable", "turboism.cubism.id");
+    private static final Set<String> ALLOWED_NON_TOOL_GUIDE_IDENTIFIERS = Set.of(
+            "turboism.plugin.meta", "turboism.python.executable", "turboism.cubism.id", "turboism.plugin_cli.__all__");
 
     @TempDir
     Path tempDir;
