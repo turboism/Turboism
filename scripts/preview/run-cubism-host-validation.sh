@@ -26,6 +26,19 @@ runner_script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$runner_script_dir/lib/cubism-host-validation-helpers.sh"
 source "$runner_script_dir/lib/cubism-host-validation-args.sh"
 
+# Shared runner state variables inherited from the sourcing scope.
+declare background_hook_started client_script_remote_name cloned_bat_before cloned_cubism cmd_unix
+declare display editor_window_niri editor_window_python evidence_dir exit_timeout
+declare fixture_before_sha256 fixture_path fixture_source focus_editor_window golden_bat_before
+declare golden_cubism graphics_device home_dir input_path_elision linux_environment_exports
+declare linux_environment_unsets local_evidence_dir local_tmp mesa_gl_thread poll_seconds prefix_dir
+declare process_cleanup_done process_cleanup_status proton_runner proton_wrapper ready_timeout
+declare remote_post_launch remote_pre_cleanup require_assertions require_fixture_unchanged
+declare result_file result_pass_line result_timeout reviewed_jar_sha256 source_before_sha256
+declare supervisor_cleanup task_dir task_id version win_launch
+declare -a failure_markers jvm_options linux_environment ready_markers resolved_aux_agents
+declare -a result_fail_lines
+
 case "$version" in
 5303)
   cubism_win='C:\Program Files\Live2D Cubism 5.3.03'
@@ -52,7 +65,6 @@ case "$version" in
   uniform_seam_reviewed=1
   ;;
 esac
-
 
 source "$runner_script_dir/lib/cubism-host-validation-config.sh"
 source "$runner_script_dir/lib/cubism-host-validation-lifecycle.sh"
@@ -283,7 +295,6 @@ PY
   fi
 }
 
-
 on_exit() {
   local rc=$? cleanup_rc=0
   set +e
@@ -319,7 +330,6 @@ on_exit() {
   exit "$rc"
 }
 trap on_exit EXIT
-
 
 source "$runner_script_dir/lib/cubism-host-validation-staging.sh"
 
@@ -638,3 +648,7 @@ else
 fi
 log "local task=$task_dir"
 log "local evidence=$local_evidence_dir"
+
+# Shared runner state variables consumed by the sourcing scope.
+: "${cleanup_status-}" "${cubism_rel-}" "${cubism_win-}" "${fixture_unchanged-}"
+: "${golden_unchanged-}" "${normal_exit-}" "${uniform_seam_reviewed-}"

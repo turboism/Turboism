@@ -1,4 +1,14 @@
+#!/usr/bin/env bash
 # Argument validation, normalization, dry-run, and task setup for run-cubism-host-validation.sh (sourced).
+
+# Shared runner state variables inherited from the sourcing scope.
+declare agent_timeout cubism_rel display dry_run exit_timeout fixture_name_explicit
+declare focus_editor_window golden_prefix host_root keep_prefix name poll_seconds proton_runner
+declare ready_timeout remote_pre_launch_args_only remote_pre_launch_background require_assertions
+declare require_fixture_unchanged result_pass_line result_timeout reviewed_jar_sha256 run_label
+declare runner_script_dir transport version
+declare -a aux_agents aux_agents_before_main failure_markers home_dirs home_files plugins
+declare -a ready_markers remote_pre_launch_args result_fail_lines windows_environment
 
 for numeric in "$agent_timeout" "$ready_timeout" "$result_timeout" "$exit_timeout" "$poll_seconds"; do
   [[ "$numeric" =~ ^[1-9][0-9]*$ ]] || fail "timeouts and poll interval must be positive integers"
@@ -765,3 +775,11 @@ local_assert_copy_safe "$evidence_dir/." "$local_evidence_dir/" 1
 
 : >"$evidence_dir/owned-pids.tsv"
 
+# Shared runner state variables consumed by the sourcing scope.
+: "${background_hook_started-}" "${cleanup_status-}" "${evidence_collected-}" "${exit_diagnostic-}"
+: "${fixture_after_sha256-}" "${fixture_before_sha256-}" "${fixture_unchanged-}"
+: "${golden_unchanged-}" "${identity_actual_sha256-}" "${identity_expected_sha256-}"
+: "${identity_status-}" "${launched-}" "${local_tmp-}" "${normal_exit-}" "${pre_cleanup_hook_done-}"
+: "${process_cleanup_done-}" "${process_cleanup_status-}" "${source_after_sha256-}"
+: "${source_before_sha256-}" "${success-}" "${supervisor_cleanup-}" "${wrapper_cleanup_done-}"
+: "${wrapper_exit-}"

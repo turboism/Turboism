@@ -1,4 +1,16 @@
+#!/usr/bin/env bash
 # Process tracking, containment, evidence collection, and lifecycle reporting for run-cubism-host-validation.sh (sourced).
+
+# Shared runner state variables inherited from the sourcing scope.
+declare agent cloned_cubism deferred_check_state evidence_dir fixture_after_sha256
+declare fixture_before_sha256 fixture_path fixture_unchanged golden_cubism golden_unchanged home_dir
+declare identity_actual_sha256 identity_expected_sha256 identity_status keep_prefix launched
+declare local_evidence_dir local_tmp mesa_gl_thread normal_exit prefix_dir queue_admission_json
+declare remote_pre_cleanup remote_pre_launch remote_pre_launch_args_only
+declare remote_pre_launch_background source_after_sha256 source_before_sha256 success
+declare supervisor_cleanup task_dir version wrapper_exit
+declare -a remote_pre_launch_args resolved_aux_agents resolved_home_dirs resolved_home_files
+declare -a resolved_plugins
 
 process_start_time() {
   local pid="$1"
@@ -320,7 +332,6 @@ remote_stop_process_tree() {
   process_cleanup_status='safe'
 }
 
-
 # shellcheck disable=SC2120 # Optional proc_root argument is passed by host-validation unit tests.
 scan_owned_processes() {
   local proc_root="${1:-/proc}"
@@ -381,7 +392,6 @@ for proc in processes:
         fail_scan(f'{proc}: {exc}')
 PY
 }
-
 
 signal_pidfd() {
   local candidate="$1" expected="$2" signal="$3"
@@ -446,7 +456,6 @@ runtime_log_contains() {
   local log_file="$1" marker="$2"
   grep -Fq -- "$marker" "$log_file"
 }
-
 
 verify_staged_artifacts() {
   local phase="$1" actual expected spec local_path remote_name
@@ -697,3 +706,5 @@ for directory in (Path(evidence_dir), local_evidence):
 PY
 }
 
+# Shared runner state variables consumed by the sourcing scope.
+: "${process_cleanup_status-}"

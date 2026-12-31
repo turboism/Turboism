@@ -1,4 +1,8 @@
+#!/usr/bin/env bash
 # Helper functions for run-cubism-host-validation.sh (sourced).
+
+# Shared runner state variables inherited from the sourcing scope.
+declare runner_script_dir
 
 usage() {
   cat <<'EOF'
@@ -311,4 +315,3 @@ windows_java_tool_option() {
   *) printf '%s' "$option" ;;
   esac
 }
-

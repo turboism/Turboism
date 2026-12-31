@@ -1,4 +1,4 @@
 {
   "description": "Fail-closed per-file mypy 2.4.1 ratchet baseline. All active Python directories (including scripts/preview/, scripts/dev, python_sdk_gen, python_sdk_template, turboism_dev, sdk-api, reviewed_releases, compat_matrix, release, artwork, monitor, scripts/<root>, packaging/, plugins/, and testing/) are strictly held at zero errors and forbidden from appearing in this baseline. Any new error or non-empty baseline entry fails closed in checkPythonTypecheck.",
-  "entries": {}
+  "entries": { }
 }

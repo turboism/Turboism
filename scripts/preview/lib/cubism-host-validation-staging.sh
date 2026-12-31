@@ -1,4 +1,14 @@
+#!/usr/bin/env bash
 # Host identity preflight, CoW prefix cloning, and artifact/launch staging for run-cubism-host-validation.sh (sourced).
+
+# Shared runner state variables inherited from the sourcing scope.
+declare agent client_script_remote_name cubism_rel cubism_win evidence_dir exit_diagnostic
+declare fixture_host fixture_local fixture_path focus_editor_window golden_cubism golden_prefix
+declare home_dir local_tmp prefix_dir remote_pre_launch repo_root reviewed_artifacts_tool
+declare reviewed_jar_sha256 run_id task_dir task_id
+declare -a aux_agents_before_main jvm_options linux_environment linux_environment_names
+declare -a resolved_aux_agents resolved_home_dirs resolved_home_files resolved_plugins
+declare -a windows_environment
 
 log "preflight exact host identity (transport=local)"
 identity_before="$evidence_dir/identity-before.properties"
@@ -264,3 +274,6 @@ done
 if [ "$focus_editor_window" = 1 ]; then
   local_copy_to "$repo_root/scripts/preview/focus-cubism-validation-window.py" "$task_dir/focus-cubism-validation-window.py"
 fi
+
+# Shared runner state variables consumed by the sourcing scope.
+: "${cmd_unix-}" "${identity_status-}" "${win_launch-}"

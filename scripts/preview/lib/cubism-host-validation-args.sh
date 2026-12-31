@@ -1,4 +1,8 @@
+#!/usr/bin/env bash
 # Argument defaults and CLI parsing for run-cubism-host-validation.sh (sourced).
+
+# Shared runner state variables inherited from the sourcing scope.
+declare runner_script_dir
 
 name=''
 version=''
@@ -393,3 +397,15 @@ reviewed_artifacts_tool="$runner_script_dir/reviewed_host_artifacts.py"
 reviewed_jar_sha256="$(python3 "$reviewed_artifacts_tool" sha256 "$version")" ||
   fail "--version must be a reviewed Cubism build: $(python3 "$reviewed_artifacts_tool" versions)"
 
+# Shared runner state variables consumed by the sourcing scope.
+: "${agent-}" "${agent_host_class-}" "${agent_timeout-}" "${client_python-}" "${client_script-}"
+: "${client_script_remote_name-}" "${cubism_java-}" "${cubism_java_console_marker-}"
+: "${deferred_check_state-}" "${display-}" "${dry_run-}" "${editor_window_niri-}"
+: "${editor_window_python-}" "${exit_timeout-}" "${fixture_host-}" "${fixture_local-}"
+: "${fixture_name-}" "${fixture_name_explicit-}" "${fixture_name_suffix-}" "${fixture_sha256-}"
+: "${focus_editor_window-}" "${home_config-}" "${keep_prefix-}" "${local_evidence_dir-}"
+: "${poll_seconds-}" "${prepare_dir-}" "${proton_wrapper-}" "${ready_timeout-}"
+: "${remote_post_launch-}" "${remote_pre_cleanup-}" "${remote_pre_launch-}"
+: "${remote_pre_launch_args_only-}" "${remote_pre_launch_background-}" "${require_assertions-}"
+: "${require_fixture_unchanged-}" "${result_file-}" "${result_marker-}" "${result_pass_line-}"
+: "${result_timeout-}" "${reviewed_jar_sha256-}" "${trigger_path-}"
