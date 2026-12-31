@@ -675,9 +675,10 @@ class Req:
             self.assertNotIn("turboism._plugin_cli_data", data["modules"])
             self.assertNotIn("turboism._dispatch_table", data["modules"])
             cli_mod = data["modules"]["turboism.plugin_cli"]
-            self.assertIn("main", cli_mod["functions"])
-            self.assertIn("ValidationIssue", cli_mod["classes"])
-            self.assertGreaterEqual(len(cli_mod["constants"]), 40)
+            self.assertEqual(cli_mod["exports"], ["main"])
+            self.assertEqual(list(cli_mod["functions"].keys()), ["main"])
+            self.assertEqual(cli_mod["classes"], {})
+            self.assertEqual(cli_mod["constants"], {})
             self.assertIn(
                 "value", data["modules"]["turboism._runtime"]["constants"]["PROTOCOL_VERSION"]
             )

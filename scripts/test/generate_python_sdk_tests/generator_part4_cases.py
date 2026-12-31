@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import json
 import tempfile
 from pathlib import Path
 
@@ -543,3 +544,218 @@ class GeneratePythonSdkPart4Test(_GeneratePythonSdkBase):
             self.assertTrue(surface_members["setPointerListener"].requires_ui_thread)
             self.assertFalse(surface_members["setPointerListener"].forbids_ui_thread)
             self.assertFalse(surface_members["setPointerListener"].is_read_only)
+
+    def test_thread_affinity_manifest_loading_and_validation(self) -> None:
+        default_manifest = gen.load_thread_affinity_manifest(
+            gen.DEFAULT_THREAD_AFFINITY_MANIFEST_PATH
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/cubism/model/CubismModel", "bakeMotionSync")[
+                0
+            ],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/cubism/model/CubismModel", "bakePhysics")[0],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "analyzeAudioHeadless"
+            )[0],
+            gen.THREAD_AFFINITY_FORBIDS_UI_THREAD,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "analyzeAudioHeadlessAsync"
+            )[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService", "headlessEngineInfo"
+            )[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/ui/CanvasOverlaySurface", "setScene")[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+        self.assertEqual(
+            default_manifest.lookup("dev/turboism/sdk/ui/CanvasOverlaySurface", "clearScene")[0],
+            gen.THREAD_AFFINITY_UI_THREAD_EXEMPT,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_ver = Path(tmp) / "bad_ver.json"
+            bad_ver.write_text(
+                json.dumps({"schemaVersion": 2, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                ValueError, "Unsupported thread-affinity manifest schemaVersion"
+            ):
+                gen.load_thread_affinity_manifest(bad_ver)
+
+            bool_ver = Path(tmp) / "bool_ver.json"
+            bool_ver.write_text(
+                json.dumps({"schemaVersion": True, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                ValueError, "Unsupported thread-affinity manifest schemaVersion"
+            ):
+                gen.load_thread_affinity_manifest(bool_ver)
+
+            bad_affinity = Path(tmp) / "bad_affinity.json"
+            bad_affinity.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "REQUIRES_UI_THREAD",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "invalid 'affinity'"):
+                gen.load_thread_affinity_manifest(bad_affinity)
+
+            bad_dup = Path(tmp) / "bad_dup.json"
+            bad_dup.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Duplicate thread-affinity manifest entry"):
+                gen.load_thread_affinity_manifest(bad_dup)
+
+            bad_mix = Path(tmp) / "bad_mix.json"
+            bad_mix.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "descriptor": "()V",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Ambiguous thread-affinity manifest entries"):
+                gen.load_thread_affinity_manifest(bad_mix)
+
+            stale_path = Path(tmp) / "stale.json"
+            stale_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "analyzeAudioHeadless",
+                                "affinity": "FORBIDS_UI_THREAD",
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                "method": "removedHeadlessMethod",
+                                "affinity": "UI_THREAD_EXEMPT",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            stale_manifest = gen.load_thread_affinity_manifest(stale_path)
+            present_member = _make_member(
+                0,
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "analyzeAudioHeadless",
+                "()V",
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                r"(?s)Stale entries in thread-affinity manifest \(1\).*removedHeadlessMethod",
+            ):
+                gen.validate_thread_affinity_manifest([present_member], stale_manifest)
+
+    def test_motion_sync_headless_thread_affinity_classification(self) -> None:
+        ms_owner = "dev/turboism/sdk/cubism/motionsync/MotionSyncService"
+
+        # Synchronous headless analysis forbids Swing EDT; async and capability probe are UI-thread exempt.
+        self.assertTrue(
+            gen.method_forbids_ui_thread(ms_owner, "analyzeAudioHeadless", False, False)
+        )
+        self.assertFalse(
+            gen.method_requires_ui_thread(ms_owner, "analyzeAudioHeadless", False, False)
+        )
+        for exempt_method in ("analyzeAudioHeadlessAsync", "headlessEngineInfo"):
+            self.assertFalse(gen.method_forbids_ui_thread(ms_owner, exempt_method, False, False))
+            self.assertFalse(gen.method_requires_ui_thread(ms_owner, exempt_method, False, False))
+
+        # Host/OWViewer-backed MotionSyncService methods must remain UI-thread-bound.
+        for ui_bound_method in (
+            "loadOwAudio",
+            "controlOwAudio",
+            "owAudioState",
+            "owAnalyzedResult",
+            "listPresets",
+            "createPreset",
+            "renamePreset",
+            "deletePresets",
+        ):
+            self.assertFalse(gen.method_forbids_ui_thread(ms_owner, ui_bound_method, False, False))
+            self.assertTrue(gen.method_requires_ui_thread(ms_owner, ui_bound_method, False, False))
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            _admitted, sdk_members, _consts, _by_name = gen.collect_sdk_model(
+                sdk_dir, validate_manifest=True
+            )
+            ms_members = [m for m in sdk_members if m.owner_internal == ms_owner]
+            by_name_map = {m.name: m for m in ms_members if not m.is_static}
+            self.assertIn("analyzeAudioHeadless", by_name_map)
+            self.assertFalse(by_name_map["analyzeAudioHeadless"].requires_ui_thread)
+            self.assertTrue(by_name_map["analyzeAudioHeadless"].forbids_ui_thread)
+            self.assertTrue(by_name_map["analyzeAudioHeadless"].is_read_only)
+
+            for exempt_method in ("analyzeAudioHeadlessAsync", "headlessEngineInfo"):
+                self.assertIn(exempt_method, by_name_map)
+                self.assertFalse(by_name_map[exempt_method].requires_ui_thread)
+                self.assertFalse(by_name_map[exempt_method].forbids_ui_thread)
+                self.assertTrue(by_name_map[exempt_method].is_read_only)
+
+            for ui_bound_method in ("listPresets", "createPreset", "controlOwAudio"):
+                self.assertIn(ui_bound_method, by_name_map)
+                self.assertTrue(by_name_map[ui_bound_method].requires_ui_thread)
+                self.assertFalse(by_name_map[ui_bound_method].forbids_ui_thread)
