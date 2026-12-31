@@ -654,8 +654,8 @@ when the operation confirms state change:
   `RENAME_PARAMETER_GROUP` (`PermissionCheckedParameterGroup.rename`), and
   `SET_PARAMETER_INTERPOLATION` (`PermissionCheckedModel.parameterBindings(...).setInterpolation` and `parameterBindingBatch().setInterpolations`).
 - **Parameter controllers**:
-  `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order writes and `PermissionCheckedAnimationScene.setParameterControllerCalculationOrder`), and
-  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` `bake`/`previewBake`/`refreshPreviewCache`/`clearPreviewCache` and `PermissionCheckedAnimationScene` `bakeParameterControllers`/`previewBakeParameterControllers`/`refreshParameterControllerPreviewCache`/`clearParameterControllerPreviewCache`).
+  `MANAGE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` point/controller/line/import/calculation-order/preview-cache writes and `PermissionCheckedAnimationScene` `setParameterControllerCalculationOrder`/`refreshParameterControllerPreviewCache`/`clearParameterControllerPreviewCache`), and
+  `BAKE_PARAMETER_CONTROLLERS` (`PermissionCheckedParameterControllers` `bake`/`previewBake` and `PermissionCheckedAnimationScene` `bakeParameterControllers`/`previewBakeParameterControllers`).
 - **Parts, drawables, deformers, glues, and art paths**:
   `MANAGE_PARTS` (`PermissionCheckedModel.parts()` create/remove),
   `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),
