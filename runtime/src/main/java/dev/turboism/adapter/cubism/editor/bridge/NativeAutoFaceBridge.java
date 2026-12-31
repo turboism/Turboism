@@ -195,7 +195,8 @@ public final class NativeAutoFaceBridge {
             final Object creator = NativeExtensionBridgeSupport.withHandles(
                     resolver,
                     h -> h.autoFaceDeformerCreatorCreate()
-                            .construct(context.completePack(), model, context.editMode(), nativeParts, nativeDivisions));
+                            .construct(
+                                    context.completePack(), model, context.editMode(), nativeParts, nativeDivisions));
             final Set<Object> beforeDeformerGuids = collectDeformerGuids(resolver, model);
             final String subjectId = identity + ":auto-face:deformers";
 
@@ -361,9 +362,8 @@ public final class NativeAutoFaceBridge {
         return EditorHostThread.dispatch(SLIDER_READ_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final MotionSliderSession session = activeSessionFor(identity, model);
-            final AutoFaceMotionSliderState state = session != null
-                    ? readLiveSliderState(resolver, session)
-                    : readStaticSliderState(resolver);
+            final AutoFaceMotionSliderState state =
+                    session != null ? readLiveSliderState(resolver, session) : readStaticSliderState(resolver);
             modelGuard.requireCurrent(identity, model);
             return state;
         });
@@ -884,8 +884,7 @@ public final class NativeAutoFaceBridge {
 
     private record WarpDeformerTarget(Object source, Object guid) {}
 
-    private record PlannedSliderAdjustment(
-            Object sliderObj, Object sliderControl, Object affectedSlots, int value) {}
+    private record PlannedSliderAdjustment(Object sliderObj, Object sliderControl, Object affectedSlots, int value) {}
 
     private static final class MotionSliderSession {
         private final String identity;
@@ -893,8 +892,7 @@ public final class NativeAutoFaceBridge {
         private final boolean generateFourCorners;
         private final AtomicBoolean invalidated = new AtomicBoolean();
 
-        private MotionSliderSession(
-                final String identity, final Object generator, final boolean generateFourCorners) {
+        private MotionSliderSession(final String identity, final Object generator, final boolean generateFourCorners) {
             this.identity = identity;
             this.generator = generator;
             this.generateFourCorners = generateFourCorners;

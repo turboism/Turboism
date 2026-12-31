@@ -47,8 +47,7 @@ public record AutoFaceDeformerDivisions(int bezierX, int bezierY, int conversion
 
     private static void validateRange(final String field, final int value, final int min, final int max) {
         if (value < min || value > max) {
-            throw new IllegalArgumentException(
-                    field + " must be between " + min + " and " + max + ", got " + value);
+            throw new IllegalArgumentException(field + " must be between " + min + " and " + max + ", got " + value);
         }
     }
 }

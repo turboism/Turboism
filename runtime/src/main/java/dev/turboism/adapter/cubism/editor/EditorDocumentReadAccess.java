@@ -588,8 +588,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
             }
 
             @Override
-            public AutoFaceMotionSliderState adjustMotionSliders(
-                    final AutoFaceMotionSliderAdjustmentRequest request) {
+            public AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
                 requireAuthorization(
                         EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
                         EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,

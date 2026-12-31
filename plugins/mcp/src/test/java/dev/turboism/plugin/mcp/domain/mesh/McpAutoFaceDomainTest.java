@@ -251,8 +251,7 @@ final class McpAutoFaceDomainTest {
             }
 
             @Override
-            public AutoFaceMotionSliderState adjustMotionSliders(
-                    final AutoFaceMotionSliderAdjustmentRequest request) {
+            public AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
                 if (!sessionActive.get()) {
                     throw new IllegalStateException("No active Auto Facial Motion slider session");
                 }
@@ -299,16 +298,15 @@ final class McpAutoFaceDomainTest {
                         "partAssignments",
                         Map.of("FACE", "PartFace", "MOUTH", "PartMouth"),
                         "divisionOverrides",
-                        Map.of(
-                                "FACE",
-                                Map.of("bezierX", 4, "bezierY", 5, "conversionX", 6, "conversionY", 7)))));
+                        Map.of("FACE", Map.of("bezierX", 4, "bezierY", 5, "conversionX", 6, "conversionY", 7)))));
         assertEquals(Boolean.TRUE, defResp.get("ok"));
         assertEquals(
                 new AutoFaceDeformerDivisions(4, 5, 6, 7),
                 lastDeformerReq.get().divisionOverrides().get(AutoFacePartSlot.FACE));
         final Map<String, Object> state2 = (Map<String, Object>) defResp.get("state");
 
-        // 4. Out-of-range divisionOverrides rejected by inputSchema preflight; unassigned slot rejected as INVALID_ARGUMENT
+        // 4. Out-of-range divisionOverrides rejected by inputSchema preflight; unassigned slot rejected as
+        // INVALID_ARGUMENT
         org.junit.jupiter.api.Assertions.assertThrows(
                 McpToolCatalog.SchemaMismatch.class,
                 () -> catalog.call(
@@ -334,9 +332,7 @@ final class McpAutoFaceDomainTest {
                         "partAssignments",
                         Map.of("FACE", "PartFace"),
                         "divisionOverrides",
-                        Map.of(
-                                "MOUTH",
-                                Map.of("bezierX", 2, "bezierY", 2, "conversionX", 3, "conversionY", 2)))));
+                        Map.of("MOUTH", Map.of("bezierX", 2, "bezierY", 2, "conversionX", 3, "conversionY", 2)))));
         assertEquals("INVALID_ARGUMENT", errorCode(unassignedDivResp));
 
         // 5. generate_motion activates session
@@ -378,7 +374,8 @@ final class McpAutoFaceDomainTest {
         assertEquals(0, ((Map<String, Object>) sliders3.get("yIntensities")).get("EYE"));
         final Map<String, Object> state4 = (Map<String, Object>) adjustResp.get("state");
 
-        // 7. Out-of-range slider intensity rejected by inputSchema preflight; empty adjustment rejected as INVALID_ARGUMENT
+        // 7. Out-of-range slider intensity rejected by inputSchema preflight; empty adjustment rejected as
+        // INVALID_ARGUMENT
         org.junit.jupiter.api.Assertions.assertThrows(
                 McpToolCatalog.SchemaMismatch.class,
                 () -> catalog.call(
@@ -392,11 +389,7 @@ final class McpAutoFaceDomainTest {
                                 Map.of("FACE", 26))));
         final Map<String, Object> emptySliderResp = unwrap(catalog.call(
                 McpAutoFaceDomain.APPLY,
-                Map.of(
-                        "expectedState",
-                        state4,
-                        "operation",
-                        McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS)));
+                Map.of("expectedState", state4, "operation", McpAutoFaceDomain.OP_ADJUST_MOTION_SLIDERS)));
         assertEquals("INVALID_ARGUMENT", errorCode(emptySliderResp));
     }
 

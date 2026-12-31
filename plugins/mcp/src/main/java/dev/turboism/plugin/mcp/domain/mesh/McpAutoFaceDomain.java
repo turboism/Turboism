@@ -348,8 +348,8 @@ public final class McpAutoFaceDomain {
             final AutoFacePartSlot slot = parseSlot(entry.getKey(), "divisionOverrides");
             final String path = "divisionOverrides." + slot.name();
             if (!(entry.getValue() instanceof Map<?, ?> rawDiv)) {
-                throw new IllegalArgumentException(path + " must be an object with bezierX, bezierY, conversionX, "
-                        + "conversionY");
+                throw new IllegalArgumentException(
+                        path + " must be an object with bezierX, bezierY, conversionX, " + "conversionY");
             }
             for (final Object key : rawDiv.keySet()) {
                 if (!(key instanceof String keyName) || !DIVISION_KEYS.contains(keyName)) {
@@ -417,8 +417,8 @@ public final class McpAutoFaceDomain {
 
     private static AutoFaceMotionRegion parseRegion(final Object key, final String owner) {
         if (!(key instanceof String name) || !MOTION_REGIONS.contains(name)) {
-            throw new IllegalArgumentException(owner + " contains unknown motion region '" + key
-                    + "'; expected one of " + String.join(", ", MOTION_REGIONS));
+            throw new IllegalArgumentException(owner + " contains unknown motion region '" + key + "'; expected one of "
+                    + String.join(", ", MOTION_REGIONS));
         }
         return AutoFaceMotionRegion.valueOf(name);
     }

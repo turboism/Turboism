@@ -419,16 +419,13 @@ final class NativeAutoFaceBridgeTest {
 
         // Slider adjustment requires at least one entry and values in 0..25
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(), Map.of()));
+                IllegalArgumentException.class, () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(), Map.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoFaceMotionSliderAdjustmentRequest(
-                        Map.of(AutoFaceMotionRegion.FACE, -1), Map.of()));
+                () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(AutoFaceMotionRegion.FACE, -1), Map.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoFaceMotionSliderAdjustmentRequest(
-                        Map.of(), Map.of(AutoFaceMotionRegion.NOSE_PLUS, 26)));
+                () -> new AutoFaceMotionSliderAdjustmentRequest(Map.of(), Map.of(AutoFaceMotionRegion.NOSE_PLUS, 26)));
     }
 
     @Test
@@ -519,8 +516,7 @@ final class NativeAutoFaceBridgeTest {
 
             // Verify DeformerToolUndoDecoder decodes the emitted native AutoFaceDeformerSliderUndo
             final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
-            final NativeHistoryDecodeResult decoded =
-                    registry.decode(resolver, faceXUndo, "AutoFaceSlider", true);
+            final NativeHistoryDecodeResult decoded = registry.decode(resolver, faceXUndo, "AutoFaceSlider", true);
             assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, decoded.outcome(), decoded.diagnosticId());
             final var change = decoded.detail().orElseThrow().changes().get(0);
             assertEquals("10", change.before().orElseThrow());
@@ -550,8 +546,7 @@ final class NativeAutoFaceBridgeTest {
     }
 
     @Test
-    void motionSliderSessionInvalidatedOnUndoModelSwitchAndDocumentClose(@TempDir final Path tempDir)
-            throws Exception {
+    void motionSliderSessionInvalidatedOnUndoModelSwitchAndDocumentClose(@TempDir final Path tempDir) throws Exception {
         final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
         try {
             System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, tempDir.toString());
@@ -578,18 +573,21 @@ final class NativeAutoFaceBridgeTest {
 
             // 1. Invalidation on generateMotion undo
             NativeAutoFaceBridge.generateMotion(resolver, (id, m) -> {}, runtime, "model-1", source, model1, req);
-            assertTrue(NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1).sessionActive());
+            assertTrue(NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                    .sessionActive());
             assertFalse(edit.listeners.isEmpty(), "must register undo listener on generateMotion edit");
             edit.fireUndo();
             assertFalse(
-                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1).sessionActive(),
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                            .sessionActive(),
                     "undoing generateMotion must invalidate the slider session");
 
             // 2. Different model has no active session
             NativeAutoFaceBridge.generateMotion(resolver, (id, m) -> {}, runtime, "model-1", source, model1, req);
             final FakeModel model2 = new FakeModel();
             assertFalse(
-                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-2", model2).sessionActive(),
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-2", model2)
+                            .sessionActive(),
                     "switching to another model must not reuse model-1 slider session");
 
             // 3. Invalidation on EditorDocumentReadAccess.close()
@@ -598,7 +596,8 @@ final class NativeAutoFaceBridgeTest {
                         .sessionActive());
             }
             assertFalse(
-                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1).sessionActive(),
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model1)
+                            .sessionActive(),
                     "closing EditorDocumentReadAccess must clear active slider sessions");
         } finally {
             NativeAutoFaceBridge.clearSessions();
@@ -610,8 +609,7 @@ final class NativeAutoFaceBridgeTest {
         }
     }
 
-    private static void assertDivisions(
-            final Object holder, final int bx, final int by, final int cx, final int cy) {
+    private static void assertDivisions(final Object holder, final int bx, final int by, final int cx, final int cy) {
         assertTrue(holder instanceof FakeDeformerDivisions, "expected FakeDeformerDivisions holder");
         final FakeDeformerDivisions div = (FakeDeformerDivisions) holder;
         assertEquals(bx, div.bezierX.value, "bezierX");
@@ -1175,14 +1173,16 @@ final class NativeAutoFaceBridgeTest {
         final FakeSlidableInt conversionY;
 
         public FakeDeformerDivisions(final FakeSlot slot) {
-            this.conversionX = new FakeSlidableInt(switch (slot) {
-                case FACE, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
-                case LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE, MOUTH -> 3;
-            });
-            this.conversionY = new FakeSlidableInt(switch (slot) {
-                case FACE, LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE -> 3;
-                case MOUTH, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
-            });
+            this.conversionX = new FakeSlidableInt(
+                    switch (slot) {
+                        case FACE, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
+                        case LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE, MOUTH -> 3;
+                    });
+            this.conversionY = new FakeSlidableInt(
+                    switch (slot) {
+                        case FACE, LEFT_EYE, RIGHT_EYE, LEFT_BROW, RIGHT_BROW, LEFT_EAR, RIGHT_EAR, NOSE -> 3;
+                        case MOUTH, LEFT_EYE_BALL, RIGHT_EYE_BALL -> 2;
+                    });
         }
 
         public FakeSlidableInt getBezierX() {
@@ -1335,8 +1335,7 @@ final class NativeAutoFaceBridgeTest {
         final FakeParameter xParam;
         final FakeParameter yParam;
 
-        public FakeMotionContext(
-                final Object model, final Map<?, ?> guids, final Object xParam, final Object yParam) {
+        public FakeMotionContext(final Object model, final Map<?, ?> guids, final Object xParam, final Object yParam) {
             this.model = (FakeModel) model;
             this.xParam = (FakeParameter) xParam;
             this.yParam = (FakeParameter) yParam;
