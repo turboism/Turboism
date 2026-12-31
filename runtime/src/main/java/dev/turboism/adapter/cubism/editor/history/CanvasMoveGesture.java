@@ -213,54 +213,74 @@ final class CanvasMoveGesture {
         }
 
         Gesture currentMove(final VerifiedMemberResolver resolver) {
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            if (app == null) return null;
-            final Object view = resolver.invoke(CURRENT_VIEW, app);
-            if (view == null) return null;
-            final Object manager = resolver.invoke(VIEW_ACTION_MANAGER, view);
-            if (manager == null) return null;
-            final Object action = resolver.invoke(CURRENT_ACTION, manager);
-            if (action == null) return null;
-            if (boxEnabled && resolver.isExactInstance(BOX_ACTION_CLASS, action)) {
-                return boxGesture(app, action, resolver);
+            try (GeneratedEditorHistoryRuntimeCallSites handles =
+                    GeneratedEditorHistoryRuntimeCallSites.bind(resolver)) {
+                final Object app = handles.editorModelAppControllerInstance().invokeStatic();
+                if (app == null) return null;
+                final Object view =
+                        handles.editorModelAppControllerCurrentView().invoke(app);
+                if (view == null) return null;
+                final Object manager =
+                        handles.editorHistoryGestureViewActionManager().invoke(view);
+                if (manager == null) return null;
+                final Object action =
+                        handles.editorHistoryGestureActionManagerCurrentAction().invoke(manager);
+                if (action == null) return null;
+                if (boxEnabled && handles.editorHistoryGestureBoxActionClass().isExactInstance(action)) {
+                    return boxGesture(app, action, resolver, handles);
+                }
+                if (meshEnabled
+                        && handles.editorHistoryGestureMeshPointActionClass().isExactInstance(action)) {
+                    return pointGesture(
+                            action,
+                            handles.editorHistoryGestureMeshPointActionHit(),
+                            handles.editorHistoryGestureMeshPointActionUndo(),
+                            handles.editorModelModelingMeshPointClass(),
+                            handles.editorHistoryGestureMeshPointSource(),
+                            true,
+                            resolver,
+                            handles);
+                }
+                if (rotationEnabled
+                        && handles.editorHistoryGestureRotationPointActionClass()
+                                .isExactInstance(action)) {
+                    return pointGesture(
+                            action,
+                            handles.editorHistoryGestureRotationPointActionHit(),
+                            handles.editorHistoryGestureRotationPointActionUndo(),
+                            handles.editorHistoryGestureRotationPointClass(),
+                            handles.editorHistoryGestureRotationPointSource(),
+                            false,
+                            resolver,
+                            handles);
+                }
+                return null;
             }
-            if (meshEnabled && resolver.isExactInstance(MESH_POINT_ACTION_CLASS, action)) {
-                return pointGesture(
-                        action,
-                        MESH_POINT_ACTION_HIT,
-                        MESH_POINT_ACTION_UNDO,
-                        MESH_POINT_CLASS,
-                        MESH_POINT_SOURCE,
-                        true,
-                        resolver);
-            }
-            if (rotationEnabled && resolver.isExactInstance(ROTATION_POINT_ACTION_CLASS, action)) {
-                return pointGesture(
-                        action,
-                        ROTATION_POINT_ACTION_HIT,
-                        ROTATION_POINT_ACTION_UNDO,
-                        ROTATION_POINT_CLASS,
-                        ROTATION_POINT_SOURCE,
-                        false,
-                        resolver);
-            }
-            return null;
         }
 
         private static Gesture boxGesture(
-                final Object app, final Object action, final VerifiedMemberResolver resolver) {
-            final Object entry = resolver.readField(BOX_ACTION_UNDO, action);
+                final Object app,
+                final Object action,
+                final VerifiedMemberResolver resolver,
+                final GeneratedEditorHistoryRuntimeCallSites handles) {
+            final Object entry = handles.editorHistoryGestureBoxActionUndo().read(action);
             if (entry == null) return null;
-            final Object kind = resolver.readField(BOX_ACTION_KIND, action);
-            if (kind == null || !Integer.valueOf(MOVE_HANDLE_CODE).equals(resolver.invoke(ACTION_CODE, kind))) {
+            final Object kind = handles.editorHistoryGestureBoxActionKind().read(action);
+            if (kind == null
+                    || !Integer.valueOf(MOVE_HANDLE_CODE)
+                            .equals(handles.editorHistoryGestureBoxActionKindCode()
+                                    .invoke(kind))) {
                 return null;
             }
-            final Object currentDocument = resolver.invoke(CURRENT_DOCUMENT, app);
-            final Object currentSelector = resolver.isInstance(DOCUMENT_CLASS, currentDocument)
-                    ? resolver.invoke(DOCUMENT_SELECTOR, currentDocument)
-                    : null;
-            final Object sources = resolver.isInstance(SELECTOR_CLASS, currentSelector)
-                    ? resolver.invoke(SELECTED_OBJECTS, currentSelector)
+            final Object currentDocument =
+                    handles.editorModelAppControllerCurrentDocument().invoke(app);
+            final Object currentSelector =
+                    handles.editorModelModelingDocumentClass().isInstance(currentDocument)
+                            ? handles.editorModelModelingDocumentSelector().invoke(currentDocument)
+                            : null;
+            final Object sources = handles.editorHistoryGestureModelingSelectorClass()
+                            .isInstance(currentSelector)
+                    ? handles.editorModelModelingSelectorSelectedObjects().invoke(currentSelector)
                     : null;
             if (!(sources instanceof List<?> values) || values.size() != 1) return null;
             return ModelTargetProjection.resolve(resolver, values.get(FIRST_TARGET))
@@ -272,17 +292,20 @@ final class CanvasMoveGesture {
 
         private static Gesture pointGesture(
                 final Object action,
-                final String hitAlias,
-                final String undoAlias,
-                final String referenceClassAlias,
-                final String sourceAlias,
+                final dev.turboism.mapping.verification.VerifiedFieldHandle hitField,
+                final dev.turboism.mapping.verification.VerifiedFieldHandle undoField,
+                final dev.turboism.mapping.verification.VerifiedClassCheck referenceClass,
+                final dev.turboism.mapping.verification.VerifiedMethodCallSite sourceMethod,
                 final boolean vertex,
-                final VerifiedMemberResolver resolver) {
-            final Object entry = resolver.readField(undoAlias, action);
-            final Object hitResult = resolver.readField(hitAlias, action);
-            final Object pointRef = hitResult == null ? null : resolver.invoke(POINT_HIT_POINT, hitResult);
-            if (entry == null || !resolver.isInstance(referenceClassAlias, pointRef)) return null;
-            return ModelTargetProjection.resolve(resolver, resolver.invoke(sourceAlias, pointRef))
+                final VerifiedMemberResolver resolver,
+                final GeneratedEditorHistoryRuntimeCallSites handles) {
+            final Object entry = undoField.read(action);
+            final Object hitResult = hitField.read(action);
+            final Object pointRef = hitResult == null
+                    ? null
+                    : handles.editorHistoryGesturePointHitPoint().invoke(hitResult);
+            if (entry == null || !referenceClass.isInstance(pointRef)) return null;
+            return ModelTargetProjection.resolve(resolver, sourceMethod.invoke(pointRef))
                     .filter(target -> target.id().isPresent())
                     .map(target -> new Gesture(new WeakReference<>(entry), target, vertex))
                     .orElse(null);

@@ -83,7 +83,6 @@ dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent
 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent
-dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent
 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent
@@ -136,8 +135,8 @@ dev.turboism.sdk.cubism.model.RotationDeformers
 dev.turboism.sdk.cubism.model.WarpDeformers
 dev.turboism.sdk.cubism.physics.PhysicsEditorContribution
 dev.turboism.sdk.cubism.physics.PhysicsEditorService
-dev.turboism.sdk.cubism.preview.PreviewFrame
 dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
+dev.turboism.sdk.cubism.preview.PreviewRawFrame
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket

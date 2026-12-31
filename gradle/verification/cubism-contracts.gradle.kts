@@ -364,6 +364,7 @@ val checkCompatibilityMatrix by
             "packaging/market-plugins.json",
             fileTree("build/generated/verification") { include("*.json") },
             fileTree("scripts/verification-sources/families") { include("*.json") },
+            fileTree("scripts/verification-sources/selector-contracts") { include("*.json") },
             // SUPPORTED_*_VERSIONS sets (contract and feature-level gates).
             javaSourcesContaining("scripts/verification-sources/templates", "SUPPORTED"),
             javaSourcesContaining(
@@ -490,7 +491,10 @@ val checkVerificationSources by
             "scripts/turboism_dev/manifest_renderer.py",
             "scripts/turboism_dev/protected_export_manifest_renderer.py",
             "scripts/turboism_dev/record_manifest_renderer.py",
+            "scripts/turboism_dev/selector_contract_renderer.py",
             "scripts/turboism_dev/slice_catalog_renderer.py",
+            "scripts/turboism_dev/special_manifest_renderer.py",
+            "scripts/turboism_dev/tiered_manifest_renderer.py",
             "scripts/turboism_dev/version_sets.py",
             "scripts/verification-sources/model-update-targets.json",
             "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json",

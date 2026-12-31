@@ -1,0 +1,116 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "mesh": "@graphics3d.editableMesh.GEditableMesh2",
+    "companion": "@graphics3d.editableMesh.GEditableMesh2.a",
+    "gVector2": "@graphics3d.type.GVector2",
+    "edge": "@graphics3d.editableMesh.MEdge",
+    "edgeType": "@graphics3d.editableMesh.MEdge.EdgeType"
+  },
+  "bindings": {
+    "mesh.companion": {
+      "owner": "@class:mesh",
+      "kind": "getter",
+      "member": "Companion",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/GEditableMesh2$a;"
+    },
+    "mesh.edgesField": {
+      "owner": "@class:mesh",
+      "kind": "getter",
+      "member": "_edges",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    "mesh.edgeVersionGet": {
+      "owner": "@class:mesh",
+      "kind": "getter",
+      "member": "_edge_edit_version",
+      "descriptor": "I"
+    },
+    "mesh.edgeVersionSet": {
+      "owner": "@class:mesh",
+      "kind": "setter",
+      "member": "_edge_edit_version",
+      "descriptor": "I"
+    },
+    "mesh.getPoints": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getPoints",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "mesh.getEdges": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getEdges",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "mesh.clearAutoTriangulation": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "clearAutoTriangulation",
+      "descriptor": "()V"
+    },
+    "mesh.setCachedIndices": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "setCached_indices$core",
+      "descriptor": "([I)V"
+    },
+    "companion.cwPatch": {
+      "owner": "@class:companion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "point.getX": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "point.getY": {
+      "owner": "@class:gVector2",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "edge.ctor": {
+      "owner": "@class:edge",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(IILcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;)V"
+    },
+    "edge.getIndex1": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getIndex1",
+      "descriptor": "()I"
+    },
+    "edge.getIndex2": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getIndex2",
+      "descriptor": "()I"
+    },
+    "edge.getType": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;"
+    },
+    "edgeType.autoTriangulation": {
+      "owner": "@class:edgeType",
+      "kind": "getter",
+      "member": "AUTO_TRIANGULATION",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/MEdge$EdgeType;"
+    },
+    "edgeType.priority": {
+      "owner": "@class:edgeType",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()B"
+    }
+  }
+}

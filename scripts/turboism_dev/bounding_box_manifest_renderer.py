@@ -30,7 +30,9 @@ def render_bounding_box_manifest(
     """Render a bounding-box verification manifest Java class."""
     class_name = _require_str(spec, "className", "manifest")
     record_slug = _require_str(spec, "recordSlug", "manifest")
-    javadoc = spec.get("javadoc") or "Runtime trust root for Cubism bounding-box overlay buttons."
+    label = spec.get("label") or "overlay buttons"
+    javadoc = spec.get("javadoc") or f"Runtime trust root for Cubism {label}."
+    include_slice_method = bool(spec.get("includeAdapterSliceIdMethod", True))
     version_records = _family_version_records(family, records, record_slug)
 
     _first_v, first_file, first_rec = version_records[0]
@@ -46,7 +48,7 @@ def render_bounding_box_manifest(
         "",
         f"/** {javadoc} */",
         f"public final class {class_name} {{",
-        "    private BoundingBoxOverlayButtonVerificationManifest() {}",
+        f"    private {class_name}() {{}}",
         "",
         "    /** Adapter slice identifier for this verification contract. */",
         f"    public static final String ADAPTER_SLICE_ID = {_java_str(adapter_slice_id)};",
@@ -62,7 +64,7 @@ def render_bounding_box_manifest(
         "     *",
         "     * @param artifact the observed host artifact identity",
         "     * @return evidence carrying the reviewed version and artifact binding",
-        "     * @throws IllegalArgumentException when the artifact is not reviewed for overlay buttons",
+        f"     * @throws IllegalArgumentException when the artifact is not reviewed for {label}",
         "     */",
         "    public static AdmissionEvidence admissionForArtifact(final HostArtifactDigest artifact) {",
     ]
@@ -76,7 +78,7 @@ def render_bounding_box_manifest(
         lines.append("        }")
     lines.extend(
         [
-            '        throw new IllegalArgumentException("Unsupported Cubism artifact for overlay buttons");',
+            f'        throw new IllegalArgumentException("Unsupported Cubism artifact for {label}");',
             "    }",
             "",
             "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
@@ -95,7 +97,7 @@ def render_bounding_box_manifest(
         [
             "                    default ->",
             "                        throw new IllegalArgumentException(",
-            '                                "Unsupported Cubism version for overlay buttons: " + cubismVersion);',
+            f'                                "Unsupported Cubism version for {label}: " + cubismVersion);',
             "                };",
             "        return new PinnedVerifiedResolverWorkflow.Manifest(",
             "                verificationId,",
@@ -128,18 +130,31 @@ def render_bounding_box_manifest(
             "     * @param artifactSize size in bytes of the admitted jar",
             "     * @param artifactSha256 SHA-256 of the admitted jar",
             "     */",
-            "    public record AdmissionEvidence(String cubismVersion, long artifactSize, String artifactSha256) {",
-            "        /**",
-            "         * Returns the adapter slice this evidence admits.",
-            "         *",
-            f"         * @return always {{@code {adapter_slice_id}}}",
-            "         */",
-            "        public String adapterSliceId() {",
-            "            return ADAPTER_SLICE_ID;",
-            "        }",
-            "    }",
-            "}",
-            "",
         ]
     )
+    if include_slice_method:
+        lines.extend(
+            [
+                "    public record AdmissionEvidence(String cubismVersion, long artifactSize, String artifactSha256) {",
+                "        /**",
+                "         * Returns the adapter slice this evidence admits.",
+                "         *",
+                f"         * @return always {{@code {adapter_slice_id}}}",
+                "         */",
+                "        public String adapterSliceId() {",
+                "            return ADAPTER_SLICE_ID;",
+                "        }",
+                "    }",
+                "}",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "    public record AdmissionEvidence(String cubismVersion, long artifactSize, String artifactSha256) {}",
+                "}",
+                "",
+            ]
+        )
     return "\n".join(lines)

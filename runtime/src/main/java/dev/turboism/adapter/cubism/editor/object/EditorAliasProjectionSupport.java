@@ -373,8 +373,8 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setVisible(final boolean visible) {
             setBooleanProperty(
-                    "cubism.editor-model.parameter-controllable-source.visible",
-                    "cubism.editor-model.parameter-controllable-source.set-visible",
+                    handles().parameterControllableSourceVisible(),
+                    handles().parameterControllableSourceSetVisible(),
                     "Turboism: Set Alias Visibility",
                     visible);
         }
@@ -389,8 +389,8 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setLocked(final boolean locked) {
             setBooleanProperty(
-                    "cubism.editor-model.parameter-controllable-source.locked",
-                    "cubism.editor-model.parameter-controllable-source.set-locked",
+                    handles().parameterControllableSourceLocked(),
+                    handles().parameterControllableSourceSetLocked(),
                     "Turboism: Set Alias Lock",
                     locked);
         }
@@ -484,8 +484,8 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setUseOffscreen(final boolean value) {
             setBooleanProperty(
-                    "cubism.editor-model.alias-source.use-offscreen",
-                    "cubism.editor-model.alias-source.set-use-offscreen",
+                    handles().aliasSourceUseOffscreen(),
+                    handles().aliasSourceSetUseOffscreen(),
                     "Turboism: Set Alias Use Offscreen",
                     value);
         }
@@ -499,8 +499,8 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setInvertClippingMask(final boolean value) {
             setBooleanProperty(
-                    "cubism.editor-model.alias-source.invert-clipping-mask",
-                    "cubism.editor-model.alias-source.set-invert-clipping-mask",
+                    handles().aliasSourceInvertClippingMask(),
+                    handles().aliasSourceSetInvertClippingMask(),
                     "Turboism: Set Alias Invert Clipping Mask",
                     value);
         }
@@ -831,12 +831,14 @@ abstract class EditorAliasProjectionSupport {
         }
 
         private void setBooleanProperty(
-                final String readAlias, final String writeAlias, final String actionName, final boolean value) {
+                final VerifiedMethodCallSite readHandle,
+                final VerifiedMethodCallSite writeHandle,
+                final String actionName,
+                final boolean value) {
             EditorHostThread.dispatch(actionName, () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
-                final boolean before =
-                        Boolean.TRUE.equals(handles().methodByAlias(readAlias).invoke(cur.source()));
+                final boolean before = Boolean.TRUE.equals(readHandle.invoke(cur.source()));
                 if (before == value) {
                     return null;
                 }
@@ -844,14 +846,10 @@ abstract class EditorAliasProjectionSupport {
                         source,
                         cur,
                         actionName,
-                        () -> handles().methodByAlias(writeAlias).invoke(cur.source(), Boolean.valueOf(value)),
-                        () -> Boolean.TRUE.equals(
-                                        handles().methodByAlias(readAlias).invoke(cur.source()))
-                                == value,
-                        () -> handles().methodByAlias(writeAlias).invoke(cur.source(), Boolean.valueOf(before)),
-                        () -> Boolean.TRUE.equals(
-                                        handles().methodByAlias(readAlias).invoke(cur.source()))
-                                == before);
+                        () -> writeHandle.invoke(cur.source(), Boolean.valueOf(value)),
+                        () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == value,
+                        () -> writeHandle.invoke(cur.source(), Boolean.valueOf(before)),
+                        () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == before);
                 return null;
             });
         }

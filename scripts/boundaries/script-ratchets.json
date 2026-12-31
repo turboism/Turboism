@@ -34,7 +34,7 @@
       "scripts/test/test_check_remote_hygiene.py": 1431,
       "scripts/test/test_framework_release.py": 1237,
       "scripts/test/test_generate_compatibility_matrix.py": 1038,
-      "scripts/test/test_host_validation_scheduler.py": 1214,
+      "scripts/test/test_host_validation_scheduler.py": 1215,
       "scripts/test/test_mcp_host_validation_client.py": 2816,
       "scripts/test/test_model_import_3d_host_validation.py": 1486,
       "scripts/test/test_model_import_3d_morph_order.py": 1385,

@@ -9,5 +9,50 @@
   "coverageSources": [ ],
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "tiered-record",
+    "className": "MotionSyncPresetsOwVerificationManifest",
+    "recordSlug": "motionsync-presets-ow",
+    "label": "motionsync-presets-ow",
+    "sliceIdConstants": [ {
+      "name": "ADAPTER_SLICE_ID_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_2",
+      "fromVersion": "5.2.00"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_2_03",
+      "fromVersion": "5.2.03"
+    }, {
+      "name": "ADAPTER_SLICE_ID_V5_3_04",
+      "fromVersion": "5.3.04"
+    } ],
+    "aliasSets": [ {
+      "name": "REQUIRED_ALIASES_V5_0",
+      "fromVersion": "5.0.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_2",
+      "fromVersion": "5.2.00"
+    }, {
+      "name": "REQUIRED_ALIASES_V5_3_04",
+      "fromVersion": "5.3.04"
+    } ],
+    "tiers": [ {
+      "maxVersion": "5.1.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_0",
+      "aliases": "REQUIRED_ALIASES_V5_0"
+    }, {
+      "maxVersion": "5.2.02",
+      "sliceId": "ADAPTER_SLICE_ID_V5_2",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    }, {
+      "maxVersion": "5.3.03",
+      "sliceId": "ADAPTER_SLICE_ID_V5_2_03",
+      "aliases": "REQUIRED_ALIASES_V5_2"
+    }, {
+      "sliceId": "ADAPTER_SLICE_ID_V5_3_04",
+      "aliases": "REQUIRED_ALIASES_V5_3_04"
+    } ]
   }
 }

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "description": "Fail-closed global ratchet for java.lang.reflect.Proxy.newProxyInstance sites outside forbidden hot-path prefixes in :runtime and :bootstrap. Counts may only decrease; unlisted classes, exceeded counts, and stale ceilings fail the build.",
+  "modules": {
+    "bootstrap": { },
+    "runtime": {
+      "dev/turboism/adapter/cubism/archive/HostArchiveExtensionCodec": 1,
+      "dev/turboism/adapter/cubism/command/VerifiedModelingMeshCommandExecutor": 1,
+      "dev/turboism/adapter/cubism/command/VerifiedMotionCommandExecutor": 1,
+      "dev/turboism/adapter/cubism/editor/deformer/NativeDeformPathBridge": 1,
+      "dev/turboism/adapter/cubism/editor/deformer/NativeDeformPathHandles": 1,
+      "dev/turboism/adapter/cubism/editor/model/NativeModelTemplateBridge": 1,
+      "dev/turboism/adapter/cubism/editor/ow/NativeOwPreviewBridge": 1,
+      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulationEngine": 1,
+      "dev/turboism/adapter/cubism/mirror/CubismMirrorHostHandles": 1,
+      "dev/turboism/adapter/cubism/preview/PreviewFramebufferCapture": 1,
+      "dev/turboism/adapter/cubism/service/log/CubismLogServiceHost": 1,
+      "dev/turboism/adapter/cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter": 1,
+      "dev/turboism/adapter/cubism/temporarydeform/NativeTemporaryDeformToolDetailAdapter": 1,
+      "dev/turboism/adapter/cubism/warpalt/RuntimeViewContextMenuRegistry": 1,
+      "dev/turboism/adapter/cubism/workspace/PreviewCaptureHostOperations": 2,
+      "dev/turboism/automesh/AutoMeshSelectorRow": 1,
+      "dev/turboism/exportsettings/ProtectedExportHostExportSurfaceOps": 1,
+      "dev/turboism/kernel/PythonPluginBridge": 1,
+      "dev/turboism/kernel/context/SdkBoundaryProxy": 1,
+      "dev/turboism/mapping/verification/VerifiedClassCheck": 1,
+      "dev/turboism/mapping/verification/VerifiedMemberResolver": 2,
+      "dev/turboism/permissions/ServiceGateInstaller": 1,
+      "dev/turboism/script/gateway/GatewayCallbackLifecycle": 2,
+      "dev/turboism/script/gateway/GatewayCubismDomainPolicy": 2,
+      "dev/turboism/script/gateway/GatewayHostUiDomainPolicy": 1,
+      "dev/turboism/ui/table/SceneTableHostOperations": 1
+    }
+  }
+}

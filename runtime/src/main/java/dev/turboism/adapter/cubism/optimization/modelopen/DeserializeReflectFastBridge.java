@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
@@ -23,9 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class DeserializeReflectFastBridge {
 
-    private static final String REFLECT_JVM_MAPPING_CLASS = "kotlin.reflect.jvm.ReflectJvmMapping";
-    private static final String GET_JAVA_SETTER_NAME = "getJavaSetter";
-    private static final String GET_JAVA_FIELD_NAME = "getJavaField";
+    private static final String TABLE = "deserialize-reflect-fast";
     private static final int SINGLE_PARAM_COUNT = 1;
 
     private static final MethodType SETTER_TYPE = MethodType.methodType(void.class, Object.class, Object.class);
@@ -242,24 +240,11 @@ public final class DeserializeReflectFastBridge {
 
     private static KotlinReflectMapping resolveKotlinMapping(final ClassLoader loader) {
         try {
-            final Class<?> mappingClass = HostClassCache.load(loader, REFLECT_JVM_MAPPING_CLASS, false);
-            Method getJavaSetter = null;
-            Method getJavaField = null;
-            for (final Method candidate : mappingClass.getMethods()) {
-                if (!Modifier.isStatic(candidate.getModifiers())
-                        || candidate.getParameterCount() != SINGLE_PARAM_COUNT) {
-                    continue;
-                }
-                if (GET_JAVA_SETTER_NAME.equals(candidate.getName()) && candidate.getReturnType() == Method.class) {
-                    getJavaSetter = candidate;
-                } else if (GET_JAVA_FIELD_NAME.equals(candidate.getName())
-                        && candidate.getReturnType() == Field.class) {
-                    getJavaField = candidate;
-                }
-            }
-            if (getJavaSetter == null) {
-                return KotlinReflectMapping.UNAVAILABLE;
-            }
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);
+            final MethodHandle getJavaSetter = binder.staticCall(
+                    "reflectJvmMapping.getJavaSetter", MethodType.methodType(Method.class, Object.class));
+            final MethodHandle getJavaField = binder.optionalStaticCall(
+                    "reflectJvmMapping.getJavaField", MethodType.methodType(Field.class, Object.class));
             return new KotlinReflectMapping(true, getJavaSetter, getJavaField);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -312,10 +297,11 @@ public final class DeserializeReflectFastBridge {
         static final KotlinReflectMapping UNAVAILABLE = new KotlinReflectMapping(false, null, null);
 
         final boolean available;
-        private final Method getJavaSetter;
-        private final Method getJavaField;
+        private final MethodHandle getJavaSetter;
+        private final MethodHandle getJavaField;
 
-        KotlinReflectMapping(final boolean available, final Method getJavaSetter, final Method getJavaField) {
+        KotlinReflectMapping(
+                final boolean available, final MethodHandle getJavaSetter, final MethodHandle getJavaField) {
             this.available = available;
             this.getJavaSetter = getJavaSetter;
             this.getJavaField = getJavaField;
@@ -326,7 +312,7 @@ public final class DeserializeReflectFastBridge {
                 return null;
             }
             try {
-                return (Method) HostHandleBinder.invokeMethod(getJavaSetter, null, property);
+                return (Method) getJavaSetter.invokeExact(property);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return null;
@@ -338,7 +324,7 @@ public final class DeserializeReflectFastBridge {
                 return null;
             }
             try {
-                return (Field) HostHandleBinder.invokeMethod(getJavaField, null, property);
+                return (Field) getJavaField.invokeExact(property);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 return null;

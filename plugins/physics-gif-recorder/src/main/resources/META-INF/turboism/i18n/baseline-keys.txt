@@ -1,3 +1,4 @@
+gif.background-color
 gif.cancel
 gif.cancelled
 gif.cancelling
@@ -23,6 +24,7 @@ gif.optimization-hint
 gif.optimize
 gif.optimizing
 gif.overwrite
+gif.overwrite-directory
 gif.pause
 gif.preparing
 gif.record
@@ -30,9 +32,13 @@ gif.record-pause
 gif.recording
 gif.resized
 gif.saved
+gif.saved.sequence
 gif.scale
+gif.select-directory
+gif.staging-limit-exceeded
 gif.status.paused
 gif.stop
+gif.transparent-background
 gif.width
 plugin.description
 plugin.name

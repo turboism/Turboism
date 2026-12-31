@@ -1,0 +1,435 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.ow",
+  "className": "GeneratedOwMotionSyncCallSites",
+  "description": "Prebound verified call-site handle table for MotionSync settings read, write, temporary track mapping, and baking.",
+  "strictAccessors": true,
+  "entries": {
+    "analyzerAnalyze": {
+      "alias": "cubism.editor-model.motion-sync-cri-analyzer.analyze",
+      "kind": "method",
+      "optional": true
+    },
+    "analyzerCreate": {
+      "alias": "cubism.editor-model.motion-sync-cri-analyzer.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "analyzerInitial": {
+      "alias": "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
+      "kind": "method",
+      "optional": true
+    },
+    "analyzerStep": {
+      "alias": "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamCreate": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "audioParamEnabled": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamId": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.audio-id",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamMax": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.max",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamMin": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.min",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamName": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.name",
+      "kind": "method",
+      "optional": true
+    },
+    "audioParamScale": {
+      "alias": "cubism.editor-model.motion-sync-audio-param.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSetAdjustLen": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSetEffectRatio": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSetLevelLimit": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSetMakingCurve": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSetMicInput": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
+      "kind": "method",
+      "optional": true
+    },
+    "bakeSettingCreate": {
+      "alias": "cubism.editor-model.motion-sync-bake-setting.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "cubismParamCreate": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "cubismParamDamper": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.damper",
+      "kind": "method",
+      "optional": true
+    },
+    "cubismParamId": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.parameter-id",
+      "kind": "method",
+      "optional": true
+    },
+    "cubismParamMax": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.max",
+      "kind": "method",
+      "optional": true
+    },
+    "cubismParamMin": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.min",
+      "kind": "method",
+      "optional": true
+    },
+    "cubismParamName": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.name",
+      "kind": "method",
+      "optional": true
+    },
+    "cubismParamSmooth": {
+      "alias": "cubism.editor-model.motion-sync-cubism-param.smooth",
+      "kind": "method",
+      "optional": true
+    },
+    "detailAudioId": {
+      "alias": "cubism.editor-model.motion-sync-detail.audio-id",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "influencyDetailClass": {
+      "alias": "cubism.editor-model.motion-sync-influency-detail.class",
+      "kind": "class",
+      "optional": true
+    },
+    "influencyDetailCreate": {
+      "alias": "cubism.editor-model.motion-sync-influency-detail.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "influencyDetailInfluence": {
+      "alias": "cubism.editor-model.motion-sync-influency-detail.influence",
+      "kind": "method",
+      "optional": true
+    },
+    "influencyDetailReverse": {
+      "alias": "cubism.editor-model.motion-sync-influency-detail.reverse",
+      "kind": "method",
+      "optional": true
+    },
+    "influencyDetailScale": {
+      "alias": "cubism.editor-model.motion-sync-influency-detail.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingAudioParams": {
+      "alias": "cubism.editor-model.motion-sync-mapping.audio-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingCreate": {
+      "alias": "cubism.editor-model.motion-sync-mapping.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "mappingCubismParams": {
+      "alias": "cubism.editor-model.motion-sync-mapping.cubism-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingItemAudioId": {
+      "alias": "cubism.editor-model.motion-sync-mapping-item.audio-id",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingItemCreate": {
+      "alias": "cubism.editor-model.motion-sync-mapping-item.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "mappingItemDetails": {
+      "alias": "cubism.editor-model.motion-sync-mapping-item.details",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingItemSetType": {
+      "alias": "cubism.editor-model.motion-sync-mapping-item.set-type",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingItemType": {
+      "alias": "cubism.editor-model.motion-sync-mapping-item.type",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingMap": {
+      "alias": "cubism.editor-model.motion-sync-mapping.mapping-map",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingSetUseCase": {
+      "alias": "cubism.editor-model.motion-sync-mapping.set-use-case",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingSyncType": {
+      "alias": "cubism.editor-model.motion-sync-mapping.sync-type",
+      "kind": "method",
+      "optional": true
+    },
+    "mappingUseCase": {
+      "alias": "cubism.editor-model.motion-sync-mapping.use-case",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterClass": {
+      "alias": "cubism.editor-model.parameter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterId": {
+      "alias": "cubism.editor-model.parameter.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSet": {
+      "alias": "cubism.editor-model.model.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "parameters": {
+      "alias": "cubism.editor-model.parameter-set.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcBlend": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.blend-percentage",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcCreate": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "postProcSampleRate": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.sample-rate",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcSetBlend": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.set-blend-percentage",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcSetSampleRate": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.set-sample-rate",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcSetSmooth": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.set-smooth-amount",
+      "kind": "method",
+      "optional": true
+    },
+    "postProcSmooth": {
+      "alias": "cubism.editor-model.motion-sync-post-proc.smooth-amount",
+      "kind": "method",
+      "optional": true
+    },
+    "resamplerInstance": {
+      "alias": "cubism.editor-model.motion-sync-resampler.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "resamplerResample": {
+      "alias": "cubism.editor-model.motion-sync-resampler.resample",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneTempMotionSyncMap": {
+      "alias": "cubism.editor-model.scene-source.temporary-motion-sync-setting-map",
+      "kind": "method",
+      "optional": true
+    },
+    "setAddOrUpdate": {
+      "alias": "cubism.editor-model.motion-sync-set.add-or-update-item",
+      "kind": "method",
+      "optional": true
+    },
+    "setClass": {
+      "alias": "cubism.editor-model.motion-sync-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "setRemoveAll": {
+      "alias": "cubism.editor-model.motion-sync-set.remove-all",
+      "kind": "method",
+      "optional": true
+    },
+    "setSources": {
+      "alias": "cubism.editor-model.motion-sync-set.sources",
+      "kind": "method",
+      "optional": true
+    },
+    "setUpdateModified": {
+      "alias": "cubism.editor-model.motion-sync-set.update-last-modified-state",
+      "kind": "method",
+      "optional": true
+    },
+    "settingIdCreate": {
+      "alias": "cubism.editor-model.motion-sync-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "settingSet": {
+      "alias": "cubism.editor-model.model-source.motion-sync-setting-source-set",
+      "kind": "method",
+      "optional": true
+    },
+    "settingTypeInfluency": {
+      "alias": "cubism.editor-model.motion-sync-setting-type.influency",
+      "kind": "staticField",
+      "optional": true
+    },
+    "settingTypeShape": {
+      "alias": "cubism.editor-model.motion-sync-setting-type.shape",
+      "kind": "staticField",
+      "optional": true
+    },
+    "shapeDetailClass": {
+      "alias": "cubism.editor-model.motion-sync-shape-detail.class",
+      "kind": "class",
+      "optional": true
+    },
+    "shapeDetailCreate": {
+      "alias": "cubism.editor-model.motion-sync-shape-detail.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "shapeDetailTarget": {
+      "alias": "cubism.editor-model.motion-sync-shape-detail.target",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceClass": {
+      "alias": "cubism.editor-model.motion-sync-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sourceCreate": {
+      "alias": "cubism.editor-model.motion-sync-source.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "sourceId": {
+      "alias": "cubism.editor-model.motion-sync-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceMapping": {
+      "alias": "cubism.editor-model.motion-sync-source.mapping",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceName": {
+      "alias": "cubism.editor-model.motion-sync-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "sourcePostProc": {
+      "alias": "cubism.editor-model.motion-sync-source.post-proc-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceReady": {
+      "alias": "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceSetName": {
+      "alias": "cubism.editor-model.motion-sync-source.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "syncTypeCri": {
+      "alias": "cubism.editor-model.motion-sync-sync-type.cri",
+      "kind": "staticField",
+      "optional": true
+    },
+    "tempMapAccessibleSource": {
+      "alias": "cubism.editor-model.temp-motion-sync-map.accessible-source",
+      "kind": "method",
+      "optional": true
+    },
+    "tempMapClass": {
+      "alias": "cubism.editor-model.temp-motion-sync-map.class",
+      "kind": "class",
+      "optional": true
+    },
+    "tempMapCurrentTempSetting": {
+      "alias": "cubism.editor-model.temp-motion-sync-map.current-temporary-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "tempMapIsTemporary": {
+      "alias": "cubism.editor-model.temp-motion-sync-map.is-temporary",
+      "kind": "method",
+      "optional": true
+    },
+    "tempMapReferredSources": {
+      "alias": "cubism.editor-model.temp-motion-sync-map.referred-sources",
+      "kind": "method",
+      "optional": true
+    },
+    "useCaseCommon": {
+      "alias": "cubism.editor-model.motion-sync-use-case.common",
+      "kind": "staticField",
+      "optional": true
+    },
+    "useCaseMouth": {
+      "alias": "cubism.editor-model.motion-sync-use-case.mouth",
+      "kind": "staticField",
+      "optional": true
+    }
+  }
+}

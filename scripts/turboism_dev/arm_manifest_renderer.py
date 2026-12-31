@@ -19,6 +19,12 @@ from turboism_dev.manifest_render_support import (
 from turboism_dev.manifest_render_support import (
     set_of_expr as _set_of_expr,
 )
+from turboism_dev.record_manifest_renderer import (
+    emit_extra_alias_sets as _emit_extra_alias_sets,
+)
+from turboism_dev.record_manifest_renderer import (
+    emit_version_alias_rules_body as _emit_version_alias_rules_body,
+)
 from turboism_dev.version_sets import version_tag
 
 
@@ -37,8 +43,11 @@ def render_arm_manifest(
 
     _first_v, first_file, first_rec = version_records[0]
     caps = sorted(first_rec["capabilityIds"])
-    aliases = sorted(first_rec["aliases"])
+    aliases = (
+        list(spec["requiredAliases"]) if "requiredAliases" in spec else sorted(first_rec["aliases"])
+    )
     adapter_slice_id = _record_field(first_rec, "adapterSliceId", first_file)
+    emit_slice_const = spec.get("emitAdapterSliceId", not with_slice)
 
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
@@ -48,7 +57,7 @@ def render_arm_manifest(
         f"/** {javadoc} */",
         f"public final class {class_name} {{",
     ]
-    if not with_slice:
+    if emit_slice_const:
         lines.append("    /** Adapter slice identifier for this verification contract. */")
         lines.append(
             f"    public static final String ADAPTER_SLICE_ID = {_java_str(adapter_slice_id)};"
@@ -64,6 +73,7 @@ def render_arm_manifest(
     lines.append("    /** Selector aliases required by this verification contract. */")
     lines.append(f"    public static final Set<String> REQUIRED_ALIASES = {_set_of_expr(aliases)};")
     lines.append("")
+    _emit_extra_alias_sets(class_name, spec, version_records, first_rec, lines)
     lines.append(
         "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {"
     )
@@ -89,6 +99,8 @@ def render_arm_manifest(
     )
     lines.append("    }")
     lines.append("")
+    always_add = spec.get("alwaysAddAliasSets") or []
+    arm_alias_rules = spec.get("aliasRules") or []
     if with_slice:
         cap_arg = (
             "Set.of(CAPABILITY_ID)" if spec.get("singleCapabilityConstant") else "CAPABILITY_IDS"
@@ -102,6 +114,20 @@ def render_arm_manifest(
                 "            final long size,",
                 "            final String artifactSha256,",
                 "            final String sliceId) {",
+            ]
+        )
+        if always_add or arm_alias_rules:
+            lines.append(
+                "        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);"
+            )
+            for s in always_add:
+                lines.append(f"        aliases.addAll({s});")
+            _emit_version_alias_rules_body(arm_alias_rules, "version", lines, class_name=class_name)
+            alias_arg = "Set.copyOf(aliases)"
+        else:
+            alias_arg = "REQUIRED_ALIASES"
+        lines.extend(
+            [
                 "        return new PinnedVerifiedResolverWorkflow.Manifest(",
                 "                verificationId,",
                 "                version,",
@@ -110,7 +136,7 @@ def render_arm_manifest(
                 "                artifactSha256,",
                 "                sliceId,",
                 f"                {cap_arg},",
-                "                REQUIRED_ALIASES);",
+                f"                {alias_arg});",
                 "    }",
             ]
         )
