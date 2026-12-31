@@ -352,7 +352,11 @@ public enum CubismOperation {
     /** Updates modeling guide angles or direction-constraint state. */
     UPDATE_MODELING_GUIDE("cubism.editor.modeling-guide.update"),
     /** Enables, disables, or resets the axis for ArtMesh symmetry mirroring. */
-    UPDATE_ART_MESH_MIRROR("cubism.editor.art-mesh-mirror.update");
+    UPDATE_ART_MESH_MIRROR("cubism.editor.art-mesh-mirror.update"),
+    /** Saves, shows, toggles, or hides modeling-view temporary snapshots. */
+    MANAGE_MODELING_TEMP_SNAPSHOT("cubism.editor.temp-snapshot.manage"),
+    /** Updates modeling-view solo mode state, target objects, mask color, or display controls. */
+    UPDATE_MODELING_SOLO("cubism.editor.modeling-solo.update");
 
     private final String id;
 

@@ -140,6 +140,9 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
@@ -175,6 +178,8 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,
@@ -361,6 +366,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`ArtMeshMirrorLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ArtMeshMirrorLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelingTempSnapshotLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelingTempSnapshotLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelingSoloLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelingSoloLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`DocumentArchiveLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document DocumentArchiveLifecycleEvent.BeforeVeto as cancellable");

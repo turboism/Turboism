@@ -1,10 +1,13 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
@@ -35,7 +38,10 @@ import java.util.function.Supplier;
  * {@link ModelingSoloStateChangedEvent} without timers or polling.</p>
  */
 public final class EditorModelingSoloAccess
-        implements ModelingSoloService, NativeModelingSoloBridge.Handler, AutoCloseable {
+        implements ModelingSoloService,
+                NativeModelingSoloBridge.Handler,
+                AutoCloseable,
+                DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private static final String TABLE_NAME = "modeling-solo";
     private static final String SUPPORTS_DISPLAY_CONTROLS_KEY = "supportsDisplayControls";
@@ -46,6 +52,7 @@ public final class EditorModelingSoloAccess
     private final String cubismVersion;
     private final boolean supportsDisplayControls;
     private final Consumer<ModelingSoloStateChangedEvent> eventPublisher;
+    private final ModelingSoloLifecycleEvents lifecycleEvents;
     private final Map<Object, ModelingSoloState> lastStates = Collections.synchronizedMap(new WeakHashMap<>());
 
     private volatile GeneratedModelingSoloCallSites callSites;
@@ -59,8 +66,24 @@ public final class EditorModelingSoloAccess
      */
     public EditorModelingSoloAccess(
             final VerifiedMemberResolver resolver, final Consumer<ModelingSoloStateChangedEvent> eventPublisher) {
+        this(resolver, eventPublisher, ModelingSoloLifecycleEvents.disabled());
+    }
+
+    /**
+     * Creates a new {@code EditorModelingSoloAccess} with a session-scoped lifecycle event
+     * publisher.
+     *
+     * @param resolver verified resolver for the {@code modeling-solo} slice
+     * @param eventPublisher asynchronous event publisher invoked only when solo state changes
+     * @param lifecycleEvents session-scoped lifecycle event publisher
+     */
+    public EditorModelingSoloAccess(
+            final VerifiedMemberResolver resolver,
+            final Consumer<ModelingSoloStateChangedEvent> eventPublisher,
+            final ModelingSoloLifecycleEvents lifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
         this.cubismVersion = resolver.admittedCubismVersion();
         this.supportsDisplayControls = resolveDisplayControlsSupport(resolver, cubismVersion);
     }
@@ -93,6 +116,11 @@ public final class EditorModelingSoloAccess
     }
 
     @Override
+    public boolean isVetoGuarded() {
+        return !closed;
+    }
+
+    @Override
     public ModelingSoloState state() {
         requireOpen();
         return dispatchOnEdt("modeling-solo.read", () -> {
@@ -114,6 +142,41 @@ public final class EditorModelingSoloAccess
                             + cubismVersion
                             + ").");
         }
+        final ModelingSoloLifecycleEvent.Operation operation = classifyOperation(request);
+        final Optional<String> detail = describeUpdate(request);
+        return executeVetoGuardedWrite(operation, detail, () -> applyUpdate(request));
+    }
+
+    private ModelingSoloState executeVetoGuardedWrite(
+            final ModelingSoloLifecycleEvent.Operation operation,
+            final Optional<String> detail,
+            final Supplier<ModelingSoloState> hostWrite) {
+        if (lifecycleEvents.isActiveOnCurrentThread()) {
+            return hostWrite.get();
+        }
+        final Optional<String> vetoReason = lifecycleEvents.veto(operation, detail);
+        if (vetoReason.isPresent()) {
+            throw new LifecycleOperationVetoedException("modelingSolo." + operation.name(), vetoReason.get());
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> lifecycleEvents.runWithinActiveScope(() -> {
+                    lifecycleEvents.before(operation, detail);
+                    boolean succeeded = false;
+                    try {
+                        final ModelingSoloState result = hostWrite.get();
+                        succeeded = result != null;
+                        if (succeeded) {
+                            lifecycleEvents.on(operation, detail);
+                        }
+                        return result;
+                    } finally {
+                        lifecycleEvents.after(operation, detail, succeeded);
+                    }
+                }),
+                Objects::nonNull);
+    }
+
+    private ModelingSoloState applyUpdate(final ModelingSoloUpdateRequest request) {
         return dispatchOnEdt("modeling-solo.write", () -> {
             final Object view = requireActiveModelingView();
             final ModelingSoloState previous = lastStates.computeIfAbsent(view, this::readStateOnEdt);
@@ -172,6 +235,51 @@ public final class EditorModelingSoloAccess
             publishIfChanged(view, previous, current);
             return current;
         });
+    }
+
+    private static ModelingSoloLifecycleEvent.Operation classifyOperation(final ModelingSoloUpdateRequest request) {
+        int count = 0;
+        ModelingSoloLifecycleEvent.Operation single = ModelingSoloLifecycleEvent.Operation.UPDATE;
+        if (request.active().isPresent()) {
+            count++;
+            single = ModelingSoloLifecycleEvent.Operation.SET_ACTIVE;
+        }
+        if (request.targetObjectIds().isPresent()) {
+            count++;
+            single = ModelingSoloLifecycleEvent.Operation.SET_TARGET_OBJECTS;
+        }
+        if (request.maskColorRgba().isPresent()) {
+            count++;
+            single = ModelingSoloLifecycleEvent.Operation.SET_MASK_COLOR;
+        }
+        if (request.applyOpacity().isPresent()) {
+            count++;
+            single = ModelingSoloLifecycleEvent.Operation.SET_APPLY_OPACITY;
+        }
+        if (request.applyColor().isPresent()) {
+            count++;
+            single = ModelingSoloLifecycleEvent.Operation.SET_APPLY_COLOR;
+        }
+        return count == 1 ? single : ModelingSoloLifecycleEvent.Operation.UPDATE;
+    }
+
+    private static Optional<String> describeUpdate(final ModelingSoloUpdateRequest request) {
+        final StringBuilder sb = new StringBuilder();
+        request.active().ifPresent(v -> appendField(sb, "active", v));
+        request.targetObjectIds().ifPresent(v -> appendField(sb, "targetObjectIds", v.size()));
+        request.maskColorRgba()
+                .ifPresent(c -> appendField(
+                        sb, "maskColorRgba", "(" + c.red() + "," + c.green() + "," + c.blue() + "," + c.alpha() + ")"));
+        request.applyOpacity().ifPresent(v -> appendField(sb, "applyOpacity", v));
+        request.applyColor().ifPresent(v -> appendField(sb, "applyColor", v));
+        return sb.isEmpty() ? Optional.empty() : Optional.of(sb.toString());
+    }
+
+    private static void appendField(final StringBuilder sb, final String key, final Object value) {
+        if (!sb.isEmpty()) {
+            sb.append(',');
+        }
+        sb.append(key).append('=').append(value);
     }
 
     /**

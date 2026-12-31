@@ -114,8 +114,10 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.mesh.MeshToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
+    private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
+            new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
-            new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator();
+            new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
     private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
@@ -142,6 +144,9 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents();
     private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents =
             new dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents();
+    private final dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
+            modelingTempSnapshotLifecycleEvents =
+                    new dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
             psdTextureReplaceLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
@@ -185,6 +190,11 @@ final class HostSessionCoordinators {
                     modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelingTempSnapshotLifecycleEvents::attachEventBroker,
+                    modelingTempSnapshotLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
@@ -421,6 +431,14 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
         return artMeshMirrorLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents() {
+        return modelingTempSnapshotLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
+        return modelingSoloLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
