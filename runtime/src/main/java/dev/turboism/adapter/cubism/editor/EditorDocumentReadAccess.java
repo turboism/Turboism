@@ -35,6 +35,8 @@ import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
@@ -127,6 +129,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
     @Override
     public synchronized void close() {
         closed = true;
+        NativeAutoFaceBridge.clearSessions();
         parameterControllerBridge.close();
         final EditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
         timelineCallSites = null;
@@ -571,6 +574,28 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                         EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
                         "Auto Facial Motion authoring");
                 NativeAutoFaceBridge.generateMotion(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
+            }
+
+            @Override
+            public AutoFaceMotionSliderState motionSliders() {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion sliders");
+                return NativeAutoFaceBridge.motionSliders(resolver, modelGuard, identity, model);
+            }
+
+            @Override
+            public AutoFaceMotionSliderState adjustMotionSliders(
+                    final AutoFaceMotionSliderAdjustmentRequest request) {
+                requireAuthorization(
+                        EditorAutoFaceWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorAutoFaceWriteSelectorContract.CAPABILITY_ID,
+                        EditorAutoFaceWriteSelectorContract.REQUIRED_ALIASES,
+                        "Auto Facial Motion slider adjustment");
+                return NativeAutoFaceBridge.adjustMotionSliders(
                         resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, request);
             }
         };

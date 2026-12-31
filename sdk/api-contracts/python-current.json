@@ -69695,6 +69695,21 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "adjust_motion_sliders": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AutoFaceMotionSliderAdjustmentRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AutoFaceMotionSliderState"
+              }
+            ],
             "generate_deformers": [
               {
                 "is_async": false,
@@ -69732,8 +69747,81 @@
                 "params": [],
                 "return_annotation": "AutoFaceModelStatus"
               }
+            ],
+            "motion_sliders": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AutoFaceMotionSliderState"
+              }
             ]
           }
+        },
+        "AutoFaceDeformerDivisions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_BEZIER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5,
+              "value": 100
+            },
+            "MAX_CONVERSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": 100
+            },
+            "MIN_BEZIER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 2
+            },
+            "MIN_CONVERSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6,
+              "value": 1
+            },
+            "bezier_x": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "bezier_y": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "conversion_x": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "conversion_y": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AutoFaceDeformerRequest": {
           "bases": [
@@ -69748,6 +69836,12 @@
             "slots": false
           },
           "fields": {
+            "division_overrides": {
+              "annotation": "dict[AutoFacePartSlot, AutoFaceDeformerDivisions]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
             "part_assignments": {
               "annotation": "dict[AutoFacePartSlot, PartId]",
               "has_default": true,
@@ -69805,6 +69899,78 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AutoFaceMotionRegion": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BROW": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "BROW"
+              ]
+            },
+            "EAR": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "EAR"
+              ]
+            },
+            "EYE": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "EYE"
+              ]
+            },
+            "FACE": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "FACE"
+              ]
+            },
+            "MOUTH": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "MOUTH"
+              ]
+            },
+            "NOSE_MINUS": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "NOSE_MINUS"
+              ]
+            },
+            "NOSE_PLUS": {
+              "annotation": "AutoFaceMotionRegion",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AutoFaceMotionRegion",
+                "NOSE_PLUS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AutoFaceMotionRequest": {
           "bases": [
             "SdkRecord"
@@ -69840,6 +70006,117 @@
               "annotation": "_sdk_cubism_id.ParameterId",
               "has_default": true,
               "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoFaceMotionSliderAdjustmentRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_INTENSITY": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 25
+            },
+            "MIN_INTENSITY": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 0
+            },
+            "x_intensities": {
+              "annotation": "dict[AutoFaceMotionRegion, int]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "y_intensities": {
+              "annotation": "dict[AutoFaceMotionRegion, int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoFaceMotionSliderRange": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "max": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "min": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoFaceMotionSliderState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "range": {
+              "annotation": "AutoFaceMotionSliderRange",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "session_active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "x_intensities": {
+              "annotation": "dict[AutoFaceMotionRegion, int]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "y_intensities": {
+              "annotation": "dict[AutoFaceMotionRegion, int]",
+              "has_default": true,
+              "order": 3,
               "value": null
             }
           },
@@ -91493,9 +91770,14 @@
         "AutoCreateDeformersResult",
         "AutoDeformerSlot",
         "AutoFace",
+        "AutoFaceDeformerDivisions",
         "AutoFaceDeformerRequest",
         "AutoFaceModelStatus",
+        "AutoFaceMotionRegion",
         "AutoFaceMotionRequest",
+        "AutoFaceMotionSliderAdjustmentRequest",
+        "AutoFaceMotionSliderRange",
+        "AutoFaceMotionSliderState",
         "AutoFacePartSlot",
         "AutoMeshPreset",
         "AutoMeshPresetCatalog",

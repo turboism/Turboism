@@ -46,4 +46,33 @@ public interface AutoFace {
     default void generateMotion(final AutoFaceMotionRequest request) {
         throw new UnsupportedOperationException("Cubism Auto Facial Motion generation is unavailable.");
     }
+
+    /**
+     * Reads the current 7-region XY motion strength slider snapshot and whether an active
+     * post-generation slider session is bound to the current model.
+     *
+     * @return current 7-region XY motion slider state
+     * @throws UnsupportedOperationException when Auto Facial Motion slider access is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default AutoFaceMotionSliderState motionSliders() {
+        throw new UnsupportedOperationException("Cubism Auto Facial Motion sliders are unavailable.");
+    }
+
+    /**
+     * Adjusts one or more of the 7 facial motion region XY strength sliders for the active
+     * post-generation session inside native Editor Undo ({@code AutoFaceDeformerSliderUndo})
+     * without re-running ONNX inference.
+     *
+     * @param request region X/Y intensity adjustments ({@code 0..25})
+     * @return updated 7-region XY motion slider state
+     * @throws IllegalStateException when no active {@link #generateMotion} session exists for the
+     *     current model or the session has been invalidated
+     * @throws UnsupportedOperationException when Auto Facial Motion slider adjustment is
+     *     unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default AutoFaceMotionSliderState adjustMotionSliders(final AutoFaceMotionSliderAdjustmentRequest request) {
+        throw new UnsupportedOperationException("Cubism Auto Facial Motion slider adjustment is unavailable.");
+    }
 }

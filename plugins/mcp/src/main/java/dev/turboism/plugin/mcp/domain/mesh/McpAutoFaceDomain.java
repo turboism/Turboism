@@ -20,9 +20,14 @@ import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFace;
+import dev.turboism.sdk.cubism.model.AutoFaceDeformerDivisions;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionRegion;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderAdjustmentRequest;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderRange;
+import dev.turboism.sdk.cubism.model.AutoFaceMotionSliderState;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.Arrays;
@@ -36,8 +41,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Exposes Cubism Auto Generation of Facial Motion ({@code autoface}) local ONNX readiness checks
- * and transaction-eligible native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
+ * Exposes Cubism Auto Generation of Facial Motion ({@code autoface}) local ONNX readiness checks,
+ * per-part deformer division overrides, 7-region XY motion slider adjustments, and
+ * transaction-eligible native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
  */
 public final class McpAutoFaceDomain {
 
@@ -50,10 +56,16 @@ public final class McpAutoFaceDomain {
     public static final String OP_GENERATE_DEFORMERS = "generate_deformers";
     /** Constant or field for op generate motion. */
     public static final String OP_GENERATE_MOTION = "generate_motion";
+    /** Constant or field for op adjust motion sliders. */
+    public static final String OP_ADJUST_MOTION_SLIDERS = "adjust_motion_sliders";
 
-    private static final List<String> OPERATIONS = List.of(OP_GENERATE_DEFORMERS, OP_GENERATE_MOTION);
+    private static final List<String> OPERATIONS =
+            List.of(OP_GENERATE_DEFORMERS, OP_GENERATE_MOTION, OP_ADJUST_MOTION_SLIDERS);
     private static final List<String> PART_SLOTS =
             Arrays.stream(AutoFacePartSlot.values()).map(Enum::name).toList();
+    private static final List<String> MOTION_REGIONS =
+            Arrays.stream(AutoFaceMotionRegion.values()).map(Enum::name).toList();
+    private static final Set<String> DIVISION_KEYS = Set.of("bezierX", "bezierY", "conversionX", "conversionY");
 
     private static final int MAX_ID_LENGTH = 256;
     private static final Set<String> STATUS_KEYS = Set.of();
@@ -61,10 +73,13 @@ public final class McpAutoFaceDomain {
             "expectedState",
             "operation",
             "partAssignments",
+            "divisionOverrides",
             "deformerAssignments",
             "xParameterId",
             "yParameterId",
-            "generateFourCorners");
+            "generateFourCorners",
+            "xIntensities",
+            "yIntensities");
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
@@ -125,8 +140,9 @@ public final class McpAutoFaceDomain {
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Generates facial deformers for explicit facial part assignments "
-                                                        + "with native Undo admission and joins active authoring "
-                                                        + "transactions without opening any dialog."),
+                                                        + "with optional per-part division overrides, native Undo "
+                                                        + "admission, and active transaction participation without "
+                                                        + "opening any dialog."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_GENERATE_MOTION,
                                                 McpOperationEffect.UNDOABLE_WRITE,
@@ -135,7 +151,16 @@ public final class McpAutoFaceDomain {
                                                 versions,
                                                 "Generates XY (and optional 4-corner) facial motion keyforms with "
                                                         + "native Undo admission and joins active authoring "
-                                                        + "transactions after verifying local ONNX model files."))),
+                                                        + "transactions after verifying local ONNX model files."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_ADJUST_MOTION_SLIDERS,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Adjusts post-generation 7-region XY facial motion intensity sliders "
+                                                        + "(0..25) without re-running ONNX inference, emitting native "
+                                                        + "AutoFaceDeformerSliderUndo inside Editor Undo."))),
                         execution,
                         this::apply)));
     }
@@ -146,7 +171,7 @@ public final class McpAutoFaceDomain {
                 STATUS_KEYS,
                 "auto_face.status",
                 contextSupplier,
-                (model, output) -> putStatusFields(output, model.autoFace().modelStatus()),
+                (model, output) -> putStatusFields(output, model.autoFace()),
                 McpAutoFaceDomain::error);
     }
 
@@ -158,21 +183,33 @@ public final class McpAutoFaceDomain {
 
             final AutoFaceDeformerRequest deformerRequest;
             final AutoFaceMotionRequest motionRequest;
+            final AutoFaceMotionSliderAdjustmentRequest sliderRequest;
 
             if (OP_GENERATE_DEFORMERS.equals(operation)) {
-                if ((args.containsKey("deformerAssignments") && args.get("deformerAssignments") != null)
-                        || (args.containsKey("xParameterId") && args.get("xParameterId") != null)
-                        || (args.containsKey("yParameterId") && args.get("yParameterId") != null)
-                        || (args.containsKey("generateFourCorners") && args.get("generateFourCorners") != null)) {
-                    throw new IllegalArgumentException(
-                            "Only expectedState, operation, and partAssignments are allowed for generate_deformers");
+                if (hasNonNull(args, "deformerAssignments")
+                        || hasNonNull(args, "xParameterId")
+                        || hasNonNull(args, "yParameterId")
+                        || hasNonNull(args, "generateFourCorners")
+                        || hasNonNull(args, "xIntensities")
+                        || hasNonNull(args, "yIntensities")) {
+                    throw new IllegalArgumentException("Only expectedState, operation, partAssignments, and optional "
+                            + "divisionOverrides are allowed for generate_deformers");
                 }
-                deformerRequest = new AutoFaceDeformerRequest(
-                        parseSlotAssignments(args.get("partAssignments"), "partAssignments", "partId", PartId::new));
+                final Map<AutoFacePartSlot, PartId> partAssignments =
+                        parseSlotAssignments(args.get("partAssignments"), "partAssignments", "partId", PartId::new);
+                final Map<AutoFacePartSlot, AutoFaceDeformerDivisions> divisionOverrides =
+                        parseDivisionOverrides(args.get("divisionOverrides"));
+                deformerRequest = new AutoFaceDeformerRequest(partAssignments, divisionOverrides);
                 motionRequest = null;
-            } else {
-                if (args.containsKey("partAssignments") && args.get("partAssignments") != null) {
-                    throw new IllegalArgumentException("partAssignments must not be supplied for generate_motion");
+                sliderRequest = null;
+            } else if (OP_GENERATE_MOTION.equals(operation)) {
+                if (hasNonNull(args, "partAssignments")
+                        || hasNonNull(args, "divisionOverrides")
+                        || hasNonNull(args, "xIntensities")
+                        || hasNonNull(args, "yIntensities")) {
+                    throw new IllegalArgumentException(
+                            "partAssignments, divisionOverrides, xIntensities, and yIntensities must not be "
+                                    + "supplied for generate_motion");
                 }
                 final Map<AutoFacePartSlot, DeformerId> deformers = parseSlotAssignments(
                         args.get("deformerAssignments"), "deformerAssignments", "deformerId", DeformerId::new);
@@ -181,6 +218,24 @@ public final class McpAutoFaceDomain {
                 final boolean generateFourCorners = optionalBoolean(args, "generateFourCorners", false);
                 deformerRequest = null;
                 motionRequest = new AutoFaceMotionRequest(deformers, xParam, yParam, generateFourCorners);
+                sliderRequest = null;
+            } else {
+                if (hasNonNull(args, "partAssignments")
+                        || hasNonNull(args, "divisionOverrides")
+                        || hasNonNull(args, "deformerAssignments")
+                        || hasNonNull(args, "xParameterId")
+                        || hasNonNull(args, "yParameterId")
+                        || hasNonNull(args, "generateFourCorners")) {
+                    throw new IllegalArgumentException("Only expectedState, operation, xIntensities, and yIntensities "
+                            + "are allowed for adjust_motion_sliders");
+                }
+                final Map<AutoFaceMotionRegion, Integer> xIntensities =
+                        parseRegionIntensities(args.get("xIntensities"), "xIntensities");
+                final Map<AutoFaceMotionRegion, Integer> yIntensities =
+                        parseRegionIntensities(args.get("yIntensities"), "yIntensities");
+                deformerRequest = null;
+                motionRequest = null;
+                sliderRequest = new AutoFaceMotionSliderAdjustmentRequest(xIntensities, yIntensities);
             }
 
             return McpExtensionToolSupport.executeStrictApply(
@@ -193,22 +248,72 @@ public final class McpAutoFaceDomain {
                         final AutoFace autoFace = model.autoFace();
                         if (OP_GENERATE_DEFORMERS.equals(operation)) {
                             autoFace.generateDeformers(deformerRequest);
-                        } else {
+                        } else if (OP_GENERATE_MOTION.equals(operation)) {
                             autoFace.generateMotion(motionRequest);
+                        } else {
+                            autoFace.adjustMotionSliders(sliderRequest);
                         }
                     },
-                    (model, output) -> putStatusFields(output, model.autoFace().modelStatus()));
+                    (model, output) -> putStatusFields(output, model.autoFace()));
         } catch (RuntimeException failure) {
             return error(failure);
         }
     }
 
-    private static void putStatusFields(final Map<String, Object> target, final AutoFaceModelStatus status) {
+    private static boolean hasNonNull(final Map<String, Object> args, final String key) {
+        return args.containsKey(key) && args.get(key) != null;
+    }
+
+    private static void putStatusFields(final Map<String, Object> target, final AutoFace autoFace) {
+        final AutoFaceModelStatus status = autoFace.modelStatus();
         target.put("ready", status.ready());
         target.put("xyModelPresent", status.xyModelPresent());
         target.put("fourCornerModelPresent", status.fourCornerModelPresent());
         target.put("missingModelFiles", status.missingModelFiles());
         target.put("message", status.message());
+        target.put("motionSliders", encodeMotionSliderState(readMotionSliderState(autoFace)));
+    }
+
+    private static AutoFaceMotionSliderState readMotionSliderState(final AutoFace autoFace) {
+        try {
+            final AutoFaceMotionSliderState state = autoFace.motionSliders();
+            if (state != null) {
+                return state;
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Fall back to inactive snapshot when a minimal test or host lacks slider support.
+        }
+        return new AutoFaceMotionSliderState(
+                false,
+                new AutoFaceMotionSliderRange(
+                        AutoFaceMotionSliderAdjustmentRequest.MIN_INTENSITY,
+                        AutoFaceMotionSliderAdjustmentRequest.MAX_INTENSITY),
+                Map.of(),
+                Map.of());
+    }
+
+    private static Map<String, Object> encodeMotionSliderState(final AutoFaceMotionSliderState state) {
+        final Map<String, Object> range = new LinkedHashMap<>();
+        range.put("min", state.range().min());
+        range.put("max", state.range().max());
+
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sessionActive", state.sessionActive());
+        out.put("range", range);
+        out.put("xIntensities", encodeRegionIntensities(state.xIntensities()));
+        out.put("yIntensities", encodeRegionIntensities(state.yIntensities()));
+        return out;
+    }
+
+    private static Map<String, Object> encodeRegionIntensities(final Map<AutoFaceMotionRegion, Integer> intensities) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        for (final AutoFaceMotionRegion region : AutoFaceMotionRegion.values()) {
+            final Integer value = intensities.get(region);
+            if (value != null) {
+                out.put(region.name(), value);
+            }
+        }
+        return out;
     }
 
     private static <T> Map<AutoFacePartSlot, T> parseSlotAssignments(
@@ -228,12 +333,94 @@ public final class McpAutoFaceDomain {
         return result;
     }
 
+    private static Map<AutoFacePartSlot, AutoFaceDeformerDivisions> parseDivisionOverrides(final Object raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("divisionOverrides must be an object mapping slot -> division settings");
+        }
+        if (rawMap.isEmpty()) {
+            return Map.of();
+        }
+        final EnumMap<AutoFacePartSlot, AutoFaceDeformerDivisions> result = new EnumMap<>(AutoFacePartSlot.class);
+        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            final AutoFacePartSlot slot = parseSlot(entry.getKey(), "divisionOverrides");
+            final String path = "divisionOverrides." + slot.name();
+            if (!(entry.getValue() instanceof Map<?, ?> rawDiv)) {
+                throw new IllegalArgumentException(path + " must be an object with bezierX, bezierY, conversionX, "
+                        + "conversionY");
+            }
+            for (final Object key : rawDiv.keySet()) {
+                if (!(key instanceof String keyName) || !DIVISION_KEYS.contains(keyName)) {
+                    throw new IllegalArgumentException(path + " contains unknown key '" + key + "'");
+                }
+            }
+            final int bezierX = requiredExactInt(rawDiv, "bezierX", path);
+            final int bezierY = requiredExactInt(rawDiv, "bezierY", path);
+            final int conversionX = requiredExactInt(rawDiv, "conversionX", path);
+            final int conversionY = requiredExactInt(rawDiv, "conversionY", path);
+            result.put(slot, new AutoFaceDeformerDivisions(bezierX, bezierY, conversionX, conversionY));
+        }
+        return result;
+    }
+
+    private static Map<AutoFaceMotionRegion, Integer> parseRegionIntensities(final Object raw, final String owner) {
+        if (raw == null) {
+            return Map.of();
+        }
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException(owner + " must be an object mapping motion region -> integer (0..25)");
+        }
+        if (rawMap.isEmpty()) {
+            return Map.of();
+        }
+        final EnumMap<AutoFaceMotionRegion, Integer> result = new EnumMap<>(AutoFaceMotionRegion.class);
+        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            final AutoFaceMotionRegion region = parseRegion(entry.getKey(), owner);
+            final int value = parseExactInt(entry.getValue(), owner + "." + region.name());
+            result.put(region, value);
+        }
+        return result;
+    }
+
+    private static int requiredExactInt(final Map<?, ?> map, final String key, final String owner) {
+        if (!map.containsKey(key) || map.get(key) == null) {
+            throw new IllegalArgumentException(owner + "." + key + " is required");
+        }
+        return parseExactInt(map.get(key), owner + "." + key);
+    }
+
+    private static int parseExactInt(final Object raw, final String path) {
+        if (raw instanceof Integer i) {
+            return i;
+        }
+        if (raw instanceof Long l && l >= Integer.MIN_VALUE && l <= Integer.MAX_VALUE) {
+            return l.intValue();
+        }
+        if (raw instanceof Number n) {
+            final double d = n.doubleValue();
+            if (Double.isFinite(d) && d == Math.rint(d) && d >= Integer.MIN_VALUE && d <= Integer.MAX_VALUE) {
+                return (int) d;
+            }
+        }
+        throw new IllegalArgumentException(path + " must be an integer");
+    }
+
     private static AutoFacePartSlot parseSlot(final Object key, final String owner) {
         if (!(key instanceof String name) || !PART_SLOTS.contains(name)) {
             throw new IllegalArgumentException(owner + " contains unknown facial slot '" + key + "'; expected one of "
                     + String.join(", ", PART_SLOTS));
         }
         return AutoFacePartSlot.valueOf(name);
+    }
+
+    private static AutoFaceMotionRegion parseRegion(final Object key, final String owner) {
+        if (!(key instanceof String name) || !MOTION_REGIONS.contains(name)) {
+            throw new IllegalArgumentException(owner + " contains unknown motion region '" + key
+                    + "'; expected one of " + String.join(", ", MOTION_REGIONS));
+        }
+        return AutoFaceMotionRegion.valueOf(name);
     }
 
     private static Map<String, Object> error(final RuntimeException failure) {
@@ -262,13 +449,50 @@ public final class McpAutoFaceDomain {
         return object(properties, List.of());
     }
 
+    private static Map<String, Object> divisionOverridesSchema() {
+        final Map<String, Object> divisionObject = object(linked(
+                entry("bezierX", integer(AutoFaceDeformerDivisions.MIN_BEZIER, AutoFaceDeformerDivisions.MAX_BEZIER)),
+                entry("bezierY", integer(AutoFaceDeformerDivisions.MIN_BEZIER, AutoFaceDeformerDivisions.MAX_BEZIER)),
+                entry(
+                        "conversionX",
+                        integer(AutoFaceDeformerDivisions.MIN_CONVERSION, AutoFaceDeformerDivisions.MAX_CONVERSION)),
+                entry(
+                        "conversionY",
+                        integer(AutoFaceDeformerDivisions.MIN_CONVERSION, AutoFaceDeformerDivisions.MAX_CONVERSION))));
+        final Map<String, Object> properties = new LinkedHashMap<>();
+        for (final String slot : PART_SLOTS) {
+            properties.put(slot, divisionObject);
+        }
+        return object(properties, List.of());
+    }
+
+    private static Map<String, Object> regionIntensityMapSchema() {
+        final Map<String, Object> sliderInt = integer(
+                AutoFaceMotionSliderAdjustmentRequest.MIN_INTENSITY,
+                AutoFaceMotionSliderAdjustmentRequest.MAX_INTENSITY);
+        final Map<String, Object> properties = new LinkedHashMap<>();
+        for (final String region : MOTION_REGIONS) {
+            properties.put(region, sliderInt);
+        }
+        return object(properties, List.of());
+    }
+
+    private static Map<String, Object> motionSlidersOutputSchema() {
+        return object(linked(
+                entry("sessionActive", booleanSchema()),
+                entry("range", object(linked(entry("min", integerSchema()), entry("max", integerSchema())))),
+                entry("xIntensities", regionIntensityMapSchema()),
+                entry("yIntensities", regionIntensityMapSchema())));
+    }
+
     private static List<Map.Entry<String, Object>> statusPayloadSchemaEntries() {
         return List.of(
                 entry("ready", booleanSchema()),
                 entry("xyModelPresent", booleanSchema()),
                 entry("fourCornerModelPresent", booleanSchema()),
                 entry("missingModelFiles", array(stringSchema())),
-                entry("message", stringSchema()));
+                entry("message", stringSchema()),
+                entry("motionSliders", motionSlidersOutputSchema()));
     }
 
     private static Map<String, Object> statusOutputSchema() {
@@ -284,9 +508,9 @@ public final class McpAutoFaceDomain {
                 STATUS,
                 "Check Auto Facial Motion ONNX Status",
                 "Checks local Auto Facial Motion ONNX model file presence (data/AI/face_deformer_xy.onnx "
-                        + "and data/AI/face_deformer_4corner.onnx) on Cubism 5.0.00–5.3.05 without network "
-                        + "downloads or OrtEnvironment initialization, returning a fresh state token for "
-                        + "turboism.auto_face.apply.",
+                        + "and data/AI/face_deformer_4corner.onnx) and post-generation motion slider session "
+                        + "state on Cubism 5.0.00–5.3.05 without network downloads or OrtEnvironment "
+                        + "initialization, returning a fresh state token for turboism.auto_face.apply.",
                 object(Map.of(), List.of()),
                 statusOutputSchema());
     }
@@ -297,18 +521,22 @@ public final class McpAutoFaceDomain {
                         entry("expectedState", strictWave1Schema()),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("partAssignments", slotMapSchema()),
+                        entry("divisionOverrides", divisionOverridesSchema()),
                         entry("deformerAssignments", slotMapSchema()),
                         entry("xParameterId", text(MAX_ID_LENGTH)),
                         entry("yParameterId", text(MAX_ID_LENGTH)),
-                        entry("generateFourCorners", Map.of("type", "boolean"))),
+                        entry("generateFourCorners", Map.of("type", "boolean")),
+                        entry("xIntensities", regionIntensityMapSchema()),
+                        entry("yIntensities", regionIntensityMapSchema())),
                 List.of("expectedState", "operation"));
 
         return writeToolDefinition(
                 APPLY,
-                "Generate Auto Facial Deformers or Motion",
-                "Executes headless Auto Generation of Facial Motion (generate_deformers or generate_motion) "
-                        + "on Cubism 5.0.00–5.3.05 with native Undo admission and joins active "
-                        + "turboism.transaction.execute envelopes without opening any UI dialog or "
+                "Generate Auto Facial Deformers, Motion, or Adjust Motion Sliders",
+                "Executes headless Auto Generation of Facial Motion (generate_deformers with optional "
+                        + "divisionOverrides, generate_motion, or adjust_motion_sliders) on Cubism 5.0.00–5.3.05 "
+                        + "with native Undo admission (including native AutoFaceDeformerSliderUndo) and joins "
+                        + "active turboism.transaction.execute envelopes without opening any UI dialog or "
                         + "downloading ONNX models. Requires a fresh expectedState token from "
                         + "turboism.auto_face.status.",
                 inputSchema,

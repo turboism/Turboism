@@ -6,6 +6,16 @@
   "description": "Declarative call-site bundle for Cubism Editor extension bridges (AutoFace, AutoYure, EffectParameterGroups, Rotate3D, WarpBezier, and shared bridge support).",
   "strictAccessors": true,
   "entries": {
+    "appControllerCurrentDocument": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
     "artMeshSourceClass": {
       "kind": "class",
       "alias": "cubism.editor-model.art-mesh-source.class",
@@ -26,6 +36,31 @@
       "alias": "cubism.editor-model.auto-face-deformer-creator.run",
       "optional": true
     },
+    "autoFaceDeformerDivisionsBezierX": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-x",
+      "optional": true
+    },
+    "autoFaceDeformerDivisionsBezierY": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-divisions.bezier-y",
+      "optional": true
+    },
+    "autoFaceDeformerDivisionsConversionX": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-x",
+      "optional": true
+    },
+    "autoFaceDeformerDivisionsConversionY": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-divisions.conversion-y",
+      "optional": true
+    },
+    "autoFaceDeformerDivisionsCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
+      "optional": true
+    },
     "autoFaceDeformerSlotClass": {
       "kind": "class",
       "alias": "cubism.editor-model.auto-face-deformer-slot.class",
@@ -41,6 +76,16 @@
       "alias": "cubism.editor-model.auto-face-motion-context.create",
       "optional": true
     },
+    "autoFaceMotionEvaluatorFactoryCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.create",
+      "optional": true
+    },
+    "autoFaceMotionEvaluatorFactoryInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
+      "optional": true
+    },
     "autoFaceMotionGeneratorApply": {
       "kind": "method",
       "alias": "cubism.editor-model.auto-face-motion-generator.apply",
@@ -51,6 +96,86 @@
       "alias": "cubism.editor-model.auto-face-motion-generator.create",
       "optional": true
     },
+    "autoFaceMotionGeneratorEvaluatorsField": {
+      "kind": "writableField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.evaluators-field",
+      "optional": true
+    },
+    "autoFaceMotionGeneratorSlidersField": {
+      "kind": "writableField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.sliders-field",
+      "optional": true
+    },
+    "autoFaceMotionGeneratorXIntensitiesCorners": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-corners",
+      "optional": true
+    },
+    "autoFaceMotionGeneratorXIntensitiesXy": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.x-intensities-xy",
+      "optional": true
+    },
+    "autoFaceMotionGeneratorYIntensitiesCorners": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-corners",
+      "optional": true
+    },
+    "autoFaceMotionGeneratorYIntensitiesXy": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-generator.y-intensities-xy",
+      "optional": true
+    },
+    "autoFaceMotionRegionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.auto-face-motion-region.class",
+      "optional": true
+    },
+    "autoFaceMotionRegionValueOf": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.auto-face-motion-region.value-of",
+      "optional": true
+    },
+    "autoFaceMotionSliderAffectedSlots": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.auto-face-motion-slider.affected-slots",
+      "optional": true
+    },
+    "autoFaceMotionSliderCommitState": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider.commit-state",
+      "optional": true
+    },
+    "autoFaceMotionSliderControl": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider.control",
+      "optional": true
+    },
+    "autoFaceMotionSliderFactoryCreate": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider-factory.create",
+      "optional": true
+    },
+    "autoFaceMotionSliderFactoryInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-motion-slider-factory.instance",
+      "optional": true
+    },
+    "autoFaceMotionSliderPairXSlider": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider-pair.x-slider",
+      "optional": true
+    },
+    "autoFaceMotionSliderPairYSlider": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider-pair.y-slider",
+      "optional": true
+    },
+    "autoFaceMotionSliderSetUpdating": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-slider.set-updating",
+      "optional": true
+    },
     "autoFaceMotionSlotClass": {
       "kind": "class",
       "alias": "cubism.editor-model.auto-face-motion-slot.class",
@@ -59,6 +184,16 @@
     "autoFaceMotionSlotValueOf": {
       "kind": "staticMethod",
       "alias": "cubism.editor-model.auto-face-motion-slot.value-of",
+      "optional": true
+    },
+    "autoFaceSliderUndoCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.auto-face-slider-undo.create",
+      "optional": true
+    },
+    "autoYureConfigCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.auto-yure-config.create",
       "optional": true
     },
     "autoYureConfigExtensionAddConfig": {
@@ -106,11 +241,6 @@
       "alias": "cubism.editor-model.auto-yure-config-root-direction.top",
       "optional": true
     },
-    "autoYureConfigCreate": {
-      "kind": "constructor",
-      "alias": "cubism.editor-model.auto-yure-config.create",
-      "optional": true
-    },
     "autoYureCreatorApply": {
       "kind": "method",
       "alias": "cubism.editor-model.auto-yure-creator.apply",
@@ -124,6 +254,11 @@
     "autoYureCreatorKeyValues": {
       "kind": "method",
       "alias": "cubism.editor-model.auto-yure-creator.key-values",
+      "optional": true
+    },
+    "deformerSource": {
+      "kind": "method",
+      "alias": "cubism.editor-model.deformer.source",
       "optional": true
     },
     "deformerSourceGuid": {
@@ -191,9 +326,19 @@
       "alias": "cubism.editor-model.keyform-grid.bindings",
       "optional": true
     },
+    "modelAllDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model.all-deformers",
+      "optional": true
+    },
     "modelInfoEffectParameterGroups": {
       "kind": "method",
       "alias": "cubism.editor-model.model-info.effect-parameter-groups",
+      "optional": true
+    },
+    "modelParameterSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model.parameter-set",
       "optional": true
     },
     "modelSourceAllArtMeshes": {
@@ -221,29 +366,24 @@
       "alias": "cubism.editor-model.model-source.parts",
       "optional": true
     },
-    "modelParameterSet": {
+    "modelSourceUpdateInstances": {
       "kind": "method",
-      "alias": "cubism.editor-model.model.parameter-set",
+      "alias": "cubism.editor-model.model-source.update-instances",
       "optional": true
     },
-    "parameterControllableSourceExtensions": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+    "modelingDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-document.class",
       "optional": true
     },
-    "parameterControllableKeyformGrid": {
+    "modelingDocumentEditMode": {
       "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "alias": "cubism.editor-model.modeling-document.edit-mode",
       "optional": true
     },
-    "parameterSetParameters": {
+    "modelingDocumentLastActiveView": {
       "kind": "method",
-      "alias": "cubism.editor-model.parameter-set.parameters",
-      "optional": true
-    },
-    "parameterSourceGuid": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-source.guid",
+      "alias": "cubism.editor-model.modeling-document.last-active-view",
       "optional": true
     },
     "parameterClass": {
@@ -251,14 +391,59 @@
       "alias": "cubism.editor-model.parameter.class",
       "optional": true
     },
+    "parameterControllableHandlerCreateUndoForKeyformEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
+      "optional": true
+    },
+    "parameterControllableKeyformGrid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "optional": true
+    },
+    "parameterControllableSourceAddExtension": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.add-extension",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "optional": true
+    },
+    "parameterControllableSourceHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.handler",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "optional": true
+    },
+    "parameterControllableSourceRemoveExtension": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.remove-extension",
+      "optional": true
+    },
     "parameterId": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter.id",
       "optional": true
     },
+    "parameterSetParameters": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-set.parameters",
+      "optional": true
+    },
     "parameterSource": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter.source",
+      "optional": true
+    },
+    "parameterSourceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-source.guid",
       "optional": true
     },
     "partSourceClass": {
@@ -491,6 +676,51 @@
       "alias": "cubism.editor-model.rotation-source.class",
       "optional": true
     },
+    "slidableIntSetValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.slidable-int.set-value",
+      "optional": true
+    },
+    "sliderGetMax": {
+      "kind": "method",
+      "alias": "cubism.editor-model.slider.get-max",
+      "optional": true
+    },
+    "sliderGetMin": {
+      "kind": "method",
+      "alias": "cubism.editor-model.slider.get-min",
+      "optional": true
+    },
+    "sliderGetValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.slider.get-value",
+      "optional": true
+    },
+    "sliderSetValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.slider.set-value",
+      "optional": true
+    },
+    "undoAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-listener",
+      "optional": true
+    },
+    "undoAddRemoveExtensionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-remove-extension.create",
+      "optional": true
+    },
+    "viewCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.view.complete-pack",
+      "optional": true
+    },
     "warpBezierExtensionBezierCol": {
       "kind": "method",
       "alias": "cubism.editor-model.warp-bezier-extension.bezier-col",
@@ -516,99 +746,14 @@
       "alias": "cubism.editor-model.warp.class",
       "optional": true
     },
-    "yureDeformConfigCreate": {
-      "kind": "constructor",
-      "alias": "cubism.editor-model.yure-deform-config.create",
-      "optional": true
-    },
-    "parameterControllableSourceHandler": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-source.handler",
-      "optional": true
-    },
-    "parameterControllableHandlerCreateUndoForKeyformEdit": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
-      "optional": true
-    },
-    "undoAdd": {
-      "kind": "method",
-      "alias": "cubism.editor-model.undo.add",
-      "optional": true
-    },
-    "undoAddRemoveExtensionCreate": {
-      "kind": "constructor",
-      "alias": "cubism.editor-model.undo-add-remove-extension.create",
-      "optional": true
-    },
-    "undoAddListener": {
-      "kind": "method",
-      "alias": "cubism.editor-model.undo.add-listener",
-      "optional": true
-    },
-    "modelSourceUpdateInstances": {
-      "kind": "method",
-      "alias": "cubism.editor-model.model-source.update-instances",
-      "optional": true
-    },
-    "modelingDocumentEditMode": {
-      "kind": "method",
-      "alias": "cubism.editor-model.modeling-document.edit-mode",
-      "optional": true
-    },
-    "modelingDocumentLastActiveView": {
-      "kind": "method",
-      "alias": "cubism.editor-model.modeling-document.last-active-view",
-      "optional": true
-    },
-    "viewCompletePack": {
-      "kind": "method",
-      "alias": "cubism.editor-model.view.complete-pack",
-      "optional": true
-    },
-    "modelAllDeformers": {
-      "kind": "method",
-      "alias": "cubism.editor-model.model.all-deformers",
-      "optional": true
-    },
-    "deformerSource": {
-      "kind": "method",
-      "alias": "cubism.editor-model.deformer.source",
-      "optional": true
-    },
-    "parameterControllableSourceId": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-source.id",
-      "optional": true
-    },
     "warpSourceClass": {
       "kind": "class",
       "alias": "cubism.editor-model.warp-source.class",
       "optional": true
     },
-    "appControllerInstance": {
-      "kind": "staticMethod",
-      "alias": "cubism.editor-model.app-controller.instance",
-      "optional": true
-    },
-    "appControllerCurrentDocument": {
-      "kind": "method",
-      "alias": "cubism.editor-model.app-controller.current-document",
-      "optional": true
-    },
-    "modelingDocumentClass": {
-      "kind": "class",
-      "alias": "cubism.editor-model.modeling-document.class",
-      "optional": true
-    },
-    "parameterControllableSourceAddExtension": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-source.add-extension",
-      "optional": true
-    },
-    "parameterControllableSourceRemoveExtension": {
-      "kind": "method",
-      "alias": "cubism.editor-model.parameter-controllable-source.remove-extension",
+    "yureDeformConfigCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.yure-deform-config.create",
       "optional": true
     }
   }
