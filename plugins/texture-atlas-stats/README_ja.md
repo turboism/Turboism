@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.11` |
+| バージョン | `0.68.12` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-stats` |
 | カテゴリー | `analysis` |
 | タグ | texture-atlas, metrics, inspection |
@@ -68,11 +68,15 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 | 権限 | スコープ | 要求理由 |
 |---|---|---|
-| `turboism.cubism.model.read` | `application` | アクティブなテクスチャアトラスエディターセッションからモデル画像数を読み取ります。 |
+| `turboism.cubism.model.read` | `application` | アクティブなテクスチャアトラスエディターセッションからモデル画像数と密度情報を読み取ります。 |
+| `turboism.cubism.model.write` | `application` | 統計ウィンドウからアトラスページ切替、ArtMesh フォーカス、クイックスケーリングを実行します。 |
+| `turboism.cubism.mesh.read` | `application` | ビューポートで ArtMesh 外れ値をフォーカスするために対象を解決します。 |
 | `turboism.ui.panel.contribute` | `application` | 統計行をネイティブのテクスチャアトラスエディターウィンドウに追加します。 |
 | `turboism.action.register` | `application` | 独立したテクスチャアトラス統計ウィンドウを開くアクションを登録します。 |
-| `turboism.event.subscribe` | `application` | テクスチャアトラスの変更イベントを購読します。 |
+| `turboism.event.subscribe` | `application` | テクスチャアトラスおよび設定の変更イベントを購読します。 |
 | `turboism.cubism.model.observe` | `application` | 件数を更新するテクスチャアトラスのライフサイクルイベントを監視します。 |
+| `turboism.config.plugin.read` | `application` | 保存された VRAM・ページ数・占有率の予算しきい値を読み取ります。 |
+| `turboism.config.plugin.write` | `application` | ユーザーが設定した VRAM・ページ数・占有率の予算しきい値を保存します。 |
 
 ## プライバシーとデータ
 
@@ -82,7 +86,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 ### ローカルデータ
 
-データを永続化しません。アクティブなテクスチャアトラスセッションの概要だけを読み取り、メモリ内の UI ラベルを更新します。
+プラグイン固有の VRAM・ページ数・占有率の予算しきい値のみをプラグイン設定（`texture-atlas-budget.properties`）に保存します。
 
 ### テレメトリー
 
@@ -106,6 +110,10 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 ## 変更履歴
 
+
+### 0.68.12
+
+- RGBA VRAM 推定、設定可能な予算アラート、ページ切替、ArtMesh フォーカス、クイックスケーリング（0.5x / 1.0x / 2.0x）を追加しました。
 
 ### 0.68.11
 
