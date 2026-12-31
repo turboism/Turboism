@@ -141,7 +141,7 @@ class PackagingOptimizationDeclarationTest {
 
     @Test
     void pythonConfigMergeMirrorAllowsEveryCatalogueField() throws IOException {
-        final String mirror = read("packaging/windows-installer/test-config-merge.py");
+        final String mirror = read("packaging/windows-installer/config_merge_schema.py");
         for (final String declaration : List.of("\nLAUNCHER_FIELDS = {", "\nBOOLEAN_LAUNCHER_FIELDS = {")) {
             final Set<String> names = declaredNames(mirror, declaration, "}");
             names.removeAll(NON_OPTIMIZATION_LAUNCHER_FIELDS);
@@ -199,7 +199,7 @@ class PackagingOptimizationDeclarationTest {
         assertEquals(promoted, new TreeSet<>(declaredNames(configure, "$promotedLauncherFields = @(", ")")));
         assertEquals(rootFields, new TreeSet<>(declaredNames(configure, "$rootOptimizationFields = @(", ")")));
 
-        final String mirror = read("packaging/windows-installer/test-config-merge.py");
+        final String mirror = read("packaging/windows-installer/config_merge_schema.py");
         assertEquals(promoted, new TreeSet<>(declaredNames(mirror, "\nLEGACY_PROMOTED_DEFAULT_OFF_FIELDS = {", "}")));
         assertEquals(rootFields, new TreeSet<>(declaredNames(mirror, "\nROOT_OPTIMIZATION_FIELDS = {", "}")));
 
