@@ -19,11 +19,13 @@ RECEIPT = re.compile(r"<!-- turboism-build-v1 (.*?) -->", re.DOTALL)
 
 
 def require(condition, message):
+    """Handle require for condition, message."""
     if not condition:
         raise ValueError(message)
 
 
 def receipt_from_body(body, expected_channel=None):
+    """Handle receipt from body for body, expected_channel."""
     matches = RECEIPT.findall(str(body or ""))
     require(len(matches) == 1, "Prerelease requires exactly one build receipt")
     record = json.loads(matches[0])
@@ -49,6 +51,7 @@ def receipt_from_body(body, expected_channel=None):
 
 
 def canonical_sets_for(version):
+    """Handle canonical sets for for version."""
     require(channel_for(version) in ("beta", "nightly"), "Not a prerelease version")
     from .artifact_layout import DEVELOPER_PRIMARY, PRODUCT_PRIMARY, format_artifact_name
 
@@ -91,10 +94,12 @@ def canonical_sets_for(version):
 
 
 def names_for(version):
+    """Handle names for for version."""
     return canonical_sets_for(version)[0]
 
 
 def missing_assets(raw, expected, tag):
+    """Handle missing assets for raw, expected, tag."""
     require(
         isinstance(raw, dict)
         and raw.get("tag_name") == tag
@@ -132,6 +137,7 @@ def missing_assets(raw, expected, tag):
 
 
 def notes_for(source_root, receipt):
+    """Handle notes for for source_root, receipt."""
     channel, version = receipt["channel"], receipt["version"]
     heading = f"# Turboism {version}\n\n{channel.capitalize()} development build; back up projects before use.\n"
     if channel == "beta":
@@ -161,6 +167,7 @@ def verify_files(
     *,
     include_installer=True,
 ):
+    """Verify files."""
     channel = channel_for(version)
     require(channel in ("beta", "nightly"), "Not a prerelease candidate")
     root, bundle = Path(source_root), Path(bundle_root)
@@ -206,6 +213,7 @@ def prepare(
     include_installer=True,
     allow_synthetic_qa_fallback=False,
 ):
+    """Handle prepare for github, source_root, bundle_root."""
     manifest, receipt = verify_files(
         github,
         source_root,
@@ -252,6 +260,7 @@ def verify_candidate(
     *,
     allow_synthetic_qa_fallback=False,
 ):
+    """Verify candidate."""
     bundle = Path(bundle_root)
     path = bundle / "prerelease-candidate.json"
     require(
@@ -297,6 +306,7 @@ def verify_candidate(
 
 
 def publish(github, dist, receipt, manifest, notes):
+    """Handle publish for github, dist, receipt."""
     version, source = receipt["version"], receipt["sourceRevision"]
     tag = "v" + version
     require(

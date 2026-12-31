@@ -133,6 +133,7 @@ def tarjan_sccs(nodes: list[str], adjacency: dict[str, set[str]]) -> list[list[s
     counter = [0]
 
     def visit(node: str) -> None:
+        """Handle visit for node."""
         index[node] = low[node] = counter[0]
         counter[0] += 1
         stack.append(node)
@@ -760,6 +761,7 @@ def print_report(matrix: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for axiomatic_design_matrix.py."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root directory")
     modes = parser.add_mutually_exclusive_group(required=True)

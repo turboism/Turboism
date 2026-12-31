@@ -169,10 +169,12 @@ DEFAULT_RULES: list[dict[str, Any]] = [
 
 
 def fail(message: str) -> NoReturn:
+    """Handle fail for message."""
     raise InventoryError(message)
 
 
 def compact_json(document: Any) -> str:
+    """Handle compact json for document."""
     return (
         json.dumps(
             document,
@@ -185,6 +187,7 @@ def compact_json(document: Any) -> str:
 
 
 def version_key(version: str) -> tuple[int, ...]:
+    """Handle version key for version."""
     try:
         return cubism_version_key(version)
     except ValueError as exc:
@@ -192,12 +195,14 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def member_identity(owner: str, member: dict[str, Any]) -> tuple[str, str, str, str]:
+    """Handle member identity for owner, member."""
     return owner, member["kind"], member["name"], member["descriptor"]
 
 
 def observed_members(
     inventories: Sequence[dict[str, Any]],
 ) -> tuple[dict[tuple[str, str, str, str], set[str]], dict[str, dict[str, int]]]:
+    """Handle observed members for inventories."""
     observed: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
     summaries: dict[str, dict[str, int]] = {}
     for inventory in inventories:
@@ -243,6 +248,7 @@ def rule_matches(
     identity: tuple[str, str, str, str],
     path: str,
 ) -> bool:
+    """Handle rule matches for rule, identity, path."""
     owner, kind, name, _descriptor = identity
     match = rule["match"]
     if not isinstance(match, dict) or not match:
@@ -269,6 +275,7 @@ def rule_matches(
 
 
 def validate_rules(rules: Any) -> list[dict[str, Any]]:
+    """Validate rules."""
     if not isinstance(rules, list) or not rules:
         fail("member policy rules must be a non-empty array")
     ids: set[str] = set()
@@ -309,6 +316,7 @@ def classify_members(
     rules: Sequence[dict[str, Any]],
     inventories: Sequence[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, int]]]:
+    """Handle classify members for rules, inventories."""
     observed, summaries = observed_members(inventories)
     classified: list[dict[str, Any]] = []
     rule_hits: Counter[str] = Counter()
@@ -343,6 +351,7 @@ def classify_members(
 
 
 def roster_sha256(classified: Sequence[dict[str, Any]]) -> str:
+    """Handle roster sha256 for classified."""
     lines = [
         "|".join(
             [
@@ -367,6 +376,7 @@ def expected_summary(
     classified: Sequence[dict[str, Any]],
     summaries: dict[str, dict[str, int]],
 ) -> dict[str, Any]:
+    """Handle expected summary for classified, summaries."""
     return {
         "classifiedRosterSha256": roster_sha256(classified),
         "uniqueMemberCount": len(classified),
@@ -375,6 +385,7 @@ def expected_summary(
 
 
 def bootstrap(inventories: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Handle bootstrap for inventories."""
     rules = validate_rules(DEFAULT_RULES)
     classified, summaries = classify_members(rules, inventories)
     return {
@@ -387,6 +398,7 @@ def bootstrap(inventories: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def load_policy(path: Path) -> dict[str, Any]:
+    """Load policy."""
     try:
         document = read_json(path)
     except (OSError, Exception) as exc:
@@ -400,6 +412,7 @@ def validate_policy(
     policy: dict[str, Any],
     inventories: Sequence[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Validate policy."""
     expected_fields = {"format", "schemaVersion", "status", "summary", "rules"}
     unknown = set(policy) - expected_fields
     missing = expected_fields - set(policy)
@@ -425,6 +438,7 @@ def validate_policy(
 
 
 def java_string(value: str) -> str:
+    """Handle java string for value."""
     return json.dumps(value, ensure_ascii=True)
 
 
@@ -432,6 +446,7 @@ def render_java_catalog(
     policy: dict[str, Any],
     classified: Sequence[dict[str, Any]],
 ) -> str:
+    """Render java catalog."""
     rows = []
     for member in classified:
         rows.append(
@@ -588,6 +603,7 @@ final class GeneratedCorePublicApiCatalog {{
 
 
 def render_report(policy: dict[str, Any], classified: Sequence[dict[str, Any]]) -> str:
+    """Render report."""
     category_counts = Counter(member["category"] for member in classified)
     exposure_counts = Counter(member["exposure"] for member in classified)
     lifecycle_counts = Counter(member["lifecycle"] for member in classified)
@@ -720,6 +736,7 @@ def render_report(policy: dict[str, Any], classified: Sequence[dict[str, Any]]) 
 
 
 def inventory_documents(arguments: argparse.Namespace) -> list[dict[str, Any]]:
+    """Handle inventory documents for arguments."""
     documents = [load_inventory(path) for path in arguments.inventory]
     if len(documents) < 2:
         fail("at least two inventory versions are required")
@@ -727,11 +744,13 @@ def inventory_documents(arguments: argparse.Namespace) -> list[dict[str, Any]]:
 
 
 def command_bootstrap(arguments: argparse.Namespace) -> int:
+    """Handle command bootstrap for arguments."""
     sys.stdout.write(compact_json(bootstrap(inventory_documents(arguments))))
     return 0
 
 
 def command_validate(arguments: argparse.Namespace) -> int:
+    """Handle command validate for arguments."""
     policy, classified = validate_policy(
         load_policy(arguments.policy), inventory_documents(arguments)
     )
@@ -743,6 +762,7 @@ def command_validate(arguments: argparse.Namespace) -> int:
 
 
 def command_render_java(arguments: argparse.Namespace) -> int:
+    """Handle command render java for arguments."""
     policy, classified = validate_policy(
         load_policy(arguments.policy), inventory_documents(arguments)
     )
@@ -762,6 +782,7 @@ def command_render_java(arguments: argparse.Namespace) -> int:
 
 
 def command_render(arguments: argparse.Namespace) -> int:
+    """Handle command render for arguments."""
     policy, classified = validate_policy(
         load_policy(arguments.policy), inventory_documents(arguments)
     )
@@ -781,6 +802,7 @@ def command_render(arguments: argparse.Namespace) -> int:
 
 
 def add_inventory_arguments(parser: argparse.ArgumentParser) -> None:
+    """Handle add inventory arguments for parser."""
     parser.add_argument(
         "--inventory",
         type=Path,
@@ -791,6 +813,7 @@ def add_inventory_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -820,6 +843,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for cubism_core_policy.py."""
     try:
         arguments = build_parser().parse_args(argv)
         return arguments.handler(arguments)

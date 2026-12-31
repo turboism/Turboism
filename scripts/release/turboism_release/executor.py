@@ -14,6 +14,7 @@ TERMINAL = {"verified"}
 
 
 def load_or_create_state(plan: dict[str, Any], state_path: Path) -> dict[str, Any]:
+    """Load or create state."""
     if state_path.exists():
         state = read_document(state_path, "state")
         if state.get("planId") != plan.get("planId"):
@@ -28,6 +29,7 @@ def load_or_create_state(plan: dict[str, Any], state_path: Path) -> dict[str, An
 
 
 def verify_plan_state(plan: dict[str, Any], state: dict[str, Any] | None = None) -> None:
+    """Verify plan state."""
     seen = set()
     for step in plan.get("steps", []):
         step_id = step.get("id")
@@ -58,6 +60,7 @@ def verify_plan_state(plan: dict[str, Any], state: dict[str, Any] | None = None)
 def require_production_confirmation(
     plan: dict[str, Any], production: bool, confirmation: str | None
 ) -> None:
+    """Require production confirmation."""
     if not production:
         raise ReleaseError(
             "publish/resume is dry-run by default; pass --production to mutate remote state"

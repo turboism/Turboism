@@ -261,7 +261,11 @@ from pathlib import Path
 import re
 import sys
 
-source = Path(sys.argv[1]).read_text(encoding='utf-8')
+runner_path = Path(sys.argv[1])
+source = '\n'.join(
+    [runner_path.read_text(encoding='utf-8')]
+    + [p.read_text(encoding='utf-8') for p in sorted((runner_path.parent / 'lib').glob('cubism-host-validation-*.sh'))]
+)
 run_match = re.search(r'(run_remote_hook\(\) \{.*?\n\})', source, re.DOTALL)
 collect_match = re.search(r'(collect_evidence\(\) \{.*?\n\})\n\ncleanup_prefix\(\)', source, re.DOTALL)
 exit_match = re.search(r'(on_exit\(\) \{.*?\n\})\ntrap on_exit EXIT', source, re.DOTALL)
@@ -359,7 +363,11 @@ from pathlib import Path
 import re
 import sys
 
-source = Path(sys.argv[1]).read_text(encoding='utf-8')
+runner_path = Path(sys.argv[1])
+source = '\n'.join(
+    [runner_path.read_text(encoding='utf-8')]
+    + [p.read_text(encoding='utf-8') for p in sorted((runner_path.parent / 'lib').glob('cubism-host-validation-*.sh'))]
+)
 match = re.search(r'(run_remote_hook\(\) \{.*?\n\})', source, re.DOTALL)
 if match is None:
     raise SystemExit('run_remote_hook could not be extracted')
@@ -434,7 +442,11 @@ from pathlib import Path
 import re
 import sys
 
-source = Path(sys.argv[1]).read_text(encoding='utf-8')
+runner_path = Path(sys.argv[1])
+source = '\n'.join(
+    [runner_path.read_text(encoding='utf-8')]
+    + [p.read_text(encoding='utf-8') for p in sorted((runner_path.parent / 'lib').glob('cubism-host-validation-*.sh'))]
+)
 collect_match = re.search(r'(collect_evidence\(\) \{.*?\n\})\n\ncleanup_prefix\(\)', source, re.DOTALL)
 cleanup_match = re.search(r'(cleanup_prefix\(\) \{.*?\n\})\n\nrun_remote_hook\(\)', source, re.DOTALL)
 exit_match = re.search(r'(on_exit\(\) \{.*?\n\})\ntrap on_exit EXIT', source, re.DOTALL)

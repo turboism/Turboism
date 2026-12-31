@@ -22,10 +22,12 @@ from .constants import (
 
 
 def vtag(version: str) -> str:
+    """Handle vtag for version."""
     return version_tag(version)
 
 
 def vcompact(version: str) -> str:
+    """Handle vcompact for version."""
     return dotted_to_compact(version)
 
 
@@ -40,10 +42,12 @@ def emitted_records() -> dict[str, dict[str, str]]:
 
 
 def emitted_record(family: str, version: str) -> dict:
+    """Handle emitted record for family, version."""
     return json.loads((VERIFICATION_DIR / f"cubism-{version}-{family}.json").read_text())
 
 
 def wire_catalog_json(records: dict[str, dict[str, str]]) -> None:
+    """Handle wire catalog json for records."""
     path = FAMILY_JSON / "compatibility-catalog.json"
     document = json.loads(path.read_text())
     names = set(document["records"])
@@ -57,6 +61,7 @@ def wire_catalog_json(records: dict[str, dict[str, str]]) -> None:
 
 
 def wire_family_manifests(records: dict[str, dict[str, str]]) -> None:
+    """Handle wire family manifests for records."""
     for family_path in sorted(FAMILY_JSON.glob("*.json")):
         family = json.loads(family_path.read_text())
         name = family["family"]
@@ -79,6 +84,7 @@ def wire_family_manifests(records: dict[str, dict[str, str]]) -> None:
 
 
 def wire_bootstrap(records: dict[str, dict[str, str]]) -> None:
+    """Handle wire bootstrap for records."""
     path = ROOT / "bootstrap/build.gradle.kts"
     text = path.read_text()
     start = re.search(r'listOf\(\n(\s+"cubism-5\.[^"]+",?\n?)+\s*\)', text)
@@ -91,6 +97,7 @@ def wire_bootstrap(records: dict[str, dict[str, str]]) -> None:
 
 def wire_host_validation() -> None:
     # host_validation.py whitelist
+    """Handle wire host validation."""
     path = ROOT / "scripts/preview/host_validation.py"
     text = path.read_text()
     whitelist = "{" + ", ".join(f'"{vcompact(v)}"' for v in ALL_VERSIONS) + "}"
@@ -116,6 +123,7 @@ def wire_host_validation() -> None:
 
 
 def wire_index_md() -> None:
+    """Handle wire index md."""
     path = ROOT / "compatibility/cubism/index.md"
     text = path.read_text()
     text = text.replace(
@@ -128,6 +136,7 @@ def wire_index_md() -> None:
 
 
 def wire() -> None:
+    """Handle wire."""
     records = emitted_records()
     wire_catalog_json(records)
     wire_family_manifests(records)

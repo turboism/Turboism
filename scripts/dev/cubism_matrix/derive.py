@@ -179,6 +179,7 @@ def derive_record(
     constants: dict,
     ref_dir: Path | None = None,
 ) -> dict | None:
+    """Derive record."""
     if source["adapterSliceId"] != EDITOR_MODEL_SLICE:
         # Non-editor-model slices are all-or-nothing on the reviewed record.
         if not full:
@@ -253,6 +254,7 @@ def load_source_pack(
     family: str,
     pack_dir: Path | None = None,
 ) -> dict | None:
+    """Load source pack."""
     if pack_dir is None:
         pack_dir = PACK_DIR
     for candidate in (
@@ -677,6 +679,7 @@ def shared_core_profile(version: str) -> str | None:
 
 
 def derive_profile(version: str, packs: list[str]) -> dict:
+    """Derive profile."""
     template_path = PROFILE_DIR / "cubism-5.3.03.json"
     profile = json.loads(template_path.read_text())
     profile["profileId"] = f"cubism-{version}"

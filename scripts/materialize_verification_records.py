@@ -51,6 +51,7 @@ OPEN_RANGE_SUFFIX = "-"
 
 
 def unique_object(pairs: list) -> dict:
+    """Handle unique object for pairs."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -60,6 +61,7 @@ def unique_object(pairs: list) -> dict:
 
 
 def read_json(path: Path) -> dict:
+    """Read json."""
     return _read_json(path, object_pairs_hook=unique_object)
 
 
@@ -69,6 +71,7 @@ def signature(value) -> str:
 
 
 def write_json(path: Path, value) -> None:
+    """Write json."""
     _write_json(path, value)
 
 
@@ -94,6 +97,7 @@ def span_bounds(span: str, versions: list[str]) -> tuple[int, int]:
 
 
 def expand_ranges(spec: str, versions: list[str]) -> list[str]:
+    """Handle expand ranges for spec, versions."""
     result = []
     for span in spec.split(SPAN_SEPARATOR):
         if not span.endswith(OPEN_RANGE_SUFFIX) and RANGE_SEPARATOR not in span:
@@ -136,6 +140,7 @@ def _span_text(group: list[int], versions: list[str]) -> str:
 
 
 def fold_values(values: dict, versions: list[str], value_key: str = "value") -> list[dict]:
+    """Handle fold values for values, versions, value_key."""
     groups = {}
     for version, value in values.items():
         key = signature(value)
@@ -146,6 +151,7 @@ def fold_values(values: dict, versions: list[str], value_key: str = "value") -> 
 
 
 def select(entries: list[dict], version: str, versions: list[str], key: str = "value"):
+    """Handle select for entries, version, versions."""
     matches = [e[key] for e in entries if version in expand_ranges(e["versions"], versions)]
     if len(matches) != 1:
         raise ValueError(f"{version}: expected exactly one {key}, got {len(matches)}")
@@ -153,6 +159,7 @@ def select(entries: list[dict], version: str, versions: list[str], key: str = "v
 
 
 def field_text(key: str, value, style) -> str:
+    """Handle field text for key, value, style."""
     if isinstance(style, int):
         return "\n".join(
             json.dumps({key: value}, ensure_ascii=False, indent=style).splitlines()[1:-1]
@@ -185,6 +192,7 @@ def field_text(key: str, value, style) -> str:
 
 
 def layout_of(document: dict, raw: bytes) -> dict:
+    """Handle layout of for document, raw."""
     text = raw.decode("utf-8")
     starts = [m for m in re.finditer(r'^ {1,2}"([^"\n]+)":', text, re.M) if m[1] in document]
     keys = [m[1] for m in starts]
@@ -235,6 +243,7 @@ def layout_of(document: dict, raw: bytes) -> dict:
 
 
 def encode_record(document: dict, layout: dict) -> bytes:
+    """Encode record."""
     if set(layout["keyOrder"]) != set(document):
         raise ValueError("layout keys disagree with record")
     if layout["indent"] not in (1, 2):
@@ -255,6 +264,7 @@ def encode_record(document: dict, layout: dict) -> bytes:
 
 
 def derived(version: str, family: str, release: dict) -> dict:
+    """Handle derived for version, family, release."""
     name = f"cubism-{version}-{family}.json"
     return dict(
         verificationId=f"cubism-{version}.{family}.static",
@@ -266,6 +276,7 @@ def derived(version: str, family: str, release: dict) -> dict:
 
 
 def import_family(family: str, inputs: dict[str, bytes], releases: dict) -> dict:
+    """Handle import family for family, inputs, releases."""
     versions = list(releases)
     # Historical duplicate top-level capabilityConditions are represented in
     # layouts; nested duplicate keys are still rejected when parsing each field.
@@ -362,6 +373,7 @@ def import_family(family: str, inputs: dict[str, bytes], releases: dict) -> dict
 
 
 def materialize_family(source: dict, releases: dict) -> dict[str, bytes]:
+    """Handle materialize family for source, releases."""
     if source["format"] != "turboism.verification-family/v1":
         raise ValueError("unsupported family format")
     versions = list(releases)
@@ -435,6 +447,7 @@ def materialize_family(source: dict, releases: dict) -> dict[str, bytes]:
 
 
 def import_records(directory: Path, releases: dict) -> dict[str, dict]:
+    """Handle import records for directory, releases."""
     families: defaultdict[str, dict[str, bytes]] = defaultdict(dict)
     for path in sorted(directory.glob("*.json")):
         match = re.fullmatch(r"cubism-([\d.]+)-([a-z][a-z0-9-]*)\.json", path.name)
@@ -451,6 +464,7 @@ def import_records(directory: Path, releases: dict) -> dict[str, dict]:
 
 
 def check_records(rendered: dict[str, bytes], directory: Path) -> None:
+    """Check records."""
     existing = {p.name: p for p in directory.glob("*.json")}
     if set(existing) != set(rendered):
         raise ValueError(
@@ -505,6 +519,7 @@ def write_records(output: Path, rendered: dict[str, bytes]) -> None:
 
 
 def main() -> int:
+    """CLI entry point for materialize_verification_records.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "command",

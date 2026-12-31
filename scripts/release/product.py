@@ -63,6 +63,7 @@ def dispatch_workflow(command):
 
 
 def promote_command(run_id, attempt, source, *, framework_publish=DEFAULT_FRAMEWORK_PUBLISH):
+    """Promote command."""
     if framework_publish not in FRAMEWORK_PUBLISH_MODES:
         raise ValueError(f"Unsupported framework publish mode: {framework_publish}")
     return [
@@ -88,6 +89,7 @@ def promote_command(run_id, attempt, source, *, framework_publish=DEFAULT_FRAMEW
 
 
 def candidate_command(channel, version, source, *, beta_run_id="", beta_attempt=""):
+    """Handle candidate command for channel, version, source."""
     command = [
         "gh",
         "workflow",
@@ -118,6 +120,7 @@ def candidate_command(channel, version, source, *, beta_run_id="", beta_attempt=
 
 
 def read_jar_info(path):
+    """Read jar info."""
     with zipfile.ZipFile(path) as jar:
         name = "META-INF/turboism/framework-version.properties"
         if name in jar.namelist():
@@ -150,6 +153,7 @@ def read_jar_info(path):
 
 
 def clean_source():
+    """Clean source."""
     status = subprocess.run(
         ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True
     )
@@ -171,6 +175,7 @@ def clean_source():
 
 
 def main(argv=None):
+    """CLI entry point for product.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("inspect", "candidate"):

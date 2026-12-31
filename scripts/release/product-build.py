@@ -26,6 +26,7 @@ from turboism_release.versions import framework_version
 
 
 def check_source(source):
+    """Check source."""
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("GITHUB_REPOSITORY") != "turboism/Turboism"
@@ -44,6 +45,7 @@ def check_source(source):
 
 
 def main(argv=None):
+    """CLI entry point for product-build.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "command", choices=["preflight", "prepare", "publish-nightly", "verify-beta-source"]

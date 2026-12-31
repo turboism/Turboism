@@ -12,6 +12,7 @@ CHANNELS = ("stable", "beta", "nightly")
 
 
 def channel_for(version: str) -> str:
+    """Handle channel for for version."""
     if not isinstance(version, str) or len(version) > 96:
         raise ValueError("Invalid published product version")
     for name, pattern in [("stable", STABLE), ("beta", BETA), ("nightly", NIGHTLY)]:
@@ -21,6 +22,7 @@ def channel_for(version: str) -> str:
 
 
 def require_version(version: str, channel: str) -> str:
+    """Require version."""
     if channel not in CHANNELS or channel_for(version) != channel:
         raise ValueError("Version does not belong to the selected channel")
     return version

@@ -59,6 +59,7 @@ class DownstreamCaller:
 
     @property
     def repo_name(self) -> str:
+        """Handle repo name."""
         return self.repo.split("/", 1)[1]
 
 
@@ -85,6 +86,7 @@ def redact(text: str | bytes) -> str:
 
 
 def unquote(value: str) -> str:
+    """Handle unquote for value."""
     cleaned = value.strip()
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
         return cleaned[1:-1].strip()
@@ -141,6 +143,7 @@ def _run_git(repo_root: Path, args: list[str]) -> subprocess.CompletedProcess[st
 
 
 def git_ref_exists(repo_root: Path, ref: str) -> bool:
+    """Handle git ref exists for repo_root, ref."""
     probe = _run_git(repo_root, ["rev-parse", "--verify", "-q", f"{ref}^{{commit}}"])
     return probe.returncode == 0
 
@@ -264,6 +267,7 @@ def fetch_remote_workflow(
 
 
 def parse_caller_file_overrides(entries: list[str]) -> dict[str, Path]:
+    """Parse caller file overrides."""
     overrides: dict[str, Path] = {}
     for entry in entries:
         if "=" not in entry:
@@ -365,6 +369,7 @@ def check_callers(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point for check_commit_hygiene_sync.py."""
     parser = argparse.ArgumentParser(
         description=(
             "Check that all downstream workspace callers pin the latest main-branch commit SHA "

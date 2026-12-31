@@ -19,6 +19,7 @@ from turboism_release.contracts import ReleaseError
 
 
 def parser() -> argparse.ArgumentParser:
+    """Handle parser."""
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
 
@@ -73,6 +74,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    """CLI entry point for prepare-framework-release.py."""
     args = parser().parse_args(argv)
     try:
         if args.command == "sign":

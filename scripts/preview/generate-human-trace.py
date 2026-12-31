@@ -42,6 +42,7 @@ BUTTON1 = 1024
 
 
 def emit(rows: list[str], kind: str, line: str) -> None:
+    """Handle emit for rows, kind, line."""
     rows.append(line)
 
 
@@ -55,6 +56,7 @@ def mouse(
     button: int = 0,
     clicks: int = 0,
 ) -> None:
+    """Handle mouse for rows, offset_ns, event_id."""
     emit(
         rows,
         "mouse",
@@ -64,6 +66,7 @@ def mouse(
 
 
 def key(rows: list[str], offset_ns: int, event_id: int, code: int, char: str) -> None:
+    """Handle key for rows, offset_ns, event_id."""
     emit(
         rows,
         "key",
@@ -72,6 +75,7 @@ def key(rows: list[str], offset_ns: int, event_id: int, code: int, char: str) ->
 
 
 def wheel(rows: list[str], offset_ns: int, x: int, y: int, rotation: int) -> None:
+    """Handle wheel for rows, offset_ns, x."""
     emit(
         rows,
         "wheel",
@@ -81,6 +85,7 @@ def wheel(rows: list[str], offset_ns: int, x: int, y: int, rotation: int) -> Non
 
 
 def wheel_trace(args: argparse.Namespace) -> list[str]:
+    """Handle wheel trace for args."""
     rows: list[str] = []
     offset = 0
     for burst in range(args.bursts):
@@ -93,6 +98,7 @@ def wheel_trace(args: argparse.Namespace) -> list[str]:
 
 
 def pan_trace(args: argparse.Namespace) -> list[str]:
+    """Handle pan trace for args."""
     rows: list[str] = []
     offset = 0
     mouse(rows, offset, MOUSE_MOVED, args.x, args.y)
@@ -123,6 +129,7 @@ def pan_trace(args: argparse.Namespace) -> list[str]:
 
 
 def artmesh_trace(args: argparse.Namespace) -> list[str]:
+    """Handle artmesh trace for args."""
     rows: list[str] = []
     offset = 0
     mouse(rows, offset, MOUSE_MOVED, args.x, args.y)
@@ -159,6 +166,7 @@ def artmesh_trace(args: argparse.Namespace) -> list[str]:
 
 
 def main() -> int:
+    """CLI entry point for generate-human-trace.py."""
     parser = argparse.ArgumentParser()
     parser.add_argument("kind", choices=["wheel", "pan", "artmesh"])
     parser.add_argument("--out", required=True, type=Path)

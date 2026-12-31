@@ -195,6 +195,7 @@ def load_packs(root: Path) -> dict[str, set[str]]:
 
 
 def load_families(root: Path) -> list[dict]:
+    """Load families."""
     families = []
     base = root / FAMILY_DIR
     if not base.is_dir():
@@ -227,6 +228,7 @@ def load_families(root: Path) -> list[dict]:
 
 
 def record_field(record: dict, field: str, name: str) -> str:
+    """Record field."""
     document = record["document"]
     if field in ("verificationId", "cubismVersion", "profileId", "adapterSliceId"):
         value = document.get(field)
@@ -247,6 +249,7 @@ def render_template(template: str, family: dict, records: dict[str, dict]) -> st
     bound = set(family["records"])
 
     def replace(match: re.Match) -> str:
+        """Handle replace for match."""
         name, field, _modifier = match.group(1), match.group(2), match.group(3)
         if name not in bound:
             raise GenerationError(
@@ -257,6 +260,7 @@ def render_template(template: str, family: dict, records: dict[str, dict]) -> st
         return record_field(records[name], field, name)
 
     def replace_family_list(match: re.Match) -> str:
+        """Handle replace family list for match."""
         key = match.group(1)
         values = family.get(key)
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
@@ -319,6 +323,7 @@ def family_universe(family: dict, records: dict, packs: dict) -> set[str]:
 def validate_family(
     root: Path, family: dict, records: dict, packs: dict, rendered: dict[str, str]
 ) -> list[str]:
+    """Validate family."""
     violations = []
     for name in family["records"]:
         if name not in records:
@@ -775,6 +780,7 @@ def render_all(root: Path) -> dict[str, str]:
 
 
 def checked_in_targets(root: Path) -> set[str]:
+    """Handle checked in targets for root."""
     base = root / SOURCE_ROOT / VERIFICATION_PACKAGE
     if not base.is_dir():
         return set()
@@ -887,6 +893,7 @@ def extract(root: Path) -> int:
 
 
 def main() -> int:
+    """CLI entry point for generate_verification_sources.py."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=str(ROOT))
     sub = parser.add_subparsers(dest="command")

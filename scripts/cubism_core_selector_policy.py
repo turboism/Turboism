@@ -28,10 +28,12 @@ CONSTANT_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 def fail(message: str) -> NoReturn:
+    """Handle fail for message."""
     raise InventoryError(message)
 
 
 def compact_json(document: Any) -> str:
+    """Handle compact json for document."""
     return (
         json.dumps(
             document,
@@ -44,6 +46,7 @@ def compact_json(document: Any) -> str:
 
 
 def load_json(path: Path) -> dict[str, Any]:
+    """Load json."""
     try:
         document = _read_json(path, object_pairs_hook=_pairs_without_duplicates)
     except (json.JSONDecodeError, DuplicateKeyError) as exc:
@@ -56,6 +59,7 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def version_key(version: str) -> tuple[int, ...]:
+    """Handle version key for version."""
     try:
         return cubism_version_key(version)
     except ValueError as exc:
@@ -63,12 +67,14 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def require_text(value: Any, path: str) -> str:
+    """Require text."""
     if not isinstance(value, str) or not value:
         fail(f"{path} must be a non-empty string")
     return value
 
 
 def require_string_list(value: Any, path: str) -> list[str]:
+    """Require string list."""
     if not isinstance(value, list) or not value:
         fail(f"{path} must be a non-empty array")
     result = [require_text(item, f"{path}[]") for item in value]
@@ -78,6 +84,7 @@ def require_string_list(value: Any, path: str) -> list[str]:
 
 
 def validate_pack(pack: dict[str, Any], source: Path) -> tuple[str, dict[str, dict[str, Any]]]:
+    """Validate pack."""
     version = require_text(pack.get("cubismVersion"), f"{source}.cubismVersion")
     entries = pack.get("entries")
     if not isinstance(entries, list) or not entries:
@@ -99,6 +106,7 @@ def validate_pack(pack: dict[str, Any], source: Path) -> tuple[str, dict[str, di
 
 
 def load_packs(paths: Sequence[Path]) -> dict[str, dict[str, dict[str, Any]]]:
+    """Load packs."""
     packs: dict[str, dict[str, dict[str, Any]]] = {}
     for path in paths:
         version, aliases = validate_pack(load_json(path), path)
@@ -137,6 +145,7 @@ def load_records(directory: Path) -> dict[str, dict[str, dict[str, Any]]]:
 
 
 def validate_policy_shape(policy: dict[str, Any]) -> list[dict[str, Any]]:
+    """Validate policy shape."""
     expected = {
         "format",
         "schemaVersion",
@@ -217,6 +226,7 @@ def classify_selector_roster(
     policy: dict[str, Any],
     packs: dict[str, dict[str, dict[str, Any]]],
 ) -> list[dict[str, Any]]:
+    """Handle classify selector roster for policy, packs."""
     selectors = validate_policy_shape(policy)
     declared_profiles = set(policy["profiles"])
     if set(packs) != declared_profiles:
@@ -272,6 +282,7 @@ def classify_selector_roster(
 
 
 def roster_sha256(roster: Sequence[dict[str, Any]]) -> str:
+    """Handle roster sha256 for roster."""
     lines = [
         "|".join(
             [
@@ -294,6 +305,7 @@ def expected_summary(
     roster: Sequence[dict[str, Any]],
     packs: dict[str, dict[str, dict[str, Any]]],
 ) -> dict[str, Any]:
+    """Handle expected summary for roster, packs."""
     return {
         "selectorCount": len(roster),
         "selectorRosterSha256": roster_sha256(roster),
@@ -308,6 +320,7 @@ def normalize_policy(
     policy: dict[str, Any],
     packs: dict[str, dict[str, dict[str, Any]]],
 ) -> dict[str, Any]:
+    """Normalize policy."""
     normalized = copy.deepcopy(policy)
     roster = classify_selector_roster(normalized, packs)
     normalized["summary"] = expected_summary(roster, packs)
@@ -318,6 +331,7 @@ def validate_policy(
     policy: dict[str, Any],
     packs: dict[str, dict[str, dict[str, Any]]],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Validate policy."""
     roster = classify_selector_roster(policy, packs)
     expected = expected_summary(roster, packs)
     if policy["summary"] != expected:
@@ -329,10 +343,12 @@ def validate_policy(
 
 
 def java_string(value: str) -> str:
+    """Handle java string for value."""
     return json.dumps(value, ensure_ascii=True)
 
 
 def set_expression(constants: Sequence[str], indent: str = "        ") -> str:
+    """Handle set expression for constants, indent."""
     if not constants:
         return "Set.of()"
     body = (",\n" + indent).join(constants)
@@ -340,6 +356,7 @@ def set_expression(constants: Sequence[str], indent: str = "        ") -> str:
 
 
 def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str:
+    """Render java."""
     by_constant = sorted(roster, key=lambda selector: selector["constant"])
     profiles = sorted(policy["profiles"], key=version_key)
     version_probe = [
@@ -558,18 +575,21 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
 
 
 def pack_documents(arguments: argparse.Namespace) -> dict[str, dict[str, dict[str, Any]]]:
+    """Handle pack documents for arguments."""
     return (
         load_records(arguments.record_dir) if arguments.record_dir else load_packs(arguments.pack)
     )
 
 
 def command_bootstrap(arguments: argparse.Namespace) -> int:
+    """Handle command bootstrap for arguments."""
     policy = load_json(arguments.policy)
     sys.stdout.write(compact_json(normalize_policy(policy, pack_documents(arguments))))
     return 0
 
 
 def command_validate(arguments: argparse.Namespace) -> int:
+    """Handle command validate for arguments."""
     policy, roster = validate_policy(load_json(arguments.policy), pack_documents(arguments))
     print(
         f"OK {arguments.policy}: {len(roster)} selectors "
@@ -579,6 +599,7 @@ def command_validate(arguments: argparse.Namespace) -> int:
 
 
 def command_render_java(arguments: argparse.Namespace) -> int:
+    """Handle command render java for arguments."""
     policy, roster = validate_policy(load_json(arguments.policy), pack_documents(arguments))
     rendered = render_java(policy, roster)
     if arguments.check:
@@ -596,6 +617,7 @@ def command_render_java(arguments: argparse.Namespace) -> int:
 
 
 def add_pack_arguments(parser: argparse.ArgumentParser) -> None:
+    """Handle add pack arguments for parser."""
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument(
         "--record-dir", type=Path, help="materialized verification record directory"
@@ -609,6 +631,7 @@ def add_pack_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -632,6 +655,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for cubism_core_selector_policy.py."""
     try:
         arguments = build_parser().parse_args(argv)
         return arguments.handler(arguments)

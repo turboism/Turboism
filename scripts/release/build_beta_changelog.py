@@ -23,10 +23,12 @@ Sections = dict[str, list[dict[str, str]]]
 
 
 def git(*args: str) -> str:
+    """Handle git."""
     return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8")
 
 
 def snapshot(tag: str, core: str) -> Sections:
+    """Handle snapshot for tag, core."""
     paths = git("ls-tree", "--name-only", tag, HISTORY, NOTES.format(core=core)).splitlines()
     if HISTORY in paths:
         data = json.loads(git("show", f"{tag}:{HISTORY}"))
@@ -49,6 +51,7 @@ def snapshot(tag: str, core: str) -> Sections:
 
 
 def delta(sections: Sections, seen: set[str]) -> Sections:
+    """Handle delta for sections, seen."""
     result: Sections = {}
     for category, entries in sections.items():
         for entry in entries:
@@ -59,6 +62,7 @@ def delta(sections: Sections, seen: set[str]) -> Sections:
 
 
 def build() -> None:
+    """Handle build."""
     if git("rev-parse", "--is-shallow-repository").strip() == "true":
         print("Using committed beta history in a shallow checkout.")
         return
