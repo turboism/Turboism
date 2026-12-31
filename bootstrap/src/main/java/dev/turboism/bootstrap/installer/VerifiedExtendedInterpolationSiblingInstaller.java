@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingTarget;
 import dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingTransformer;
@@ -112,15 +111,14 @@ public final class VerifiedExtendedInterpolationSiblingInstaller implements Veri
 
     private static List<WeaveTarget> targets(final ExtendedInterpolationSiblingTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> owner = source.load(ExtendedInterpolationSiblingTarget.OWNER);
-        source.load(ExtendedInterpolationSiblingTarget.GUID_OWNER);
+        final String owner = ExtendedInterpolationSiblingTarget.OWNER;
+        source.verifyClass(ExtendedInterpolationSiblingTarget.GUID_OWNER);
         for (final ExtendedInterpolationSiblingTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         final ExtendedInterpolationSiblingTransformer transformer = new ExtendedInterpolationSiblingTransformer(
                 source.loader(), source.artifact(), source.referenceBytes(owner), target);
-        return List.of(
-                WeaveTarget.single(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        return List.of(source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

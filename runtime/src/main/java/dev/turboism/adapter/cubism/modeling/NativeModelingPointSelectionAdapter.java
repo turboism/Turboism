@@ -32,14 +32,18 @@ final class NativeModelingPointSelectionAdapter {
         this.leaseCurrent = leaseCurrent;
     }
 
+    boolean sessionActive() {
+        return leaseCurrent.getAsBoolean() && sessions.isCurrent(identity);
+    }
+
     boolean current(Snapshot snapshot) {
-        return leaseCurrent.getAsBoolean()
-                && sessions.isCurrent(identity)
-                && (snapshot == null || snapshot.sameTargets(capture(resolver, identity)));
+        return sessionActive() && (snapshot == null || snapshot.sameTargets(capture(resolver, identity)));
     }
 
     void commit(Snapshot snapshot, List<Integer> ordinals, SelectionMode mode) {
-        if (!current(snapshot)) throw new IllegalStateException("ordinary brush target snapshot is stale");
+        if (snapshot == null || !current(snapshot)) {
+            throw new IllegalStateException("ordinary brush target snapshot is stale");
+        }
         if (ordinals.isEmpty()) return;
         final Map<Key, Candidate> requested = new LinkedHashMap<>();
         for (int ordinal : ordinals) {
@@ -52,7 +56,7 @@ final class NativeModelingPointSelectionAdapter {
         final Map<Key, Selected> before = read(snapshot);
         final Set<Key> expected = expected(before.keySet(), requested.keySet(), mode);
         if (expected.equals(before.keySet())) return;
-        if (Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()))) {
+        if (modeEditing()) {
             throw new IllegalStateException("another native edit is already in progress");
         }
         // A selection-only GroupUndo follows native ordinary selection history. No model edit,
@@ -61,7 +65,7 @@ final class NativeModelingPointSelectionAdapter {
         boolean editing = true;
         try {
             resolver.invoke(SELECTION_UNDO, undo);
-            if (!current(snapshot)) {
+            if (!sessionActive() || !modeEditing()) {
                 throw new IllegalStateException("ordinary brush target changed while beginning selection");
             }
             for (Map.Entry<Key, Selected> entry : before.entrySet()) {
@@ -77,22 +81,16 @@ final class NativeModelingPointSelectionAdapter {
                 requireLease();
                 if (before.containsKey(key)) continue;
                 final Candidate candidate = requested.get(key);
-                final Object pointSelector = selectorFor(snapshot, key.owner);
+                final Object pointSelector = snapshot.selectorFor(key.owner);
                 if (!Boolean.TRUE.equals(
                         resolver.invoke(POINT_ADD_WEIGHTED, pointSelector, candidate.ref(), 1.0f, true))) {
                     throw new IllegalStateException("native point selector rejected addition");
                 }
             }
-            if (!leaseCurrent.getAsBoolean()
-                    || !sessions.isCurrent(identity)
-                    || !read(snapshot).keySet().equals(expected)) {
-                throw new IllegalStateException("native point selection readback did not match the requested result");
-            }
+            requireLease();
             refresh();
-            if (!leaseCurrent.getAsBoolean()
-                    || !sessions.isCurrent(identity)
-                    || !read(snapshot).keySet().equals(expected)) {
-                throw new IllegalStateException("native point selection changed during refresh");
+            if (!sessionActive() || !read(snapshot).keySet().equals(expected)) {
+                throw new IllegalStateException("native point selection readback did not match the requested result");
             }
             // Native endEdit's first argument is isCancel, not isCommit.
             resolver.invoke(END_EDIT, identity.mode(), false, null);
@@ -152,8 +150,12 @@ final class NativeModelingPointSelectionAdapter {
         identity.component().repaint();
     }
 
+    private boolean modeEditing() {
+        return Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, identity.mode()));
+    }
+
     private void requireLease() {
-        if (!leaseCurrent.getAsBoolean() || !sessions.isCurrent(identity)) {
+        if (!sessionActive()) {
             throw new IllegalStateException("ordinary brush activation ended during selection");
         }
     }
@@ -172,14 +174,6 @@ final class NativeModelingPointSelectionAdapter {
             }
         }
         return Set.copyOf(result);
-    }
-
-    private static Object selectorFor(Snapshot snapshot, Object source) {
-        return snapshot.owners().stream()
-                .filter(owner -> owner.source() == source)
-                .findFirst()
-                .orElseThrow()
-                .pointSelector();
     }
 
     private record Selected(Object selector, Object ref, float weight) {}

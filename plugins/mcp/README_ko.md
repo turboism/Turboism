@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.51
+version: 0.68.52
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.51` |
+| 버전 | `0.68.52` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 246 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -398,6 +398,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.validation.vts_audit` | `.vtube.json` 기반 결정론적 60Hz VTube Studio 폐루프 얼굴 추적 감사(끄덕임 입 열림 누설, 16가지 극단 포즈 단안 흰자 누설, 시선 극성, 고속 눈 깜빡임/발화 응답, 피치/눈썹 게인 G-VTS1..G-VTS5)를 실행하는 읽기 전용 도구입니다. |
 | `turboism.deform_brush.get` | 네이티브 Cubism Editor 변형 브러시 기능과 현재 설정 스냅샷(단일 또는 지원되는 모든 종류: `DEFORM`, `RESHAPE_WARP_DEFORMER`, `5.3.00+`의 `EXPANSION`, `5.3.04+`의 `MESH_EDITOR_DEFORM`, `5.3.00+` 모양·회전 포함)을 조회합니다. |
 | `turboism.deform_brush.update` | 지정한 변형 브러시 설정(`size`, `hardness`, `level`, `pressureAdjustsSize`, `5.3.00+`의 `shape`/`rotationDegrees`)을 부분 업데이트하며, `kind`가 `MESH_EDITOR_DEFORM`이고 `activateTool=true`이면 메시 편집 변형 브러시 도구도 활성화합니다. |
+| `turboism.temp_snapshot.get` | 네이티브 Cubism Editor 모델링 뷰의 임시 스냅샷 4개 슬롯(`0..3`)의 저장/표시/저장 대기 상태를 조회합니다(모델링 뷰 외부에서는 fail-closed). |
+| `turboism.temp_snapshot.control` | 모델링 뷰 임시 스냅샷(슬롯 `0..3`)에 대해 `SAVE`, `SHOW`, `TOGGLE`, `HIDE` 동작을 실행합니다(모델링 뷰 외부에서는 fail-closed). |
 | `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
 | `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
 | `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
@@ -544,7 +546,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 246개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 248개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -628,9 +630,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.51
+### 0.68.52
 
 - `turboism.documents.export_physics_settings`에 선택적 `ignorePhysicsFps` 매개변수를 추가하고, 선택적 `backgroundColor`(`#RRGGBB`/`#RRGGBBAA` 16진 문자열 또는 정규화 RGBA 객체)를 지원하는 `turboism.documents.export_model_as_png` 및 `turboism.documents.export_model_as_psd` 도구를 추가했습니다.
+
+### 0.68.51
+
+- 모델링 뷰 임시 스냅샷 상태 조회 도구(`turboism.temp_snapshot.get`)와 슬롯 제어 도구(`turboism.temp_snapshot.control`)를 추가하여 검토된 21개 모든 Cubism Editor 버전(`5.0.00`–`5.3.05`)에서 4개의 네이티브 임시 스냅샷 슬롯 제어(`save`, `show`, `toggle`, `hide`)를 지원합니다.
 
 ### 0.68.50
 

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
@@ -31,26 +31,24 @@ final class AcpMotionTest {
     }
 
     @Test
-    void trackInterruptsMidFlightFromCurrentValueWithoutWaiting() {
+    void trackSettlesImmediatelyWithoutRunningTimer() {
         final AtomicLong clock = new AtomicLong(0L);
         final AcpMotion.Track track = new AcpMotion.Track(0.0, clock::get);
-        final AtomicBoolean finished = new AtomicBoolean(false);
-        track.animateTo(100.0, 200, AcpMotion.LINEAR, () -> {}, () -> finished.set(true));
-        clock.set(100_000_000L);
-        track.step();
-        assertEquals(50.0, track.value(), 1e-3);
-        assertFalse(finished.get());
+        final AtomicInteger ticks = new AtomicInteger(0);
+        final AtomicInteger finishes = new AtomicInteger(0);
+        track.animateTo(100.0, 200, AcpMotion.LINEAR, ticks::incrementAndGet, finishes::incrementAndGet);
+        assertEquals(100.0, track.value(), 1e-6);
+        assertEquals(100.0, track.target(), 1e-6);
+        assertEquals(1, ticks.get());
+        assertEquals(1, finishes.get());
+        assertFalse(track.isRunning());
 
-        // Reverse direction midway and confirm continuity from 50.0.
-        track.animateTo(0.0, 100, AcpMotion.LINEAR, () -> {}, () -> finished.set(true));
-        assertEquals(50.0, track.value(), 1e-3);
-        clock.set(150_000_000L);
-        track.step();
-        assertEquals(25.0, track.value(), 1e-3);
-        clock.set(200_000_000L);
-        track.step();
-        assertEquals(0.0, track.value(), 1e-3);
-        assertTrue(finished.get());
+        // Retargeting settles immediately to the new target without timers.
+        track.animateTo(0.0, 100, AcpMotion.LINEAR, ticks::incrementAndGet, finishes::incrementAndGet);
+        assertEquals(0.0, track.value(), 1e-6);
+        assertEquals(0.0, track.target(), 1e-6);
+        assertEquals(2, ticks.get());
+        assertEquals(2, finishes.get());
         assertFalse(track.isRunning());
     }
 
@@ -72,7 +70,7 @@ final class AcpMotionTest {
     }
 
     @Test
-    void themedPopupStopsAnimationsWhenClosed() throws Exception {
+    void themedPopupSettlesImmediatelyWithoutRunningTimer() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             final AcpThemeControls.ThemedPopupMenu popup = new AcpThemeControls.ThemedPopupMenu();
@@ -80,7 +78,8 @@ final class AcpMotionTest {
             popup.addChoice("Beta", false, null, () -> {});
             popup.finish();
             popup.startOpenAnimation(true, AcpMotion.POPUP_EXPAND_MS);
-            assertTrue(popup.isOpening());
+            assertFalse(popup.isOpening());
+            assertEquals(1.0, popup.openProgressForTest(), 1e-6);
             popup.stopAnimations();
             assertFalse(popup.isOpening());
             assertEquals(1.0, popup.openProgressForTest(), 1e-6);

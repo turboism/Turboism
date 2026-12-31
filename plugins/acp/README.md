@@ -50,6 +50,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Provides editable quick commands including **Create a plugin**, **Install and enable a plugin**, and **Submit a plugin** for Java plugins, Python plugins, and Python scripts, with links to official Turboism plugin documentation, the Python SDK, packaging, local enablement, and the Plugin Directory submission wizard.
 - Detects the agent executable on PATH and in common install locations, and persists a small amount of plugin-owned state (selected agent, custom command, durable session id, initial instructions).
 - Captures event-driven native Undo checkpoints per turn (including cancelled or failed turns with partial writes) so you can see how many model steps a turn added and undo/redo the whole turn in one click. Checkpoints cover only the primary document's native Undo stack (`CubismHistory.snapshot()`), not independent sub-editor `UndoManager` instances; persisted conversation logs store only read-only step summaries.
+- Provides inline `@` model entity mention completion across five Cubism entity kinds (`ArtMesh`, `Warp Deformer`, `Rotation Deformer`, `Part`, and `Parameter`) with case-insensitive fuzzy matching by display name, exact ID, or parent/group summary (up to 50 candidates, mutually exclusive with `/` slash completion), alongside an event-driven, toggleable viewport selection context chip in the composer (bounded to at most 20 selected objects and 20 resolved `@` entities per turn).
 
 ## Requirements and compatibility
 
@@ -75,8 +76,9 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 2. Choose an Agent in the composer; choosing one connects it. Use **Manage agents…** in that menu for executable detection, login/logout, custom commands, or reconnecting.
 3. Select the model and reasoning effort in the composer. Use the switch above it to control project access. Green **Read** blocks edits through the ACP bridge. Orange **Write** allows edits such as parameter binding. ACP remembers this choice across sessions.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
-5. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
-6. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism extension request for a Java plugin, Python plugin, or Python script. **Install and enable a plugin** packages and guides local installation and enablement. **Submit a plugin** runs submission preflight and prepares the Plugin Directory upload.
+5. Type `@` in the composer to search and insert active model entities (`ArtMesh`, `Warp Deformer`, `Rotation Deformer`, `Part`, `Parameter`) by display name, exact ID, or parent group; up to 50 fuzzy-matched candidates are shown and `@` completion is mutually exclusive with `/` slash completion. When objects are selected in Cubism Editor, click the selection chip above the composer to toggle between attaching or pausing viewport selection context for the next prompt (up to 20 selected objects and 20 resolved `@` entities per turn).
+6. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
+7. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism extension request for a Java plugin, Python plugin, or Python script. **Install and enable a plugin** packages and guides local installation and enablement. **Submit a plugin** runs submission preflight and prepares the Plugin Directory upload.
 
 ### Plugin authoring, enablement, and upload
 
@@ -130,8 +132,9 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | `turboism.file.write` | `application` | Stores local session indexes and native Pi sessions, and creates temporary MCP configuration and extension files. |
 | `turboism.process.run` | `application` | Launches and supervises the selected agent executable. |
 | `turboism.mcp.connection.read` | `application` | Reads the current MCP connection snapshot, including the credential-free stdio launch descriptor, and subscribes to endpoint changes so attached sessions reconnect. |
-| `turboism.event.subscribe` | `application` | Subscribes to active project, document, and native Undo history lifecycle events to keep the Agent window target project label and per-turn checkpoints current. |
+| `turboism.event.subscribe` | `application` | Subscribes to active project, document, selection, and native Undo history lifecycle events to keep the Agent window target project label, composer selection context chip, model entity index, and per-turn checkpoints current. |
 | `turboism.cubism.project.read` | `application` | Reads the active Cubism project and document name to display the target project at the top of the Agent window. |
+| `turboism.cubism.selection.observe` | `application` | Observes Editor selection change events to refresh the composer selection context chip without polling. |
 | `turboism.cubism.model.observe` | `application` | Observes confirmed model-settings and native Undo history lifecycle events so the ACP Target SDK selector and turn checkpoints refresh without polling. |
 | `turboism.cubism.model.read` | `application` | Reads the active Cubism model's Target SDK version, host-supported target versions, and native Undo history snapshots for per-turn checkpoints. |
 | `turboism.cubism.model.write` | `application` | Updates the active Cubism model's Target SDK version when changed in the ACP composer, and moves the native Undo cursor when rolling back or redoing a turn checkpoint. |
@@ -142,6 +145,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 - `metadata.json` stores agent bindings and positions. `messages.jsonl` stores requests, replies, tool results, timestamps and attachment names. Tool results can contain sensitive data.
 - ACP excludes thought events, raw tool inputs and attachment bytes from this archive. It uses local file access without a history server.
 - The MCP bearer token never enters an ACP payload, a command-line argument, an environment variable, UI text, or a log message; the stdio bridge reads it inside the MCP plugin state directory.
+- Bounded model entity metadata (at most 20 selected objects and 20 resolved `@` entities per turn) is appended to the prompt context sent to the locally launched agent process only when the user enables viewport selection context or uses `@` mentions.
 - Prompts and transcript content go only to the locally launched agent process.
 
 ## Status and limitations
@@ -163,6 +167,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 - Enhance inline `/` slash completion with case-insensitive fuzzy matching across unified Agent, Local, and Quick commands, preserving ACP command descriptions and input hints, mid-draft token replacement, and `<...>` placeholder selection.
 - Add real-time search and an **Insert** action to the Quick Commands dialog, refresh inline completions immediately on save/delete, and allow sending quick commands with staged attachments while idle.
+- Add inline `@` model entity mention completion across `ArtMesh`, `Warp Deformer`, `Rotation Deformer`, `Part`, and `Parameter` (fuzzy matching by name, exact ID, or parent group; up to 50 candidates; mutually exclusive with `/` slash completion) and a toggleable event-driven viewport selection context chip (bounded to 20 selected objects and 20 resolved `@` entities per turn), along with the required selection observation permission declaration.
 
 ### 0.68.39
 

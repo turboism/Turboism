@@ -667,7 +667,7 @@ public final class HookInstrumentation {
                 final Class<?> redefining,
                 final ProtectionDomain domain,
                 final byte[] current) {
-            if (!entry.active || entry.pendingBatch) {
+            if (!entry.active || (entry.pendingBatch && redefining != null)) {
                 return null;
             }
             byte[] transformed = null;

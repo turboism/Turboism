@@ -2,8 +2,8 @@ id: no-repeating-swing-timer
 language: Java
 severity: error
 message: >-
-  Repeating javax.swing.Timer polling loops are disallowed in production code.
-  Use event-driven listeners, or call setRepeats(false) for one-shot UI debouncers.
+  All javax.swing.Timer instantiations (repeating and one-shot) are disallowed in production code.
+  Drive UI state updates directly from AWT, Swing, or runtime events instead.
 files:
   - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
@@ -15,31 +15,3 @@ rule:
   any:
     - pattern: new Timer($DELAY, $LISTENER)
     - pattern: new javax.swing.Timer($DELAY, $LISTENER)
-  not:
-    any:
-      - inside:
-          kind: variable_declarator
-          all:
-            - has:
-                field: name
-                pattern: $TIMER
-            - inside:
-                kind: class_body
-                has:
-                  any:
-                    - pattern: $TIMER.setRepeats(false)
-                    - pattern: this.$TIMER.setRepeats(false)
-                  stopBy: end
-                stopBy: end
-      - inside:
-          kind: assignment_expression
-          all:
-            - has:
-                field: left
-                pattern: $TIMER
-            - inside:
-                kind: class_body
-                has:
-                  pattern: $TIMER.setRepeats(false)
-                  stopBy: end
-                stopBy: end

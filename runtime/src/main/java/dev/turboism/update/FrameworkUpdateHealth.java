@@ -52,21 +52,12 @@ public final class FrameworkUpdateHealth {
     }
 
     /**
-     * Bounded lock acquisition for the runtime handshake. Multi-instance launches may start concurrently and
-     * briefly contend for the transaction lock while each registers its own USING entry; retry for a short window
-     * rather than failing the handshake (which would abort framework start) on a transient hold.
+     * Bounded blocking lock acquisition for the runtime handshake. Multi-instance launches may start concurrently and
+     * briefly contend for the transaction lock while each registers its own USING entry; wait via OS file-lock
+     * blocking and in-process completion signals rather than polling with Thread.sleep.
      */
     private static FrameworkUpdateLock acquireLaunchLock(final Path work) throws IOException, InterruptedException {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (true) {
-            try {
-                return FrameworkUpdateLock.acquire(work);
-            } catch (IOException busy) {
-                if (System.nanoTime() >= deadline) throw busy;
-                // ast-grep-ignore: no-sleep-polling-loop (bounded local update lock acquisition retry)
-                Thread.sleep(50);
-            }
-        }
+        return FrameworkUpdateLock.acquireBlocking(work, TimeUnit.SECONDS.toMillis(5));
     }
 
     /** Describe a startup-confirmation failure for diagnostics without leaking a stack trace into logs. */

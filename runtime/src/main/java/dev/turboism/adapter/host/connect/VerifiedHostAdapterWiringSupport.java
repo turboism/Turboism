@@ -874,4 +874,66 @@ public final class VerifiedHostAdapterWiringSupport {
         }
         return "unbound";
     }
+
+    /**
+     * Collects all non-null verified editor-UI resolvers into an immutable list.
+     *
+     * @param resolver primary editor resolver
+     * @param toolbar optional toolbar material
+     * @param panelResolver optional panel resolver
+     * @param topMenu optional top-menu material
+     * @param controlAppearance optional control-appearance resolver
+     * @param overlay optional overlay material
+     * @param canvasOverlay optional canvas-overlay material
+     * @return immutable list of non-null verified UI resolvers
+     */
+    public static List<VerifiedMemberResolver> collectBoundEditorUiResolvers(
+            final VerifiedMemberResolver resolver,
+            final ToolbarMaterial toolbar,
+            final VerifiedMemberResolver panelResolver,
+            final TopMenuMaterial topMenu,
+            final VerifiedMemberResolver controlAppearance,
+            final OverlayMaterial overlay,
+            final CanvasOverlayMaterial canvasOverlay) {
+        final List<VerifiedMemberResolver> uiResolvers = new java.util.ArrayList<>();
+        if (resolver != null) uiResolvers.add(resolver);
+        if (toolbar != null && toolbar.resolver() != null) uiResolvers.add(toolbar.resolver());
+        if (panelResolver != null) uiResolvers.add(panelResolver);
+        if (topMenu != null && topMenu.resolver() != null) uiResolvers.add(topMenu.resolver());
+        if (controlAppearance != null) uiResolvers.add(controlAppearance);
+        if (overlay != null && overlay.resolver() != null) uiResolvers.add(overlay.resolver());
+        if (canvasOverlay != null && canvasOverlay.resolver() != null) uiResolvers.add(canvasOverlay.resolver());
+        return List.copyOf(uiResolvers);
+    }
+
+    /**
+     * Best-effort native icon resource loading off the EDT, returning {@code null} on EDT ingress
+     * or optional load failure.
+     *
+     * @param hasPanel whether panel material is present
+     * @param loader resource owner factory supplier
+     * @return loaded resource service, or {@code null}
+     */
+    public static RuntimeUiResourceService loadOptionalUiResources(
+            final boolean hasPanel, final Supplier<RuntimeUiResourceService> loader) {
+        if (!hasPanel) {
+            return null;
+        }
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            RuntimeDiagnostics.warn("embedded-panels", "Native icon preload skipped on the EDT; using text fallback");
+            return null;
+        }
+        RuntimeUiResourceService resourceOwner = null;
+        try {
+            resourceOwner = loader.get();
+            return resourceOwner;
+        } catch (RuntimeException | LinkageError optionalFailure) {
+            closeAfterFailure(optionalFailure, resourceOwner);
+            RuntimeDiagnostics.error(
+                    "embedded-panels",
+                    "Native icon resources unavailable; retaining healthy text fallback",
+                    optionalFailure);
+            return null;
+        }
+    }
 }
