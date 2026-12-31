@@ -759,6 +759,366 @@ class VerifiedInstallTest {
         }
     }
 
+    @Test
+    void unloadedTargetUsesLazyLoadTimeWeavingWithoutLoadingClassAtStartup() throws Exception {
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger hostBLoadCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final List<String> events = new ArrayList<>();
+        final int[] postCheckCalls = {0};
+
+        try (java.net.URLClassLoader childLoader =
+                new java.net.URLClassLoader(
+                        new java.net.URL[] {syntheticJar.toUri().toURL()}, null) {
+                    @Override
+                    protected Class<?> loadClass(final String name, final boolean resolve)
+                            throws ClassNotFoundException {
+                        if (name.equals(HostB.class.getName())) {
+                            hostBLoadCalls.incrementAndGet();
+                            final Class<?> found = findLoadedClass(name);
+                            return found != null ? found : findClass(name);
+                        }
+                        return super.loadClass(name, resolve);
+                    }
+                }) {
+            final LazyTestTransformer lazyTransformer = new LazyTestTransformer(hostBInternal);
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "lazy hook",
+                    artifact -> Optional.of(new Contract("lazy-bound")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> {
+                                // Must not load HostB because snapshot only contains HostA.
+                                final byte[] ref = source.referenceBytes(hostBInternal);
+                                assertEquals(hostBBytes.length, ref.length);
+                                return List.of(source.target(
+                                        hostBInternal,
+                                        lazyTransformer,
+                                        1,
+                                        lazyTransformer::matches,
+                                        lazyTransformer::failure));
+                            },
+                            targets -> {
+                                postCheckCalls[0]++;
+                                return null;
+                            }),
+                    BridgeFactory.none(),
+                    new RecordingEffects(events));
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+
+            final List<Class<?>> eagerRetransformTargets = bound.prepareAndRegister();
+            assertTrue(eagerRetransformTargets.isEmpty(), "unloaded target must be omitted from eager retransform");
+            assertEquals(0, hostBLoadCalls.get(), "preparing an unloaded target must not load the class");
+
+            bound.finishAfterRetransform();
+            assertEquals(0, postCheckCalls[0], "postCheck must wait until lazy targets load");
+            assertFalse(events.contains("confirmed:lazy-bound"), "effects must wait until lazy targets load");
+            assertEquals(1, fake.active.size(), "lazy transformer must stay registered");
+
+            // Simulate JVM first-load of HostB (classBeingRedefined == null).
+            final ClassFileTransformer registeredTransformer = fake.active.get(0);
+            final byte[] woven = registeredTransformer.transform(childLoader, hostBInternal, null, null, hostBBytes);
+            assertTrue(woven != null && woven.length > 0, "lazy first-load weave must return transformed bytes");
+            assertEquals(1, postCheckCalls[0], "postCheck must run when all lazy targets have loaded");
+            assertTrue(events.contains("confirmed:lazy-bound"), "effects must confirm after lazy weave succeeds");
+
+            // Now simulate that HostB is loaded in the JVM and close the hook to verify restoration.
+            final Class<?> loadedHostB = childLoader.loadClass(HostB.class.getName());
+            fake.official.put(loadedHostB, hostBBytes);
+            fake.current.put(loadedHostB, woven);
+            jvmLoaded.add(loadedHostB);
+            bound.close();
+            assertTrue(bound.restored(), "closing after lazy load must restore the woven class");
+            assertTrue(
+                    fake.events.contains("retransform:" + hostBInternal),
+                    "close() must retransform the lazily woven class to restore original bytecode");
+        }
+    }
+
+    @Test
+    void closeBeforeLazyTargetLoadsRestoresWithoutLoadingOrRetransforming() throws Exception {
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger hostBLoadCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        try (java.net.URLClassLoader childLoader =
+                new java.net.URLClassLoader(
+                        new java.net.URL[] {syntheticJar.toUri().toURL()}, null) {
+                    @Override
+                    protected Class<?> loadClass(final String name, final boolean resolve)
+                            throws ClassNotFoundException {
+                        if (name.equals(HostB.class.getName())) {
+                            hostBLoadCalls.incrementAndGet();
+                            return findClass(name);
+                        }
+                        return super.loadClass(name, resolve);
+                    }
+                }) {
+            final Woven lazyTransformer = fake.transformer("lazy-unused", HostB.class);
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "lazy unused hook",
+                    artifact -> Optional.of(new Contract("lazy-unused")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> List.of(source.target(
+                                    hostBInternal,
+                                    lazyTransformer,
+                                    1,
+                                    lazyTransformer::matches,
+                                    lazyTransformer::failure)),
+                            WeavePlan.PostCheck.NONE),
+                    BridgeFactory.none(),
+                    WeaveEffects.none());
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+
+            bound.weave();
+            bound.close();
+
+            assertTrue(bound.restored(), "closing before lazy load must report restored");
+            assertEquals(0, hostBLoadCalls.get(), "closing before lazy load must never load the target class");
+            assertFalse(
+                    fake.events.contains("call:retransformClasses"),
+                    "closing before lazy load must not invoke retransformClasses");
+        }
+    }
+
+    @Test
+    void lazyLoadTimeVerificationFailureFailsClosedWithdrawsEffectsAndRevokesCapabilities() throws Exception {
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation instrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final List<String> events = new ArrayList<>();
+        final java.util.concurrent.atomic.AtomicBoolean capabilityRevoked =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        try (java.net.URLClassLoader childLoader = new java.net.URLClassLoader(
+                new java.net.URL[] {syntheticJar.toUri().toURL()}, null)) {
+            final Woven failingTransformer = fake.transformer("lazy-fail", HostB.class);
+            failingTransformer.failure = "simulated mismatch on first load";
+            final var spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "lazy failing hook",
+                    artifact -> Optional.of(new Contract("lazy-fail")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) -> List.of(source.target(
+                                    hostBInternal,
+                                    failingTransformer,
+                                    1,
+                                    failingTransformer::matches,
+                                    failingTransformer::failure)),
+                            WeavePlan.PostCheck.NONE),
+                    BridgeFactory.none(),
+                    new RecordingEffects(events));
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final var bound = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec, ctx))
+                    .hook();
+            bound.setLazyFailureCallback(() -> capabilityRevoked.set(true));
+
+            bound.weave();
+
+            final ClassFileTransformer registeredTransformer = fake.active.get(0);
+            final byte[] result = registeredTransformer.transform(childLoader, hostBInternal, null, null, hostBBytes);
+            assertEquals(null, result, "failed lazy load-time verification must fail closed and return null");
+            assertTrue(events.contains("withdrawn"), "lazy failure must withdraw effects");
+            assertFalse(events.contains("confirmed:lazy-fail"), "lazy failure must not confirm effects");
+            assertTrue(capabilityRevoked.get(), "lazy failure must invoke capability revocation callback");
+
+            // Subsequent calls must stay latched fail-closed.
+            assertEquals(null, registeredTransformer.transform(childLoader, hostBInternal, null, null, hostBBytes));
+            bound.close();
+        }
+    }
+
+    @Test
+    void lazyLoadTimeMultiHookOrderingPreservesPremainThenHostResolvedDuringBatchPrepareScope() throws Exception {
+        final byte[] hostBBytes = classBytes(HostB.class);
+        final Path syntheticJar = buildJarWithClass(HostB.class, hostBBytes);
+        final String hostBInternal = WeaveTarget.internalName(HostB.class);
+        final Fake fake = new Fake();
+        final List<Class<?>> jvmLoaded = new ArrayList<>();
+        jvmLoaded.add(HostA.class);
+        final Instrumentation baseInstrumentation = instrumentationWithLoadedList(fake, jvmLoaded);
+        final Instrumentation instrumentation = HookInstrumentation.wrap(baseInstrumentation, "test.lazy-order");
+        final LoadedClassSnapshot snapshot = new LoadedClassSnapshot(instrumentation);
+        final List<String> chainOrder = new ArrayList<>();
+
+        final ClassFileTransformer premainTransformer = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer) {
+                if (hostBInternal.equals(className)) {
+                    chainOrder.add("PREMAIN");
+                    return classfileBuffer;
+                }
+                return null;
+            }
+        };
+        HookInstrumentation.addTargetedTransformer(instrumentation, premainTransformer, true, Set.of(hostBInternal));
+
+        try (java.net.URLClassLoader childLoader = new java.net.URLClassLoader(
+                new java.net.URL[] {syntheticJar.toUri().toURL()}, null)) {
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    syntheticJar,
+                    childLoader,
+                    openPolicy(),
+                    Runtime.version().feature(),
+                    snapshot);
+            final ClassFileTransformer hostResolved1 = new ClassFileTransformer() {
+                @Override
+                public byte[] transform(
+                        final ClassLoader loader,
+                        final String className,
+                        final Class<?> classBeingRedefined,
+                        final ProtectionDomain protectionDomain,
+                        final byte[] classfileBuffer) {
+                    if (hostBInternal.equals(className)) {
+                        chainOrder.add("HOST_RESOLVED_1");
+                        return classfileBuffer;
+                    }
+                    return null;
+                }
+            };
+            final ClassFileTransformer hostResolved2 = new ClassFileTransformer() {
+                @Override
+                public byte[] transform(
+                        final ClassLoader loader,
+                        final String className,
+                        final Class<?> classBeingRedefined,
+                        final ProtectionDomain protectionDomain,
+                        final byte[] classfileBuffer) {
+                    if (hostBInternal.equals(className)) {
+                        chainOrder.add("HOST_RESOLVED_2");
+                        return classfileBuffer;
+                    }
+                    return null;
+                }
+            };
+            final var spec1 = new WeaveSpec<>(
+                    ADMISSION,
+                    "lazy order 1",
+                    artifact -> Optional.of(new Contract("o1")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) ->
+                                    List.of(source.target(hostBInternal, hostResolved1, -1, () -> 1, () -> null)),
+                            WeavePlan.PostCheck.NONE),
+                    BridgeFactory.none(),
+                    WeaveEffects.none());
+            final var spec2 = new WeaveSpec<>(
+                    ADMISSION,
+                    "lazy order 2",
+                    artifact -> Optional.of(new Contract("o2")),
+                    WeavePlan.parallelPrepare(
+                            (contract, source) ->
+                                    List.of(source.target(hostBInternal, hostResolved2, -1, () -> 1, () -> null)),
+                            WeavePlan.PostCheck.NONE),
+                    BridgeFactory.none(),
+                    WeaveEffects.none());
+
+            try (HookInstrumentation.BatchPrepareScope ignoredScope = HookInstrumentation.beginBatchPrepare()) {
+                final var bound1 = assertInstanceOf(
+                                VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec1, ctx))
+                        .hook();
+                final var bound2 = assertInstanceOf(
+                                VerifiedInstall.Attempt.Installed.class, VerifiedInstall.bind(spec2, ctx))
+                        .hook();
+                bound1.prepareAndRegister();
+                bound2.prepareAndRegister();
+
+                // Even while BatchPrepareScope is active, first-load (classBeingRedefined == null)
+                // must dispatch through PREMAIN -> HOST_RESOLVED_1 -> HOST_RESOLVED_2 in exact order.
+                for (final ClassFileTransformer active : List.copyOf(fake.active)) {
+                    active.transform(childLoader, hostBInternal, null, null, hostBBytes);
+                }
+                assertEquals(List.of("PREMAIN", "HOST_RESOLVED_1", "HOST_RESOLVED_2"), chainOrder);
+
+                bound1.close();
+                bound2.close();
+            } finally {
+                instrumentation.removeTransformer(premainTransformer);
+            }
+        }
+    }
+
+    private byte[] classBytes(final Class<?> type) throws Exception {
+        final String resource = WeaveTarget.internalName(type) + ".class";
+        try (var in = type.getClassLoader().getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new IllegalStateException("Missing class resource: " + resource);
+            }
+            return in.readAllBytes();
+        }
+    }
+
+    private Path buildJarWithClass(final Class<?> type, final byte[] bytes) throws Exception {
+        final Path syntheticJar = directory.resolve("lazy-" + type.getSimpleName() + "-" + System.nanoTime() + ".jar");
+        try (OutputStream out = Files.newOutputStream(syntheticJar);
+                JarOutputStream jarOut = new JarOutputStream(out)) {
+            jarOut.putNextEntry(new java.util.jar.JarEntry(WeaveTarget.internalName(type) + ".class"));
+            jarOut.write(bytes);
+            jarOut.closeEntry();
+        }
+        return syntheticJar;
+    }
+
+    private static Instrumentation instrumentationWithLoadedList(final Fake fake, final List<Class<?>> jvmLoaded) {
+        final Instrumentation base = fake.instrumentation();
+        return (Instrumentation) Proxy.newProxyInstance(
+                VerifiedInstallTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> {
+                    if ("getAllLoadedClasses".equals(method.getName())) {
+                        return jvmLoaded.toArray(Class<?>[]::new);
+                    }
+                    return method.invoke(base, args);
+                });
+    }
+
     private WeaveSpec<Contract> spec(final Fake fake) {
         return spec(fake, List.of(target(fake.transformer("only", HostA.class), HostA.class)));
     }
@@ -851,6 +1211,41 @@ class VerifiedInstallTest {
         @Override
         public void close() {
             events.add("bridge-close");
+        }
+    }
+
+    /** First-load-capable transformer double for testing lazy load-time weaving by internal name. */
+    private static final class LazyTestTransformer implements ClassFileTransformer {
+        private final String targetInternalName;
+        private int matches;
+        private String failure;
+
+        LazyTestTransformer(final String targetInternalName) {
+            this.targetInternalName = targetInternalName;
+        }
+
+        @Override
+        public byte[] transform(
+                final ClassLoader loader,
+                final String name,
+                final Class<?> redefined,
+                final ProtectionDomain domain,
+                final byte[] bytes) {
+            if (bytes == null || !targetInternalName.equals(name)) {
+                return null;
+            }
+            matches++;
+            final byte[] woven = bytes.clone();
+            woven[woven.length - 1] ^= 1;
+            return woven;
+        }
+
+        int matches() {
+            return matches;
+        }
+
+        String failure() {
+            return failure;
         }
     }
 

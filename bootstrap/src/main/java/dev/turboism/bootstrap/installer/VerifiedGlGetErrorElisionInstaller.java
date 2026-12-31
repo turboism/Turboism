@@ -89,10 +89,9 @@ public final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
 
     private static List<WeaveTarget> targets(final GlGetErrorElisionTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> entry = source.load(target.owner());
         final var transformer = new GlGetErrorElisionTransformer(
-                source.loader(), source.artifact(), source.referenceBytes(entry), target);
-        return List.of(WeaveTarget.single(entry, transformer, 1, transformer::matches, transformer::failure));
+                source.loader(), source.artifact(), source.referenceBytes(target.owner()), target);
+        return List.of(source.target(target.owner(), transformer, 1, transformer::matches, transformer::failure));
     }
 
     /**
