@@ -91,6 +91,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("translation", "translation"),
             Map.entry("autoyureconfig", "autoYureConfig"),
             Map.entry("originalshape", "originalShape"),
+            Map.entry("parameterguid", "parameterGuid"),
             Map.entry("keyvalue", "keyValue"),
             Map.entry("baseparametermap", "baseParameterMap"),
             Map.entry("frame", "frame"),

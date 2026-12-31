@@ -751,8 +751,18 @@
       "kind": "method",
       "optional": true
     },
+    "morphTargetParamNewParameterGuid": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+      "kind": "method",
+      "optional": true
+    },
     "morphTargetParamNewValue": {
       "alias": "cubism.editor-history.semantic.morph-target-param.new-value",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParamOldParameterGuid": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
       "kind": "method",
       "optional": true
     },

@@ -24,7 +24,7 @@
     {
       "version": "0.70.20",
       "channel": "stable",
-      "date": "2026-12-29",
+      "date": "2027-01-01",
       "previousVersion": "0.70.19-beta.1",
       "sections": {
         "added": [
@@ -51,6 +51,24 @@
             "zh": "新增启动器**安全模式**（崩溃恢复与批量禁用插件）、无损**受限模式**、`turboism://` URI 深链拉起、便携配置导出/导入、插件市场回滚/批量更新/变更日志预览、WebDAV 远程快照浏览器、**ACP** 会话搜索/重命名/置顶/Markdown 导出、**设置**默认值契约与跨页签搜索、**快捷键**按键搜索与 JSON 方案，以及**命令面板** `@` 实体提示与快捷键同步。",
             "ja": "ランチャーの**セーフモード**（クラッシュ復旧とプラグイン一括無効化）、非破壊の**制限モード**、`turboism://` URI ディープリンク連携、ポータブルプロファイル入出力、プラグインマーケットのロールバック／一括更新／変更履歴プレビュー、WebDAV リモートスナップショットブラウザ、**ACP** セッション検索・名前変更・ピン留め・Markdown 書き出し、**設定**の既定値契約とタブ横断検索、**キーバインド**のキー入力検索と JSON プロファイル、**コマンドパレット**の `@` エンティティ候補とショートカット同期を追加しました。",
             "ko": "런처 **안전 모드**(충돌 복구 및 플러그인 일괄 비활성화), 비파괴 **제한 모드**, `turboism://` URI 딥링크 수신, 휴대용 프로필 내보내기/가져오기, 플러그인 마켓 롤백·일괄 업데이트·변경 기록 미리보기, WebDAV 원격 스냅샷 브라우저, **ACP** 세션 검색·이름 변경·고정·Markdown 내보내기, **설정** 기본값 계약 및 탭 통합 검색, **단축키** 키 입력 검색 및 JSON 프로필, **명령 팔레트** `@` 엔티티 힌트 및 단축키 동기화를 추가했습니다."
+          },
+          {
+            "en": "Bake lip sync from multiple audio tracks and fit Bézier curves. Inspect physics responses with the new step response graph.",
+            "zh": "支持从多条音轨烘焙口型关键帧并拟合贝塞尔曲线。新增阶跃响应图，方便查看物理效果。",
+            "ja": "複数の音声トラックからリップシンクのキーフレームを焼き込み、ベジェ曲線を当てはめられます。ステップ応答グラフで物理演算の挙動を確認できます。",
+            "ko": "여러 오디오 트랙에서 립싱크 키프레임을 베이크하고 베지어 곡선을 맞출 수 있습니다. 계단 응답 그래프로 물리 연산 결과를 확인할 수 있습니다."
+          },
+          {
+            "en": "Export NIZIMA bundles at two resolutions. Choose a background color for PNG and PSD exports.",
+            "zh": "支持导出两种分辨率的 NIZIMA 资源包，并可为 PNG 和 PSD 导出指定背景色。",
+            "ja": "NIZIMA 用のデータを 2 種類の解像度で書き出せます。PNG と PSD の書き出し時に背景色を指定できます。",
+            "ko": "NIZIMA 패키지를 두 가지 해상도로 내보낼 수 있습니다. PNG와 PSD를 내보낼 때 배경색을 지정할 수 있습니다."
+          },
+          {
+            "en": "Use Mistral Vibe in ACP. Configure MCP tool access and rotate access tokens.",
+            "zh": "ACP 新增 Mistral Vibe 支持。MCP 支持设置工具访问权限和轮换访问令牌。",
+            "ja": "ACP で Mistral Vibe を利用できます。MCP でツールのアクセス権を設定し、アクセストークンを更新できます。",
+            "ko": "ACP에서 Mistral Vibe를 사용할 수 있습니다. MCP 도구 접근 권한을 설정하고 액세스 토큰을 교체할 수 있습니다."
           }
         ],
         "changed": [
@@ -71,6 +89,12 @@
             "zh": "对齐 `EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、网格绘制顺序命令与 `EditorMotionExportOptions` 的原生 Cubism Editor 语义，并在插件管理中展示结构化失败诊断与过滤日志跳转。",
             "ja": "`EDIT_MULTIKEY`、`EDIT_MULTIKEY_FOR_ARTPATH`、メッシュ描画順コマンド、および `EditorMotionExportOptions` をネイティブ Cubism Editor の意味論へ揃え、プラグイン管理で構造化エラー診断と絞り込みログ遷移を表示するようにしました。",
             "ko": "`EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`, 메시 그리기 순서 명령 및 `EditorMotionExportOptions`를 네이티브 Cubism Editor 의미론에 맞추고, 플러그인 관리에서 구조화된 실패 진단과 필터링된 로그 이동을 제공하도록 개선했습니다."
+          },
+          {
+            "en": "Batch rename now supports multiple object types. Automatic mesh generation now accepts presets.",
+            "zh": "批量重命名现支持多种对象类型，自动生成网格时可选用预设。",
+            "ja": "複数の種類のオブジェクトを一括で改名できます。メッシュの自動生成時にプリセットを選択できます。",
+            "ko": "여러 유형의 객체 이름을 일괄 변경할 수 있습니다. 메시 자동 생성 시 프리셋을 선택할 수 있습니다."
           }
         ],
         "fixed": [
@@ -91,6 +115,12 @@
             "zh": "修复动作导入 Undo 与无损叠加合并、历史面板 Swing 宿主 ID 解包与本地化目标词元，并统一全部 44 个官方内置插件的安装与分发说明文案。",
             "ja": "モーション読み込みの Undo とロスレスオーバーレイ結合、履歴パネルの Swing ホスト ID アンラップとローカライズ対象トークンを修正し、全 44 個の公式同梱プラグインの導入・配布文言を統一しました。",
             "ko": "모션 가져오기 Undo 및 무손실 오버레이 병합, 기록 패널 Swing 호스트 ID 언래핑 및 현지화 대상 토큰을 수정하고, 44개 공식 번들 플러그인 전체의 설치·배포 안내 문구를 통일했습니다."
+          },
+          {
+            "en": "Texture updates now reload GPU textures and save relative texture paths.",
+            "zh": "更新纹理时会重新加载 GPU 纹理，并以相对路径保存纹理引用。",
+            "ja": "テクスチャの更新時に GPU テクスチャを再読み込みし、相対パスで参照を保存します。",
+            "ko": "텍스처를 업데이트하면 GPU 텍스처를 다시 불러오고 텍스처 경로를 상대 경로로 저장합니다."
           }
         ]
       }
