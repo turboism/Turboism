@@ -42,6 +42,18 @@
     "id": "turboism.ui.dialog.contribute",
     "scope": "application",
     "reason": "Open the runtime-owned preview table with verified native Cubism icons."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to model, history, and document lifecycle events while the modeless preview is open to detect stale snapshots without polling."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observe model object, part name, parameter structure, and Undo history changes while the preview is open."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Observe active project document switches and closes while the preview is open."
   } ],
   "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.menu.contribute", "ui.status.notify", "ui.dialog.contribute" ],
   "environment": {

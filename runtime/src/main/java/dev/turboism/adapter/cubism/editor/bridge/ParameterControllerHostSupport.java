@@ -38,18 +38,18 @@ import java.util.Set;
 abstract class ParameterControllerHostSupport {
 
     final VerifiedMemberResolver resolver;
-    private volatile NativeParameterControllerCallSites callSites;
+    private volatile GeneratedParameterControllerCallSites callSites;
     private volatile boolean closed;
 
     ParameterControllerHostSupport(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }
 
-    NativeParameterControllerCallSites handles() {
+    GeneratedParameterControllerCallSites handles() {
         if (closed) {
             throw new IllegalStateException("NativeParameterControllerBridge is closed.");
         }
-        NativeParameterControllerCallSites current = callSites;
+        GeneratedParameterControllerCallSites current = callSites;
         if (current != null) {
             return current;
         }
@@ -59,7 +59,7 @@ abstract class ParameterControllerHostSupport {
             }
             current = callSites;
             if (current == null) {
-                current = NativeParameterControllerCallSites.bind(resolver);
+                current = GeneratedParameterControllerCallSites.bind(resolver);
                 callSites = current;
             }
             return current;
@@ -69,7 +69,7 @@ abstract class ParameterControllerHostSupport {
     /** Releases any prebound native call-site handles held by this bridge. */
     public synchronized void close() {
         closed = true;
-        final NativeParameterControllerCallSites current = callSites;
+        final GeneratedParameterControllerCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();

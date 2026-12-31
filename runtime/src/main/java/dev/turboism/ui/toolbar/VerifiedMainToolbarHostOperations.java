@@ -23,26 +23,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
      */
     private static final int NATIVE_BUTTON_SIZE = 32;
 
-    private static final String APP_INSTANCE = "cubism.ui-main-toolbar.app-controller.instance";
-    private static final String APP_MAIN_FRAME = "cubism.ui-main-toolbar.app-controller.main-frame";
-    private static final String MAIN_FRAME_VIEW = "cubism.ui-main-toolbar.main-frame.view";
-    private static final String HOME_BUTTON = "cubism.ui-main-toolbar.main-frame-view.home-button";
-    private static final String WIDGET_PARENT = "cubism.ui-main-toolbar.widget.parent";
-    private static final String WIDGET_NAME = "cubism.ui-main-toolbar.widget.name";
-    private static final String WIDGET_JCOMPONENT = "cubism.ui-main-toolbar.widget.jcomponent";
-    private static final String WIDGET_SET_NAME = "cubism.ui-main-toolbar.widget.set-name";
-    private static final String WIDGET_SET_TOOLTIP = "cubism.ui-main-toolbar.widget.set-tooltip";
-    private static final String WIDGET_SET_PREF_WIDTH = "cubism.ui-main-toolbar.widget.set-pref-width";
-    private static final String WIDGET_SET_PREF_HEIGHT = "cubism.ui-main-toolbar.widget.set-pref-height";
-    private static final String WIDGET_REVALIDATE = "cubism.ui-main-toolbar.widget.revalidate";
-    private static final String WIDGET_REPAINT = "cubism.ui-main-toolbar.widget.repaint";
-    private static final String CONTAINER_CHILDREN = "cubism.ui-main-toolbar.container.children";
-    private static final String CONTAINER_ADD = "cubism.ui-main-toolbar.container.add";
-    private static final String CONTAINER_REMOVE = "cubism.ui-main-toolbar.container.remove";
     private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
-    private static final String ICON_BUTTON_SET_ROLLOVER = "cubism.ui-main-toolbar.icon-button.set-rollover-icon";
-    private static final String ICON_CREATE = "cubism.ui-main-toolbar.icon.create";
-    private static final String ABSTRACT_BUTTON_PEER = "cubism.ui-main-toolbar.abstract-button.get-jabstract-button";
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
@@ -100,9 +81,14 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         return onEdt(() -> {
             final ToolbarLifecycleWatch watch = new ToolbarLifecycleWatch(
                     this::toolbarIdentity,
-                    () -> installedParents.entrySet().stream()
-                            .anyMatch(entry -> resolver.invoke(WIDGET_PARENT, entry.getKey()) != entry.getValue()
-                                    || !children(entry.getValue()).contains(entry.getKey())),
+                    () -> {
+                        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+                            return installedParents.entrySet().stream()
+                                    .anyMatch(entry -> handles.widgetParent().invoke(entry.getKey()) != entry.getValue()
+                                            || !children(handles, entry.getValue())
+                                                    .contains(entry.getKey()));
+                        }
+                    },
                     rebuild);
             watch.start();
             return watch;
@@ -110,23 +96,33 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
     }
 
     private ToolbarIdentity toolbarIdentity() {
-        final Object home = resolveHomeButton();
-        final Object brush = modelingAuthorized() ? resolveBrushButton() : null;
-        return new ToolbarIdentity(
-                home,
-                resolver.invoke(WIDGET_PARENT, home),
-                brush,
-                brush == null ? null : resolver.invoke(WIDGET_PARENT, brush));
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object home = resolveHomeButton(handles);
+            final Object brush = modelingAuthorized() ? resolveBrushButton(handles) : null;
+            return new ToolbarIdentity(
+                    home,
+                    handles.widgetParent().invoke(home),
+                    brush,
+                    brush == null ? null : handles.widgetParent().invoke(brush));
+        }
     }
 
     private record ToolbarIdentity(Object home, Object homeParent, Object brush, Object brushParent) {}
 
     private Object resolveBrushButton() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object frame = resolver.invoke(APP_MAIN_FRAME, app);
-        final Object view = resolver.invoke(MAIN_FRAME_VIEW, frame);
-        return modelingResolver.readField(
-                dev.turboism.mapping.selector.ModelingSelectionSelectorContract.BRUSH_ANCHOR, view);
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            return resolveBrushButton(handles);
+        }
+    }
+
+    private Object resolveBrushButton(final GeneratedUiToolbarCallSites handles) {
+        final Object app = handles.appControllerInstance().invokeStatic();
+        final Object frame = handles.appControllerMainFrame().invoke(app);
+        final Object view = handles.mainFrameView().invoke(frame);
+        try (GeneratedUiToolbarModelingCallSites modelingHandles =
+                GeneratedUiToolbarModelingCallSites.bind(modelingResolver)) {
+            return modelingHandles.mainFrameViewBrushAnchor().read(view);
+        }
     }
 
     @Override
@@ -145,113 +141,130 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
 
     private Registration installModelingButton(
             final ModelingToolbarContributionDescriptor descriptor, final Object anchor) {
-        final Object container = resolver.invoke(WIDGET_PARENT, anchor);
-        final List<?> children = children(container);
-        final String nativeId = "turboism:modeling:" + descriptor.pluginId() + ":" + descriptor.pluginGeneration() + ":"
-                + descriptor.toolId();
-        if (children.stream().anyMatch(widget -> nativeId.equals(resolver.invoke(WIDGET_NAME, widget)))) {
-            throw new IllegalStateException("ordinary tool is already materialized");
-        }
-        final List<Object> icons = descriptor.icons().stream()
-                .map(path -> resolver.construct(
-                        ICON_CREATE,
-                        ToolbarIconLoader.load(resources, descriptor.pluginId(), descriptor.pluginGeneration(), path)))
-                .toList();
-        final String create = dev.turboism.mapping.selector.ModelingSelectionSelectorContract.TOGGLE_CREATE;
-        final Object callback = modelingResolver.createFunctionalConstructorArgumentProxy(create, 1, ignored -> {
-            try {
-                modeling.toggle(descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId());
-            } catch (Throwable failure) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                        "modeling-tool",
-                        "activation failed: " + failure.getClass().getSimpleName());
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver);
+                GeneratedUiToolbarModelingCallSites modelingHandles =
+                        GeneratedUiToolbarModelingCallSites.bind(modelingResolver)) {
+            final Object container = handles.widgetParent().invoke(anchor);
+            final List<?> children = children(handles, container);
+            final String nativeId = "turboism:modeling:" + descriptor.pluginId() + ":" + descriptor.pluginGeneration()
+                    + ":" + descriptor.toolId();
+            if (children.stream()
+                    .anyMatch(widget -> nativeId.equals(handles.widgetName().invoke(widget)))) {
+                throw new IllegalStateException("ordinary tool is already materialized");
             }
-            return kotlinUnit();
-        });
-        final Object button = modelingResolver.construct(create, icons.get(0), callback);
-        final Object peer = resolver.invoke("cubism.ui-main-toolbar.abstract-button.get-jabstract-button", button);
-        if (!(peer instanceof javax.swing.AbstractButton swingButton)) {
-            throw new IllegalStateException("ordinary tool has no verified native button peer");
-        }
-        resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-icon", button, icons.get(0));
-        resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-pressed-icon", button, icons.get(1));
-        modelingResolver.invoke(
-                dev.turboism.mapping.selector.ModelingSelectionSelectorContract.TOGGLE_ROLLOVER, button, icons.get(2));
-        resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-selected-icon", button, icons.get(3));
-        resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-disabled-icon", button, icons.get(4));
-        resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-disabled-selected-icon", button, icons.get(5));
-        swingButton.setRolloverEnabled(true);
-        // Native tool buttons keep keyboard focus on the canvas. Otherwise Space release toggles
-        // this button after a pan, and FlatLaf paints a persistent focus outline around the icon.
-        swingButton.setFocusable(false);
-        swingButton.setFocusPainted(false);
-        swingButton.setBorderPainted(false);
-        resolver.invoke(WIDGET_SET_NAME, button, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, button, descriptor.label());
-        resolver.invoke(WIDGET_SET_PREF_WIDTH, button, NATIVE_BUTTON_SIZE);
-        resolver.invoke(WIDGET_SET_PREF_HEIGHT, button, NATIVE_BUTTON_SIZE);
-        final AtomicBoolean closed = new AtomicBoolean();
-        final Runnable synchronize = () -> {
-            if (closed.get()) return;
-            onEdt(() -> {
-                final boolean selected =
-                        modeling.isActive(descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId());
-                resolver.invoke("cubism.ui-main-toolbar.abstract-button.set-selected", button, selected);
-                swingButton.setEnabled(selected || modeling.isEligible());
-                if (selected) clearNativeToolHighlights();
-                return null;
+            final List<Object> icons = descriptor.icons().stream()
+                    .map(path -> handles.iconCreate()
+                            .construct(ToolbarIconLoader.load(
+                                    resources, descriptor.pluginId(), descriptor.pluginGeneration(), path)))
+                    .toList();
+            final String create = dev.turboism.mapping.selector.ModelingSelectionSelectorContract.TOGGLE_CREATE;
+            final Object callback = modelingResolver.createFunctionalConstructorArgumentProxy(create, 1, ignored -> {
+                try {
+                    modeling.toggle(descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId());
+                } catch (Throwable failure) {
+                    dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                    dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                            "modeling-tool",
+                            "activation failed: " + failure.getClass().getSimpleName());
+                }
+                return kotlinUnit();
             });
-        };
-        final List<javax.swing.AbstractButton> nativePeers = nativeToolPeers();
-        final Registration nativeState = watchNativeSelection(
-                nativePeers,
-                () -> modeling.isActive(descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId()),
-                this::clearNativeToolHighlights);
-        final Registration state = modeling.onStateChanged(synchronize);
-        try {
-            synchronize.run();
-            resolver.invoke(
-                    CONTAINER_ADD,
-                    container,
-                    button,
-                    insertionIndex(
-                            children,
-                            descriptor.placement(),
-                            anchor,
-                            widget -> resolver.invoke(WIDGET_JCOMPONENT, widget) instanceof JSeparator));
-            refresh(container);
-            installedParents.put(button, container);
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: cleanups run before rethrow with fatal prioritized
-            Throwable toThrow = failure;
-            state.close();
-            nativeState.close();
-            try {
-                resolver.invoke(CONTAINER_REMOVE, container, button);
-            } catch (RuntimeException | Error cleanup) {
-                // @containment-exempt: cleanup failure merged, prioritizing fatal error
-                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
+            final Object button = modelingHandles.modelingToolToggleCreate().construct(icons.get(0), callback);
+            final Object peer = handles.abstractButtonGetJAbstractButton().invoke(button);
+            if (!(peer instanceof javax.swing.AbstractButton swingButton)) {
+                throw new IllegalStateException("ordinary tool has no verified native button peer");
             }
-            throw FatalErrors.propagate(toThrow);
+            handles.abstractButtonSetIcon().invoke(button, icons.get(0));
+            handles.abstractButtonSetPressedIcon().invoke(button, icons.get(1));
+            modelingHandles.modelingToolSetRolloverIcon().invoke(button, icons.get(2));
+            handles.abstractButtonSetSelectedIcon().invoke(button, icons.get(3));
+            handles.abstractButtonSetDisabledIcon().invoke(button, icons.get(4));
+            handles.abstractButtonSetDisabledSelectedIcon().invoke(button, icons.get(5));
+            swingButton.setRolloverEnabled(true);
+            // Native tool buttons keep keyboard focus on the canvas. Otherwise Space release toggles
+            // this button after a pan, and FlatLaf paints a persistent focus outline around the icon.
+            swingButton.setFocusable(false);
+            swingButton.setFocusPainted(false);
+            swingButton.setBorderPainted(false);
+            handles.widgetSetName().invoke(button, nativeId);
+            handles.widgetSetTooltip().invoke(button, descriptor.label());
+            handles.widgetSetPrefWidth().invoke(button, NATIVE_BUTTON_SIZE);
+            handles.widgetSetPrefHeight().invoke(button, NATIVE_BUTTON_SIZE);
+            final AtomicBoolean closed = new AtomicBoolean();
+            final Runnable synchronize = () -> {
+                if (closed.get()) return;
+                onEdt(() -> {
+                    final boolean selected = modeling.isActive(
+                            descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId());
+                    try (GeneratedUiToolbarCallSites syncHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
+                        syncHandles.abstractButtonSetSelected().invoke(button, selected);
+                    }
+                    swingButton.setEnabled(selected || modeling.isEligible());
+                    if (selected) clearNativeToolHighlights();
+                    return null;
+                });
+            };
+            final List<javax.swing.AbstractButton> nativePeers = nativeToolPeers(handles, modelingHandles);
+            final Registration nativeState = watchNativeSelection(
+                    nativePeers,
+                    () -> modeling.isActive(descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId()),
+                    this::clearNativeToolHighlights);
+            final Registration state = modeling.onStateChanged(synchronize);
+            try {
+                synchronize.run();
+                handles.containerAdd()
+                        .invoke(
+                                container,
+                                button,
+                                insertionIndex(
+                                        children,
+                                        descriptor.placement(),
+                                        anchor,
+                                        widget -> handles.widgetJComponent().invoke(widget) instanceof JSeparator));
+                refresh(handles, container);
+                installedParents.put(button, container);
+            } catch (RuntimeException | Error failure) {
+                // @containment-exempt: cleanups run before rethrow with fatal prioritized
+                Throwable toThrow = failure;
+                state.close();
+                nativeState.close();
+                try {
+                    handles.containerRemove().invoke(container, button);
+                } catch (RuntimeException | Error cleanup) {
+                    // @containment-exempt: cleanup failure merged, prioritizing fatal error
+                    toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
+                }
+                throw FatalErrors.propagate(toThrow);
+            }
+            return () -> {
+                if (!closed.compareAndSet(false, true)) return;
+                state.close();
+                nativeState.close();
+                onEdtEventually(() -> {
+                    // Registrations own activation leases. Reconciliation only replaces the widget;
+                    // removing an old generation's widget must not deactivate a newer registration.
+                    try (GeneratedUiToolbarCallSites closeHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
+                        closeHandles.containerRemove().invoke(container, button);
+                        installedParents.remove(button);
+                        refresh(closeHandles, container);
+                    }
+                });
+            };
         }
-        return () -> {
-            if (!closed.compareAndSet(false, true)) return;
-            state.close();
-            nativeState.close();
-            onEdtEventually(() -> {
-                // Registrations own activation leases. Reconciliation only replaces the widget;
-                // removing an old generation's widget must not deactivate a newer registration.
-                resolver.invoke(CONTAINER_REMOVE, container, button);
-                installedParents.remove(button);
-                refresh(container);
-            });
-        };
     }
 
     private List<javax.swing.AbstractButton> nativeToolPeers() {
-        return nativeToolButtons().stream()
-                .map(widget -> resolver.invoke(ABSTRACT_BUTTON_PEER, widget))
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver);
+                GeneratedUiToolbarModelingCallSites modelingHandles =
+                        GeneratedUiToolbarModelingCallSites.bind(modelingResolver)) {
+            return nativeToolPeers(handles, modelingHandles);
+        }
+    }
+
+    private List<javax.swing.AbstractButton> nativeToolPeers(
+            final GeneratedUiToolbarCallSites handles, final GeneratedUiToolbarModelingCallSites modelingHandles) {
+        return nativeToolButtons(handles, modelingHandles).stream()
+                .map(widget -> handles.abstractButtonGetJAbstractButton().invoke(widget))
                 .map(peerButton -> {
                     if (!(peerButton instanceof javax.swing.AbstractButton abstractButton))
                         throw new IllegalStateException("native tool has no verified button peer");
@@ -297,22 +310,19 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         }
     }
 
-    private List<Object> nativeToolButtons() {
-        final Object app =
-                modelingResolver.invokeStatic(dev.turboism.mapping.selector.ModelingSelectionSelectorContract.APP);
-        final Object frame = modelingResolver.invoke(
-                dev.turboism.mapping.selector.ModelingSelectionSelectorContract.MAIN_FRAME, app);
-        final Object raw = modelingResolver.invoke(
-                dev.turboism.mapping.selector.ModelingSelectionSelectorContract.NATIVE_TOOL_BUTTONS, frame);
+    private List<Object> nativeToolButtons(
+            final GeneratedUiToolbarCallSites handles, final GeneratedUiToolbarModelingCallSites modelingHandles) {
+        final Object app = modelingHandles.appControllerInstance().invokeStatic();
+        final Object frame = modelingHandles.appControllerMainFrame().invoke(app);
+        final Object raw = modelingHandles.mainFrameToolButtons().invoke(frame);
         if (!(raw instanceof java.util.Map<?, ?> peers))
             throw new IllegalStateException("native tool buttons are unavailable");
         final java.util.Set<Object> buttons = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         buttons.addAll(peers.values());
         // Modeling and animation register different arrow buttons under the same native group.
         // The animator registration overwrites the map entry, so clear the modeling peer directly.
-        final Object view = resolver.invoke(MAIN_FRAME_VIEW, frame);
-        final Object modelingArrow = modelingResolver.readField(
-                dev.turboism.mapping.selector.ModelingSelectionSelectorContract.ARROW_BUTTON, view);
+        final Object view = handles.mainFrameView().invoke(frame);
+        final Object modelingArrow = modelingHandles.mainFrameViewArrowButton().read(view);
         buttons.add(modelingArrow);
         return List.copyOf(buttons);
     }
@@ -332,81 +342,91 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
             final MainToolbarContributionDescriptor contribution,
             final Optional<AnchorHandle> anchor,
             final Runnable action) {
-        final Object semanticAnchor =
-                anchor.map(value -> ((NativeAnchor) value).widget()).orElse(null);
-        final Object homeButton = semanticAnchor == null ? resolveHomeButton() : semanticAnchor;
-        final Object container = resolver.invoke(WIDGET_PARENT, homeButton);
-        if (container == null) {
-            throw new IllegalStateException("main-toolbar anchor parent is unavailable");
-        }
-        final List<?> children = children(container);
-        final String nativeId = contribution.pluginId() + ":" + contribution.contributionId();
-        if (children.stream().anyMatch(widget -> nativeId.equals(resolver.invoke(WIDGET_NAME, widget)))) {
-            throw new IllegalStateException("main-toolbar contribution is already materialized");
-        }
-
-        final boolean dark = ToolbarIconLoader.isDarkTheme();
-        final String normalPath = dark && contribution.icons().dark().isPresent()
-                ? contribution.icons().dark().get()
-                : contribution.icons().normal();
-        final Icon normal = icon(contribution.pluginId(), normalPath);
-        final Object callback = resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
-            action.run();
-            return kotlinUnit();
-        });
-        final Object button = resolver.construct(ICON_BUTTON_CREATE, normal, callback);
-        resolver.invoke(WIDGET_SET_NAME, button, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, button, contribution.tooltip());
-        resolver.invoke(WIDGET_SET_PREF_WIDTH, button, NATIVE_BUTTON_SIZE);
-        resolver.invoke(WIDGET_SET_PREF_HEIGHT, button, NATIVE_BUTTON_SIZE);
-        contribution
-                .icons()
-                .hover()
-                .ifPresent(path -> resolver.invoke(
-                        ICON_BUTTON_SET_ROLLOVER,
-                        button,
-                        resolver.construct(ICON_CREATE, icon(contribution.pluginId(), path))));
-
-        final int index = insertionIndex(
-                children,
-                contribution.placement(),
-                homeButton,
-                widget -> resolver.invoke(WIDGET_JCOMPONENT, widget) instanceof JSeparator);
-        resolver.invoke(CONTAINER_ADD, container, button, index);
-        refresh(container);
-        installedParents.put(button, container);
-        final AtomicBoolean closed = new AtomicBoolean();
-        return () -> {
-            if (!closed.compareAndSet(false, true)) {
-                return;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object semanticAnchor =
+                    anchor.map(value -> ((NativeAnchor) value).widget()).orElse(null);
+            final Object homeButton = semanticAnchor == null ? resolveHomeButton(handles) : semanticAnchor;
+            final Object container = handles.widgetParent().invoke(homeButton);
+            if (container == null) {
+                throw new IllegalStateException("main-toolbar anchor parent is unavailable");
             }
-            onEdtEventually(() -> {
-                resolver.invoke(CONTAINER_REMOVE, container, button);
-                installedParents.remove(button);
-                refresh(container);
-            });
-        };
+            final List<?> children = children(handles, container);
+            final String nativeId = contribution.pluginId() + ":" + contribution.contributionId();
+            if (children.stream()
+                    .anyMatch(widget -> nativeId.equals(handles.widgetName().invoke(widget)))) {
+                throw new IllegalStateException("main-toolbar contribution is already materialized");
+            }
+
+            final boolean dark = ToolbarIconLoader.isDarkTheme();
+            final String normalPath = dark && contribution.icons().dark().isPresent()
+                    ? contribution.icons().dark().get()
+                    : contribution.icons().normal();
+            final Icon normal = icon(contribution.pluginId(), normalPath);
+            final Object callback =
+                    resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
+                        action.run();
+                        return kotlinUnit();
+                    });
+            final Object button = handles.iconButtonCreate().construct(normal, callback);
+            handles.widgetSetName().invoke(button, nativeId);
+            handles.widgetSetTooltip().invoke(button, contribution.tooltip());
+            handles.widgetSetPrefWidth().invoke(button, NATIVE_BUTTON_SIZE);
+            handles.widgetSetPrefHeight().invoke(button, NATIVE_BUTTON_SIZE);
+            contribution
+                    .icons()
+                    .hover()
+                    .ifPresent(path -> handles.iconButtonSetRolloverIcon()
+                            .invoke(button, handles.iconCreate().construct(icon(contribution.pluginId(), path))));
+
+            final int index = insertionIndex(
+                    children,
+                    contribution.placement(),
+                    homeButton,
+                    widget -> handles.widgetJComponent().invoke(widget) instanceof JSeparator);
+            handles.containerAdd().invoke(container, button, index);
+            refresh(handles, container);
+            installedParents.put(button, container);
+            final AtomicBoolean closed = new AtomicBoolean();
+            return () -> {
+                if (!closed.compareAndSet(false, true)) {
+                    return;
+                }
+                onEdtEventually(() -> {
+                    try (GeneratedUiToolbarCallSites closeHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
+                        closeHandles.containerRemove().invoke(container, button);
+                        installedParents.remove(button);
+                        refresh(closeHandles, container);
+                    }
+                });
+            };
+        }
     }
 
     private Object resolveHomeButton() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
-        final Object mainFrame = resolver.invoke(APP_MAIN_FRAME, app);
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            return resolveHomeButton(handles);
+        }
+    }
+
+    private Object resolveHomeButton(final GeneratedUiToolbarCallSites handles) {
+        final Object app = handles.appControllerInstance().invokeStatic();
+        final Object mainFrame = handles.appControllerMainFrame().invoke(app);
         if (mainFrame == null) {
             throw new IllegalStateException("Cubism main frame is not ready");
         }
-        final Object view = resolver.invoke(MAIN_FRAME_VIEW, mainFrame);
+        final Object view = handles.mainFrameView().invoke(mainFrame);
         if (view == null) {
             throw new IllegalStateException("Cubism main-frame view is not ready");
         }
-        final Object home = resolver.invoke(HOME_BUTTON, view);
+        final Object home = handles.mainFrameViewHomeButton().invoke(view);
         if (home == null) {
             throw new IllegalStateException("Cubism home toolbar anchor is not ready");
         }
         return home;
     }
 
-    private List<?> children(final Object container) {
-        final Object result = resolver.invoke(CONTAINER_CHILDREN, container);
+    private List<?> children(final GeneratedUiToolbarCallSites handles, final Object container) {
+        final Object result = handles.containerChildren().invoke(container);
         if (!(result instanceof List<?> list)) {
             throw new IllegalStateException("main-toolbar container children are unavailable");
         }
@@ -466,9 +486,9 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
-    private void refresh(final Object container) {
-        resolver.invoke(WIDGET_REVALIDATE, container);
-        resolver.invoke(WIDGET_REPAINT, container);
+    private void refresh(final GeneratedUiToolbarCallSites handles, final Object container) {
+        handles.widgetRevalidate().invoke(container);
+        handles.widgetRepaint().invoke(container);
     }
 
     private static <T> T onEdt(final Operation<T> operation) {

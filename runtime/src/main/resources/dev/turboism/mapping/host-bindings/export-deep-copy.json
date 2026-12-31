@@ -1,0 +1,92 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "copyParam": "@core.a",
+    "copyKind": "@core.a.c",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "textureManager": "@cubism.doc.model.texture.CTextureManager",
+    "verifyContext": "@util.verify.a",
+    "extendedInterpolation": "@cubism.doc.model.interpolator.extendedInterpolation.l",
+    "progress": "@util.a.a",
+    "function0": {
+      "default": "kotlin/jvm/functions/Function0",
+      "external": true
+    }
+  },
+  "bindings": {
+    "copyParam.ctor": {
+      "owner": "@class:copyParam",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/core/a$c;Z)V"
+    },
+    "copyParam.driveCopy": {
+      "owner": "@class:copyParam",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;"
+    },
+    "copyKind.newIdentities": {
+      "owner": "@class:copyKind",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/core/a$c;"
+    },
+    "modelSource.deepCopy": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "deepCopy",
+      "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "modelSource.verify": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "verify",
+      "descriptor": "(ZLcom/live2d/util/verify/a;)V"
+    },
+    "modelSource.setup": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "setup",
+      "descriptor": "()V"
+    },
+    "modelSource.getTextureManager": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+    },
+    "textureManager.getTextureAtlases": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getTextureAtlases",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "extendedInterpolation.singleton": {
+      "owner": "@class:extendedInterpolation",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/l;"
+    },
+    "extendedInterpolation.enabled": {
+      "owner": "@class:extendedInterpolation",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "extendedInterpolation.rebuild": {
+      "owner": "@class:extendedInterpolation",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+    },
+    "progress.setEnabled": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    }
+  }
+}

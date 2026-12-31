@@ -1,0 +1,84 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "layerImage": "@graphics.psd.layer.b",
+    "rleResult": "@graphics.psd.d.c.a",
+    "byteWriter": "@graphics.psd.d.b"
+  },
+  "bindings": {
+    "layerChannelsGet": {
+      "owner": "@class:layerImage",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "[[B"
+    },
+    "layerChannelsSet": {
+      "owner": "@class:layerImage",
+      "kind": "setter",
+      "member": "b",
+      "descriptor": "[[B"
+    },
+    "layerCompressionGet": {
+      "owner": "@class:layerImage",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "[I"
+    },
+    "layerCompressionSet": {
+      "owner": "@class:layerImage",
+      "kind": "setter",
+      "member": "c",
+      "descriptor": "[I"
+    },
+    "layerRleInfoGet": {
+      "owner": "@class:layerImage",
+      "kind": "getter",
+      "member": "d",
+      "descriptor": "[Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "layerRleInfoSet": {
+      "owner": "@class:layerImage",
+      "kind": "setter",
+      "member": "d",
+      "descriptor": "[Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "rleHeaders": {
+      "owner": "@class:rleResult",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "[I"
+    },
+    "rleScanlineLengths": {
+      "owner": "@class:rleResult",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "[I"
+    },
+    "writerPosGet": {
+      "owner": "@class:byteWriter",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "I"
+    },
+    "writerPosSet": {
+      "owner": "@class:byteWriter",
+      "kind": "setter",
+      "member": "a",
+      "descriptor": "I"
+    },
+    "writerBuffer": {
+      "owner": "@class:byteWriter",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "[B"
+    },
+    "newResult": {
+      "owner": "@class:rleResult",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "([I[I)V"
+    }
+  }
+}

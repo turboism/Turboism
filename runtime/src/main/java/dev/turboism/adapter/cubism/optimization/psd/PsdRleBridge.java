@@ -1,14 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodType;
 import java.util.Arrays;
 
 /**
@@ -25,10 +21,7 @@ public final class PsdRleBridge {
     private static final int INITIAL_HEADER_PADDING = 16;
     private static final int PACKBITS_MIN_FACTOR = 2;
 
-    private static final String READER_WRAPPER_FIELD = OptimizationAtlasHostNames.READER_WRAPPER_FIELD;
-    private static final String STREAM_BYTES_FIELD = OptimizationAtlasHostNames.STREAM_BYTES_FIELD;
-    private static final String STREAM_POS_FIELD = OptimizationAtlasHostNames.STREAM_POS_FIELD;
-    private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS2;
+    private static final String HOST_BINDING_TABLE = "psd-rle";
 
     private static final Object HANDLES_LOCK = new Object();
     private static final ReflectCaches.PerClassLoaderCache<Handles> HANDLES_BY_LOADER = ReflectCaches.perClassLoader();
@@ -58,12 +51,12 @@ public final class PsdRleBridge {
             return null;
         }
         try {
-            final Object dataReader = handles.wrapperDataReader.get(psdReader);
+            final Object dataReader = handles.wrapperDataReader.invoke(psdReader);
             if (dataReader == null) {
                 return null;
             }
-            final byte[] streamBytes = (byte[]) handles.streamBytes.get(dataReader);
-            final int startPos = handles.streamPos.getInt(dataReader);
+            final byte[] streamBytes = (byte[]) handles.streamBytes.invoke(dataReader);
+            final int startPos = (int) handles.streamPosGet.invoke(dataReader);
             if (streamBytes == null || startPos < 0) {
                 return null;
             }
@@ -71,7 +64,7 @@ public final class PsdRleBridge {
             if (decoded == null) {
                 return null;
             }
-            handles.streamPos.setInt(dataReader, decoded.nextOffset());
+            handles.streamPosSet.invoke(dataReader, decoded.nextOffset());
             return handles.newResult.invoke(decoded.scanlineLengths(), decoded.rleHeaders());
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -99,12 +92,12 @@ public final class PsdRleBridge {
             return null;
         }
         try {
-            final Object dataReader = handles.wrapperDataReader.get(psdReader);
+            final Object dataReader = handles.wrapperDataReader.invoke(psdReader);
             if (dataReader == null) {
                 return null;
             }
-            final byte[] streamBytes = (byte[]) handles.streamBytes.get(dataReader);
-            final int startPos = handles.streamPos.getInt(dataReader);
+            final byte[] streamBytes = (byte[]) handles.streamBytes.invoke(dataReader);
+            final int startPos = (int) handles.streamPosGet.invoke(dataReader);
             if (streamBytes == null || startPos < 0) {
                 return null;
             }
@@ -122,7 +115,7 @@ public final class PsdRleBridge {
                 return null;
             }
             System.arraycopy(scratchOuts, 0, outs, 0, channels);
-            handles.streamPos.setInt(dataReader, decoded.nextOffset());
+            handles.streamPosSet.invoke(dataReader, decoded.nextOffset());
             return handles.newResult.invoke(decoded.scanlineLengths(), decoded.rleHeaders());
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -242,19 +235,20 @@ public final class PsdRleBridge {
                 return mapped;
             }
             try {
-                final Class<?> readerClass = psdReader.getClass();
-                final Field wrapperDataReader = HostHandleBinder.declaredField(readerClass, READER_WRAPPER_FIELD);
+                final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+                final MethodHandle wrapperDataReader =
+                        binder.getter("wrapperDataReader", MethodType.methodType(Object.class, Object.class));
+                final MethodHandle streamBytes =
+                        binder.getter("streamBytes", MethodType.methodType(byte[].class, Object.class));
+                final MethodHandle streamPosGet =
+                        binder.getter("streamPosGet", MethodType.methodType(int.class, Object.class));
+                final MethodHandle streamPosSet =
+                        binder.setter("streamPosSet", MethodType.methodType(void.class, Object.class, int.class));
+                final MethodHandle newResult =
+                        binder.construct("newResult", MethodType.methodType(Object.class, int[].class, int[].class));
 
-                final Class<?> dataReaderClass = wrapperDataReader.getType();
-                final Field streamBytes = HostHandleBinder.declaredField(dataReaderClass, STREAM_BYTES_FIELD);
-                final Field streamPos = HostHandleBinder.declaredField(dataReaderClass, STREAM_POS_FIELD);
-
-                final Class<?> resultClass = HostClassCache.load(loader, RESULT_CLASS, false);
-                final Constructor<?> resultCtor =
-                        HostHandleBinder.publicConstructor(resultClass, int[].class, int[].class);
-                final MethodHandle newResult = MethodHandles.publicLookup().unreflectConstructor(resultCtor);
-
-                final Handles created = new Handles(loader, wrapperDataReader, streamBytes, streamPos, newResult);
+                final Handles created =
+                        new Handles(loader, wrapperDataReader, streamBytes, streamPosGet, streamPosSet, newResult);
                 HANDLES_BY_LOADER.putIfAbsent(loader, created);
                 lastHandles = created;
                 return created;
@@ -275,5 +269,10 @@ public final class PsdRleBridge {
     public record DecodeResult(int[] scanlineLengths, int[] rleHeaders, int nextOffset) {}
 
     private record Handles(
-            ClassLoader loader, Field wrapperDataReader, Field streamBytes, Field streamPos, MethodHandle newResult) {}
+            ClassLoader loader,
+            MethodHandle wrapperDataReader,
+            MethodHandle streamBytes,
+            MethodHandle streamPosGet,
+            MethodHandle streamPosSet,
+            MethodHandle newResult) {}
 }

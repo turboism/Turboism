@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
+import dev.turboism.plugin.mcp.domain.session.modeling.McpTextureAtlasCommandContract;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
@@ -628,30 +629,9 @@ final class McpParameterizedCommandRegistry {
                     "texture_atlas",
                     EditorParameterizedCommand.TEXTURE_ATLAS,
                     EditorTextureAtlasRequest.class,
-                    List.of("width", "height", "atlasName"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("texture_atlas")),
-                                    entry(
-                                            "width",
-                                            integerSchema(
-                                                    "Texture atlas width in pixels.",
-                                                    EditorTextureAtlasRequest.MIN_DIMENSION,
-                                                    EditorTextureAtlasRequest.MAX_DIMENSION)),
-                                    entry(
-                                            "height",
-                                            integerSchema(
-                                                    "Texture atlas height in pixels.",
-                                                    EditorTextureAtlasRequest.MIN_DIMENSION,
-                                                    EditorTextureAtlasRequest.MAX_DIMENSION)),
-                                    entry(
-                                            "atlasName",
-                                            stringSchema("Texture atlas name.", 1, MAX_ARGUMENT_STRING_LENGTH))),
-                            List.of("kind", "width", "height", "atlasName")),
-                    arguments -> new EditorTextureAtlasRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "width"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "height"),
-                            McpHistoryCommandDomain.requiredString(arguments, "atlasName"))),
+                    List.of("width", "height", "atlasName", "autoInsertType", "autoLayout"),
+                    McpTextureAtlasCommandContract.inputSchema(),
+                    McpTextureAtlasCommandContract::parse),
             new Contract(
                     "display_multi_paste_shape_dialog",
                     EditorParameterizedCommand.DISPLAY_MULTI_PASTE_SHAPE_DIALOG,

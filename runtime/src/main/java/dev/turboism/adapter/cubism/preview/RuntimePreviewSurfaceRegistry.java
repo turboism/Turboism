@@ -5,6 +5,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.preview.PreviewCaptureOptions;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
@@ -99,7 +100,20 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      *     replace the host window probe so the focus rule stays exercisable without a live host
      */
     RuntimePreviewSurfaceRegistry(final Predicate<JComponent> focusProbe) {
-        this(focusProbe, (panel, wrapper, drawable) -> new PreviewFramebufferCapture(wrapper, drawable));
+        this(focusProbe, new CaptureSessionFactory() {
+            @Override
+            public CaptureSession open(final Object panel, final Object wrapper, final Object drawable)
+                    throws Exception {
+                return new PreviewFramebufferCapture(wrapper, drawable, true);
+            }
+
+            @Override
+            public CaptureSession open(
+                    final Object panel, final Object wrapper, final Object drawable, final boolean includeAlpha)
+                    throws Exception {
+                return new PreviewFramebufferCapture(wrapper, drawable, includeAlpha);
+            }
+        });
     }
 
     RuntimePreviewSurfaceRegistry(final Predicate<JComponent> focusProbe, final CaptureSessionFactory captureFactory) {
@@ -225,13 +239,26 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     /**
-     * Reads one PNG-encoded frame of {@code surface} on the registry's readback thread.
+     * Reads one PNG-encoded frame of {@code surface} on the registry's readback thread using
+     * default capture options.
      *
      * @param surface the surface to read, never {@code null}
      * @return a stage completing with the frame, or failing when the surface went away
      */
     public CompletionStage<PreviewFrame> capture(final Surface surface) {
+        return capture(surface, PreviewCaptureOptions.defaults());
+    }
+
+    /**
+     * Reads one frame of {@code surface} on the registry's readback thread using {@code options}.
+     *
+     * @param surface the surface to read, never {@code null}
+     * @param options capture options controlling framebuffer readback, never {@code null}
+     * @return a stage completing with the frame, or failing when the surface went away
+     */
+    public CompletionStage<PreviewFrame> capture(final Surface surface, final PreviewCaptureOptions options) {
         Objects.requireNonNull(surface, "surface");
+        Objects.requireNonNull(options, "options");
         final CompletableFuture<PreviewFrame> result = new CompletableFuture<>();
         if (isClosed()) {
             result.completeExceptionally(new PreviewFrameSourceClosedException());
@@ -240,7 +267,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         try {
             readback.execute(() -> {
                 try {
-                    result.complete(readFrame(surface));
+                    result.complete(readFrame(surface, options));
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     result.completeExceptionally(failure);
@@ -536,12 +563,18 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
         @Override
         public CompletionStage<PreviewFrame> capture() {
+            return capture(PreviewCaptureOptions.defaults());
+        }
+
+        @Override
+        public CompletionStage<PreviewFrame> capture(final PreviewCaptureOptions options) {
+            Objects.requireNonNull(options, "options");
             if (isClosed() || !surface.component().isDisplayable()) {
                 final CompletableFuture<PreviewFrame> fenced = new CompletableFuture<>();
                 fenced.completeExceptionally(new PreviewFrameSourceClosedException());
                 return fenced;
             }
-            return RuntimePreviewSurfaceRegistry.this.capture(surface);
+            return RuntimePreviewSurfaceRegistry.this.capture(surface, options);
         }
 
         @Override
@@ -622,8 +655,8 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         return component.getClientProperty(Strip.MARKER) instanceof Strip strip ? strip : null;
     }
 
-    private PreviewFrame readFrame(final Surface surface) throws Exception {
-        final BufferedImage image = readBufferedImage(surface);
+    private PreviewFrame readFrame(final Surface surface, final PreviewCaptureOptions options) throws Exception {
+        final BufferedImage image = readBufferedImage(surface, options.includeAlpha());
         final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
         if (!ImageIO.write(image, "png", encoded)) throw new IllegalStateException("PNG encoder unavailable");
         return new PreviewFrame(image.getWidth(), image.getHeight(), encoded.toByteArray());
@@ -634,7 +667,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             disposeCaptureOnReadback(surface.surfaceId());
             throw new PreviewFrameSourceClosedException();
         }
-        final CaptureSession session = acquireCaptureOnReadback(surface);
+        final CaptureSession session = acquireCaptureOnReadback(surface, true);
         try {
             return session.captureRaw();
         } catch (Throwable failure) {
@@ -644,12 +677,12 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         }
     }
 
-    private BufferedImage readBufferedImage(final Surface surface) throws Exception {
+    private BufferedImage readBufferedImage(final Surface surface, final boolean includeAlpha) throws Exception {
         if (isClosed() || !surface.component().isDisplayable()) {
             disposeCaptureOnReadback(surface.surfaceId());
             throw new PreviewFrameSourceClosedException();
         }
-        final CaptureSession session = acquireCaptureOnReadback(surface);
+        final CaptureSession session = acquireCaptureOnReadback(surface, includeAlpha);
         try {
             return session.capture();
         } catch (Throwable failure) {
@@ -659,18 +692,19 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         }
     }
 
-    private CaptureSession acquireCaptureOnReadback(final Surface surface) throws Exception {
+    private CaptureSession acquireCaptureOnReadback(final Surface surface, final boolean includeAlpha)
+            throws Exception {
         final Object wrapper = PreviewFramebufferCapture.resolveViewPanel(surface.panel());
         final Object drawable = PreviewFramebufferCapture.resolveDrawable(wrapper);
         final String surfaceId = surface.surfaceId();
         CaptureSession session = activeCaptures.get(surfaceId);
-        if (session != null && session.drawable() != drawable) {
+        if (session != null && (session.drawable() != drawable || session.includesAlpha() != includeAlpha)) {
             activeCaptures.remove(surfaceId);
             closeCaptureQuietly(session);
             session = null;
         }
         if (session == null) {
-            session = captureFactory.open(surface.panel(), wrapper, drawable);
+            session = captureFactory.open(surface.panel(), wrapper, drawable, includeAlpha);
             activeCaptures.put(surfaceId, session);
         }
         return session;
@@ -723,6 +757,10 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     interface CaptureSession extends AutoCloseable {
         Object drawable();
 
+        default boolean includesAlpha() {
+            return true;
+        }
+
         BufferedImage capture() throws Exception;
 
         PreviewRawFrame captureRaw() throws Exception;
@@ -735,6 +773,12 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     @FunctionalInterface
     interface CaptureSessionFactory {
         CaptureSession open(Object panel, Object wrapper, Object drawable) throws Exception;
+
+        default CaptureSession open(
+                final Object panel, final Object wrapper, final Object drawable, final boolean includeAlpha)
+                throws Exception {
+            return open(panel, wrapper, drawable);
+        }
     }
 
     /**

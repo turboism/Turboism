@@ -1,5 +1,6 @@
 package dev.turboism.plugin.deformerbatchrename;
 
+import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -19,8 +20,9 @@ import java.util.concurrent.atomic.AtomicReference;
 final class RenameReadRunner implements AutoCloseable {
 
     /** Detached snapshot captured off the UI thread. */
-    record Snapshot(ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
+    record Snapshot(ModelId modelId, ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
         Snapshot {
+            Objects.requireNonNull(modelId, "modelId");
             Objects.requireNonNull(index, "index");
             selection = selection == null ? RenamePlanner.SelectionFilter.empty() : selection;
         }
