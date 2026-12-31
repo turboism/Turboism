@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.52` |
+| Version | `0.68.53` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 246 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -712,9 +712,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.52
+### 0.68.53
 
 - Add `extend_texture_edge_color` action to `turboism.ow.model_settings` (Cubism 5.0.03–5.3.05, default 8 px) with atomic PNG write-back and synchronous GPU texture reload, and fix relative texture path storage plus GPU texture reload on `update_texture_settings`.
+
+### 0.68.52
+
+- Expose the optional `fitCurve` (default `true`) and baking options on the parameterized `lipsync` command contract to support native Bezier curve fitting and raw-frame baking modes.
 
 ### 0.68.51
 

@@ -246,8 +246,10 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     }
 
     private void captureBaselineLocked() {
-        final Object entries = this.resolver.invoke("cubism.editor-history.manager.entries", this.manager);
-        final Object index = this.resolver.invoke("cubism.editor-history.manager.position", this.manager);
+        final Object entries = EditorHistoryCallSiteHelper.withHandles(
+                this.resolver, h -> h.editorHistoryManagerEntries().invoke(this.manager));
+        final Object index = EditorHistoryCallSiteHelper.withHandles(
+                this.resolver, h -> h.editorHistoryManagerPosition().invoke(this.manager));
         if (entries instanceof List<?> values
                 && index instanceof Number number
                 && number.intValue() >= 0
@@ -278,7 +280,8 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
             onNativeStateChanged();
             return null;
         });
-        resolver.invoke(LISTENER_ADD_ALIAS, manager, proxy);
+        EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryManagerUndoStateListener().invoke(manager, proxy));
         listener = proxy;
     }
 
@@ -348,7 +351,9 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         listener = null;
         if (current == null) return;
         try {
-            resolver.invoke(LISTENER_REMOVE_ALIAS, manager, current);
+            EditorHistoryCallSiteHelper.withHandles(
+                    resolver,
+                    h -> h.editorHistoryManagerUndoStateListenerRemove().invoke(manager, current));
         } catch (RuntimeException removalFailure) {
             callbackFailures.increment();
         }
@@ -381,8 +386,10 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     }
 
     private Optional<Event> classify() {
-        final Object raw = resolver.invoke("cubism.editor-history.manager.entries", manager);
-        final Object positionValue = resolver.invoke("cubism.editor-history.manager.position", manager);
+        final Object raw = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryManagerEntries().invoke(manager));
+        final Object positionValue = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryManagerPosition().invoke(manager));
         if (!(raw instanceof List<?> values) || !(positionValue instanceof Number number)) {
             return Optional.empty();
         }
@@ -475,7 +482,8 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         if (position <= 0 || position > values.size()) return Optional.empty();
         final Object entry = values.get(position - 1);
         if (entry == null) return Optional.empty();
-        final Object name = resolver.invoke("cubism.editor-history.entry.presentation-name", entry);
+        final Object name = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryEntryPresentationName().invoke(entry));
         if (!(name instanceof String text)) return Optional.empty();
         final String stripped = text.strip();
         if (stripped.isEmpty()) return Optional.empty();

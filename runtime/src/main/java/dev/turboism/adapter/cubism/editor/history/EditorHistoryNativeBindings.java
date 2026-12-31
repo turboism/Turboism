@@ -25,13 +25,17 @@ public final class EditorHistoryNativeBindings {
      */
     public static Object undoManager(final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+        final Object app = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorModelAppControllerInstance().invokeStatic());
+        final Object document = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorModelAppControllerCurrentDocument().invoke(app));
         if (document == null || !isAdmittedDocument(resolver, document)) {
             throw new IllegalStateException("Active document is unavailable");
         }
-        final Object manager = resolver.invoke("cubism.editor-history.document.undo-manager", document);
-        if (!resolver.isInstance("cubism.editor-history.manager.class", manager)) {
+        final Object manager = EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryDocumentUndoManager().invoke(document));
+        if (!EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorHistoryManagerClass().isInstance(manager))) {
             throw new IllegalStateException("Active history manager is unavailable");
         }
         return manager;
@@ -39,8 +43,10 @@ public final class EditorHistoryNativeBindings {
 
     static boolean isAdmittedDocument(final VerifiedMemberResolver resolver, final Object document) {
         if (resolver.hasAlias(EditorHistoryReadSelectorContract.DOCUMENT_CLASS_ALIAS)) {
-            return resolver.isInstance(EditorHistoryReadSelectorContract.DOCUMENT_CLASS_ALIAS, document);
+            return EditorHistoryCallSiteHelper.withHandles(
+                    resolver, h -> h.editorHistoryDocumentClass().isInstance(document));
         }
-        return resolver.isInstance("cubism.editor-model.modeling-document.class", document);
+        return EditorHistoryCallSiteHelper.withHandles(
+                resolver, h -> h.editorModelModelingDocumentClass().isInstance(document));
     }
 }

@@ -45,8 +45,9 @@ class HookRoutingArchitectureTest {
 
     /**
      * Approved files that call {@code Instrumentation.addTransformer(...)} directly because the
-     * passed transformer implements {@link TargetedClassFileTransformer} (or is the multiplexer
-     * itself in {@link HookInstrumentation}).
+     * passed transformer implements {@link TargetedClassFileTransformer}, is the multiplexer itself
+     * in {@link HookInstrumentation}, or is the static {@code Instrumentation} delegating wrapper
+     * in {@code TriangulationDefinitionLifecycle}.
      */
     private static final Set<String> APPROVED_ADD_TRANSFORMER_FILES = Set.of(
             "bootstrap/src/main/java/dev/turboism/bootstrap/HookInstrumentation.java",
@@ -65,6 +66,7 @@ class HookRoutingArchitectureTest {
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/interpolation/VerifiedMeshInterpolationInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/shader/VerifiedShaderUniformInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/startup/StartupSuppressionInstaller.java",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/TriangulationDefinitionLifecycle.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasAutoLayoutHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasDataModelHookInstaller.java",
             "runtime/src/main/java/dev/turboism/adapter/jdk/PipeImplLoopbackInstaller.java");

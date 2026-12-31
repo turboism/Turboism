@@ -22,6 +22,8 @@ final class ParameterSyncTableModel extends AbstractTableModel {
         void onMembershipToggled(ParamRow row, boolean checked);
 
         void onMemberConfigUpdated(ParamRow row);
+
+        default void onInvalidNumericInput(final ParamRow row, final int columnIndex, final String rawInput) {}
     }
 
     static final class ParamRow {
@@ -240,6 +242,7 @@ final class ParameterSyncTableModel extends AbstractTableModel {
                 final Optional<Float> parsed = parseFiniteFloat(aValue);
                 if (parsed.isEmpty()) {
                     fireTableCellUpdated(rowIndex, columnIndex);
+                    editListener.onInvalidNumericInput(row, columnIndex, aValue == null ? "" : aValue.toString());
                     return;
                 }
                 row.ratio = parsed.get();
@@ -253,6 +256,7 @@ final class ParameterSyncTableModel extends AbstractTableModel {
                 final Optional<Float> parsed = parseFiniteFloat(aValue);
                 if (parsed.isEmpty()) {
                     fireTableCellUpdated(rowIndex, columnIndex);
+                    editListener.onInvalidNumericInput(row, columnIndex, aValue == null ? "" : aValue.toString());
                     return;
                 }
                 row.offset = parsed.get();

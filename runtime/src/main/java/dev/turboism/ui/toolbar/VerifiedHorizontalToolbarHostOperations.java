@@ -35,15 +35,6 @@ import javax.swing.JPanel;
  */
 public final class VerifiedHorizontalToolbarHostOperations implements HorizontalToolbarHostOperations {
 
-    private static final String APP_INSTANCE = "cubism.ui-main-toolbar.app-controller.instance";
-    private static final String APP_MAIN_FRAME = "cubism.ui-main-toolbar.app-controller.main-frame";
-    private static final String MAIN_FRAME_VIEW = "cubism.ui-main-toolbar.main-frame.view";
-    private static final String MAIN_CONTAINER = "cubism.ui-main-toolbar.main-frame-view.main-container";
-    private static final String WIDGET_JCOMPONENT = "cubism.ui-main-toolbar.widget.jcomponent";
-    private static final String WIDGET_SET_NAME = "cubism.ui-main-toolbar.widget.set-name";
-    private static final String WIDGET_SET_TOOLTIP = "cubism.ui-main-toolbar.widget.set-tooltip";
-    private static final String WIDGET_SET_PREF_WIDTH = "cubism.ui-main-toolbar.widget.set-pref-width";
-    private static final String WIDGET_SET_PREF_HEIGHT = "cubism.ui-main-toolbar.widget.set-pref-height";
     private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
 
     private static final int STRIP_HEIGHT = 32;
@@ -108,10 +99,14 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
     }
 
     private JComponent resolveCanvasHost() {
-        final Object mainContainer = resolver.readField(
-                MAIN_CONTAINER,
-                resolver.invoke(MAIN_FRAME_VIEW, resolver.invoke(APP_MAIN_FRAME, resolver.invokeStatic(APP_INSTANCE))));
-        final JComponent root = jComponent(mainContainer);
+        final JComponent root;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object mainContainer = handles.mainFrameViewMainContainer()
+                    .read(handles.mainFrameView()
+                            .invoke(handles.appControllerMainFrame()
+                                    .invoke(handles.appControllerInstance().invokeStatic())));
+            root = jComponent(handles, mainContainer);
+        }
         final JComponent canvas = VerifiedVerticalToolbarHostOperations.canvasContainer(root);
         final JComponent host = canvas == null ? null : VerifiedVerticalToolbarHostOperations.canvasParent(root);
         if (host == null) {
@@ -233,13 +228,15 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
             click.accept(button.actionId());
             return kotlinUnit();
         });
-        final Object nativeButton =
-                resolver.construct(ICON_BUTTON_CREATE, icon(pluginId, button.iconResourcePath()), callback);
-        resolver.invoke(WIDGET_SET_NAME, nativeButton, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, nativeButton, button.tooltipKey());
-        resolver.invoke(WIDGET_SET_PREF_WIDTH, nativeButton, BUTTON_SIZE);
-        resolver.invoke(WIDGET_SET_PREF_HEIGHT, nativeButton, BUTTON_SIZE);
-        return nativeButton;
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            final Object nativeButton =
+                    handles.iconButtonCreate().construct(icon(pluginId, button.iconResourcePath()), callback);
+            handles.widgetSetName().invoke(nativeButton, nativeId);
+            handles.widgetSetTooltip().invoke(nativeButton, button.tooltipKey());
+            handles.widgetSetPrefWidth().invoke(nativeButton, BUTTON_SIZE);
+            handles.widgetSetPrefHeight().invoke(nativeButton, BUTTON_SIZE);
+            return nativeButton;
+        }
     }
 
     private Object kotlinUnit() {
@@ -247,7 +244,13 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
     }
 
     private JComponent jComponent(final Object widget) {
-        final Object value = resolver.invoke(WIDGET_JCOMPONENT, widget);
+        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
+            return jComponent(handles, widget);
+        }
+    }
+
+    private JComponent jComponent(final GeneratedUiToolbarCallSites handles, final Object widget) {
+        final Object value = handles.widgetJComponent().invoke(widget);
         if (!(value instanceof JComponent component)) {
             throw new IllegalStateException("Cubism widget JComponent is unavailable");
         }

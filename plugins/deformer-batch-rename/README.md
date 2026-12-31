@@ -84,6 +84,9 @@ Only display names change. Object IDs, hierarchy and parameter bindings stay unc
 - `turboism.ui.dialog.contribute`
 - `turboism.ui.menu.contribute`
 - `turboism.ui.status.notify`
+- `turboism.event.subscribe`
+- `turboism.cubism.model.observe`
+- `turboism.cubism.project.read`
 
 ## Privacy and data
 

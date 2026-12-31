@@ -7,7 +7,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -49,120 +48,8 @@ public final class NativeMotionSyncBridge {
     private static final String ACTION_NAME = "Turboism: Replace MotionSync Settings";
     private static final String REFUSAL_LABEL = "CubismModel.replaceMotionSyncSettings";
     private static final float MOTIONSYNC_TIME_OFFSET_SECONDS = 0.14f;
-
-    private static final String ALIAS_SETTING_SET = "cubism.editor-model.model-source.motion-sync-setting-source-set";
-    private static final String ALIAS_SET_CLASS = "cubism.editor-model.motion-sync-set.class";
-    private static final String ALIAS_SET_SOURCES = "cubism.editor-model.motion-sync-set.sources";
-    private static final String ALIAS_SET_ADD_OR_UPDATE = "cubism.editor-model.motion-sync-set.add-or-update-item";
-    private static final String ALIAS_SET_REMOVE_ALL = "cubism.editor-model.motion-sync-set.remove-all";
-    private static final String ALIAS_SET_UPDATE_MODIFIED =
-            "cubism.editor-model.motion-sync-set.update-last-modified-state";
-
-    private static final String ALIAS_SOURCE_CLASS = "cubism.editor-model.motion-sync-source.class";
-    private static final String ALIAS_SOURCE_CREATE = "cubism.editor-model.motion-sync-source.create";
-    private static final String ALIAS_SOURCE_ID = "cubism.editor-model.motion-sync-source.id";
-    private static final String ALIAS_SOURCE_NAME = "cubism.editor-model.motion-sync-source.name";
-    private static final String ALIAS_SOURCE_SET_NAME = "cubism.editor-model.motion-sync-source.set-name";
-    private static final String ALIAS_SOURCE_POST_PROC = "cubism.editor-model.motion-sync-source.post-proc-setting";
-    private static final String ALIAS_SOURCE_MAPPING = "cubism.editor-model.motion-sync-source.mapping";
-    private static final String ALIAS_SOURCE_READY = "cubism.editor-model.motion-sync-source.check-ready-for-analyze";
-
-    private static final String ALIAS_SETTING_ID_CREATE = "cubism.editor-model.motion-sync-id.create";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-
-    private static final String ALIAS_POST_PROC_CREATE = "cubism.editor-model.motion-sync-post-proc.create";
-    private static final String ALIAS_POST_PROC_BLEND = "cubism.editor-model.motion-sync-post-proc.blend-percentage";
-    private static final String ALIAS_POST_PROC_SET_BLEND =
-            "cubism.editor-model.motion-sync-post-proc.set-blend-percentage";
-    private static final String ALIAS_POST_PROC_SMOOTH = "cubism.editor-model.motion-sync-post-proc.smooth-amount";
-    private static final String ALIAS_POST_PROC_SET_SMOOTH =
-            "cubism.editor-model.motion-sync-post-proc.set-smooth-amount";
-    private static final String ALIAS_POST_PROC_SAMPLE_RATE = "cubism.editor-model.motion-sync-post-proc.sample-rate";
-    private static final String ALIAS_POST_PROC_SET_SAMPLE_RATE =
-            "cubism.editor-model.motion-sync-post-proc.set-sample-rate";
-
-    private static final String ALIAS_MAPPING_CREATE = "cubism.editor-model.motion-sync-mapping.create";
-    private static final String ALIAS_MAPPING_SYNC_TYPE = "cubism.editor-model.motion-sync-mapping.sync-type";
-    private static final String ALIAS_MAPPING_USE_CASE = "cubism.editor-model.motion-sync-mapping.use-case";
-    private static final String ALIAS_MAPPING_SET_USE_CASE = "cubism.editor-model.motion-sync-mapping.set-use-case";
-    private static final String ALIAS_MAPPING_CUBISM_PARAMS =
-            "cubism.editor-model.motion-sync-mapping.cubism-parameters";
-    private static final String ALIAS_MAPPING_AUDIO_PARAMS = "cubism.editor-model.motion-sync-mapping.audio-parameters";
-    private static final String ALIAS_MAPPING_MAP = "cubism.editor-model.motion-sync-mapping.mapping-map";
-
-    private static final String ALIAS_SYNC_TYPE_CRI = "cubism.editor-model.motion-sync-sync-type.cri";
-    private static final String ALIAS_USE_CASE_MOUTH = "cubism.editor-model.motion-sync-use-case.mouth";
-    private static final String ALIAS_USE_CASE_COMMON = "cubism.editor-model.motion-sync-use-case.common";
-    private static final String ALIAS_SETTING_TYPE_SHAPE = "cubism.editor-model.motion-sync-setting-type.shape";
-    private static final String ALIAS_SETTING_TYPE_INFLUENCY = "cubism.editor-model.motion-sync-setting-type.influency";
-
-    private static final String ALIAS_CUBISM_PARAM_CREATE = "cubism.editor-model.motion-sync-cubism-param.create";
-    private static final String ALIAS_CUBISM_PARAM_ID = "cubism.editor-model.motion-sync-cubism-param.parameter-id";
-    private static final String ALIAS_CUBISM_PARAM_NAME = "cubism.editor-model.motion-sync-cubism-param.name";
-    private static final String ALIAS_CUBISM_PARAM_MIN = "cubism.editor-model.motion-sync-cubism-param.min";
-    private static final String ALIAS_CUBISM_PARAM_MAX = "cubism.editor-model.motion-sync-cubism-param.max";
-    private static final String ALIAS_CUBISM_PARAM_DAMPER = "cubism.editor-model.motion-sync-cubism-param.damper";
-    private static final String ALIAS_CUBISM_PARAM_SMOOTH = "cubism.editor-model.motion-sync-cubism-param.smooth";
-
-    private static final String ALIAS_AUDIO_PARAM_CREATE = "cubism.editor-model.motion-sync-audio-param.create";
-    private static final String ALIAS_AUDIO_PARAM_ID = "cubism.editor-model.motion-sync-audio-param.audio-id";
-    private static final String ALIAS_AUDIO_PARAM_NAME = "cubism.editor-model.motion-sync-audio-param.name";
-    private static final String ALIAS_AUDIO_PARAM_MIN = "cubism.editor-model.motion-sync-audio-param.min";
-    private static final String ALIAS_AUDIO_PARAM_MAX = "cubism.editor-model.motion-sync-audio-param.max";
-    private static final String ALIAS_AUDIO_PARAM_SCALE = "cubism.editor-model.motion-sync-audio-param.scale";
-    private static final String ALIAS_AUDIO_PARAM_ENABLED = "cubism.editor-model.motion-sync-audio-param.enabled";
-
-    private static final String ALIAS_MAPPING_ITEM_CREATE = "cubism.editor-model.motion-sync-mapping-item.create";
-    private static final String ALIAS_MAPPING_ITEM_AUDIO_ID = "cubism.editor-model.motion-sync-mapping-item.audio-id";
-    private static final String ALIAS_MAPPING_ITEM_TYPE = "cubism.editor-model.motion-sync-mapping-item.type";
-    private static final String ALIAS_MAPPING_ITEM_SET_TYPE = "cubism.editor-model.motion-sync-mapping-item.set-type";
-    private static final String ALIAS_MAPPING_ITEM_DETAILS = "cubism.editor-model.motion-sync-mapping-item.details";
-
-    private static final String ALIAS_DETAIL_AUDIO_ID = "cubism.editor-model.motion-sync-detail.audio-id";
-    private static final String ALIAS_SHAPE_DETAIL_CLASS = "cubism.editor-model.motion-sync-shape-detail.class";
-    private static final String ALIAS_SHAPE_DETAIL_CREATE = "cubism.editor-model.motion-sync-shape-detail.create";
-    private static final String ALIAS_SHAPE_DETAIL_TARGET = "cubism.editor-model.motion-sync-shape-detail.target";
-    private static final String ALIAS_INFLUENCY_DETAIL_CLASS = "cubism.editor-model.motion-sync-influency-detail.class";
-    private static final String ALIAS_INFLUENCY_DETAIL_CREATE =
-            "cubism.editor-model.motion-sync-influency-detail.create";
-    private static final String ALIAS_INFLUENCY_DETAIL_INFLUENCE =
-            "cubism.editor-model.motion-sync-influency-detail.influence";
-    private static final String ALIAS_INFLUENCY_DETAIL_SCALE = "cubism.editor-model.motion-sync-influency-detail.scale";
-    private static final String ALIAS_INFLUENCY_DETAIL_REVERSE =
-            "cubism.editor-model.motion-sync-influency-detail.reverse";
-
-    private static final String ALIAS_BAKE_SETTING_CREATE = "cubism.editor-model.motion-sync-bake-setting.create";
-    private static final String ALIAS_BAKE_SET_MAKING_CURVE =
-            "cubism.editor-model.motion-sync-bake-setting.set-making-curve";
-    private static final String ALIAS_BAKE_SET_ADJUST_LEN =
-            "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len";
-    private static final String ALIAS_BAKE_SET_LEVEL_LIMIT =
-            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit";
-    private static final String ALIAS_BAKE_SET_MIC_INPUT = "cubism.editor-model.motion-sync-bake-setting.set-mic-input";
-    private static final String ALIAS_BAKE_SET_EFFECT_RATIO =
-            "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio";
     private static final String ALIAS_ANALYZER_CREATE = "cubism.editor-model.motion-sync-cri-analyzer.create";
-    private static final String ALIAS_ANALYZER_ANALYZE = "cubism.editor-model.motion-sync-cri-analyzer.analyze";
-    private static final String ALIAS_ANALYZER_INITIAL = "cubism.editor-model.motion-sync-cri-analyzer.initial-params";
-    private static final String ALIAS_ANALYZER_STEP = "cubism.editor-model.motion-sync-cri-analyzer.step-frame";
-    private static final String ALIAS_RESAMPLER_INSTANCE = "cubism.editor-model.motion-sync-resampler.instance";
     private static final String ALIAS_RESAMPLER_RESAMPLE = "cubism.editor-model.motion-sync-resampler.resample";
-
-    private static final String ALIAS_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
-    private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
-
-    private static final String ALIAS_SCENE_TEMP_MOTION_SYNC_MAP =
-            "cubism.editor-model.scene-source.temporary-motion-sync-setting-map";
-    private static final String ALIAS_TEMP_MAP_CLASS = "cubism.editor-model.temp-motion-sync-map.class";
-    private static final String ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE =
-            "cubism.editor-model.temp-motion-sync-map.accessible-source";
-    private static final String ALIAS_TEMP_MAP_REFERRED_SOURCES =
-            "cubism.editor-model.temp-motion-sync-map.referred-sources";
-    private static final String ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING =
-            "cubism.editor-model.temp-motion-sync-map.current-temporary-setting";
-    private static final String ALIAS_TEMP_MAP_IS_TEMPORARY = "cubism.editor-model.temp-motion-sync-map.is-temporary";
 
     private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
 
@@ -206,7 +93,9 @@ public final class NativeMotionSyncBridge {
             final Object model) {
         return EditorHostThread.dispatch(READ_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            return readOnEdt(resolver, modelSource);
+            try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+                return readOnEdt(handles, modelSource);
+            }
         });
     }
 
@@ -237,38 +126,44 @@ public final class NativeMotionSyncBridge {
         }
         return EditorHostThread.dispatch(WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final Set<ParameterId> validParameters = activeParameterIds(resolver, model);
-            validateAllParameterReferences(spec, validParameters);
-            final Object settingSet = resolveSettingSet(resolver, modelSource);
-            final List<Object> nativeSettings = new ArrayList<>(spec.settings().size());
-            for (final MotionSyncSettings.Setting setting : spec.settings()) {
-                nativeSettings.add(toNativeSetting(resolver, setting));
+            try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+                final Set<ParameterId> validParameters = activeParameterIds(handles, model);
+                validateAllParameterReferences(spec, validParameters);
+                final Object settingSet = resolveSettingSet(handles, modelSource);
+                final List<Object> nativeSettings =
+                        new ArrayList<>(spec.settings().size());
+                for (final MotionSyncSettings.Setting setting : spec.settings()) {
+                    nativeSettings.add(toNativeSetting(handles, setting));
+                }
+                final String subjectId = identity + ":motion-sync";
+                authoringRuntime
+                        .authoringWriter()
+                        .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
+                                .subject(subjectId)
+                                .refusalLabel(REFUSAL_LABEL)
+                                .admit((edit, transactionLabel) ->
+                                        authoringRuntime.admitSimpleUndo(edit, transactionLabel, settingSet, () -> {
+                                            try (GeneratedOwMotionSyncCallSites undoHandles =
+                                                    GeneratedOwMotionSyncCallSites.bind(resolver)) {
+                                                undoHandles.setUpdateModified().invoke(settingSet);
+                                            }
+                                        }))
+                                .mutate(() -> {
+                                    handles.setRemoveAll().invoke(settingSet);
+                                    for (final Object nativeSetting : nativeSettings) {
+                                        handles.setAddOrUpdate().invoke(settingSet, nativeSetting);
+                                    }
+                                    handles.setUpdateModified().invoke(settingSet);
+                                })
+                                .verifyApplied(() -> readOnEdt(handles, modelSource)
+                                                .settings()
+                                                .size()
+                                        == spec.settings().size())
+                                .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
+                                .build());
+                return readOnEdt(handles, modelSource);
             }
-            final String subjectId = identity + ":motion-sync";
-            authoringRuntime
-                    .authoringWriter()
-                    .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
-                            .subject(subjectId)
-                            .refusalLabel(REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                    edit,
-                                    transactionLabel,
-                                    settingSet,
-                                    () -> resolver.invoke(ALIAS_SET_UPDATE_MODIFIED, settingSet)))
-                            .mutate(() -> {
-                                resolver.invoke(ALIAS_SET_REMOVE_ALL, settingSet);
-                                for (final Object nativeSetting : nativeSettings) {
-                                    resolver.invoke(ALIAS_SET_ADD_OR_UPDATE, settingSet, nativeSetting);
-                                }
-                                resolver.invoke(ALIAS_SET_UPDATE_MODIFIED, settingSet);
-                            })
-                            .verifyApplied(() ->
-                                    readOnEdt(resolver, modelSource).settings().size()
-                                            == spec.settings().size())
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
-                            .build());
-            return readOnEdt(resolver, modelSource);
         });
     }
 
@@ -463,8 +358,15 @@ public final class NativeMotionSyncBridge {
      */
     public static Object resolveTemporaryMotionSyncMap(
             final VerifiedMemberResolver resolver, final Object sceneSource) {
-        final Object map = resolver.invoke(ALIAS_SCENE_TEMP_MOTION_SYNC_MAP, sceneSource);
-        if (map == null || !resolver.isInstance(ALIAS_TEMP_MAP_CLASS, map)) {
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return resolveTemporaryMotionSyncMap(handles, sceneSource);
+        }
+    }
+
+    private static Object resolveTemporaryMotionSyncMap(
+            final GeneratedOwMotionSyncCallSites handles, final Object sceneSource) {
+        final Object map = handles.sceneTempMotionSyncMap().invoke(sceneSource);
+        if (map == null || !handles.tempMapClass().isInstance(map)) {
             throw new IllegalStateException("Editor animation scene has no CTemporaryMotionSyncSettingMap.");
         }
         return map;
@@ -481,37 +383,44 @@ public final class NativeMotionSyncBridge {
      */
     public static AnimationTrackMotionSyncState readTrackMotionSyncState(
             final VerifiedMemberResolver resolver, final Object sceneSource, final Object trackGuid) {
-        final Object temporaryMap = resolveTemporaryMotionSyncMap(resolver, sceneSource);
-        final Object accessibleRaw = resolver.invoke(ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE, temporaryMap, trackGuid);
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return readTrackMotionSyncState(handles, sceneSource, trackGuid);
+        }
+    }
+
+    private static AnimationTrackMotionSyncState readTrackMotionSyncState(
+            final GeneratedOwMotionSyncCallSites handles, final Object sceneSource, final Object trackGuid) {
+        final Object temporaryMap = resolveTemporaryMotionSyncMap(handles, sceneSource);
+        final Object accessibleRaw = handles.tempMapAccessibleSource().invoke(temporaryMap, trackGuid);
         final Optional<MotionSyncSettings.Setting> accessible;
         final boolean accessibleTemporary;
         if (accessibleRaw == null) {
             accessible = Optional.empty();
             accessibleTemporary = false;
-        } else if (resolver.isInstance(ALIAS_SOURCE_CLASS, accessibleRaw)) {
-            accessible = Optional.of(readSetting(resolver, accessibleRaw));
-            accessibleTemporary = Boolean.TRUE.equals(
-                    resolver.invoke(ALIAS_TEMP_MAP_IS_TEMPORARY, temporaryMap, trackGuid, accessibleRaw));
+        } else if (handles.sourceClass().isInstance(accessibleRaw)) {
+            accessible = Optional.of(readSetting(handles, accessibleRaw));
+            accessibleTemporary =
+                    Boolean.TRUE.equals(handles.tempMapIsTemporary().invoke(temporaryMap, trackGuid, accessibleRaw));
         } else {
             throw new IllegalStateException("Unexpected accessible MotionSync source type: "
                     + accessibleRaw.getClass().getName());
         }
         final List<MotionSyncSettings.Setting> referred =
-                readSettingList(resolver, resolver.invoke(ALIAS_TEMP_MAP_REFERRED_SOURCES, temporaryMap, trackGuid));
-        final Object currentTempSet = resolver.invoke(ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING, temporaryMap, trackGuid);
+                readSettingList(handles, handles.tempMapReferredSources().invoke(temporaryMap, trackGuid));
+        final Object currentTempSet = handles.tempMapCurrentTempSetting().invoke(temporaryMap, trackGuid);
         final List<MotionSyncSettings.Setting> temporary;
         if (currentTempSet == null) {
             temporary = List.of();
         } else {
-            final Object rawSources = resolver.invoke(ALIAS_SET_SOURCES, currentTempSet);
+            final Object rawSources = handles.setSources().invoke(currentTempSet);
             if (rawSources instanceof List<?> sources && !sources.isEmpty()) {
                 final List<MotionSyncSettings.Setting> filtered = new ArrayList<>();
                 for (final Object source : sources) {
                     if (source != null
-                            && resolver.isInstance(ALIAS_SOURCE_CLASS, source)
+                            && handles.sourceClass().isInstance(source)
                             && Boolean.TRUE.equals(
-                                    resolver.invoke(ALIAS_TEMP_MAP_IS_TEMPORARY, temporaryMap, trackGuid, source))) {
-                        filtered.add(readSetting(resolver, source));
+                                    handles.tempMapIsTemporary().invoke(temporaryMap, trackGuid, source))) {
+                        filtered.add(readSetting(handles, source));
                     }
                 }
                 temporary = List.copyOf(filtered);
@@ -532,11 +441,13 @@ public final class NativeMotionSyncBridge {
      */
     public static List<Object> toNativeSettings(
             final VerifiedMemberResolver resolver, final List<MotionSyncSettings.Setting> settings) {
-        final List<Object> nativeSettings = new ArrayList<>(settings.size());
-        for (final MotionSyncSettings.Setting setting : settings) {
-            nativeSettings.add(toNativeSetting(resolver, setting));
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            final List<Object> nativeSettings = new ArrayList<>(settings.size());
+            for (final MotionSyncSettings.Setting setting : settings) {
+                nativeSettings.add(toNativeSetting(handles, setting));
+            }
+            return nativeSettings;
         }
-        return nativeSettings;
     }
 
     /**
@@ -554,21 +465,32 @@ public final class NativeMotionSyncBridge {
             final Object temporaryMap,
             final Object trackGuid,
             final String settingId) {
-        final Object currentTempSet = resolver.invoke(ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING, temporaryMap, trackGuid);
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return findTemporaryTrackSettingById(handles, temporaryMap, trackGuid, settingId);
+        }
+    }
+
+    private static Object findTemporaryTrackSettingById(
+            final GeneratedOwMotionSyncCallSites handles,
+            final Object temporaryMap,
+            final Object trackGuid,
+            final String settingId) {
+        final Object currentTempSet = handles.tempMapCurrentTempSetting().invoke(temporaryMap, trackGuid);
         if (currentTempSet != null) {
-            final Object found = findSettingById(resolver, currentTempSet, settingId);
+            final Object found = findSettingById(handles, currentTempSet, settingId);
             if (found != null) {
                 return found;
             }
         }
-        final Object referredRaw = resolver.invoke(ALIAS_TEMP_MAP_REFERRED_SOURCES, temporaryMap, trackGuid);
+        final Object referredRaw = handles.tempMapReferredSources().invoke(temporaryMap, trackGuid);
         if (referredRaw instanceof List<?> sources) {
             for (final Object source : sources) {
                 if (source == null) {
                     continue;
                 }
-                final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, source);
-                final String id = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
+                final Object idObj = handles.sourceId().invoke(source);
+                final String id =
+                        idObj == null ? null : stringValue(handles.idValue().invoke(idObj));
                 if (settingId.equals(id)) {
                     return source;
                 }
@@ -749,19 +671,21 @@ public final class NativeMotionSyncBridge {
             final MotionSyncSettings.BakeRequest request) {
         EditorHostThread.requireHostThread(BAKE_LABEL);
         modelGuard.requireCurrent(identity, model);
-        final Object settingSet = resolveSettingSet(resolver, modelSource);
-        final Object nativeSetting = findSettingById(resolver, settingSet, request.settingId());
-        if (nativeSetting == null) {
-            throw new IllegalArgumentException("Unknown MotionSync setting id: " + request.settingId());
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            final Object settingSet = resolveSettingSet(handles, modelSource);
+            final Object nativeSetting = findSettingById(handles, settingSet, request.settingId());
+            if (nativeSetting == null) {
+                throw new IllegalArgumentException("Unknown MotionSync setting id: " + request.settingId());
+            }
+            if (!Boolean.TRUE.equals(handles.sourceReady().invoke(nativeSetting))) {
+                throw new IllegalStateException("MotionSync setting is not ready for analysis: " + request.settingId());
+            }
+            final Object postProc = handles.sourcePostProc().invoke(nativeSetting);
+            final double sampleRate = ((Number) handles.postProcSampleRate().invoke(postProc)).doubleValue();
+            final Object detachedSetting = detachNativeSetting(resolver, handles, nativeSetting);
+            final Object bakeSetting = toNativeBakeSetting(handles, request.options());
+            return new BakeSnapshot(detachedSetting, bakeSetting, sampleRate);
         }
-        if (!Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, nativeSetting))) {
-            throw new IllegalStateException("MotionSync setting is not ready for analysis: " + request.settingId());
-        }
-        final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, nativeSetting);
-        final double sampleRate = ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).doubleValue();
-        final Object detachedSetting = detachNativeSetting(resolver, nativeSetting);
-        final Object bakeSetting = toNativeBakeSetting(resolver, request.options());
-        return new BakeSnapshot(detachedSetting, bakeSetting, sampleRate);
     }
 
     private static TrackBakeSnapshot captureTrackBakeSnapshotOnEdt(
@@ -774,40 +698,45 @@ public final class NativeMotionSyncBridge {
             final MotionSyncSettings.TrackBakeRequest request) {
         EditorHostThread.requireHostThread(BAKE_LABEL);
         modelGuard.requireCurrent(identity, model);
-        final Object temporaryMap = resolveTemporaryMotionSyncMap(resolver, sceneSource);
-        final Object nativeSetting = resolver.invoke(ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE, temporaryMap, trackGuid);
-        if (nativeSetting == null) {
-            throw new IllegalStateException("Animation track has no accessible MotionSync setting.");
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            final Object temporaryMap = resolveTemporaryMotionSyncMap(handles, sceneSource);
+            final Object nativeSetting = handles.tempMapAccessibleSource().invoke(temporaryMap, trackGuid);
+            if (nativeSetting == null) {
+                throw new IllegalStateException("Animation track has no accessible MotionSync setting.");
+            }
+            final Object idObj = handles.sourceId().invoke(nativeSetting);
+            final String settingId = Objects.requireNonNull(
+                    idObj == null ? null : stringValue(handles.idValue().invoke(idObj)), "MotionSync setting id");
+            if (!Boolean.TRUE.equals(handles.sourceReady().invoke(nativeSetting))) {
+                throw new IllegalStateException("MotionSync setting is not ready for analysis: " + settingId);
+            }
+            final Object postProc = handles.sourcePostProc().invoke(nativeSetting);
+            final double sampleRate = ((Number) handles.postProcSampleRate().invoke(postProc)).doubleValue();
+            final Object detachedSetting = detachNativeSetting(resolver, handles, nativeSetting);
+            final Object bakeSetting = toNativeBakeSetting(handles, request.options());
+            return new TrackBakeSnapshot(settingId, new BakeSnapshot(detachedSetting, bakeSetting, sampleRate));
         }
-        final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, nativeSetting);
-        final String settingId = Objects.requireNonNull(
-                idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj)), "MotionSync setting id");
-        if (!Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, nativeSetting))) {
-            throw new IllegalStateException("MotionSync setting is not ready for analysis: " + settingId);
-        }
-        final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, nativeSetting);
-        final double sampleRate = ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).doubleValue();
-        final Object detachedSetting = detachNativeSetting(resolver, nativeSetting);
-        final Object bakeSetting = toNativeBakeSetting(resolver, request.options());
-        return new TrackBakeSnapshot(settingId, new BakeSnapshot(detachedSetting, bakeSetting, sampleRate));
     }
 
     private static List<MotionSyncSettings.Setting> readSettingList(
-            final VerifiedMemberResolver resolver, final Object rawSources) {
+            final GeneratedOwMotionSyncCallSites handles, final Object rawSources) {
         if (!(rawSources instanceof List<?> sources) || sources.isEmpty()) {
             return List.of();
         }
         final List<MotionSyncSettings.Setting> settings = new ArrayList<>(sources.size());
         for (final Object source : sources) {
-            if (source == null || !resolver.isInstance(ALIAS_SOURCE_CLASS, source)) {
+            if (source == null || !handles.sourceClass().isInstance(source)) {
                 continue;
             }
-            settings.add(readSetting(resolver, source));
+            settings.add(readSetting(handles, source));
         }
         return List.copyOf(settings);
     }
 
-    private static Object detachNativeSetting(final VerifiedMemberResolver resolver, final Object nativeSetting) {
+    private static Object detachNativeSetting(
+            final VerifiedMemberResolver resolver,
+            final GeneratedOwMotionSyncCallSites handles,
+            final Object nativeSetting) {
         final boolean canDetach = resolver.authorizesFeature(
                         EditorMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
                         EditorMotionSyncReadSelectorContract.CAPABILITY_ID,
@@ -819,7 +748,7 @@ public final class NativeMotionSyncBridge {
         if (!canDetach) {
             return nativeSetting;
         }
-        return toNativeSetting(resolver, readSetting(resolver, nativeSetting));
+        return toNativeSetting(handles, readSetting(handles, nativeSetting));
     }
 
     private static BakeComputation analyzeOffEdt(
@@ -838,10 +767,23 @@ public final class NativeMotionSyncBridge {
             final int startFrame,
             final BakeSnapshot snapshot,
             final AtomicBoolean cancelled) {
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return analyzeOffEdt(resolver, handles, audioFile, framesPerSecond, startFrame, snapshot, cancelled);
+        }
+    }
+
+    private static BakeComputation analyzeOffEdt(
+            final VerifiedMemberResolver resolver,
+            final GeneratedOwMotionSyncCallSites handles,
+            final Path audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final BakeSnapshot snapshot,
+            final AtomicBoolean cancelled) {
         checkNotCancelled(cancelled);
-        final Object analyzer = resolver.construct(ALIAS_ANALYZER_CREATE, snapshot.detachedSetting());
-        final Object analyzedRaw = resolver.invoke(
-                ALIAS_ANALYZER_ANALYZE, analyzer, audioFile.toFile(), snapshot.bakeSetting(), snapshot.sampleRate());
+        final Object analyzer = handles.analyzerCreate().construct(snapshot.detachedSetting());
+        final Object analyzedRaw = handles.analyzerAnalyze()
+                .invoke(analyzer, audioFile.toFile(), snapshot.bakeSetting(), snapshot.sampleRate());
         if (!(analyzedRaw instanceof float[][] analyzed) || analyzed.length == 0) {
             throw new IllegalStateException("MotionSync audio analysis produced no frames for " + audioFile);
         }
@@ -853,9 +795,9 @@ public final class NativeMotionSyncBridge {
                             .equals(resolver.verifiedSelector(ALIAS_ANALYZER_CREATE)
                                     .ownerInternalName())
                     ? analyzer
-                    : resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
-            final Object resampledRaw = resolver.invoke(
-                    ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, framesPerSecond, snapshot.sampleRate());
+                    : handles.resamplerInstance().readStatic();
+            final Object resampledRaw =
+                    handles.resamplerResample().invoke(resampler, analyzed, framesPerSecond, snapshot.sampleRate());
             if (!(resampledRaw instanceof float[][] resampled) || resampled.length == 0) {
                 throw new IllegalStateException("MotionSync frame resampling produced no frames.");
             }
@@ -871,31 +813,31 @@ public final class NativeMotionSyncBridge {
 
         // Verified MotionSync analyzer initial-state accessor returns Map<String, Float>.
         @SuppressWarnings("unchecked")
-        final Map<String, Float> prevParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
+        final Map<String, Float> prevParams =
+                (Map<String, Float>) handles.analyzerInitial().invoke(analyzer);
         // Verified MotionSync analyzer working-state accessor returns Map<String, Float>.
         @SuppressWarnings("unchecked")
-        final Map<String, Float> workParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
+        final Map<String, Float> workParams =
+                (Map<String, Float>) handles.analyzerInitial().invoke(analyzer);
         recordFrameValues(keyframesByRawId, startFrame, prevParams, estimatedKeyframes);
 
-        try (VerifiedMethodCallSite stepSite = resolver.bind(ALIAS_ANALYZER_STEP)) {
-            for (int i = 1; i < frames.length; i++) {
-                checkNotCancelled(cancelled);
-                final float[] sample = frames[i];
-                if (sample == null) {
-                    continue;
-                }
-                final int evalFrame = startFrame + i;
-                final int outputFrame = evalFrame - offsetFrames;
-                // Verified MotionSync step invocation returns evaluated parameter Map<String, Float>.
-                @SuppressWarnings("unchecked")
-                final Map<String, Float> evaluated =
-                        (Map<String, Float>) stepSite.invoke(analyzer, sample, evalFrame, prevParams, workParams);
-                if (evaluated == null) {
-                    throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
-                }
-                if (outputFrame > startFrame) {
-                    recordFrameValues(keyframesByRawId, outputFrame, evaluated, estimatedKeyframes);
-                }
+        for (int i = 1; i < frames.length; i++) {
+            checkNotCancelled(cancelled);
+            final float[] sample = frames[i];
+            if (sample == null) {
+                continue;
+            }
+            final int evalFrame = startFrame + i;
+            final int outputFrame = evalFrame - offsetFrames;
+            // Verified MotionSync step invocation returns evaluated parameter Map<String, Float>.
+            @SuppressWarnings("unchecked")
+            final Map<String, Float> evaluated = (Map<String, Float>)
+                    handles.analyzerStep().invoke(analyzer, sample, evalFrame, prevParams, workParams);
+            if (evaluated == null) {
+                throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
+            }
+            if (outputFrame > startFrame) {
+                recordFrameValues(keyframesByRawId, outputFrame, evaluated, estimatedKeyframes);
             }
         }
 
@@ -998,19 +940,19 @@ public final class NativeMotionSyncBridge {
     }
 
     private static Object toNativeBakeSetting(
-            final VerifiedMemberResolver resolver, final MotionSyncSettings.BakeOptions options) {
-        final Object bakeSetting = resolver.construct(ALIAS_BAKE_SETTING_CREATE);
-        resolver.invoke(ALIAS_BAKE_SET_MAKING_CURVE, bakeSetting, options.makingCurve());
-        resolver.invoke(ALIAS_BAKE_SET_ADJUST_LEN, bakeSetting, options.adjustTrackLength());
-        resolver.invoke(ALIAS_BAKE_SET_LEVEL_LIMIT, bakeSetting, options.audioLevelLimit());
-        resolver.invoke(ALIAS_BAKE_SET_MIC_INPUT, bakeSetting, Boolean.FALSE);
-        resolver.invoke(ALIAS_BAKE_SET_EFFECT_RATIO, bakeSetting, options.audioLevelEffectRatio());
+            final GeneratedOwMotionSyncCallSites handles, final MotionSyncSettings.BakeOptions options) {
+        final Object bakeSetting = handles.bakeSettingCreate().construct();
+        handles.bakeSetMakingCurve().invoke(bakeSetting, options.makingCurve());
+        handles.bakeSetAdjustLen().invoke(bakeSetting, options.adjustTrackLength());
+        handles.bakeSetLevelLimit().invoke(bakeSetting, options.audioLevelLimit());
+        handles.bakeSetMicInput().invoke(bakeSetting, Boolean.FALSE);
+        handles.bakeSetEffectRatio().invoke(bakeSetting, options.audioLevelEffectRatio());
         return bakeSetting;
     }
 
     private static Object findSettingById(
-            final VerifiedMemberResolver resolver, final Object settingSet, final String settingId) {
-        final Object rawSources = resolver.invoke(ALIAS_SET_SOURCES, settingSet);
+            final GeneratedOwMotionSyncCallSites handles, final Object settingSet, final String settingId) {
+        final Object rawSources = handles.setSources().invoke(settingSet);
         if (!(rawSources instanceof List<?> sources)) {
             return null;
         }
@@ -1018,8 +960,9 @@ public final class NativeMotionSyncBridge {
             if (source == null) {
                 continue;
             }
-            final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, source);
-            final String id = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
+            final Object idObj = handles.sourceId().invoke(source);
+            final String id =
+                    idObj == null ? null : stringValue(handles.idValue().invoke(idObj));
             if (settingId.equals(id)) {
                 return source;
             }
@@ -1027,87 +970,103 @@ public final class NativeMotionSyncBridge {
         return null;
     }
 
-    private static MotionSyncSettings readOnEdt(final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object settingSet = resolveSettingSet(resolver, modelSource);
-        final Object rawSources = resolver.invoke(ALIAS_SET_SOURCES, settingSet);
+    private static MotionSyncSettings readOnEdt(
+            final GeneratedOwMotionSyncCallSites handles, final Object modelSource) {
+        final Object settingSet = resolveSettingSet(handles, modelSource);
+        final Object rawSources = handles.setSources().invoke(settingSet);
         if (!(rawSources instanceof List<?> sources) || sources.isEmpty()) {
             return new Snapshot(List.of());
         }
         final List<MotionSyncSettings.Setting> settings = new ArrayList<>(sources.size());
         for (final Object source : sources) {
-            if (source == null || !resolver.isInstance(ALIAS_SOURCE_CLASS, source)) {
+            if (source == null || !handles.sourceClass().isInstance(source)) {
                 continue;
             }
-            settings.add(readSetting(resolver, source));
+            settings.add(readSetting(handles, source));
         }
         return new Snapshot(List.copyOf(settings));
     }
 
     static MotionSyncSettings.Setting readSetting(final VerifiedMemberResolver resolver, final Object source) {
-        final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, source);
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return readSetting(handles, source);
+        }
+    }
+
+    private static MotionSyncSettings.Setting readSetting(
+            final GeneratedOwMotionSyncCallSites handles, final Object source) {
+        final Object idObj = handles.sourceId().invoke(source);
         final String id = Objects.requireNonNull(
-                idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj)), "MotionSync setting id");
-        final String name = Optional.ofNullable(stringValue(resolver.invoke(ALIAS_SOURCE_NAME, source)))
+                idObj == null ? null : stringValue(handles.idValue().invoke(idObj)), "MotionSync setting id");
+        final String name = Optional.ofNullable(stringValue(handles.sourceName().invoke(source)))
                 .orElse("");
-        final boolean ready = Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, source));
+        final boolean ready = Boolean.TRUE.equals(handles.sourceReady().invoke(source));
 
-        final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, source);
+        final Object postProc = handles.sourcePostProc().invoke(source);
         final MotionSyncSettings.PostProcessing postProcessing = new MotionSyncSettings.PostProcessing(
-                ((Number) resolver.invoke(ALIAS_POST_PROC_BLEND, postProc)).floatValue(),
-                ((Number) resolver.invoke(ALIAS_POST_PROC_SMOOTH, postProc)).intValue(),
-                ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).floatValue());
+                ((Number) handles.postProcBlend().invoke(postProc)).floatValue(),
+                ((Number) handles.postProcSmooth().invoke(postProc)).intValue(),
+                ((Number) handles.postProcSampleRate().invoke(postProc)).floatValue());
 
-        final Object mappingObj = resolver.invoke(ALIAS_SOURCE_MAPPING, source);
-        final MotionSyncSettings.Mapping mapping = readMapping(resolver, mappingObj);
+        final Object mappingObj = handles.sourceMapping().invoke(source);
+        final MotionSyncSettings.Mapping mapping = readMapping(handles, mappingObj);
         return new MotionSyncSettings.Setting(id, name, ready, postProcessing, mapping);
     }
 
     static MotionSyncSettings.Mapping readMapping(final VerifiedMemberResolver resolver, final Object mappingObj) {
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return readMapping(handles, mappingObj);
+        }
+    }
+
+    private static MotionSyncSettings.Mapping readMapping(
+            final GeneratedOwMotionSyncCallSites handles, final Object mappingObj) {
         final MotionSyncSettings.SyncType syncType =
-                readSyncType(resolver, resolver.invoke(ALIAS_MAPPING_SYNC_TYPE, mappingObj));
+                readSyncType(handles, handles.mappingSyncType().invoke(mappingObj));
         final MotionSyncSettings.UseCaseType useCase =
-                readUseCase(resolver, resolver.invoke(ALIAS_MAPPING_USE_CASE, mappingObj));
+                readUseCase(handles, handles.mappingUseCase().invoke(mappingObj));
 
         final List<MotionSyncSettings.CubismParameter> cubismParams = new ArrayList<>();
-        final Object rawCubismParams = resolver.invoke(ALIAS_MAPPING_CUBISM_PARAMS, mappingObj);
+        final Object rawCubismParams = handles.mappingCubismParams().invoke(mappingObj);
         if (rawCubismParams instanceof List<?> list) {
             for (final Object cp : list) {
                 if (cp == null) {
                     continue;
                 }
                 cubismParams.add(new MotionSyncSettings.CubismParameter(
-                        new ParameterId(stringValue(resolver.invoke(ALIAS_CUBISM_PARAM_ID, cp))),
-                        Optional.ofNullable(stringValue(resolver.invoke(ALIAS_CUBISM_PARAM_NAME, cp)))
+                        new ParameterId(stringValue(handles.cubismParamId().invoke(cp))),
+                        Optional.ofNullable(
+                                        stringValue(handles.cubismParamName().invoke(cp)))
                                 .orElse(""),
-                        ((Number) resolver.invoke(ALIAS_CUBISM_PARAM_MIN, cp)).floatValue(),
-                        ((Number) resolver.invoke(ALIAS_CUBISM_PARAM_MAX, cp)).floatValue(),
-                        ((Number) resolver.invoke(ALIAS_CUBISM_PARAM_DAMPER, cp)).floatValue(),
-                        ((Number) resolver.invoke(ALIAS_CUBISM_PARAM_SMOOTH, cp)).intValue()));
+                        ((Number) handles.cubismParamMin().invoke(cp)).floatValue(),
+                        ((Number) handles.cubismParamMax().invoke(cp)).floatValue(),
+                        ((Number) handles.cubismParamDamper().invoke(cp)).floatValue(),
+                        ((Number) handles.cubismParamSmooth().invoke(cp)).intValue()));
             }
         }
 
         final List<MotionSyncSettings.AudioParameter> audioParams = new ArrayList<>();
-        final Object rawAudioParams = resolver.invoke(ALIAS_MAPPING_AUDIO_PARAMS, mappingObj);
+        final Object rawAudioParams = handles.mappingAudioParams().invoke(mappingObj);
         if (rawAudioParams instanceof List<?> list) {
             for (final Object ap : list) {
                 if (ap == null) {
                     continue;
                 }
-                final Object minObj = resolver.invoke(ALIAS_AUDIO_PARAM_MIN, ap);
-                final Object maxObj = resolver.invoke(ALIAS_AUDIO_PARAM_MAX, ap);
+                final Object minObj = handles.audioParamMin().invoke(ap);
+                final Object maxObj = handles.audioParamMax().invoke(ap);
                 audioParams.add(new MotionSyncSettings.AudioParameter(
-                        stringValue(resolver.invoke(ALIAS_AUDIO_PARAM_ID, ap)),
-                        Optional.ofNullable(stringValue(resolver.invoke(ALIAS_AUDIO_PARAM_NAME, ap)))
+                        stringValue(handles.audioParamId().invoke(ap)),
+                        Optional.ofNullable(stringValue(handles.audioParamName().invoke(ap)))
                                 .orElse(""),
                         minObj instanceof Number n ? Optional.of(n.floatValue()) : Optional.empty(),
                         maxObj instanceof Number n ? Optional.of(n.floatValue()) : Optional.empty(),
-                        ((Number) resolver.invoke(ALIAS_AUDIO_PARAM_SCALE, ap)).floatValue(),
-                        Boolean.TRUE.equals(resolver.invoke(ALIAS_AUDIO_PARAM_ENABLED, ap))));
+                        ((Number) handles.audioParamScale().invoke(ap)).floatValue(),
+                        Boolean.TRUE.equals(handles.audioParamEnabled().invoke(ap))));
             }
         }
 
         final Map<String, MotionSyncSettings.MappingItem> mappingItems = new LinkedHashMap<>();
-        final Object rawMap = resolver.invoke(ALIAS_MAPPING_MAP, mappingObj);
+        final Object rawMap = handles.mappingMap().invoke(mappingObj);
         if (rawMap instanceof Map<?, ?> map) {
             for (final Map.Entry<?, ?> entry : map.entrySet()) {
                 final String key = stringValue(entry.getKey());
@@ -1115,11 +1074,11 @@ public final class NativeMotionSyncBridge {
                 if (key == null || key.isBlank() || itemObj == null) {
                     continue;
                 }
-                final String audioId = stringValue(resolver.invoke(ALIAS_MAPPING_ITEM_AUDIO_ID, itemObj));
+                final String audioId = stringValue(handles.mappingItemAudioId().invoke(itemObj));
                 final MotionSyncSettings.MappingType type =
-                        readMappingType(resolver, resolver.invoke(ALIAS_MAPPING_ITEM_TYPE, itemObj));
+                        readMappingType(handles, handles.mappingItemType().invoke(itemObj));
                 final Map<ParameterId, MotionSyncSettings.MappingDetail> details = new LinkedHashMap<>();
-                final Object rawDetails = resolver.invoke(ALIAS_MAPPING_ITEM_DETAILS, itemObj);
+                final Object rawDetails = handles.mappingItemDetails().invoke(itemObj);
                 if (rawDetails instanceof Map<?, ?> detailMap) {
                     for (final Map.Entry<?, ?> dEntry : detailMap.entrySet()) {
                         final String paramKey = stringValue(dEntry.getKey());
@@ -1127,21 +1086,21 @@ public final class NativeMotionSyncBridge {
                         if (paramKey == null || paramKey.isBlank() || detailObj == null) {
                             continue;
                         }
-                        final String detailAudioId = stringValue(resolver.invoke(ALIAS_DETAIL_AUDIO_ID, detailObj));
-                        if (resolver.isInstance(ALIAS_SHAPE_DETAIL_CLASS, detailObj)) {
+                        final String detailAudioId =
+                                stringValue(handles.detailAudioId().invoke(detailObj));
+                        if (handles.shapeDetailClass().isInstance(detailObj)) {
                             final float target =
-                                    ((Number) resolver.invoke(ALIAS_SHAPE_DETAIL_TARGET, detailObj)).floatValue();
+                                    ((Number) handles.shapeDetailTarget().invoke(detailObj)).floatValue();
                             details.put(
                                     new ParameterId(paramKey),
                                     new MotionSyncSettings.ShapeDetail(detailAudioId, target));
-                        } else if (resolver.isInstance(ALIAS_INFLUENCY_DETAIL_CLASS, detailObj)) {
-                            final float influence = ((Number)
-                                            resolver.invoke(ALIAS_INFLUENCY_DETAIL_INFLUENCE, detailObj))
-                                    .floatValue();
+                        } else if (handles.influencyDetailClass().isInstance(detailObj)) {
+                            final float influence =
+                                    ((Number) handles.influencyDetailInfluence().invoke(detailObj)).floatValue();
                             final float scale =
-                                    ((Number) resolver.invoke(ALIAS_INFLUENCY_DETAIL_SCALE, detailObj)).floatValue();
-                            final boolean reverse =
-                                    Boolean.TRUE.equals(resolver.invoke(ALIAS_INFLUENCY_DETAIL_REVERSE, detailObj));
+                                    ((Number) handles.influencyDetailScale().invoke(detailObj)).floatValue();
+                            final boolean reverse = Boolean.TRUE.equals(
+                                    handles.influencyDetailReverse().invoke(detailObj));
                             details.put(
                                     new ParameterId(paramKey),
                                     new MotionSyncSettings.InfluencyDetail(detailAudioId, influence, scale, reverse));
@@ -1156,88 +1115,95 @@ public final class NativeMotionSyncBridge {
     }
 
     static Object toNativeSetting(final VerifiedMemberResolver resolver, final MotionSyncSettings.Setting setting) {
-        final Object nativeId = resolver.construct(ALIAS_SETTING_ID_CREATE, setting.id());
-        final Object postProc = resolver.construct(ALIAS_POST_PROC_CREATE);
-        resolver.invoke(
-                ALIAS_POST_PROC_SET_BLEND, postProc, setting.postProcessing().blendPercentage());
-        resolver.invoke(
-                ALIAS_POST_PROC_SET_SMOOTH, postProc, setting.postProcessing().smoothAmount());
-        resolver.invoke(
-                ALIAS_POST_PROC_SET_SAMPLE_RATE,
-                postProc,
-                setting.postProcessing().sampleRate());
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return toNativeSetting(handles, setting);
+        }
+    }
 
-        final Object mapping = toNativeMapping(resolver, setting.mapping());
+    private static Object toNativeSetting(
+            final GeneratedOwMotionSyncCallSites handles, final MotionSyncSettings.Setting setting) {
+        final Object nativeId = handles.settingIdCreate().construct(setting.id());
+        final Object postProc = handles.postProcCreate().construct();
+        handles.postProcSetBlend().invoke(postProc, setting.postProcessing().blendPercentage());
+        handles.postProcSetSmooth().invoke(postProc, setting.postProcessing().smoothAmount());
+        handles.postProcSetSampleRate()
+                .invoke(postProc, setting.postProcessing().sampleRate());
 
-        final Object nativeSource = resolver.construct(ALIAS_SOURCE_CREATE, nativeId, mapping, postProc);
-        resolver.invoke(ALIAS_SOURCE_SET_NAME, nativeSource, setting.name());
+        final Object mapping = toNativeMapping(handles, setting.mapping());
+
+        final Object nativeSource = handles.sourceCreate().construct(nativeId, mapping, postProc);
+        handles.sourceSetName().invoke(nativeSource, setting.name());
         return nativeSource;
     }
 
     static Object toNativeMapping(final VerifiedMemberResolver resolver, final MotionSyncSettings.Mapping mappingSpec) {
-        final Object syncType = resolver.readStaticField(ALIAS_SYNC_TYPE_CRI);
-        final Object mapping = resolver.construct(ALIAS_MAPPING_CREATE, syncType);
+        try (GeneratedOwMotionSyncCallSites handles = GeneratedOwMotionSyncCallSites.bind(resolver)) {
+            return toNativeMapping(handles, mappingSpec);
+        }
+    }
+
+    private static Object toNativeMapping(
+            final GeneratedOwMotionSyncCallSites handles, final MotionSyncSettings.Mapping mappingSpec) {
+        final Object syncType = handles.syncTypeCri().readStatic();
+        final Object mapping = handles.mappingCreate().construct(syncType);
         final Object useCase = mappingSpec.useCase() == MotionSyncSettings.UseCaseType.MOUTH
-                ? resolver.readStaticField(ALIAS_USE_CASE_MOUTH)
-                : resolver.readStaticField(ALIAS_USE_CASE_COMMON);
-        resolver.invoke(ALIAS_MAPPING_SET_USE_CASE, mapping, useCase);
+                ? handles.useCaseMouth().readStatic()
+                : handles.useCaseCommon().readStatic();
+        handles.mappingSetUseCase().invoke(mapping, useCase);
 
         // Verified MotionSync mapping accessor returns mutable Cubism parameter List<Object>.
         @SuppressWarnings("unchecked")
-        final List<Object> nativeCubismParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_CUBISM_PARAMS, mapping);
+        final List<Object> nativeCubismParams =
+                (List<Object>) handles.mappingCubismParams().invoke(mapping);
         nativeCubismParams.clear();
         for (final MotionSyncSettings.CubismParameter cp : mappingSpec.cubismParameters()) {
-            nativeCubismParams.add(resolver.construct(
-                    ALIAS_CUBISM_PARAM_CREATE,
-                    cp.parameterId().value(),
-                    cp.min(),
-                    cp.max(),
-                    cp.name(),
-                    cp.damper(),
-                    cp.smooth()));
+            nativeCubismParams.add(handles.cubismParamCreate()
+                    .construct(cp.parameterId().value(), cp.min(), cp.max(), cp.name(), cp.damper(), cp.smooth()));
         }
 
         // Verified MotionSync mapping accessor returns mutable audio parameter List<Object>.
         @SuppressWarnings("unchecked")
-        final List<Object> nativeAudioParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_AUDIO_PARAMS, mapping);
+        final List<Object> nativeAudioParams =
+                (List<Object>) handles.mappingAudioParams().invoke(mapping);
         nativeAudioParams.clear();
         for (final MotionSyncSettings.AudioParameter ap : mappingSpec.audioParameters()) {
-            nativeAudioParams.add(resolver.construct(
-                    ALIAS_AUDIO_PARAM_CREATE,
-                    ap.audioId(),
-                    ap.name(),
-                    ap.min().orElse(0.0f),
-                    ap.max().orElse(1.0f),
-                    ap.scale(),
-                    ap.enabled()));
+            nativeAudioParams.add(handles.audioParamCreate()
+                    .construct(
+                            ap.audioId(),
+                            ap.name(),
+                            ap.min().orElse(0.0f),
+                            ap.max().orElse(1.0f),
+                            ap.scale(),
+                            ap.enabled()));
         }
 
         // Verified MotionSync mapping accessor returns mutable host Map<Object, Object>.
         @SuppressWarnings("unchecked")
-        final Map<Object, Object> nativeMappingMap = (Map<Object, Object>) resolver.invoke(ALIAS_MAPPING_MAP, mapping);
+        final Map<Object, Object> nativeMappingMap =
+                (Map<Object, Object>) handles.mappingMap().invoke(mapping);
         nativeMappingMap.clear();
         for (final Map.Entry<String, MotionSyncSettings.MappingItem> entry :
                 mappingSpec.mappingItems().entrySet()) {
             final MotionSyncSettings.MappingItem item = entry.getValue();
-            final Object nativeItem = resolver.construct(ALIAS_MAPPING_ITEM_CREATE, item.audioId());
+            final Object nativeItem = handles.mappingItemCreate().construct(item.audioId());
             final Object nativeType = item.type() == MotionSyncSettings.MappingType.SHAPE
-                    ? resolver.readStaticField(ALIAS_SETTING_TYPE_SHAPE)
-                    : resolver.readStaticField(ALIAS_SETTING_TYPE_INFLUENCY);
-            resolver.invoke(ALIAS_MAPPING_ITEM_SET_TYPE, nativeItem, nativeType);
+                    ? handles.settingTypeShape().readStatic()
+                    : handles.settingTypeInfluency().readStatic();
+            handles.mappingItemSetType().invoke(nativeItem, nativeType);
             // Verified MotionSync mapping-item accessor returns mutable detail Map<Object, Object>.
             @SuppressWarnings("unchecked")
             final Map<Object, Object> nativeDetails =
-                    (Map<Object, Object>) resolver.invoke(ALIAS_MAPPING_ITEM_DETAILS, nativeItem);
+                    (Map<Object, Object>) handles.mappingItemDetails().invoke(nativeItem);
             nativeDetails.clear();
             for (final Map.Entry<ParameterId, MotionSyncSettings.MappingDetail> dEntry :
                     item.details().entrySet()) {
                 final MotionSyncSettings.MappingDetail detail = dEntry.getValue();
                 final Object nativeDetail;
                 if (detail instanceof MotionSyncSettings.ShapeDetail sd) {
-                    nativeDetail = resolver.construct(ALIAS_SHAPE_DETAIL_CREATE, sd.audioId(), sd.target());
+                    nativeDetail = handles.shapeDetailCreate().construct(sd.audioId(), sd.target());
                 } else if (detail instanceof MotionSyncSettings.InfluencyDetail id) {
-                    nativeDetail = resolver.construct(
-                            ALIAS_INFLUENCY_DETAIL_CREATE, id.audioId(), id.influence(), id.scale(), id.reverse());
+                    nativeDetail = handles.influencyDetailCreate()
+                            .construct(id.audioId(), id.influence(), id.scale(), id.reverse());
                 } else {
                     throw new IllegalArgumentException("Unsupported MotionSync detail type: " + detail);
                 }
@@ -1248,9 +1214,9 @@ public final class NativeMotionSyncBridge {
         return mapping;
     }
 
-    private static Object resolveSettingSet(final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object set = resolver.invoke(ALIAS_SETTING_SET, modelSource);
-        if (set == null || !resolver.isInstance(ALIAS_SET_CLASS, set)) {
+    private static Object resolveSettingSet(final GeneratedOwMotionSyncCallSites handles, final Object modelSource) {
+        final Object set = handles.settingSet().invoke(modelSource);
+        if (set == null || !handles.setClass().isInstance(set)) {
             throw new IllegalStateException("Editor model source has no CMotionSyncSettingSourceSet.");
         }
         return set;
@@ -1277,19 +1243,21 @@ public final class NativeMotionSyncBridge {
         }
     }
 
-    private static Set<ParameterId> activeParameterIds(final VerifiedMemberResolver resolver, final Object model) {
+    private static Set<ParameterId> activeParameterIds(
+            final GeneratedOwMotionSyncCallSites handles, final Object model) {
         final Set<ParameterId> result = new LinkedHashSet<>();
-        final Object paramSet = resolver.invoke(ALIAS_PARAMETER_SET, model);
-        final Object rawParams = paramSet == null ? null : resolver.invoke(ALIAS_PARAMETERS, paramSet);
+        final Object paramSet = handles.parameterSet().invoke(model);
+        final Object rawParams = paramSet == null ? null : handles.parameters().invoke(paramSet);
         if (!(rawParams instanceof List<?> params)) {
             return result;
         }
         for (final Object param : params) {
-            if (param == null || !resolver.isInstance(ALIAS_PARAMETER_CLASS, param)) {
+            if (param == null || !handles.parameterClass().isInstance(param)) {
                 continue;
             }
-            final Object idObj = resolver.invoke(ALIAS_PARAMETER_ID, param);
-            final String idStr = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
+            final Object idObj = handles.parameterId().invoke(param);
+            final String idStr =
+                    idObj == null ? null : stringValue(handles.idValue().invoke(idObj));
             if (idStr != null && !idStr.isBlank()) {
                 result.add(new ParameterId(idStr));
             }
@@ -1297,8 +1265,9 @@ public final class NativeMotionSyncBridge {
         return result;
     }
 
-    private static MotionSyncSettings.SyncType readSyncType(final VerifiedMemberResolver resolver, final Object value) {
-        final Object cri = resolver.readStaticField(ALIAS_SYNC_TYPE_CRI);
+    private static MotionSyncSettings.SyncType readSyncType(
+            final GeneratedOwMotionSyncCallSites handles, final Object value) {
+        final Object cri = handles.syncTypeCri().readStatic();
         if (Objects.equals(value, cri)) {
             return MotionSyncSettings.SyncType.CRI;
         }
@@ -1306,22 +1275,22 @@ public final class NativeMotionSyncBridge {
     }
 
     private static MotionSyncSettings.UseCaseType readUseCase(
-            final VerifiedMemberResolver resolver, final Object value) {
-        if (Objects.equals(value, resolver.readStaticField(ALIAS_USE_CASE_MOUTH))) {
+            final GeneratedOwMotionSyncCallSites handles, final Object value) {
+        if (Objects.equals(value, handles.useCaseMouth().readStatic())) {
             return MotionSyncSettings.UseCaseType.MOUTH;
         }
-        if (Objects.equals(value, resolver.readStaticField(ALIAS_USE_CASE_COMMON))) {
+        if (Objects.equals(value, handles.useCaseCommon().readStatic())) {
             return MotionSyncSettings.UseCaseType.COMMON;
         }
         throw new IllegalStateException("Unsupported MotionSync UseCaseType: " + value);
     }
 
     private static MotionSyncSettings.MappingType readMappingType(
-            final VerifiedMemberResolver resolver, final Object value) {
-        if (Objects.equals(value, resolver.readStaticField(ALIAS_SETTING_TYPE_SHAPE))) {
+            final GeneratedOwMotionSyncCallSites handles, final Object value) {
+        if (Objects.equals(value, handles.settingTypeShape().readStatic())) {
             return MotionSyncSettings.MappingType.SHAPE;
         }
-        if (Objects.equals(value, resolver.readStaticField(ALIAS_SETTING_TYPE_INFLUENCY))) {
+        if (Objects.equals(value, handles.settingTypeInfluency().readStatic())) {
             return MotionSyncSettings.MappingType.INFLUENCY;
         }
         throw new IllegalStateException("Unsupported MotionSync SettingType: " + value);

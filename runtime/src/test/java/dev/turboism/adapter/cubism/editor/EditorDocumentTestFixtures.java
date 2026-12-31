@@ -3772,6 +3772,16 @@ public final class EditorDocumentTestFixtures {
             return valueData;
         }
 
+        @Override
+        public int[] keyFrames() {
+            if (valueData != null && !valueData.doubleValues.isEmpty()) {
+                return valueData.doubleValues.keySet().stream()
+                        .mapToInt(Integer::intValue)
+                        .toArray();
+            }
+            return super.keyFrames();
+        }
+
         public boolean isReadOnly() {
             return readOnly;
         }
@@ -3968,12 +3978,57 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public static final class MutableSequenceCompanion {
+        public void optimizeCurve(final MutableSequence sequence, final Object progress) {
+            sequence.optimizeCurveCount++;
+            if (sequence.doubleValues.size() <= 2) {
+                return;
+            }
+            final List<Map.Entry<Integer, Double>> entries = new ArrayList<>(sequence.doubleValues.entrySet());
+            final Map<Integer, Double> fitted = new LinkedHashMap<>();
+            fitted.put(entries.get(0).getKey(), entries.get(0).getValue());
+            for (int i = 1; i < entries.size() - 1; i++) {
+                final double prev = entries.get(i - 1).getValue();
+                final double curr = entries.get(i).getValue();
+                final double next = entries.get(i + 1).getValue();
+                if (Math.abs(curr - 0.5 * (prev + next)) > 1e-4) {
+                    fitted.put(entries.get(i).getKey(), curr);
+                }
+            }
+            final Map.Entry<Integer, Double> last = entries.get(entries.size() - 1);
+            fitted.put(last.getKey(), last.getValue());
+
+            sequence.doubleValues.clear();
+            sequence.points.clear();
+            sequence.curveTypes.clear();
+            final List<Map.Entry<Integer, Double>> fittedList = new ArrayList<>(fitted.entrySet());
+            for (int i = 0; i < fittedList.size(); i++) {
+                final int frame = fittedList.get(i).getKey();
+                final double val = fittedList.get(i).getValue();
+                sequence.doubleValues.put(frame, val);
+                final CtrlPt prev = new CtrlPt(frame - 1.5F, val - 0.05, false);
+                final CtrlPt next = new CtrlPt(frame + 1.5F, val + 0.05, false);
+                sequence.points.put(frame, new BezierPt(frame, val, prev, next, false));
+                if (i < fittedList.size() - 1) {
+                    sequence.curveTypes.put(frame, CurveType.BEZIER);
+                }
+            }
+        }
+    }
+
     public static final class MutableSequence {
+        public static final MutableSequenceCompanion Companion = new MutableSequenceCompanion();
         final Map<Integer, CurveType> curveTypes;
         final Map<Integer, BezierPt> points;
         final Map<Integer, Double> doubleValues = new TreeMap<>();
         int forceUpdates;
+        int optimizeCurveCount;
         boolean failWrites;
+
+        public MutableSequence(final Object attr, final double baseValue) {
+            this.curveTypes = new LinkedHashMap<>();
+            this.points = new LinkedHashMap<>();
+        }
 
         MutableSequence(final Map<Integer, CurveType> curveTypes, final Map<Integer, BezierPt> points) {
             this.curveTypes = new LinkedHashMap<>(curveTypes);
@@ -3989,13 +4044,48 @@ public final class EditorDocumentTestFixtures {
                 throw new IllegalStateException("host mutation rejected");
             }
             doubleValues.put(frame, value);
+            final BezierPt existing = points.get(frame);
+            if (existing == null) {
+                points.put(
+                        frame,
+                        new BezierPt(
+                                frame,
+                                value,
+                                new CtrlPt(frame - 1.0F, value, false),
+                                new CtrlPt(frame + 1.0F, value, false),
+                                false));
+            } else {
+                existing.frame = frame;
+                existing.value = value;
+            }
         }
 
         public boolean removeDoubleValueAuto(final int frame) {
             if (failWrites) {
                 throw new IllegalStateException("host mutation rejected");
             }
+            points.remove(frame);
+            curveTypes.remove(frame);
             return doubleValues.remove(frame) != null;
+        }
+
+        public void clear() {
+            if (failWrites) {
+                throw new IllegalStateException("host mutation rejected");
+            }
+            doubleValues.clear();
+            points.clear();
+            curveTypes.clear();
+        }
+
+        public BezierPt[] points() {
+            final List<Integer> sortedFrames = new ArrayList<>(points.keySet());
+            sortedFrames.sort(Integer::compareTo);
+            final BezierPt[] result = new BezierPt[sortedFrames.size()];
+            for (int i = 0; i < sortedFrames.size(); i++) {
+                result[i] = points.get(sortedFrames.get(i));
+            }
+            return result;
         }
 
         public CurveType curveType(final int frame) {
@@ -4022,10 +4112,12 @@ public final class EditorDocumentTestFixtures {
             points.forEach((frame, point) -> pointCopies.put(
                     frame,
                     new BezierPt(
+                            point.frame,
+                            point.value,
                             point.prev() == null ? null : point.prev().copy(),
                             point.next() == null ? null : point.next().copy(),
                             point.forceFixSmoothHandle())));
-            return new Object[] {new LinkedHashMap<>(curveTypes), pointCopies};
+            return new Object[] {new LinkedHashMap<>(curveTypes), pointCopies, new TreeMap<>(doubleValues)};
         }
 
         void restore(final Object snapshot) {
@@ -4038,22 +4130,47 @@ public final class EditorDocumentTestFixtures {
             @SuppressWarnings("unchecked")
             final Map<Integer, BezierPt> restoredPoints = (Map<Integer, BezierPt>) state[1];
             points.putAll(restoredPoints);
+            doubleValues.clear();
+            @SuppressWarnings("unchecked")
+            final Map<Integer, Double> restoredDoubles = (Map<Integer, Double>) state[2];
+            doubleValues.putAll(restoredDoubles);
         }
     }
 
     public static final class BezierPt {
+        int frame;
+        double value;
         final CtrlPt prev;
         final CtrlPt next;
         boolean forceFixSmoothHandle;
 
         BezierPt(final CtrlPt prev, final CtrlPt next) {
-            this(prev, next, false);
+            this(0, 0.0, prev, next, false);
         }
 
         BezierPt(final CtrlPt prev, final CtrlPt next, final boolean forceFixSmoothHandle) {
+            this(0, 0.0, prev, next, forceFixSmoothHandle);
+        }
+
+        BezierPt(
+                final int frame,
+                final double value,
+                final CtrlPt prev,
+                final CtrlPt next,
+                final boolean forceFixSmoothHandle) {
+            this.frame = frame;
+            this.value = value;
             this.prev = prev;
             this.next = next;
             this.forceFixSmoothHandle = forceFixSmoothHandle;
+        }
+
+        public int pos() {
+            return frame;
+        }
+
+        public double doubleValue() {
+            return value;
         }
 
         public CtrlPt prev() {

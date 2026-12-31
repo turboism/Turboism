@@ -42,14 +42,12 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         assertEquals(3_601, plan.bakedKeyframes().size());
 
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.bakedKeyframes());
+        support.applyBakedCurve(plan);
         assertEquals(0, soundLevelAttr.valueData.removedFrames.size(), "empty track should issue zero deletes");
         assertEquals(3_601, soundLevelAttr.valueData.setCallCount);
         assertEquals(1, soundLevelAttr.valueData.forceUpdateCount);
 
-        support.verifyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.bakedKeyframes());
+        support.verifyBakedCurve(plan);
         assertEquals(8, soundLevelAttr.valueData.getCallCount, "bounded verify should read back at most 8 frames");
     }
 
@@ -70,7 +68,7 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         }
 
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 20, target);
+        support.applyBakedCurve(rawPlan(soundLevelAttr, 0, 20, target, Set.of(-5, 50)));
 
         assertEquals(List.of(1, 7), soundLevelAttr.valueData.removedFrames);
         assertEquals(target.size(), soundLevelAttr.valueData.setCallCount);
@@ -91,6 +89,7 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         soundLevelAttr.valueData.keyframes.put(2, 0.25);
         soundLevelAttr.valueData.keyframes.put(10, 0.75);
         soundLevelAttr.valueData.keyframes.put(40, 0.90);
+        final Map<Integer, Double> preBakeKeyframes = Map.of(2, 0.25, 10, 0.75);
 
         final FakeAudioTrack audioTrack = new FakeAudioTrack(0, 30, t -> 0.6);
         final FakeMovieInfo movieInfo = new FakeMovieInfo(30.0);
@@ -101,27 +100,25 @@ class VerifiedAnimationLipSyncBakeSupportTest {
                 AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
                 bakeRequest(0, 30, 5));
         assertNotNull(plan);
-        assertEquals(Map.of(2, 0.25, 10, 0.75), plan.preBakeKeyframes());
+        assertEquals(Set.of(40), plan.preservedOutOfRangeFrames());
 
         // Initial apply: only frame 2 is stale (frame 10 is overwritten directly).
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.bakedKeyframes());
+        support.applyBakedCurve(plan);
         assertEquals(List.of(2), soundLevelAttr.valueData.removedFrames);
-        support.verifyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.bakedKeyframes());
+        support.verifyBakedCurve(plan);
 
-        // Undo: only newly baked frames not in preBakeKeyframes are removed (6 frames, not 31).
+        // Restore prior keyframes: only newly baked frames not in preBakeKeyframes are removed (6 frames, not 31).
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan restorePlan =
+                rawPlan(soundLevelAttr, plan.startFrame(), plan.endFrame(), preBakeKeyframes, Set.of(40));
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.preBakeKeyframes());
+        support.applyBakedCurve(restorePlan);
         assertEquals(List.of(0, 5, 15, 20, 25, 30), soundLevelAttr.valueData.removedFrames);
         assertEquals(Map.of(2, 0.25, 10, 0.75, 40, 0.90), soundLevelAttr.valueData.keyframes);
 
-        // Redo: only frame 2 is removed again; exact baked curve + untouched frame 40 restored.
+        // Re-apply: only frame 2 is removed again; exact baked curve + untouched frame 40 restored.
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(
-                plan.soundLevelAttr(), plan.sequence(), plan.startFrame(), plan.endFrame(), plan.bakedKeyframes());
+        support.applyBakedCurve(plan);
         assertEquals(List.of(2), soundLevelAttr.valueData.removedFrames);
         assertEquals(0.90, soundLevelAttr.valueData.keyframes.get(40), 1e-9);
         for (int frame = 0; frame <= 30; frame += 5) {
@@ -141,9 +138,11 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         target.put(0, 0.1);
         target.put(5, 0.2);
         target.put(10, 0.3);
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan plan =
+                rawPlan(soundLevelAttr, 0, 10, target, Set.of());
 
         soundLevelAttr.valueData.resetCounters();
-        support.applyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, target);
+        support.applyBakedCurve(plan);
 
         // Full range [0, 10] minus {0, 5, 10} = 8 frames removed.
         assertEquals(List.of(1, 2, 3, 4, 6, 7, 8, 9), soundLevelAttr.valueData.removedFrames);
@@ -151,14 +150,12 @@ class VerifiedAnimationLipSyncBakeSupportTest {
 
         // Verify skips count check when getKeyFrames() returns null, but still checks all 3 values.
         soundLevelAttr.valueData.resetCounters();
-        support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, target);
+        support.verifyBakedCurve(plan);
         assertEquals(3, soundLevelAttr.valueData.getCallCount);
 
         // Deviating value is still detected during fallback verification.
         soundLevelAttr.valueData.keyframes.put(5, 0.25);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, target));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(plan));
     }
 
     @Test
@@ -167,12 +164,12 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         final FakeAttr soundLevelAttr = new FakeAttr();
 
         // Empty expected keyframes: succeeds when range is empty, fails if stale keyframe exists.
-        support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, Map.of());
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan emptyPlan =
+                rawPlan(soundLevelAttr, 0, 10, Map.of(), Set.of());
+        support.verifyBakedCurve(emptyPlan);
         assertEquals(0, soundLevelAttr.valueData.getCallCount);
         soundLevelAttr.valueData.keyframes.put(4, 0.5);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, Map.of()));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(emptyPlan));
         soundLevelAttr.valueData.keyframes.clear();
 
         // Small curve (<= 8 frames): verifies every frame and detects interior mismatch.
@@ -181,14 +178,14 @@ class VerifiedAnimationLipSyncBakeSupportTest {
             small.put(i * 2, 0.1 * i);
             soundLevelAttr.valueData.keyframes.put(i * 2, 0.1 * i);
         }
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan smallPlan =
+                rawPlan(soundLevelAttr, 0, 10, small, Set.of());
         soundLevelAttr.valueData.resetCounters();
-        support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, small);
+        support.verifyBakedCurve(smallPlan);
         assertEquals(6, soundLevelAttr.valueData.getCallCount);
 
         soundLevelAttr.valueData.keyframes.put(6, 0.99);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 10, small));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(smallPlan));
         soundLevelAttr.valueData.keyframes.clear();
 
         // Large curve (100 frames): verifies count + exactly 8 samples (first, last, 6 interior).
@@ -200,40 +197,36 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         // Extra out-of-range keyframe does not affect in-range count.
         soundLevelAttr.valueData.keyframes.put(200, 0.9);
 
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan largePlan =
+                rawPlan(soundLevelAttr, 0, 99, large, Set.of(200));
         soundLevelAttr.valueData.resetCounters();
-        support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 99, large);
+        support.verifyBakedCurve(largePlan);
         assertEquals(8, soundLevelAttr.valueData.getCallCount);
         assertEquals(0, soundLevelAttr.valueData.readFrames.get(0));
         assertEquals(99, soundLevelAttr.valueData.readFrames.get(7));
 
         // Detect extra in-range keyframe (count mismatch).
         soundLevelAttr.valueData.keyframes.put(100, 0.5);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 100, large));
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan largeExpandedRangePlan =
+                rawPlan(soundLevelAttr, 0, 100, large, Set.of(200));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(largeExpandedRangePlan));
         soundLevelAttr.valueData.keyframes.remove(100);
 
         // Detect first-frame deviation.
         soundLevelAttr.valueData.keyframes.put(0, 0.51);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 99, large));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(largePlan));
         soundLevelAttr.valueData.keyframes.put(0, 0.5);
 
         // Detect last-frame deviation.
         soundLevelAttr.valueData.keyframes.put(99, 0.49);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 99, large));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(largePlan));
         soundLevelAttr.valueData.keyframes.put(99, 0.5);
 
         // Detect sampled interior-frame deviation.
         final int sampledInteriorFrame = soundLevelAttr.valueData.readFrames.get(3);
         assertTrue(sampledInteriorFrame > 0 && sampledInteriorFrame < 99);
         soundLevelAttr.valueData.keyframes.put(sampledInteriorFrame, 0.75);
-        assertThrows(
-                IllegalStateException.class,
-                () -> support.verifyBakedCurve(soundLevelAttr, soundLevelAttr.valueData, 0, 99, large));
+        assertThrows(IllegalStateException.class, () -> support.verifyBakedCurve(largePlan));
     }
 
     @Test
@@ -339,6 +332,33 @@ class VerifiedAnimationLipSyncBakeSupportTest {
         }
     }
 
+    private static VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan rawPlan(
+            final FakeAttr soundLevelAttr,
+            final int startFrame,
+            final int endFrame,
+            final Map<Integer, Double> keyframes,
+            final Set<Integer> preservedOutOfRangeFrames) {
+        boolean hasBefore = false;
+        boolean hasAfter = false;
+        for (int frame : preservedOutOfRangeFrames) {
+            if (frame < startFrame) {
+                hasBefore = true;
+            } else if (frame > endFrame) {
+                hasAfter = true;
+            }
+        }
+        return new VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan(
+                soundLevelAttr,
+                soundLevelAttr.valueData,
+                startFrame,
+                endFrame,
+                keyframes,
+                false,
+                hasBefore,
+                hasAfter,
+                preservedOutOfRangeFrames);
+    }
+
     private static EditorLipSyncRequest bakeRequest(final int startFrame, final int endFrame, final int step) {
         return new EditorLipSyncRequest(
                 "HeroModel",
@@ -355,7 +375,8 @@ class VerifiedAnimationLipSyncBakeSupportTest {
                 OptionalInt.of(startFrame),
                 OptionalInt.of(endFrame),
                 step,
-                Optional.of(AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT));
+                Optional.of(AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT),
+                false);
     }
 
     private static VerifiedAnimationLipSyncBakeSupport createSupport() {

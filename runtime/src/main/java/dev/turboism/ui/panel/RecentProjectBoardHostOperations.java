@@ -37,7 +37,6 @@ import javax.swing.JComponent;
 public final class RecentProjectBoardHostOperations {
 
     private static final String VIEWPORT_PLACEMENT = "viewport";
-    private static final String APP_INSTANCE = "cubism.ui-panel.app-controller.instance";
     private static final List<String> ANIMATION_PROJECT_ICON_RESOURCES = List.of(
             "res/image/icon/fileIcon/Cubism_Animator [ 512 x 512 ].png",
             "res/image/icon/fileIcon/Cubism_Animator [ 1024 x 1024 ].png",
@@ -90,7 +89,10 @@ public final class RecentProjectBoardHostOperations {
      * @return {@code true} when the native action was invoked
      */
     public boolean createNewAnimation() {
-        final Object app = resolver.invokeStatic(APP_INSTANCE);
+        final Object app;
+        try (GeneratedUiPanelCallSites handles = GeneratedUiPanelCallSites.bind(resolver)) {
+            app = handles.appControllerInstance().invokeStatic();
+        }
         if (app == null) {
             return false;
         }
