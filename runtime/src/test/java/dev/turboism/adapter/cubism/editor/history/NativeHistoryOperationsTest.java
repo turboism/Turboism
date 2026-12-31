@@ -232,7 +232,7 @@ class NativeHistoryOperationsTest {
         assertTyped("ART_MESH", "mesh-1", "colorComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
         assertTyped("ART_MESH", "mesh-1", "alphaComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
         assertTyped("ART_MESH", "mesh-1", "userData", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
-        assertTyped("ART_MESH", "mesh-1", "targetDeformer", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
         assertTyped("ART_MESH", "mesh-1", "lockedInHierarchy", CubismOperation.SET_DRAWABLE_LOCKED);
         assertTyped("GLUE", "glue-1", "bindVertexUids", CubismOperation.UPDATE_GLUE_PROPERTIES);
         assertTyped("GLUE", "glue-1", "weights", CubismOperation.UPDATE_GLUE_PROPERTIES);
@@ -291,6 +291,121 @@ class NativeHistoryOperationsTest {
                                 leaf("ART_MESH", "mesh-1", "clippingMasks"),
                                 leaf("WARP_DEFORMER", "warp-1", "quadTransform")))
                         .operation());
+    }
+
+    @Test
+    void targetDeformerMapsToSetHierarchyParentAndMergesOnlyWithinSameSingleTargetAndSubject() {
+        // All 7 target types map standalone targetDeformer writes to SET_HIERARCHY_PARENT
+        assertTyped("ART_MESH", "mesh-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("ART_PATH", "path-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("ALIAS", "alias-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("PART", "part-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("GLUE", "glue-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("WARP_DEFORMER", "warp-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "targetDeformer", CubismOperation.SET_HIERARCHY_PARENT);
+
+        // Clearing targetDeformer (moving to root) via BasicDataUndo still emits SET_HIERARCHY_PARENT
+        final HistoryEntryDetail clearedTargetDeformer = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.of("mesh-1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.of("warp-1"),
+                        Optional.of(""),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.SET_HIERARCHY_PARENT, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(clearedTargetDeformer));
+
+        // Single-target BasicDataUndo leaf combining targetDeformer + ordinary property update folds cleanly
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("ART_MESH", "mesh-1", "targetDeformer", "culling")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("path-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("ART_PATH", "path-1", "targetDeformer", "labelColor")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ALIAS_PROPERTIES, Optional.of("alias-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("ALIAS", "alias-1", "targetDeformer", "id")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("PART", "part-1", "targetDeformer", "defaultOrder")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_GLUE_PROPERTIES, Optional.of("glue-1")),
+                NativeHistoryOperations.resolve(multiChangeLeaf("GLUE", "glue-1", "targetDeformer", "weights")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("warp-1")),
+                NativeHistoryOperations.resolve(
+                        multiChangeLeaf("WARP_DEFORMER", "warp-1", "targetDeformer", "quadTransform")));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("rot-1")),
+                NativeHistoryOperations.resolve(
+                        multiChangeLeaf("ROTATION_DEFORMER", "rot-1", "targetDeformer", "useBoneUi")));
+
+        // Same-subject, same-target-type GroupUndo folds to the matching UPDATE_*_PROPERTIES
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "targetDeformer"), leaf("ART_MESH", "mesh-1", "culling"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "defaultOrder"), leaf("PART", "part-1", "targetDeformer"))));
+
+        // Cross-class mixed GroupUndo stays conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("PART", "part-1", "targetDeformer"), leaf("ART_MESH", "mesh-1", "culling")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("WARP_DEFORMER", "warp-1", "targetDeformer"),
+                                leaf("ART_MESH", "mesh-1", "culling")))
+                        .operation());
+
+        // Cross-subject mixed GroupUndo (including 3-leaf groups) stays conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ART_MESH", "mesh-1", "targetDeformer"), leaf("ART_MESH", "mesh-2", "culling")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ART_MESH", "mesh-1", "targetDeformer"),
+                                leaf("ART_MESH", "mesh-1", "culling"),
+                                leaf("ART_MESH", "mesh-2", "culling")))
+                        .operation());
+
+        // Generic EDITOR_OBJECT.labelColor falls back conservatively to EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(leaf("EDITOR_OBJECT", "editor-object", "labelColor")));
+    }
+
+    private static HistoryEntryDetail multiChangeLeaf(
+            final String targetType, final String targetId, final String firstProperty, final String secondProperty) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(change(firstProperty), change(secondProperty)),
+                Optional.empty(),
+                Optional.empty());
     }
 
     @Test
