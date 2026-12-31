@@ -1,37 +1,34 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.bytecode.ClassfileMethodTable;
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
+import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchBridge;
-import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTarget;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.VerifiedHookHandle;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveEffects;
 import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.mapping.verification.HostBindingTable;
 import java.lang.instrument.ClassFileTransformer;
-import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,20 +38,15 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.jar.JarFile;
 
 /**
  * Exact-host, explicitly requested installation of invocation-local matrix scratch storage.
  *
- * <p>Two transformers are registered: a guard that observes every class the weave reads and retires the
- * admission on any changed body, and the transform that rewrites one parent-matrix traversal. The
- * admission slot is published before either of them is registered (so a woven site never finds it
- * absent) and is only armed after the weave and every dependency re-verification have been proven.</p>
- *
- * <p>The protocol itself lives in {@link VerifiedInstall}: the guard is a registration without a class
- * of its own, the rewritten traversal is restored on close by removing every registration and
- * retransforming the owner, and a failed removal keeps the handle open for a retry instead of reporting a
- * settled installation.</p>
+ * <p>Three transformers are registered: a guard that observes every class the weave reads and
+ * retires the admission on any changed body, the transform that rewrites one parent-matrix
+ * traversal, and the render-matrix transform for {@code GMeshRenderer} and {@code GLineRenderer}.
+ * Unloaded host classes are verified statically from raw JAR bytecode and routed to load-time lazy
+ * weaving, while already-loaded classes are retransformed eagerly and restored on close.</p>
  */
 public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     /** Policy kill-switch identifier for this hook. */
@@ -95,16 +87,11 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     private static final String MATERIAL_SETUP_DESCRIPTOR = RenderMatrixTransformer.MATERIAL_SETUP_DESCRIPTOR;
 
     private final InstallContext context;
-    private final Class<?> target;
-    private final MatrixScratchTransformer transformer;
-    private final RenderMatrixTransformer renderTransformer;
-    private final MatrixScratchBridge bridge;
+    private MatrixScratchBridge bridge;
     private final AtomicBoolean admission = new AtomicBoolean();
     private final AtomicReference<Throwable> dependencyRejection = new AtomicReference<>();
-    private final Map<Class<?>, List<Body>> dependencies = new LinkedHashMap<>();
-    private final Map<Class<?>, byte[]> verifiedBytes = new LinkedHashMap<>();
-    private final List<WeaveTarget> targets = new ArrayList<>();
-    private final ClassFileTransformer dependencyGuard;
+    private final Map<String, List<Body>> dependenciesByOwner = new LinkedHashMap<>();
+    private final Map<String, byte[]> verifiedBytesByOwner = new LinkedHashMap<>();
     private Properties properties;
     private boolean closed;
     private final VerifiedHookHandle<ReviewedHostContract.Bound<String>> handle =
@@ -112,7 +99,7 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
 
     private record Body(String name, String descriptor, List<String> shape) {}
 
-    private record Requirement(Class<?> type, String name, String descriptor) {}
+    private record Requirement(String owner, String name, String descriptor) {}
 
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(
@@ -124,142 +111,18 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                             MatrixScratchTransformer.DESCRIPTOR)));
 
     /**
-     * Creates a new {@code VerifiedMatrixScratchInstaller} instance.
+     * Creates a new {@code VerifiedMatrixScratchInstaller} instance without eagerly loading host classes.
      *
      * @param context the context
-     * @throws Exception if the operation fails
+     * @throws Exception if the artifact is not an admitted host or retransformation is unavailable
      */
     public VerifiedMatrixScratchInstaller(final InstallContext context) throws Exception {
         this.context = context;
-        final var instrumentation = context.instrumentation();
         final Path source = context.artifact().toAbsolutePath().normalize();
-        final ClassLoader loader = context.hostLoader();
-        final var contract =
-                ReviewedHostContract.requireBound(ReviewedHostContract.resolve(source, CANDIDATES), FEATURE_NAME);
-        if (context.jvmFeature() < 17 || !instrumentation.isRetransformClassesSupported()) {
+        ReviewedHostContract.requireBound(ReviewedHostContract.resolve(source, CANDIDATES), FEATURE_NAME);
+        if (context.jvmFeature() < 17 || !context.instrumentation().isRetransformClassesSupported()) {
             throw new IllegalStateException("matrix scratch requires JVM17+ retransformation");
         }
-        target = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.OWNER), false);
-        Class<?> matrix = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(MatrixScratchTransformer.MATRIX), false);
-        Class<?> meshRenderer = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_RENDERER_OWNER), false);
-        Class<?> lineRenderer = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.LINE_RENDERER_OWNER), false);
-        Class<?> mesh = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MESH_OWNER), false);
-        Class<?> camera = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.CAMERA_OWNER), false);
-        Class<?> material = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.MATERIAL_OWNER), false);
-        Class<?> shader = HostClassCache.load(
-                loader, VerifiedHookInstallerSupport.toBinaryName(RenderMatrixTransformer.SHADER_OWNER), false);
-        if (!Modifier.isFinal(shader.getModifiers())) {
-            throw new IllegalStateException("GShader must be final for non-escaping render scratch");
-        }
-        HostMemberVerifier.requireMethod(
-                meshRenderer, GET_MESH_CONTAINER, "()L" + RenderMatrixTransformer.MESH_CONTAINER_OWNER + ";");
-        HostMemberVerifier.requireMethod(mesh, GET_POSITIONS, "()[F");
-        HostMemberVerifier.requireMethod(mesh, GET_STEP, "()I");
-        HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
-        final List<Requirement> requirements = new ArrayList<>();
-        requirements.add(new Requirement(target, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
-        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
-            addBindingRequirement(requirements, loader, bindingKey);
-        }
-        requirements.add(new Requirement(material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
-        // The original product uses scalar accessors; the candidate uses backing arrays.
-        // Verify all matrix method bodies, not just the new multiplication descriptor.
-        requirements.add(new Requirement(matrix, MATRIX_INIT, MATRIX_INIT_DESC));
-
-        final Map<Class<?>, List<Requirement>> requirementsByType = new LinkedHashMap<>();
-        for (final Requirement requirement : requirements) {
-            requirementsByType
-                    .computeIfAbsent(requirement.type(), ignored -> new ArrayList<>())
-                    .add(requirement);
-        }
-        for (final Class<?> requiredType : requirementsByType.keySet()) {
-            VerifiedHookInstallerSupport.attestClassSource(
-                    requiredType,
-                    loader,
-                    source,
-                    "matrix dependency loader/source mismatch: " + requiredType.getName());
-        }
-        final Map<Class<?>, byte[]> captured = VerifiedHookInstallerSupport.captureLoadedBytes(
-                instrumentation,
-                requirementsByType.keySet(),
-                "matrix dependency is not modifiable",
-                "matrix class capture missing",
-                "matrix inspection observer removal failed");
-        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
-            final JarFile jar = jarHandle.jar();
-            final Map<Class<?>, byte[]> referenceBytesByType = new LinkedHashMap<>(requirementsByType.size() + 2);
-            for (final var entry : requirementsByType.entrySet()) {
-                final Class<?> requiredType = entry.getKey();
-                final byte[] actual = captured.get(requiredType);
-                if (actual == null) {
-                    throw new IllegalStateException("matrix class capture missing: " + requiredType.getName());
-                }
-                final byte[] referenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, requiredType);
-                final List<Requirement> typeRequirements = requiredType == matrix
-                        ? withDeclaredReferenceMethods(matrix, entry.getValue(), referenceBytes)
-                        : entry.getValue();
-                requireAll(requiredType, referenceBytes, typeRequirements, actual);
-            }
-            final byte[] targetReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, target);
-            transformer = new MatrixScratchTransformer(
-                    loader, source, Arrays.copyOf(targetReferenceBytes, targetReferenceBytes.length));
-            final byte[] meshRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, meshRenderer);
-            final byte[] lineRendererReferenceBytes = readReferenceBytesOnce(jar, referenceBytesByType, lineRenderer);
-            renderTransformer = new RenderMatrixTransformer(
-                    loader,
-                    source,
-                    Arrays.copyOf(meshRendererReferenceBytes, meshRendererReferenceBytes.length),
-                    Arrays.copyOf(lineRendererReferenceBytes, lineRendererReferenceBytes.length));
-            bridge = new MatrixScratchBridge(loader, admission);
-        }
-        dependencyGuard = new ClassFileTransformer() {
-            @Override
-            public byte[] transform(
-                    Module module,
-                    ClassLoader definingLoader,
-                    String name,
-                    Class<?> redefined,
-                    ProtectionDomain domain,
-                    byte[] bytes) {
-                List<Body> bodies = dependencies.get(redefined);
-                if (bodies == null) return null;
-                try {
-                    VerifiedHookInstallerSupport.attestClassSource(
-                            redefined,
-                            definingLoader,
-                            source,
-                            "matrix dependency loader/source mismatch: " + redefined.getName());
-                    verifyBodies(redefined, bytes, bodies);
-                } catch (Exception | LinkageError rejected) {
-                    dependencyRejection.compareAndSet(null, rejected);
-                    admission.set(false);
-                }
-                return null;
-            }
-        };
-        targets.add(WeaveTarget.registeredOnly(dependencyGuard, dependencies.keySet()));
-        targets.add(
-                WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
-        targets.add(new WeaveTarget(
-                meshRenderer,
-                renderTransformer,
-                RenderMatrixTransformer.EXPECTED_MATCHES,
-                renderTransformer::matches,
-                renderTransformer::failure));
-        targets.add(new WeaveTarget(
-                lineRenderer,
-                renderTransformer,
-                RenderMatrixTransformer.EXPECTED_MATCHES,
-                renderTransformer::matches,
-                renderTransformer::failure));
-        contract.requireUnchanged(source);
     }
 
     /**
@@ -283,59 +146,20 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 : Optional.empty();
     }
 
-    /**
-     * Declares every host class verified during constructor preparation and publish re-checks so
-     * the phase pass can pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)
-                || resolve(context).isEmpty()) {
-            return List.of();
-        }
-        final ClassLoader loader = context.hostLoader();
-        final var instrumentation = context.instrumentation();
-        final Set<Class<?>> targets = new LinkedHashSet<>();
-        addPrecapture(targets, instrumentation, loader, MatrixScratchTransformer.OWNER);
-        addPrecapture(targets, instrumentation, loader, MatrixScratchTransformer.MATRIX);
-        addPrecapture(targets, instrumentation, loader, MatrixScratchTarget.PRODUCT_OWNER);
-        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.MESH_CONTAINER_OWNER);
-        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.CAMERA_OWNER);
-        addPrecapture(targets, instrumentation, loader, RenderMatrixTransformer.MATERIAL_OWNER);
-        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
-            final String owner = BINDINGS.bindingCandidates(bindingKey).get(0).owner();
-            addPrecapture(targets, instrumentation, loader, owner);
-        }
-        return targets;
-    }
-
-    private static void addPrecapture(
-            final Collection<Class<?>> targets,
-            final java.lang.instrument.Instrumentation instrumentation,
-            final ClassLoader loader,
-            final String internalName) {
-        VerifiedHookInstallerSupport.addPrecaptureClass(
-                targets, instrumentation, VerifiedHookInstallerSupport.loadClassForPrecapture(loader, internalName));
-    }
-
     WeavePlan<ReviewedHostContract.Bound<String>> plan() {
-        return WeavePlan.parallelPrepare((contract, source) -> List.copyOf(targets), this::unchanged);
+        return WeavePlan.parallelPrepare(this::targets, this::unchanged);
     }
 
-    /**
-     * @return the hook's spec: the dependencies were verified and the restoration baseline captured by
-     *     the constructor, so the plan only hands the two registrations over in the order the
-     *     hand-rolled protocol used
-     */
     private WeaveSpec<ReviewedHostContract.Bound<String>> spec() {
         return new WeaveSpec<>(
                 ADMISSION,
                 FEATURE_NAME,
                 VerifiedMatrixScratchInstaller::resolve,
                 plan(),
-                (contract, launch) -> BridgeLayer.of(this::publish, this::withdraw),
+                (contract, launch) -> {
+                    this.bridge = new MatrixScratchBridge(launch.hostLoader(), admission);
+                    return BridgeLayer.of(this::publish, this::withdraw);
+                },
                 new WeaveEffects<ReviewedHostContract.Bound<String>>() {
                     @Override
                     public void confirmed(final VerifiedInstall<ReviewedHostContract.Bound<String>> installed) {
@@ -346,81 +170,220 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     public void withdrawn(final VerifiedInstall<ReviewedHostContract.Bound<String>> closing) {
                         // Disarm both the admission gate and bridge before restoring original bytecode.
                         admission.set(false);
-                        bridge.deactivate();
+                        final MatrixScratchBridge activeBridge = bridge;
+                        if (activeBridge != null) {
+                            activeBridge.deactivate();
+                        }
                     }
                 });
     }
 
+    private List<WeaveTarget> targets(final ReviewedHostContract.Bound<String> contract, final WeaveSource source)
+            throws Exception {
+        final Path artifact = source.artifact().toAbsolutePath().normalize();
+        final ClassLoader loader = source.loader();
+        source.verifyFinal(
+                RenderMatrixTransformer.SHADER_OWNER, "GShader must be final for non-escaping render scratch: ");
+        source.verifyMethod(
+                RenderMatrixTransformer.MESH_RENDERER_OWNER,
+                GET_MESH_CONTAINER,
+                "()L" + RenderMatrixTransformer.MESH_CONTAINER_OWNER + ";");
+        source.verifyMethod(RenderMatrixTransformer.MESH_OWNER, GET_POSITIONS, "()[F");
+        source.verifyMethod(RenderMatrixTransformer.MESH_OWNER, GET_STEP, "()I");
+        source.verifyMethod(
+                RenderMatrixTransformer.CAMERA_OWNER,
+                GET_WORLD_TO_CAMERA,
+                "()L" + MatrixScratchTransformer.MATRIX + ";");
+
+        final List<Requirement> requirements = new ArrayList<>();
+        requirements.add(new Requirement(
+                MatrixScratchTransformer.OWNER, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
+        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
+            final HostBindingTable.BindingSpec candidate =
+                    BINDINGS.bindingCandidates(bindingKey).get(0);
+            requirements.add(new Requirement(candidate.owner(), candidate.member(), candidate.descriptor()));
+        }
+        requirements.add(
+                new Requirement(RenderMatrixTransformer.MATERIAL_OWNER, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
+        // The original product uses scalar accessors; the candidate uses backing arrays.
+        // Verify all matrix method bodies, not just the new multiplication descriptor.
+        requirements.add(new Requirement(MatrixScratchTransformer.MATRIX, MATRIX_INIT, MATRIX_INIT_DESC));
+
+        final Map<String, List<Requirement>> requirementsByOwner = new LinkedHashMap<>();
+        for (final Requirement requirement : requirements) {
+            requirementsByOwner
+                    .computeIfAbsent(requirement.owner(), ignored -> new ArrayList<>())
+                    .add(requirement);
+        }
+
+        final Map<String, Class<?>> loadedByOwner = new LinkedHashMap<>(requirementsByOwner.size());
+        final List<Class<?>> loadedCaptureTargets = new ArrayList<>(requirementsByOwner.size());
+        for (final String owner : requirementsByOwner.keySet()) {
+            final Class<?> loaded = source.loadedOrNull(owner);
+            loadedByOwner.put(owner, loaded);
+            if (loaded != null) {
+                loadedCaptureTargets.add(loaded);
+            }
+        }
+        final Map<Class<?>, byte[]> captured = loadedCaptureTargets.isEmpty()
+                ? Map.of()
+                : VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(),
+                        loadedCaptureTargets,
+                        "matrix dependency is not modifiable",
+                        "matrix class capture missing",
+                        "matrix inspection observer removal failed");
+
+        final Map<String, byte[]> referenceBytesByOwner = new LinkedHashMap<>(requirementsByOwner.size() + 2);
+        dependenciesByOwner.clear();
+        verifiedBytesByOwner.clear();
+        for (final var entry : requirementsByOwner.entrySet()) {
+            final String owner = entry.getKey();
+            final byte[] referenceBytes = readReferenceBytesOnce(source, referenceBytesByOwner, owner);
+            final List<Requirement> ownerRequirements = MatrixScratchTransformer.MATRIX.equals(owner)
+                    ? withDeclaredReferenceMethods(owner, entry.getValue(), referenceBytes)
+                    : entry.getValue();
+            final Class<?> loadedType = loadedByOwner.get(owner);
+            final byte[] actual = loadedType == null ? null : captured.get(loadedType);
+            if (loadedType != null && actual == null) {
+                throw new IllegalStateException("matrix class capture missing: " + loadedType.getName());
+            }
+            requireAll(owner, referenceBytes, ownerRequirements, actual);
+        }
+
+        final byte[] targetReferenceBytes =
+                readReferenceBytesOnce(source, referenceBytesByOwner, MatrixScratchTransformer.OWNER);
+        final MatrixScratchTransformer transformer = new MatrixScratchTransformer(
+                loader, artifact, Arrays.copyOf(targetReferenceBytes, targetReferenceBytes.length));
+        final byte[] meshRendererReferenceBytes =
+                readReferenceBytesOnce(source, referenceBytesByOwner, RenderMatrixTransformer.MESH_RENDERER_OWNER);
+        final byte[] lineRendererReferenceBytes =
+                readReferenceBytesOnce(source, referenceBytesByOwner, RenderMatrixTransformer.LINE_RENDERER_OWNER);
+        final RenderMatrixTransformer renderTransformer = new RenderMatrixTransformer(
+                loader,
+                artifact,
+                Arrays.copyOf(meshRendererReferenceBytes, meshRendererReferenceBytes.length),
+                Arrays.copyOf(lineRendererReferenceBytes, lineRendererReferenceBytes.length));
+
+        final ClassFileTransformer dependencyGuard = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader definingLoader,
+                    final String name,
+                    final Class<?> redefined,
+                    final ProtectionDomain domain,
+                    final byte[] bytes) {
+                if (name == null) {
+                    return null;
+                }
+                final List<Body> bodies = dependenciesByOwner.get(name);
+                if (bodies == null) {
+                    return null;
+                }
+                try {
+                    if (redefined != null) {
+                        VerifiedHookInstallerSupport.attestClassSource(
+                                redefined,
+                                definingLoader,
+                                artifact,
+                                "matrix dependency loader/source mismatch: " + redefined.getName());
+                    } else if (definingLoader != loader || !HostCodeSource.matchesArtifact(domain, artifact)) {
+                        throw new IllegalStateException("matrix dependency loader/source mismatch: " + name);
+                    }
+                    verifyBodies(name, bytes, bodies);
+                } catch (Exception | LinkageError rejected) {
+                    dependencyRejection.compareAndSet(null, rejected);
+                    admission.set(false);
+                }
+                return null;
+            }
+        };
+
+        contract.requireUnchanged(artifact);
+        return List.of(
+                WeaveTarget.registeredOnlyInternalNames(dependencyGuard, dependenciesByOwner.keySet()),
+                source.target(
+                        MatrixScratchTransformer.OWNER,
+                        transformer,
+                        EXPECTED_MATCHES,
+                        transformer::matches,
+                        transformer::failure),
+                source.target(
+                        RenderMatrixTransformer.MESH_RENDERER_OWNER,
+                        renderTransformer,
+                        RenderMatrixTransformer.EXPECTED_MATCHES,
+                        renderTransformer::matches,
+                        renderTransformer::failure),
+                source.target(
+                        RenderMatrixTransformer.LINE_RENDERER_OWNER,
+                        renderTransformer,
+                        RenderMatrixTransformer.EXPECTED_MATCHES,
+                        renderTransformer::matches,
+                        renderTransformer::failure));
+    }
+
     /**
-     * @return the failure detail of a dependency body that changed after the constructor's preparation
+     * @return the failure detail of a dependency body that changed after preparation
      */
     private String unchanged(final List<WeaveTarget> targets) {
         final Throwable rejected = dependencyRejection.get();
         return rejected == null ? null : "dependencies changed during installation: " + rejected;
     }
 
-    private static void addBindingRequirement(
-            final List<Requirement> requirements, final ClassLoader loader, final String bindingKey) throws Exception {
-        final HostBindingTable.BindingSpec candidate =
-                BINDINGS.bindingCandidates(bindingKey).get(0);
-        final Class<?> ownerType =
-                HostClassCache.load(loader, VerifiedHookInstallerSupport.toBinaryName(candidate.owner()), false);
-        requirements.add(new Requirement(ownerType, candidate.member(), candidate.descriptor()));
-    }
-
     private static List<Requirement> withDeclaredReferenceMethods(
-            final Class<?> type, final List<Requirement> base, final byte[] referenceBytes) {
+            final String owner, final List<Requirement> base, final byte[] referenceBytes) {
         final ClassfileMethodTable table = ClassfileMethodTable.parse(referenceBytes);
         if (table == null) {
-            throw new IllegalStateException("matrix reference classfile could not be parsed: " + type.getName());
+            throw new IllegalStateException("matrix reference classfile could not be parsed: " + owner);
         }
         final List<Requirement> all = new ArrayList<>(base);
         for (final ClassfileMethodTable.MethodKey key : table.methodKeys()) {
             if (!"<init>".equals(key.name()) && !"<clinit>".equals(key.name())) {
-                all.add(new Requirement(type, key.name(), key.descriptor()));
+                all.add(new Requirement(owner, key.name(), key.descriptor()));
             }
         }
         return all;
     }
 
     private static byte[] readReferenceBytesOnce(
-            final JarFile jar, final Map<Class<?>, byte[]> referenceBytesByType, final Class<?> type) throws Exception {
-        final byte[] existing = referenceBytesByType.get(type);
+            final WeaveSource source, final Map<String, byte[]> referenceBytesByOwner, final String owner)
+            throws Exception {
+        final byte[] existing = referenceBytesByOwner.get(owner);
         if (existing != null) {
             return existing;
         }
-        final byte[] bytes = VerifiedHookInstallerSupport.readReferenceBytes(
-                jar, type, "matrix reference class missing: " + type.getName());
-        referenceBytesByType.put(type, bytes);
+        final byte[] bytes = source.referenceBytes(owner);
+        referenceBytesByOwner.put(owner, bytes);
         return bytes;
     }
 
     private void requireAll(
-            final Class<?> type,
+            final String owner,
             final byte[] referenceBytes,
-            final List<Requirement> typeRequirements,
+            final List<Requirement> ownerRequirements,
             final byte[] actual) {
-        if (actual == null) {
-            throw new IllegalStateException("matrix class capture missing: " + type.getName());
-        }
-        final String owner = WeaveTarget.internalName(type);
         final ReviewedMethodShape.ClassShapes referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
-        final ReviewedMethodShape.ClassShapes actualShapes = ReviewedMethodShape.inspectClass(actual, owner);
-        final List<Body> bodies = new ArrayList<>(typeRequirements.size());
-        for (final Requirement requirement : typeRequirements) {
+        final ReviewedMethodShape.ClassShapes actualShapes =
+                actual == null ? null : ReviewedMethodShape.inspectClass(actual, owner);
+        final List<Body> bodies = new ArrayList<>(ownerRequirements.size());
+        for (final Requirement requirement : ownerRequirements) {
             final List<String> expected = referenceShapes.read(requirement.name(), requirement.descriptor());
-            if (expected == null || !expected.equals(actualShapes.read(requirement.name(), requirement.descriptor()))) {
+            if (expected == null
+                    || (actualShapes != null
+                            && !expected.equals(actualShapes.read(requirement.name(), requirement.descriptor())))) {
                 throw new IllegalStateException("matrix dependency body mismatch: " + owner + "." + requirement.name()
                         + requirement.descriptor());
             }
             bodies.add(new Body(requirement.name(), requirement.descriptor(), expected));
         }
-        verifiedBytes.put(type, actual);
-        dependencies.computeIfAbsent(type, ignored -> new ArrayList<>()).addAll(bodies);
+        if (actual != null) {
+            verifiedBytesByOwner.put(owner, actual);
+        }
+        dependenciesByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).addAll(bodies);
     }
 
-    private static void verifyBodies(final Class<?> type, final byte[] actual, final List<Body> bodies) {
-        final String owner = type.getName().replace('.', '/');
+    private static void verifyBodies(final String owner, final byte[] actual, final List<Body> bodies) {
         final ReviewedMethodShape.ClassShapes observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
         for (final Body body : bodies) {
             if (body.shape() == null || !body.shape().equals(observedShapes.read(body.name(), body.descriptor()))) {
@@ -431,9 +394,8 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     }
 
     /**
-     * Publishes the admission slot and re-verifies every live dependency, both before the first
-     * transformer is registered: preparation can precede installation, so the bodies are checked again
-     * against the definitions the host is running now.
+     * Publishes the admission slot and re-verifies any already-loaded dependencies before the first
+     * transformer is registered.
      */
     private void publish() throws Exception {
         properties = HostSlotRegistry.backingProperties();
@@ -457,20 +419,35 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                     properties, MatrixScratchBridge.SORT_BATCH_END_PROPERTY, bridge.sortBatchEndCallback());
             HostSlotRegistry.put(properties, MatrixScratchBridge.STATS_PROPERTY, bridge.statistics());
         }
+        final LoadedClassIndex index = context.loadedClassIndex();
+        final Map<Class<?>, String> loadedOwners = new LinkedHashMap<>();
+        for (final String owner : dependenciesByOwner.keySet()) {
+            final String binaryName = VerifiedHookInstallerSupport.toBinaryName(owner);
+            for (final Class<?> candidate : index.named(binaryName)) {
+                if (candidate.getClassLoader() == context.hostLoader()) {
+                    loadedOwners.put(candidate, owner);
+                    break;
+                }
+            }
+        }
+        if (loadedOwners.isEmpty()) {
+            return;
+        }
         final Map<Class<?>, byte[]> recheck = VerifiedHookInstallerSupport.captureLoadedBytes(
                 context.instrumentation(),
-                dependencies.keySet(),
+                loadedOwners.keySet(),
                 "matrix dependency is not modifiable",
                 "matrix class capture missing",
                 "matrix inspection observer removal failed");
-        for (final var dependency : dependencies.entrySet()) {
-            final Class<?> type = dependency.getKey();
+        for (final var entry : loadedOwners.entrySet()) {
+            final Class<?> type = entry.getKey();
+            final String owner = entry.getValue();
             final byte[] current = recheck.get(type);
             if (current == null) {
                 throw new IllegalStateException("matrix class capture missing: " + type.getName());
             }
-            if (!Arrays.equals(verifiedBytes.get(type), current)) {
-                verifyBodies(type, current, dependency.getValue());
+            if (!Arrays.equals(verifiedBytesByOwner.get(owner), current)) {
+                verifyBodies(owner, current, dependenciesByOwner.get(owner));
             }
         }
     }
@@ -478,29 +455,32 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     /** Disarms reuse and withdraws the admission slot, if this installation still owns it. */
     private void withdraw() {
         admission.set(false);
-        bridge.close();
+        final MatrixScratchBridge activeBridge = bridge;
+        if (activeBridge != null) {
+            activeBridge.close();
+        }
         final Properties installed = properties;
-        if (installed == null) return;
+        if (installed == null || activeBridge == null) return;
         synchronized (installed) {
             if (installed.get(MatrixScratchTransformer.ADMISSION_PROPERTY) == admission) {
                 HostSlotRegistry.remove(installed, MatrixScratchTransformer.ADMISSION_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) == bridge.callback()) {
+            if (installed.get(MatrixScratchBridge.CALLBACK_PROPERTY) == activeBridge.callback()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.CALLBACK_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) == bridge.renderCallback()) {
+            if (installed.get(MatrixScratchBridge.RENDER_CALLBACK_PROPERTY) == activeBridge.renderCallback()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.RENDER_CALLBACK_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY) == bridge.sortingCallback()) {
+            if (installed.get(MatrixScratchBridge.SORTING_CALLBACK_PROPERTY) == activeBridge.sortingCallback()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.SORTING_CALLBACK_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY) == bridge.sortBatchBeginCallback()) {
+            if (installed.get(MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY) == activeBridge.sortBatchBeginCallback()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.SORT_BATCH_BEGIN_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY) == bridge.sortBatchEndCallback()) {
+            if (installed.get(MatrixScratchBridge.SORT_BATCH_END_PROPERTY) == activeBridge.sortBatchEndCallback()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.SORT_BATCH_END_PROPERTY);
             }
-            if (installed.get(MatrixScratchBridge.STATS_PROPERTY) == bridge.statistics()) {
+            if (installed.get(MatrixScratchBridge.STATS_PROPERTY) == activeBridge.statistics()) {
                 HostSlotRegistry.remove(installed, MatrixScratchBridge.STATS_PROPERTY);
             }
         }
@@ -565,11 +545,31 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     }
 
     /**
-     * Returns the immutable set of verified host dependency classes guarded by this installer.
+     * Returns the immutable set of verified host dependency internal class names guarded by this installer.
      *
-     * @return the guarded dependency classes
+     * @return the guarded dependency internal class names
+     */
+    public Set<String> dependencyOwners() {
+        return Set.copyOf(dependenciesByOwner.keySet());
+    }
+
+    /**
+     * Returns the currently loaded subset of verified host dependency classes guarded by this installer.
+     *
+     * @return the loaded guarded dependency classes
      */
     public Set<Class<?>> dependencyTypes() {
-        return Set.copyOf(dependencies.keySet());
+        final LoadedClassIndex index = context.loadedClassIndex();
+        final Set<Class<?>> loaded = new LinkedHashSet<>();
+        for (final String owner : dependenciesByOwner.keySet()) {
+            final String binaryName = VerifiedHookInstallerSupport.toBinaryName(owner);
+            for (final Class<?> candidate : index.named(binaryName)) {
+                if (candidate.getClassLoader() == context.hostLoader()) {
+                    loaded.add(candidate);
+                    break;
+                }
+            }
+        }
+        return Set.copyOf(loaded);
     }
 }

@@ -321,6 +321,31 @@ final class DeclarativeHooksTest {
         }
     }
 
+    @Test
+    void defaultEnabledHostResolvedHooksDeclareZeroPrecaptureTargets() throws Exception {
+        final HookEnvironment defaultEnv = HookEnvironment.builder()
+                .options(AgentOptions.parse("home=" + home, home))
+                .fullRuntimeAdmission(true)
+                .build();
+        final List<String> offenders = new java.util.ArrayList<>();
+        for (final DeclarativeHooks.DeclarativeHook entry : DeclarativeHooks.all()) {
+            final HookContributor contributor = DeclarativeHookContributor.of(entry);
+            assertEquals(
+                    entry.hasPrecapture(),
+                    contributor.hasPrecaptureTargets(),
+                    "contributor.hasPrecaptureTargets() must match DeclarativeHook.hasPrecapture() for "
+                            + entry.reportId());
+            if (entry.preference().test(defaultEnv) && entry.hasPrecapture()) {
+                offenders.add(entry.reportId());
+            }
+        }
+        assertEquals(
+                List.of(),
+                offenders,
+                "default-enabled HOST_RESOLVED hooks must use static JAR verification and load-time lazy weaving "
+                        + "instead of withPrecapture/withValidatedPrecapture");
+    }
+
     private HookEnvironment environment(final boolean persistedEnabled) throws Exception {
         return environment(new AtomicInteger(), persistedEnabled);
     }

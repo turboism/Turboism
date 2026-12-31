@@ -246,16 +246,25 @@ final class HookInstallPipeline {
                     || ordered.isEmpty()) {
                 return;
             }
+            final List<HookContributor> precaptureContributors = new ArrayList<>(ordered.size());
+            for (final HookContributor contributor : ordered) {
+                if (contributor.hasPrecaptureTargets()) {
+                    precaptureContributors.add(contributor);
+                }
+            }
+            if (precaptureContributors.isEmpty()) {
+                return;
+            }
             final Set<Class<?>> unionTargets = new LinkedHashSet<>();
-            if (ordered.size() == 1) {
+            if (precaptureContributors.size() == 1) {
                 collectContributorPrecaptureTargets(
-                        ordered.get(0), environment, rawInstrumentation, unionTargets, phaseCost);
+                        precaptureContributors.get(0), environment, rawInstrumentation, unionTargets, phaseCost);
             } else {
                 final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
                 final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
                 final List<Future<Collection<Class<?>>>> futures = new CopyOnWriteArrayList<>();
                 final ExecutorService pool = phaseExecutor.executor();
-                for (final HookContributor contributor : ordered) {
+                for (final HookContributor contributor : precaptureContributors) {
                     if (fatalFailure.get() != null) {
                         break;
                     }

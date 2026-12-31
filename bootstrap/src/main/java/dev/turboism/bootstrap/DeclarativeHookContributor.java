@@ -33,6 +33,11 @@ final class DeclarativeHookContributor extends NativeOptimizationHookContributor
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return entry.hasPrecapture();
+    }
+
+    @Override
     public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
         if (!entry.precaptureGate().test(environment)) {
             return List.of();
