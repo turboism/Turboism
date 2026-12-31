@@ -443,7 +443,7 @@
         "cubism/optimization/drag/DeformerSelectorAccelerator.java": 1132,
         "cubism/optimization/drag/EditDragResponsivenessBridge.java": 1530,
         "cubism/optimization/drag/EditDragResponsivenessTransformer.java": 1160,
-        "cubism/optimization/export/ExportCloneBypassPatcher.java": 1283,
+        "cubism/optimization/export/ExportCloneBypassPatcher.java": 1158,
         "cubism/optimization/export/FastPngExporter.java": 1041,
         "cubism/optimization/export/MocBuilderPatcher.java": 1106,
         "cubism/optimization/export/MotionExportPatcher.java": 1219,
