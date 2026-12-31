@@ -235,6 +235,38 @@ OFFICIAL_CATEGORIES = frozenset(
 )
 RESERVED_PLUGIN_IDS = frozenset({"dev.turboism.core", "dev.turboism.runtime.internal"})
 
+_FALLBACK_RETIRED_PLUGIN_IDS: frozenset[str] = frozenset(
+    {
+        "dev.turboism.plugin.backup",
+        "dev.turboism.plugin.clipmask",
+        "dev.turboism.plugin.logfilter",
+        "dev.turboism.plugin.perfopt",
+        "dev.turboism.plugin.renderopt",
+    }
+)
+
+
+def _load_fallback_line_set(rel_parts: tuple[str, ...], fallback: frozenset[str]) -> frozenset[str]:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
+        candidate = parents[2].joinpath(*rel_parts)
+        if candidate.is_file():
+            loaded = {
+                line.strip()
+                for line in candidate.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            }
+            if loaded:
+                return frozenset(loaded)
+    return fallback
+
+
+def _load_fallback_retired_plugin_ids() -> frozenset[str]:
+    return _load_fallback_line_set(
+        ("packaging", "retired-plugins.txt"), _FALLBACK_RETIRED_PLUGIN_IDS
+    )
+
+
 _FALLBACK_PERMISSION_IDS = frozenset(
     {
         "turboism.action.register",
@@ -330,29 +362,20 @@ _FALLBACK_PERMISSION_IDS = frozenset(
 
 
 def _load_fallback_permission_ids() -> frozenset[str]:
-    parents = Path(__file__).resolve().parents
-    if len(parents) > 2:
-        candidate = (
-            parents[2]
-            / "sdk"
-            / "src"
-            / "main"
-            / "resources"
-            / "dev"
-            / "turboism"
-            / "sdk"
-            / "permission"
-            / "permission-ids.txt"
-        )
-        if candidate.is_file():
-            loaded = {
-                line.strip()
-                for line in candidate.read_text(encoding="utf-8").splitlines()
-                if line.strip() and not line.strip().startswith("#")
-            }
-            if loaded:
-                return frozenset(loaded)
-    return _FALLBACK_PERMISSION_IDS
+    return _load_fallback_line_set(
+        (
+            "sdk",
+            "src",
+            "main",
+            "resources",
+            "dev",
+            "turboism",
+            "sdk",
+            "permission",
+            "permission-ids.txt",
+        ),
+        _FALLBACK_PERMISSION_IDS,
+    )
 
 
 def _load_python_publish_contract(contract_path: Path | None = None) -> dict[str, Any]:
@@ -550,6 +573,7 @@ try:
 
     DEFAULT_SDK_VERSION: str = str(_cli_data.SDK_VERSION)
     KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(_cli_data.KNOWN_PERMISSION_IDS)
+    RETIRED_PLUGIN_IDS: frozenset[str] = frozenset(_cli_data.RETIRED_PLUGIN_IDS)
     REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = tuple(_cli_data.REVIEWED_CUBISM_VERSIONS)
     MAX_MANIFEST_BYTES: int = int(_cli_data.MAX_MANIFEST_BYTES)
     MAX_ZIP_BYTES: int = int(_cli_data.MAX_ZIP_BYTES)
@@ -581,6 +605,7 @@ except ImportError:
     _PYTHON_AST_RULES = _load_python_ast_rules()
     DEFAULT_SDK_VERSION = _load_fallback_sdk_version()
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
+    RETIRED_PLUGIN_IDS = _load_fallback_retired_plugin_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
     MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])
     MAX_ZIP_BYTES = int(_contract["maxCompressedBytes"])
@@ -740,14 +765,6 @@ def is_blocking_issue(issue: ValidationIssue) -> bool:
     return issue.severity != "warning"
 
 
-def _match_disallowed_archive_extension(entry_name: str) -> str | None:
-    lower = entry_name.lower()
-    for ext in sorted(DISALLOWED_ARCHIVE_EXTENSIONS):
-        if lower.endswith(ext):
-            return ext
-    return None
-
-
 def _match_native_extension_suffix(entry_name: str) -> str | None:
     lower = entry_name.lower()
     for suffix in NATIVE_EXTENSION_SUFFIXES:
@@ -883,17 +900,6 @@ def validate_pep440_specifier(specifier: str) -> str | None:
     return None
 
 
-def _is_safe_archive_path(raw_name: str, is_dir: bool) -> bool:
-    name = raw_name[:-1] if is_dir and raw_name.endswith("/") else raw_name
-    if not name:
-        return False
-    if "\\" in name or ":" in name or name.startswith("/") or name.endswith("/"):
-        return False
-    if "\x00" in name or any(ord(ch) < 32 for ch in name):
-        return False
-    return all(segment not in ("", ".", "..") for segment in name.split("/"))
-
-
 def _normalize_relative_path(raw_path: str) -> str | None:
     normalized = raw_path.replace("\\", "/")
     if normalized.startswith("/") or ":" in normalized:
@@ -960,38 +966,3 @@ def _parse_ast_with_deadline(source_text: str, entry_name: str, deadline: float 
         signal.signal(signal.SIGALRM, prev_handler)
     _check_ast_deadline(deadline, entry_name)
     return tree
-
-
-def _top_level_ast_symbols(
-    source_text: str, filename: str
-) -> tuple[set[str] | None, str | None, bool]:
-    try:
-        tree = _parse_ast_with_deadline(
-            source_text,
-            filename,
-            time.monotonic() + _AST_SCAN_FILE_TIMEOUT_SECONDS,
-        )
-    except (RecursionError, MemoryError, OverflowError, _PythonAstTimeoutError):
-        return None, None, True
-    except SyntaxError as exc:
-        return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}", False
-
-    symbols: set[str] = set()
-    if not isinstance(tree, ast.Module):
-        return symbols, None, False
-    for node in tree.body:
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            symbols.add(node.name)
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    symbols.add(target.id)
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            symbols.add(node.target.id)
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                symbols.add(alias.asname or alias.name)
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                symbols.add(alias.asname or alias.name.split(".", 1)[0])
-    return symbols, None, False

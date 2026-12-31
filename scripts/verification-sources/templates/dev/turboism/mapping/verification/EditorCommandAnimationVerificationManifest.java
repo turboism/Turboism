@@ -309,7 +309,26 @@ public final class EditorCommandAnimationVerificationManifest {
             "cubism.editor-command.animation.mutable-sequence.get-double-value",
             "cubism.editor-command.animation.mutable-sequence.force-update",
             "cubism.editor-command.animation.lipsync.volume-type-track-output",
-            "cubism.editor-command.animation.lipsync.volume-type-sound-source");
+            "cubism.editor-command.animation.lipsync.volume-type-sound-source",
+            "cubism.editor-command.animation.mutable-sequence.companion",
+            "cubism.editor-command.animation.mutable-sequence.optimize-curve",
+            "cubism.editor-command.animation.mutable-sequence.create",
+            "cubism.editor-command.animation.mutable-sequence.clear",
+            "cubism.editor-command.animation.mutable-sequence.points",
+            "cubism.editor-command.animation.mutable-sequence.point",
+            "cubism.editor-command.animation.mutable-sequence.curve-type",
+            "cubism.editor-command.animation.mutable-sequence.set-curve-type",
+            "cubism.editor-command.animation.bezier-point.pos",
+            "cubism.editor-command.animation.bezier-point.value",
+            "cubism.editor-command.animation.bezier-point.prev",
+            "cubism.editor-command.animation.bezier-point.next",
+            "cubism.editor-command.animation.bezier-ctrl-point.pos",
+            "cubism.editor-command.animation.bezier-ctrl-point.value",
+            "cubism.editor-command.animation.bezier-ctrl-point.corner",
+            "cubism.editor-command.animation.bezier-ctrl-point.set-pos",
+            "cubism.editor-command.animation.bezier-ctrl-point.set-value",
+            "cubism.editor-command.animation.bezier-ctrl-point.set-corner",
+            "cubism.editor-command.animation.simple-undo.create");
     /** Version-gated selector aliases for Cubism 5.3.00+ fade-setting and cross-scene reflect-fade commands. */
     public static final Set<String> FADE_5_3_ALIASES = Set.of(
             "cubism.editor-command.animation.scene-doc.animation-content",

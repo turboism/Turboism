@@ -29,8 +29,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -46,10 +45,10 @@ import javax.swing.Box;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -57,14 +56,12 @@ import javax.swing.JSlider;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
-import javax.swing.ListSelectionModel;
+import javax.swing.KeyStroke;
 import javax.swing.RowFilter;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableRowSorter;
 
 /**
@@ -81,6 +78,14 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     private static final String MODE_TABLE_MASK = "tmask";
     private static final String MODE_TABLE_USER = "tuser";
     private static final String STATUS_NOTIFY_ID = "clipmask-viewer.status";
+    private static final String ESCAPE_ACTION_KEY = "clipmask-viewer.close-on-escape";
+    private static final int MAX_CONFIRM_SAMPLE_NAMES = 5;
+
+    /** Confirmation prompt strategy for destructive clip-mask authoring actions. */
+    @FunctionalInterface
+    interface ConfirmationPrompter {
+        boolean confirm(Component parent, String title, String message);
+    }
 
     /** Localization. */
     private final PluginLocalization localization;
@@ -96,10 +101,14 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     private final ClipMaskViewerState state = new ClipMaskViewerState();
     /** Selection and authoring coordinator. */
     private final ClipMaskEditCoordinator coordinator;
+    /** Confirmation strategy for destructive edits. */
+    private final ConfirmationPrompter confirmationPrompter;
     /** Echo-loop prevention guard for selection sync. */
     private final SelectionSyncGuard selectionGuard = new SelectionSyncGuard();
     /** Released flag. */
     private boolean released;
+    /** Whether the shared status banner currently shows an unavailable warning. */
+    private boolean statusBannerUnavailable;
     /** Active view mode card key. */
     private String activeMode = MODE_GRAPH;
     /** Currently active selected ArtMesh GUID. */
@@ -144,8 +153,8 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     /** Center panel. */
     private final JPanel center;
 
-    /** Active status notification registrations. */
-    private final List<Registration> statusRegistrations = new ArrayList<>();
+    /** Active status notification registration. */
+    private Registration activeStatusRegistration;
 
     /**
      * Creates a new {@code ClipMaskViewerWindow} instance.
@@ -160,6 +169,15 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
             final PluginContext context,
             final Runnable refreshAction,
             final Runnable onClosed) {
+        this(localization, context, refreshAction, onClosed, ClipMaskViewerWindow::showConfirmDialog);
+    }
+
+    ClipMaskViewerWindow(
+            final PluginLocalization localization,
+            final PluginContext context,
+            final Runnable refreshAction,
+            final Runnable onClosed,
+            final ConfirmationPrompter confirmationPrompter) {
         super((java.awt.Frame) null, localization.text("window.title"), false);
         TurboismWindowFactory.style(this);
         this.localization = Objects.requireNonNull(localization, "localization");
@@ -167,6 +185,7 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         this.logger = context.logger();
         this.refreshAction = Objects.requireNonNull(refreshAction, "refreshAction");
         this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
+        this.confirmationPrompter = Objects.requireNonNull(confirmationPrompter, "confirmationPrompter");
         this.coordinator = new ClipMaskEditCoordinator(context);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 
@@ -227,20 +246,22 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         graphPanel.setShowUnrelated(false);
         maskModel = new ClipMaskTableModels.MaskPrimaryTableModel(state, localization);
         userModel = new ClipMaskTableModels.UserPrimaryTableModel(state, localization);
-        maskTable = buildTable(maskModel);
-        userTable = buildTable(userModel);
+        maskTable = ClipMaskViewerTables.buildTable(maskModel);
+        userTable = ClipMaskViewerTables.buildTable(userModel);
         wireTableInteractions(maskTable, true);
         wireTableInteractions(userTable, false);
 
-        final JPanel graphCard = new JPanel(new BorderLayout());
+        final JPanel centerContainer = new JPanel(new BorderLayout(0, 6));
         loadingLabel = new JLabel(localization.text("status.loading"), JLabel.CENTER);
-        loadingLabel.setFont(loadingLabel.getFont().deriveFont(Font.BOLD, 14f));
-        graphCard.add(loadingLabel, BorderLayout.NORTH);
-        graphCard.add(new JScrollPane(graphPanel), BorderLayout.CENTER);
-        center.add(graphCard, MODE_GRAPH);
+        loadingLabel.setFont(loadingLabel.getFont().deriveFont(Font.BOLD, 13f));
+        loadingLabel.setOpaque(true);
+        applyStatusBannerColors(loadingLabel, false, TurboismThemeTokens.currentColorMode());
+        center.add(new JScrollPane(graphPanel), MODE_GRAPH);
         center.add(new JScrollPane(maskTable), MODE_TABLE_MASK);
         center.add(new JScrollPane(userTable), MODE_TABLE_USER);
-        root.add(center, BorderLayout.CENTER);
+        centerContainer.add(loadingLabel, BorderLayout.NORTH);
+        centerContainer.add(center, BorderLayout.CENTER);
+        root.add(centerContainer, BorderLayout.CENTER);
 
         final JPanel footer = new JPanel(new BorderLayout(0, 4));
         final JPanel actionRow = new JPanel(new BorderLayout(8, 0));
@@ -407,7 +428,8 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
             final ClipMaskRecord record = currentSelectedRecord();
             if (record != null && record.hasMasks()) {
                 final JPopupMenu popup = new JPopupMenu();
-                populateRemoveMaskItems(popup, record);
+                ClipMaskViewerContextMenus.populateRemoveMaskItems(
+                        popup, state, record, coordinator.isEditingAvailable(), this::removeSingleMask);
                 popup.show(removeMaskButton, 0, -popup.getPreferredSize().height);
             }
         });
@@ -425,6 +447,12 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
                 onClosed.run();
             }
         });
+        getRootPane()
+                .registerKeyboardAction(
+                        ignored -> dispose(),
+                        ESCAPE_ACTION_KEY,
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         updateSelectionActionStates();
         setContentPane(root);
@@ -434,8 +462,10 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
 
     @Override
     public void showAndFront() {
-        orderConflictLabel.setForeground(orderConflictColor(TurboismThemeTokens.currentColorMode()));
-        readOnlyLabel.setForeground(TurboismThemeTokens.textMuted(TurboismThemeTokens.currentColorMode()));
+        final UiHostColorMode mode = TurboismThemeTokens.currentColorMode();
+        orderConflictLabel.setForeground(orderConflictColor(mode));
+        readOnlyLabel.setForeground(TurboismThemeTokens.textMuted(mode));
+        applyStatusBannerColors(loadingLabel, statusBannerUnavailable, mode);
         graphPanel.repaint();
         setVisible(true);
         toFront();
@@ -443,13 +473,16 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
 
     @Override
     public void showLoading() {
+        statusBannerUnavailable = false;
         loadingLabel.setText(localization.text("status.loading"));
+        applyStatusBannerColors(loadingLabel, false, TurboismThemeTokens.currentColorMode());
         loadingLabel.setVisible(true);
     }
 
     @Override
     public void showSnapshot(final ClipMaskViewerState.Snapshot snapshot) {
         state.apply(snapshot);
+        statusBannerUnavailable = false;
         loadingLabel.setVisible(false);
         refreshViews();
     }
@@ -459,7 +492,9 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         state.clear();
         selectionGuard.reset();
         activeSelectedGuid = null;
+        statusBannerUnavailable = true;
         loadingLabel.setText(localization.text("status.unavailable"));
+        applyStatusBannerColors(loadingLabel, true, TurboismThemeTokens.currentColorMode());
         loadingLabel.setVisible(true);
         refreshViews();
     }
@@ -491,10 +526,11 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
             return;
         }
         released = true;
-        for (Registration status : statusRegistrations) {
-            status.close();
+        final Registration current = activeStatusRegistration;
+        activeStatusRegistration = null;
+        if (current != null) {
+            current.close();
         }
-        statusRegistrations.clear();
     }
 
     private void updateTopInfo() {
@@ -532,6 +568,16 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     /** Resolves the theme-aware warning color for {@code orderConflictLabel}. */
     static Color orderConflictColor(final UiHostColorMode mode) {
         return TurboismThemeTokens.warningForeground(mode);
+    }
+
+    /** Applies theme-aware colors and border styling to the shared status banner. */
+    static void applyStatusBannerColors(final JLabel banner, final boolean unavailable, final UiHostColorMode mode) {
+        final TurboismThemeTokens.BannerColors colors =
+                unavailable ? TurboismThemeTokens.warningBanner(mode) : TurboismThemeTokens.infoBanner(mode);
+        banner.setBackground(colors.background());
+        banner.setForeground(colors.foreground());
+        banner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border(), 1), BorderFactory.createEmptyBorder(6, 10, 6, 10)));
     }
 
     /** Applies both background and contrasting foreground colors to a highlighted table cell. */
@@ -686,8 +732,32 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
             notifyStatus(localization.text("status.no.change"));
             return;
         }
+        final String title = localization.text("confirm.normalize.title");
+        final String message = localization.format(
+                "confirm.normalize.message",
+                plan.affectedCount(),
+                plan.conflictGroups().size(),
+                formatNormalizationSampleNames(plan));
+        if (!confirmationPrompter.confirm(this, title, message)) {
+            return;
+        }
         final EditResult result = coordinator.normalizeOrderConflicts(plan);
         handleEditResult(result, localization.format("status.normalized.conflicts", result.affectedCount()));
+    }
+
+    private String formatNormalizationSampleNames(final ClipMaskAnalyzer.NormalizationPlan plan) {
+        final List<ClipMaskAnalyzer.NormalizationEntry> entries = plan.entries();
+        final int limit = Math.min(entries.size(), MAX_CONFIRM_SAMPLE_NAMES);
+        final List<String> names = new ArrayList<>(limit);
+        for (int index = 0; index < limit; index++) {
+            names.add(entries.get(index).target().displayName());
+        }
+        final String joined = String.join(", ", names);
+        final int remaining = entries.size() - limit;
+        if (remaining > 0) {
+            return joined + localization.format("confirm.normalize.more", remaining);
+        }
+        return joined;
     }
 
     private void removeSingleMask(final ClipMaskRecord target, final String maskGuid) {
@@ -704,8 +774,31 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     }
 
     private void clearAllMasks(final ClipMaskRecord target) {
+        if (target == null) {
+            return;
+        }
+        if (!target.hasMasks() && !target.inverted()) {
+            notifyStatus(localization.text("status.no.change"));
+            return;
+        }
+        final String title = localization.text("confirm.clear.masks.title");
+        final String invertedLabel = localization.text(target.inverted() ? "confirm.value.yes" : "confirm.value.no");
+        final String message = localization.format(
+                "confirm.clear.masks.message",
+                target.displayName(),
+                target.orderedMaskGuids().size(),
+                invertedLabel);
+        if (!confirmationPrompter.confirm(this, title, message)) {
+            return;
+        }
         final EditResult result = coordinator.clearAllMasks(target);
         handleEditResult(result, localization.format("status.cleared.masks", target.displayName()));
+    }
+
+    private static boolean showConfirmDialog(final Component parent, final String title, final String message) {
+        final int choice = JOptionPane.showConfirmDialog(
+                parent, message, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+        return choice == JOptionPane.OK_OPTION;
     }
 
     private void handleEditResult(final EditResult result, final String committedMessage) {
@@ -738,152 +831,55 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     }
 
     private void wireTableInteractions(final JTable table, final boolean maskPrimary) {
-        table.getSelectionModel().addListSelectionListener(event -> {
-            if (event.getValueIsAdjusting() || selectionGuard.isApplyingExternalSelection()) {
-                return;
-            }
-            final String guid = maskPrimary ? selectedMaskTableGuid() : selectedUserTableGuid();
-            if (guid != null) {
-                onViewerSelectedGuid(guid, focusViewportCheckBox.isSelected());
-            } else {
-                activeSelectedGuid = null;
-                updateSelectionActionStates();
-            }
-        });
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(final MouseEvent event) {
-                maybeShowTablePopup(event);
-            }
+        ClipMaskViewerTables.wireInteractions(
+                table,
+                selectionGuard,
+                maskPrimary ? this::selectedMaskTableGuid : this::selectedUserTableGuid,
+                modelRow -> maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow)),
+                new ClipMaskViewerTables.InteractionCallbacks() {
+                    @Override
+                    public void onRowSelected(final String guid) {
+                        onViewerSelectedGuid(guid, focusViewportCheckBox.isSelected());
+                    }
 
-            @Override
-            public void mouseReleased(final MouseEvent event) {
-                maybeShowTablePopup(event);
-            }
+                    @Override
+                    public void onSelectionCleared() {
+                        activeSelectedGuid = null;
+                        updateSelectionActionStates();
+                    }
 
-            @Override
-            public void mouseClicked(final MouseEvent event) {
-                if (SwingUtilities.isRightMouseButton(event) || event.getClickCount() != 2) {
-                    return;
-                }
-                final int viewRow = table.rowAtPoint(event.getPoint());
-                if (viewRow < 0) {
-                    return;
-                }
-                final int modelRow = table.convertRowIndexToModel(viewRow);
-                final String guid =
-                        maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow));
-                if (guid != null) {
-                    onViewerSelectedGuid(guid, true);
-                }
-            }
+                    @Override
+                    public void onRowDoubleClicked(final String guid) {
+                        onViewerSelectedGuid(guid, true);
+                    }
 
-            private void maybeShowTablePopup(final MouseEvent event) {
-                if (!event.isPopupTrigger()) {
-                    return;
-                }
-                final int viewRow = table.rowAtPoint(event.getPoint());
-                if (viewRow < 0) {
-                    return;
-                }
-                selectionGuard.runSuppressed(() -> table.setRowSelectionInterval(viewRow, viewRow));
-                final int modelRow = table.convertRowIndexToModel(viewRow);
-                final String guid =
-                        maskPrimary ? maskModel.getMaskGuidAt(modelRow) : guidOf(userModel.getUserAt(modelRow));
-                if (guid == null) {
-                    return;
-                }
-                activeSelectedGuid = guid;
-                updateSelectionActionStates();
-                final ClipMaskRecord record = state.byGuid().get(guid);
-                final JPopupMenu menu = buildContextMenu(guid, record);
-                menu.show(table, event.getX(), event.getY());
-            }
-        });
+                    @Override
+                    public void onRowPopup(final String guid, final JTable sourceTable, final int x, final int y) {
+                        activeSelectedGuid = guid;
+                        updateSelectionActionStates();
+                        final ClipMaskRecord record = state.byGuid().get(guid);
+                        final JPopupMenu menu = buildContextMenu(guid, record);
+                        menu.show(sourceTable, x, y);
+                    }
+                });
     }
 
     private JPopupMenu buildContextMenu(final String guid, final ClipMaskRecord record) {
-        final JPopupMenu menu = new JPopupMenu();
-        final boolean selectionAvailable = coordinator.isSelectionAvailable();
-        final boolean editingAvailable = coordinator.isEditingAvailable();
-
-        final JMenuItem selectItem = new JMenuItem(localization.text("action.select.in.editor"));
-        selectItem.setEnabled(selectionAvailable);
-        selectItem.addActionListener(ignored -> onViewerSelectedGuid(guid, false));
-        menu.add(selectItem);
-
-        final JMenuItem focusItem = new JMenuItem(localization.text("action.select.focus"));
-        focusItem.setEnabled(selectionAvailable);
-        focusItem.addActionListener(ignored -> onViewerSelectedGuid(guid, true));
-        menu.add(focusItem);
-
-        final List<ClipMaskRecord> users = state.maskUsers().getOrDefault(guid, List.of());
-        if (!users.isEmpty()) {
-            final JMenuItem selectUsersItem = new JMenuItem(localization.text("action.select.users"));
-            selectUsersItem.setEnabled(selectionAvailable);
-            selectUsersItem.addActionListener(ignored -> selectMaskUsers(guid, focusViewportCheckBox.isSelected()));
-            menu.add(selectUsersItem);
-        }
-
-        final ClipMaskAnalyzer.OrderConflictGroup conflictGroup = findConflictGroupContaining(guid);
-        if (conflictGroup != null) {
-            final JMenuItem selectConflictItem = new JMenuItem(localization.text("action.select.conflicts"));
-            selectConflictItem.setEnabled(selectionAvailable);
-            selectConflictItem.addActionListener(
-                    ignored -> selectConflictGroupArtMeshes(conflictGroup, focusViewportCheckBox.isSelected()));
-            menu.add(selectConflictItem);
-        }
-
-        if (record != null && record.hasMasks()) {
-            menu.addSeparator();
-            final JMenu removeMenu = new JMenu(localization.text("menu.remove.mask"));
-            removeMenu.setEnabled(editingAvailable);
-            populateRemoveMaskItems(removeMenu, record);
-            menu.add(removeMenu);
-
-            final JMenuItem invertItem = new JMenuItem(localization.text("action.toggle.invert"));
-            invertItem.setEnabled(editingAvailable);
-            invertItem.addActionListener(ignored -> toggleInvertedMask(record));
-            menu.add(invertItem);
-
-            final JMenuItem clearItem = new JMenuItem(localization.text("action.clear.masks"));
-            clearItem.setEnabled(editingAvailable);
-            clearItem.addActionListener(ignored -> clearAllMasks(record));
-            menu.add(clearItem);
-        }
-
-        menu.addSeparator();
-        final JMenuItem copyItem = new JMenuItem(localization.text("action.copy.guid"));
-        copyItem.addActionListener(ignored -> copyGuid(guid));
-        menu.add(copyItem);
-        return menu;
-    }
-
-    private void populateRemoveMaskItems(final javax.swing.JComponent container, final ClipMaskRecord record) {
-        final boolean editingAvailable = coordinator.isEditingAvailable();
-        for (String maskGuid : record.orderedMaskGuids()) {
-            final ClipMaskRecord maskRecord = state.byGuid().get(maskGuid);
-            final String label =
-                    maskRecord != null ? maskRecord.displayName() : ClipMaskRecordAdapter.shortGuid(maskGuid);
-            final JMenuItem item = new JMenuItem(label);
-            item.setEnabled(editingAvailable);
-            item.addActionListener(ignored -> removeSingleMask(record, maskGuid));
-            container.add(item);
-        }
-    }
-
-    private ClipMaskAnalyzer.OrderConflictGroup findConflictGroupContaining(final String guid) {
-        if (guid == null) {
-            return null;
-        }
-        for (ClipMaskAnalyzer.OrderConflictGroup group : state.orderConflictGroups()) {
-            for (ClipMaskRecord member : group.members()) {
-                if (guid.equals(member.guid())) {
-                    return group;
-                }
-            }
-        }
-        return null;
+        return ClipMaskViewerContextMenus.buildContextMenu(
+                state,
+                localization,
+                guid,
+                record,
+                coordinator.isSelectionAvailable(),
+                coordinator.isEditingAvailable(),
+                new ClipMaskViewerContextMenus.Actions(
+                        this::onViewerSelectedGuid,
+                        selectedGuid -> selectMaskUsers(selectedGuid, focusViewportCheckBox.isSelected()),
+                        group -> selectConflictGroupArtMeshes(group, focusViewportCheckBox.isSelected()),
+                        this::removeSingleMask,
+                        this::toggleInvertedMask,
+                        this::clearAllMasks,
+                        this::copyGuid));
     }
 
     private String currentSelectedGuid() {
@@ -940,54 +936,29 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
     }
 
     private void notifyStatus(final String message) {
+        if (released) {
+            return;
+        }
+        final Registration next;
         try {
-            statusRegistrations.add(context.services()
+            next = context.services()
                     .require(UiHostCapabilityService.class)
-                    .notifyStatus(new StatusNotification(STATUS_NOTIFY_ID, "INFO", message)));
+                    .notifyStatus(new StatusNotification(STATUS_NOTIFY_ID, "INFO", message));
         } catch (RuntimeException unavailable) {
             logger.warn("Clip Mask Viewer status notification unavailable");
+            return;
         }
-    }
-
-    private JTable buildTable(final javax.swing.table.AbstractTableModel model) {
-        final JTable table = new JTable(model);
-        table.setRowHeight(22);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        table.getTableHeader().setReorderingAllowed(false);
-        final TableCellRenderer baseRenderer = table.getDefaultRenderer(Object.class);
-        final DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
-            @Override
-            public Component getTableCellRendererComponent(
-                    final JTable table,
-                    final Object value,
-                    final boolean isSelected,
-                    final boolean hasFocus,
-                    final int row,
-                    final int column) {
-                final Component component =
-                        baseRenderer.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-                if (!isSelected
-                        && model instanceof ClipMaskTableModels.MaskPrimaryTableModel mask
-                        && mask.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
-                } else if (!isSelected
-                        && model instanceof ClipMaskTableModels.UserPrimaryTableModel user
-                        && user.isRowHighlighted(table.convertRowIndexToModel(row))) {
-                    applyHighlightedRowColors(component, TurboismThemeTokens.colorMode(table));
-                }
-                return component;
-            }
-        };
-        renderer.setVerticalAlignment(JLabel.TOP);
-        table.getColumnModel().getColumn(0).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(1).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(2).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(3).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(0).setPreferredWidth(200);
-        table.getColumnModel().getColumn(1).setPreferredWidth(120);
-        table.getColumnModel().getColumn(2).setPreferredWidth(90);
-        table.getColumnModel().getColumn(3).setPreferredWidth(490);
-        return table;
+        if (next == null) {
+            return;
+        }
+        if (released) {
+            next.close();
+            return;
+        }
+        final Registration previous = activeStatusRegistration;
+        activeStatusRegistration = next;
+        if (previous != null) {
+            previous.close();
+        }
     }
 }

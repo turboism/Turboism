@@ -11,6 +11,13 @@ action.toggle.invert
 button.open
 checkbox.focus.viewport
 checkbox.show.unrelated
+confirm.clear.masks.message
+confirm.clear.masks.title
+confirm.normalize.message
+confirm.normalize.more
+confirm.normalize.title
+confirm.value.no
+confirm.value.yes
 filter.kind.label
 filter.label
 legend.both

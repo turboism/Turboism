@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.52` |
+| バージョン | `0.68.53` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 246 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -665,9 +665,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.52
+### 0.68.53
 
 - `DeformBrushLifecycleEvent`、`ModelingGuideLifecycleEvent`、`ArtMeshMirrorLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 88 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+
+### 0.68.52
+
+- パラメータ化 `lipsync` コマンド契約にオプションの `fitCurve`（既定値 `true`）とベイク設定を公開し、ネイティブベジェ曲線フィッティングおよびフレーム単位の生ベイクモードに対応しました。
 
 ### 0.68.51
 

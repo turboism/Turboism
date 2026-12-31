@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.52
+version: 0.68.53
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.52` |
+| 版本 | `0.68.53` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 246 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -665,9 +665,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.52
+### 0.68.53
 
 - 针对 `DeformBrushLifecycleEvent`、`ModelingGuideLifecycleEvent` 与 `ArtMeshMirrorLifecycleEvent` 生命周期事件家族及其拦截权限（88 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
+
+### 0.68.52
+
+- 为参数化 `lipsync` 命令契约公开可选的 `fitCurve`（默认 `true`）及烘焙参数，支持原生贝塞尔曲线拟合与逐帧原始烘焙模式。
 
 ### 0.68.51
 
