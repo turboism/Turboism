@@ -1652,6 +1652,1206 @@
           "id": "cubism.mapping.shape_copy_paste.41"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/al",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.42"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ak",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.42"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/am",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/util/List;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.42"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.has-mirror",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/al",
+        "memberName": "a",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.43"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.has-mirror",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ak",
+        "memberName": "a",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.43"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.has-mirror",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/am",
+        "memberName": "a",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.43"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.disable-non-morph",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/al",
+        "memberName": "b",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.44"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.disable-non-morph",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ak",
+        "memberName": "c",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.44"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.disable-non-morph",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/am",
+        "memberName": "c",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.44"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.item-plain.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/am",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.45"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.item-angle.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/u",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.46"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.paste-option.item-position.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aC",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZLcom/live2d/cubism/doc/model/aC$a;FZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.47"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.paste-option.item-plain.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/al",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.48"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.paste-option.item-plain.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/an",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.48"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.paste-option.item-angle.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/u",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.shape_copy_paste.49"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.paste-option.item-position.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aB",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZLcom/live2d/cubism/doc/model/aB$a;FZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.50"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.paste-option.item-position.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aD",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;ZZLcom/live2d/cubism/doc/model/aD$a;FZ)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.50"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.none",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aC$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aC$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.51"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.none",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aB$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aB$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.51"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.none",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aD$a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aD$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.51"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aC$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aC$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.52"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aB$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aB$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.52"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.vertical",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aD$a",
+        "memberName": "b",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aD$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.52"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aC$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aC$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.53"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aB$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aB$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.53"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.mirror-axis.horizontal",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/aD$a",
+        "memberName": "c",
+        "descriptor": "Lcom/live2d/cubism/doc/model/aD$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.53"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.54"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.is-morph-target",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "d",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.55"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-mirrored-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/al;Lcom/live2d/cubism/doc/model/ACParameterControllable;)Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.56"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-mirrored-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ak;Lcom/live2d/cubism/doc/model/ACParameterControllable;)Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.56"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-mirrored-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/am;Lcom/live2d/cubism/doc/model/ACParameterControllable;)Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.56"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-weights-for-option",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/al;)[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.57"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-weights-for-option",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ak;)[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.57"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.copy-data.get-weights-for-option",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/am;)[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.57"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.form.apply-blending",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "applyBlending",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACForm;F[FLcom/live2d/cubism/doc/model/al;Lcom/live2d/cubism/doc/model/ACForm;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.shape_copy_paste.58"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.form.apply-blending",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "applyBlending",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACForm;F[FLcom/live2d/cubism/doc/model/ak;Lcom/live2d/cubism/doc/model/ACForm;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-5.3.03",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.03",
+          "id": "cubism.mapping.shape_copy_paste.58"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.form.apply-blending",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "applyBlending",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACForm;F[FLcom/live2d/cubism/doc/model/am;Lcom/live2d/cubism/doc/model/ACForm;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.04-",
+      "mappingId": [
+        {
+          "versions": "5.3.04-",
+          "id": "cubism.mapping.shape_copy_paste.58"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.form.interpolate",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "interpolate",
+        "descriptor": "(Lcom/live2d/core/IBlendable;F)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.59"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.controllable-source.get-model-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getModelSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.60"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v52.model-source.update-instances",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "updateModelInstances",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.61"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -1709,7 +2909,24 @@
         49,
         50,
         51,
-        52
+        52,
+        54,
+        57,
+        60,
+        63,
+        64,
+        65,
+        71,
+        74,
+        77,
+        80,
+        81,
+        82,
+        85,
+        88,
+        91,
+        92,
+        93
       ]
     },
     {
@@ -1740,7 +2957,24 @@
         49,
         50,
         51,
-        52
+        52,
+        54,
+        57,
+        60,
+        63,
+        64,
+        65,
+        71,
+        74,
+        77,
+        80,
+        81,
+        82,
+        85,
+        88,
+        91,
+        92,
+        93
       ]
     },
     {
@@ -1783,7 +3017,24 @@
         50,
         51,
         52,
-        53
+        53,
+        55,
+        58,
+        61,
+        66,
+        68,
+        69,
+        72,
+        75,
+        78,
+        80,
+        81,
+        83,
+        86,
+        89,
+        91,
+        92,
+        93
       ]
     },
     {
@@ -1826,7 +3077,24 @@
         50,
         51,
         52,
-        53
+        53,
+        56,
+        59,
+        62,
+        67,
+        68,
+        70,
+        73,
+        76,
+        79,
+        80,
+        81,
+        84,
+        87,
+        90,
+        91,
+        92,
+        93
       ]
     },
     {
@@ -1869,7 +3137,24 @@
         50,
         51,
         52,
-        53
+        53,
+        56,
+        59,
+        62,
+        67,
+        68,
+        70,
+        73,
+        76,
+        79,
+        80,
+        81,
+        84,
+        87,
+        90,
+        91,
+        92,
+        93
       ]
     }
   ],

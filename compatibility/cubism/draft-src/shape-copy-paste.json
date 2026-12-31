@@ -194,6 +194,48 @@
         "template": 1
       }
     ],
+    "shape.copypaste.v52.controllable-source.get-model-source": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.copy-data.get-form": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.copy-data.get-mirrored-form": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.copy-data.get-weights-for-option": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.copy-data.is-morph-target": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.form.apply-blending": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.form.interpolate": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.v52.manager.get-data": [
       {
         "versions": "5.2.00-5.3.05",
@@ -206,10 +248,70 @@
         "template": 1
       }
     ],
+    "shape.copypaste.v52.mirror-axis.horizontal": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.mirror-axis.none": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.mirror-axis.vertical": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.model-source.update-instances": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.v52.multi-paste-dialog.class": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 0
+      }
+    ],
+    "shape.copypaste.v52.paste-option.ctor": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.paste-option.disable-non-morph": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.paste-option.has-mirror": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.paste-option.item-angle.ctor": [
+      {
+        "versions": "5.2.00-5.2.03",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.paste-option.item-plain.ctor": [
+      {
+        "versions": "5.2.00-5.2.03",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v52.paste-option.item-position.ctor": [
+      {
+        "versions": "5.2.00-5.2.03",
+        "template": 1
       }
     ],
     "shape.copypaste.v52.paste-setting-dialog.class": [
@@ -279,6 +381,24 @@
       }
     ],
     "shape.copypaste.v53.constraint.get-morph-param": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v53.paste-option.item-angle.ctor": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v53.paste-option.item-plain.ctor": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.v53.paste-option.item-position.ctor": [
       {
         "versions": "5.3.00-5.3.05",
         "template": 1

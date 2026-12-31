@@ -4,6 +4,7 @@ import dev.turboism.runtime.log.SubscribableRuntimeLogReader;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
@@ -32,7 +33,6 @@ import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
-import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
@@ -264,7 +264,7 @@ final class CoreLogWindow implements AutoCloseable {
         }
         updateEmptyState(filtered);
         if (scrollPane == null) return;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("core-log-window", () -> {
             if (output == null || scrollPane == null) return;
             if (followBottom) {
                 final JScrollBar bar = scrollPane.getVerticalScrollBar();
@@ -312,7 +312,7 @@ final class CoreLogWindow implements AutoCloseable {
         if (!liveRefreshActive.get() || !refreshQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("core-log-window", () -> {
             refreshQueued.set(false);
             if (liveRefreshActive.get()) {
                 refresh(false);

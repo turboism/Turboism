@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
@@ -12,7 +13,6 @@ import java.awt.image.DataBufferInt;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Provides thread-safe image operations, fast convolution filters, and a bounded daemon worker
@@ -65,8 +65,7 @@ public final class PsdImageOps {
      * @return worker thread count in {@code [2, 8]}
      */
     public static int workerCount() {
-        final int cpus = Runtime.getRuntime().availableProcessors();
-        return Math.max(MIN_WORKERS, Math.min(MAX_WORKERS, cpus));
+        return OptimizationRuntimeSignals.WorkerPools.clampWorkers(MIN_WORKERS, MAX_WORKERS);
     }
 
     static boolean shouldDisableInnerParallel() {
@@ -539,19 +538,15 @@ public final class PsdImageOps {
     }
 
     private static ExecutorService createWorkerPool() {
-        final ThreadFactory baseFactory =
-                RuntimeThreads.daemonThreads(WORKER_PREFIX, RuntimeThreads.contextClassLoader(PsdImageOps.class));
-        return RuntimeThreads.fixedLane(
-                workerCount(),
-                RuntimeThreads.linkedQueue(MAX_QUEUE_CAPACITY),
-                runnable -> baseFactory.newThread(() -> {
+        return OptimizationRuntimeSignals.WorkerPools.fixedLinked(
+                workerCount(), MAX_QUEUE_CAPACITY, WORKER_PREFIX, PsdImageOps.class, runnable -> () -> {
                     WORKER_POOL_THREAD.set(Boolean.TRUE);
                     try {
                         runnable.run();
                     } finally {
                         WORKER_POOL_THREAD.remove();
                     }
-                }));
+                });
     }
 
     private static ImageHandles resolveHandles(final ClassLoader loader) {

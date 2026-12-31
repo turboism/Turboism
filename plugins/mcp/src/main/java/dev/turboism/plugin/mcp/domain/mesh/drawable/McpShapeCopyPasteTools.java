@@ -13,6 +13,7 @@ import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.MirrorAxis;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeBlendPasteRequest;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeConstraintPasteRequest;
@@ -21,9 +22,12 @@ import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopyPas
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopySnapshot;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPastePair;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPasteRequest;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -97,7 +101,8 @@ public final class McpShapeCopyPasteTools {
                                 TOOL_BLEND_PASTE,
                                 "Apply headless blend paste",
                                 "Applies a single-target or multi-target blend paste from a copied shape session "
-                                        + "within a single atomic Undo transaction.",
+                                        + "within a single atomic Undo transaction. Optional selective attribute "
+                                        + "filtering and mirrored-position pasting require Cubism 5.2.00+.",
                                 blendPasteInputSchema(),
                                 pasteResultOutputSchema(),
                                 false,
@@ -113,7 +118,9 @@ public final class McpShapeCopyPasteTools {
                                 TOOL_MAPPED_PASTE,
                                 "Apply headless multi-object mapped paste",
                                 "Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; "
-                                        + "includes CPart and CAlias on 5.3.00+) within a single atomic Undo transaction.",
+                                        + "includes CPart and CAlias on 5.3.00+) with optional selective attribute "
+                                        + "filtering and mirrored-position pasting within a single atomic Undo "
+                                        + "transaction.",
                                 mappedPasteInputSchema(),
                                 pasteResultOutputSchema(),
                                 false,
@@ -188,8 +195,11 @@ public final class McpShapeCopyPasteTools {
             final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
             final float blendWeight = McpToolArgParsers.requiredFloat(args, "blendWeight");
             final boolean overwriteKeyform = McpToolArgParsers.requiredBoolean(args, "overwriteKeyform");
+            final ShapePasteAttributeFilter attributeFilter = optionalAttributeFilter(args);
+            final ShapeMirrorPasteConfig mirrorConfig = optionalMirrorConfig(args);
             final ShapeCopyPasteResult result = service()
-                    .blendPaste(new ShapeBlendPasteRequest(sessionId, targetObjectIds, blendWeight, overwriteKeyform));
+                    .blendPaste(new ShapeBlendPasteRequest(
+                            sessionId, targetObjectIds, blendWeight, overwriteKeyform, attributeFilter, mirrorConfig));
             return envelope(resultMap(result));
         } catch (IllegalArgumentException | IllegalStateException failure) {
             return errorEnvelope(failure.getMessage());
@@ -202,8 +212,11 @@ public final class McpShapeCopyPasteTools {
             final List<ShapeMappedPastePair> mappings = requiredMappings(args);
             final float blendWeight = McpToolArgParsers.requiredFloat(args, "blendWeight");
             final boolean overwriteKeyform = McpToolArgParsers.requiredBoolean(args, "overwriteKeyform");
+            final ShapePasteAttributeFilter attributeFilter = optionalAttributeFilter(args);
+            final ShapeMirrorPasteConfig mirrorConfig = optionalMirrorConfig(args);
             final ShapeCopyPasteResult result = service()
-                    .mappedPaste(new ShapeMappedPasteRequest(sessionId, mappings, blendWeight, overwriteKeyform));
+                    .mappedPaste(new ShapeMappedPasteRequest(
+                            sessionId, mappings, blendWeight, overwriteKeyform, attributeFilter, mirrorConfig));
             return envelope(resultMap(result));
         } catch (IllegalArgumentException | IllegalStateException failure) {
             return errorEnvelope(failure.getMessage());
@@ -328,6 +341,107 @@ public final class McpShapeCopyPasteTools {
                 List.of("objectIds"));
     }
 
+    private static ShapePasteAttributeFilter optionalAttributeFilter(final Map<String, Object> args) {
+        final Object raw = args == null ? null : args.get("attributeFilter");
+        if (raw == null) {
+            return ShapePasteAttributeFilter.all();
+        }
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("attributeFilter must be an object");
+        }
+        final Map<String, Object> map = stringKeyedMap(rawMap, "attributeFilter");
+        return new ShapePasteAttributeFilter(
+                McpToolArgParsers.optionalBoolean(map, "positions", true),
+                McpToolArgParsers.optionalBoolean(map, "opacity", true),
+                McpToolArgParsers.optionalBoolean(map, "drawOrder", true),
+                McpToolArgParsers.optionalBoolean(map, "multiplyColor", true),
+                McpToolArgParsers.optionalBoolean(map, "screenColor", true),
+                McpToolArgParsers.optionalBoolean(map, "rotationAngle", true),
+                McpToolArgParsers.optionalBoolean(map, "rotationScale", true),
+                McpToolArgParsers.optionalBoolean(map, "artPathWidth", true),
+                McpToolArgParsers.optionalBoolean(map, "artPathColor", true),
+                McpToolArgParsers.optionalBoolean(map, "artPathOpacity", true),
+                McpToolArgParsers.optionalBoolean(map, "artPathCorner", true));
+    }
+
+    private static ShapeMirrorPasteConfig optionalMirrorConfig(final Map<String, Object> args) {
+        final Object raw = args == null ? null : args.get("mirror");
+        if (raw == null) {
+            return ShapeMirrorPasteConfig.disabled();
+        }
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("mirror must be an object");
+        }
+        final Map<String, Object> map = stringKeyedMap(rawMap, "mirror");
+        final boolean enabled = McpToolArgParsers.optionalBoolean(map, "enabled", false);
+        final Object axisObj = map.get("axis");
+        final MirrorAxis axis;
+        if (axisObj == null) {
+            axis = MirrorAxis.NONE;
+        } else if (axisObj instanceof String axisText && !axisText.isBlank()) {
+            axis = switch (axisText.strip().toLowerCase(Locale.ROOT)) {
+                case "none" -> MirrorAxis.NONE;
+                case "horizontal" -> MirrorAxis.HORIZONTAL;
+                case "vertical" -> MirrorAxis.VERTICAL;
+                default ->
+                    throw new IllegalArgumentException("mirror.axis must be 'none', 'horizontal', or 'vertical'");
+            };
+        } else {
+            throw new IllegalArgumentException("mirror.axis must be 'none', 'horizontal', or 'vertical'");
+        }
+        final Object posObj = map.get("axisPosition");
+        final float axisPosition;
+        if (posObj == null) {
+            axisPosition = 0.0f;
+        } else if (posObj instanceof Number num) {
+            axisPosition = num.floatValue();
+        } else {
+            throw new IllegalArgumentException("mirror.axisPosition must be a finite number");
+        }
+        final boolean adjustPointOrder = McpToolArgParsers.optionalBoolean(map, "adjustPointOrder", false);
+        final boolean reflectAngle = McpToolArgParsers.optionalBoolean(map, "reflectAngle", false);
+        return new ShapeMirrorPasteConfig(enabled, axis, axisPosition, adjustPointOrder, reflectAngle);
+    }
+
+    private static Map<String, Object> stringKeyedMap(final Map<?, ?> raw, final String fieldName) {
+        final Map<String, Object> out = new LinkedHashMap<>(raw.size());
+        for (final Map.Entry<?, ?> entry : raw.entrySet()) {
+            if (!(entry.getKey() instanceof String key)) {
+                throw new IllegalArgumentException(fieldName + " keys must be strings");
+            }
+            out.put(key, entry.getValue());
+        }
+        return out;
+    }
+
+    private static Map<String, Object> attributeFilterSchema() {
+        return object(
+                properties(
+                        entry("positions", booleanSchema()),
+                        entry("opacity", booleanSchema()),
+                        entry("drawOrder", booleanSchema()),
+                        entry("multiplyColor", booleanSchema()),
+                        entry("screenColor", booleanSchema()),
+                        entry("rotationAngle", booleanSchema()),
+                        entry("rotationScale", booleanSchema()),
+                        entry("artPathWidth", booleanSchema()),
+                        entry("artPathColor", booleanSchema()),
+                        entry("artPathOpacity", booleanSchema()),
+                        entry("artPathCorner", booleanSchema())),
+                List.of());
+    }
+
+    private static Map<String, Object> mirrorConfigSchema() {
+        return object(
+                properties(
+                        entry("enabled", booleanSchema()),
+                        entry("axis", enumSchema(List.of("none", "horizontal", "vertical"))),
+                        entry("axisPosition", immutableMap(entry("type", "number"))),
+                        entry("adjustPointOrder", booleanSchema()),
+                        entry("reflectAngle", booleanSchema())),
+                List.of());
+    }
+
     private static Map<String, Object> blendPasteInputSchema() {
         return object(
                 properties(
@@ -339,7 +453,9 @@ public final class McpShapeCopyPasteTools {
                         entry(
                                 "blendWeight",
                                 immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
-                        entry("overwriteKeyform", booleanSchema())),
+                        entry("overwriteKeyform", booleanSchema()),
+                        entry("attributeFilter", attributeFilterSchema()),
+                        entry("mirror", mirrorConfigSchema())),
                 List.of("sessionId", "targetObjectIds", "blendWeight", "overwriteKeyform"));
     }
 
@@ -356,7 +472,9 @@ public final class McpShapeCopyPasteTools {
                         entry(
                                 "blendWeight",
                                 immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
-                        entry("overwriteKeyform", booleanSchema())),
+                        entry("overwriteKeyform", booleanSchema()),
+                        entry("attributeFilter", attributeFilterSchema()),
+                        entry("mirror", mirrorConfigSchema())),
                 List.of("sessionId", "mappings", "blendWeight", "overwriteKeyform"));
     }
 

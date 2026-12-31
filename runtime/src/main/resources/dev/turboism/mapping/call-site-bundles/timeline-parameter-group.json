@@ -1,0 +1,115 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelineParameterGroupCallSites",
+  "description": "Prebound call-site handles for timeline parameterGroup operations.",
+  "strictAccessors": true,
+  "entries": {
+    "attrIClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.attr-i.class",
+      "optional": true
+    },
+    "effectManagerEffects": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-manager.effects",
+      "optional": true
+    },
+    "effectParameterClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.effect-parameter.class",
+      "optional": true
+    },
+    "effectParameterGroupList": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-parameter.parameter-group-list",
+      "optional": true
+    },
+    "effectVisualDefaultAttrFrameStep": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-visual-default.attr-frame-step",
+      "optional": true
+    },
+    "effectVisualDefaultClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.effect-visual-default.class",
+      "optional": true
+    },
+    "effectVisualDefaultSetAttrFrameStep": {
+      "kind": "method",
+      "alias": "cubism.editor-model.effect-visual-default.set-attr-frame-step",
+      "optional": true
+    },
+    "mvParameterGroupAttrFrameStep": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.attr-frame-step",
+      "optional": true
+    },
+    "mvParameterGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.mv-parameter-group.class",
+      "optional": true
+    },
+    "mvParameterGroupDeleteFrameStepAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.delete-frame-step-attr",
+      "optional": true
+    },
+    "mvParameterGroupExpanded": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.expanded",
+      "optional": true
+    },
+    "mvParameterGroupFreezeMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.freeze-mode",
+      "optional": true
+    },
+    "mvParameterGroupGetOrCreateFrameStepAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.get-or-create-frame-step-attr",
+      "optional": true
+    },
+    "mvParameterGroupGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.guid",
+      "optional": true
+    },
+    "mvParameterGroupId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.id",
+      "optional": true
+    },
+    "mvParameterGroupSetExpanded": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.set-expanded",
+      "optional": true
+    },
+    "mvParameterGroupSetFrameStepAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.set-frame-step-attr",
+      "optional": true
+    },
+    "mvParameterGroupSetFreezeMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.set-freeze-mode",
+      "optional": true
+    },
+    "mvParameterGroupSetShyMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.set-shy-mode",
+      "optional": true
+    },
+    "mvParameterGroupShyMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.mv-parameter-group.shy-mode",
+      "optional": true
+    },
+    "undoAddOrRemoveStepFrameCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.undo-add-or-remove-step-frame.create",
+      "optional": true
+    }
+  }
+}

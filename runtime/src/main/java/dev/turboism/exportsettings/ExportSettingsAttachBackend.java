@@ -557,12 +557,12 @@ public final class ExportSettingsAttachBackend {
         void arm() {
             panel.addHierarchyListener(event -> {
                 if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
-                    SwingUtilities.invokeLater(this::ensureGrowth);
+                    EdtDispatch.postDeferred("export-settings-attach-backend", this::ensureGrowth);
                 }
             });
             // A host that attaches into an already-showing window never fires
             // SHOWING_CHANGED again, so queue one pass unconditionally.
-            SwingUtilities.invokeLater(this::ensureGrowth);
+            EdtDispatch.postDeferred("export-settings-attach-backend", this::ensureGrowth);
         }
 
         private void ensureGrowth() {
@@ -588,7 +588,7 @@ public final class ExportSettingsAttachBackend {
             }
             panel.putClientProperty(GROWN_PROPERTY, top.getSize());
             if (++passes < MAX_PASSES) {
-                SwingUtilities.invokeLater(this::ensureGrowth);
+                EdtDispatch.postDeferred("export-settings-attach-backend", this::ensureGrowth);
             }
         }
 

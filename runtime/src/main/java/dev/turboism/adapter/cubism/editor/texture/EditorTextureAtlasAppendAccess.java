@@ -93,7 +93,7 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     private final VerifiedMemberResolver resolver;
-    private final EditorTextureCallSites callSites;
+    private final GeneratedEditorTextureCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
@@ -113,10 +113,11 @@ final class EditorTextureAtlasAppendAccess {
             final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
             final ArtMeshInputObserver inputObserver,
-            final EditorTextureCallSites sharedCallSites) {
+            final GeneratedEditorTextureCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorTextureCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorTextureCallSites.bind(this.resolver);
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
         this.inputObserver = Objects.requireNonNull(inputObserver, "inputObserver");
@@ -863,8 +864,9 @@ final class EditorTextureAtlasAppendAccess {
                 callSites.textureAtlasTextureInputRelinkHelperInstance().readStatic();
         callSites.textureAtlasTextureInputRelinkRebuild().invoke(helper, modelSource);
         callSites.modelSourceVerifyStatic().invokeStatic(modelSource, Boolean.TRUE, null, 2, null);
-        callSites
-                .methodByAlias(!selectAtlas ? REINIT_INPUT : CHANGE_INPUT_TO_ATLAS)
+        (!selectAtlas
+                        ? callSites.textureAtlasTextureManagerReinitInput()
+                        : callSites.textureAtlasTextureManagerChangeInputToAtlas())
                 .invoke(textureManager);
     }
 

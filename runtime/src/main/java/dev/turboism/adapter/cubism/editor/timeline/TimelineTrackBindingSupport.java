@@ -446,10 +446,12 @@ final class TimelineTrackBindingSupport {
             case LIVE2D_MODEL ->
                 core.handles().animation().newTrackModelCreate().construct(sceneSource, trackName);
             case MOC3 -> core.handles().animation().newTrackMoc3Create().construct(sceneSource, trackName);
-            case SCENE -> initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-scene.create", trackName);
+            case SCENE ->
+                initializeSimpleTrack(
+                        core, sceneSource, core.handles().animation().newTrackSceneCreate(), trackName);
             case IMAGE -> {
-                final Object track =
-                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-image.create", trackName);
+                final Object track = initializeSimpleTrack(
+                        core, sceneSource, core.handles().animation().newTrackImageCreate(), trackName);
                 if (!forBoundCreation) {
                     setupDefaultVisualHandler(core, track, sceneSource);
                     core.handles()
@@ -461,7 +463,7 @@ final class TimelineTrackBindingSupport {
             }
             case GUIDE_IMAGE -> {
                 final Object track = initializeSimpleTrack(
-                        core, sceneSource, "cubism.editor-model.track-guide-image.create", trackName);
+                        core, sceneSource, core.handles().animation().newTrackGuideImageCreate(), trackName);
                 if (!forBoundCreation) {
                     setupDefaultVisualHandler(core, track, sceneSource);
                     final Object emptyResource = core.handles()
@@ -478,8 +480,8 @@ final class TimelineTrackBindingSupport {
                 yield track;
             }
             case TEXT -> {
-                final Object track =
-                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-text.create", trackName);
+                final Object track = initializeSimpleTrack(
+                        core, sceneSource, core.handles().animation().newTrackTextCreate(), trackName);
                 if (!forBoundCreation) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
@@ -491,8 +493,8 @@ final class TimelineTrackBindingSupport {
                 yield track;
             }
             case SOUND -> {
-                final Object track =
-                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-sound.create", trackName);
+                final Object track = initializeSimpleTrack(
+                        core, sceneSource, core.handles().animation().newTrackSoundCreate(), trackName);
                 if (!forBoundCreation) {
                     core.handles().trackCurve().trackSourceSetupSoundHandler().invoke(track);
                     core.handles()
@@ -509,10 +511,9 @@ final class TimelineTrackBindingSupport {
     static Object initializeSimpleTrack(
             final EditorTimelineAccessCore core,
             final Object sceneSource,
-            final String constructorAlias,
+            final dev.turboism.mapping.verification.VerifiedConstructorCallSite constructorCallSite,
             final String trackName) {
-        final Object track =
-                core.handles().animation().constructorByAlias(constructorAlias).construct();
+        final Object track = constructorCallSite.construct();
         final Object trackGuid = core.handles().animation().newTrackGuidCreate().construct();
         core.handles().trackCurve().trackSourceSetGuid().invoke(track, trackGuid);
         core.handles().trackCurve().trackSourceSetName().invoke(track, trackName);

@@ -30,6 +30,7 @@ final class McpAnimationSchemaHelpers {
         success.put("backupSceneName", nullable(text(256)));
         success.put("bakedParameterIds", Map.of("type", "array", "items", text(256)));
         success.put("keyframesByParameter", Map.of("type", "object"));
+        success.put("clearedSourceEffect", Map.of("type", "boolean"));
         return object(success, List.of("ok", "operationId", "action"));
     }
 

@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotImage;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.util.Objects;
@@ -22,7 +23,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
-import javax.swing.SwingUtilities;
 
 /**
  * Host-session-scoped screenshot capture and PNG encoding engine shared across plugin contexts.
@@ -81,12 +81,8 @@ public final class SharedScreenshotCaptureEngine implements AutoCloseable {
         final CompletableFuture<ScreenshotCaptureResult> result = new CompletableFuture<>();
         final Runnable task = () -> captureOnEdt(target, result);
         // Dispatch asynchronously to the Swing EDT so scheduler worker threads never block on
-        // EdtDispatch and trip task-budget timeouts during model loading or native rendering.
-        if (SwingUtilities.isEventDispatchThread()) {
-            task.run();
-        } else {
-            SwingUtilities.invokeLater(task);
-        }
+        // EdtDispatch.call and trip task-budget timeouts during model loading or native rendering.
+        EdtDispatch.post("screenshot-capture", task);
         return result;
     }
 

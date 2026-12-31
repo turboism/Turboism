@@ -1,0 +1,70 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.integration",
+  "className": "GeneratedEditToggleIntegrationCallSites",
+  "description": "Prebound call-site handles for edit-toggle integration adapters.",
+  "strictAccessors": true,
+  "entries": {
+    "externalAppSettingsCheckboxJcheckbox": {
+      "kind": "method",
+      "alias": "cubism.integration.external-app-settings.checkbox.jcheckbox",
+      "optional": true
+    },
+    "externalAppSettingsConfigInstance": {
+      "kind": "staticField",
+      "alias": "cubism.integration.external-app-settings.config.instance",
+      "optional": true
+    },
+    "externalAppSettingsConfigRead": {
+      "kind": "method",
+      "alias": "cubism.integration.external-app-settings.config.read",
+      "optional": true
+    },
+    "externalAppSettingsConfigWrite": {
+      "kind": "method",
+      "alias": "cubism.integration.external-app-settings.config.write",
+      "optional": true
+    },
+    "externalAppSettingsDialogRemoteCheckbox": {
+      "kind": "staticField",
+      "alias": "cubism.integration.external-app-settings.dialog.remote-checkbox",
+      "optional": true
+    },
+    "websocketDispatchHolderInstance": {
+      "kind": "staticField",
+      "alias": "cubism.integration.websocket.dispatch.holder-instance",
+      "optional": true
+    },
+    "websocketDispatchInstance": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.dispatch.instance",
+      "optional": true
+    },
+    "websocketDispatchSessionLookup": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.dispatch.session-lookup",
+      "optional": true
+    },
+    "websocketSessionApproved": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.session.approved",
+      "optional": true
+    },
+    "websocketSessionKey": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.session.key",
+      "optional": true
+    },
+    "websocketSessionRegistered": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.session.registered",
+      "optional": true
+    },
+    "websocketSessionSocket": {
+      "kind": "method",
+      "alias": "cubism.integration.websocket.session.socket",
+      "optional": true
+    }
+  }
+}

@@ -1702,6 +1702,10 @@
         "dev.turboism.task"
       ],
       [
+        "dev.turboism.psd",
+        "dev.turboism.ui"
+      ],
+      [
         "dev.turboism.recentfile",
         "dev.turboism.adapter"
       ],
@@ -1744,6 +1748,10 @@
       [
         "dev.turboism.screenshot",
         "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.screenshot",
+        "dev.turboism.ui"
       ],
       [
         "dev.turboism.script",

@@ -38,7 +38,7 @@ public final class NativeParameterAppearanceBridge {
         final Installed installed = INSTALLED.get();
         if (installed == null || row == null) return;
         if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
-            javax.swing.SwingUtilities.invokeLater(() -> {
+            EdtDispatch.post("native-parameter-appearance-bridge", () -> {
                 if (INSTALLED.get() == installed) afterParameterSelection(row, selected);
             });
             return;
@@ -99,7 +99,7 @@ public final class NativeParameterAppearanceBridge {
         final Installed installed = INSTALLED.get();
         if (installed == null || row == null) return;
         if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
-            javax.swing.SwingUtilities.invokeLater(() -> {
+            EdtDispatch.post("native-parameter-appearance-bridge", () -> {
                 if (INSTALLED.get() == installed) after(row, folder);
             });
             return;

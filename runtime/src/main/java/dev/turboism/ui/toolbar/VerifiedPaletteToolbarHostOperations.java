@@ -348,7 +348,7 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     private void requestReconcile() {
         if (reconcileQueued) return;
         reconcileQueued = true;
-        SwingUtilities.invokeLater(() -> {
+        EdtDispatch.postDeferred("verified-palette-toolbar-host-operations", () -> {
             reconcileQueued = false;
             if (contributions.isEmpty()) return;
             try {

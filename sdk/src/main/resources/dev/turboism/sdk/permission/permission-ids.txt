@@ -86,6 +86,8 @@ turboism.cubism.mirror-relation.intercept
 turboism.cubism.deform-brush.intercept
 turboism.cubism.modeling-guide.intercept
 turboism.cubism.art-mesh-mirror.intercept
+turboism.cubism.temp-snapshot.intercept
+turboism.cubism.modeling-solo.intercept
 turboism.process.run
 turboism.mcp.connection.read
 turboism.mcp.connection.publish

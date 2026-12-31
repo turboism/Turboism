@@ -58,7 +58,9 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -275,6 +277,12 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == ArtMeshMirrorLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT);
         }
+        if (subscriptionType == ModelingTempSnapshotLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT);
+        }
+        if (subscriptionType == ModelingSoloLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT);
+        }
         if (subscriptionType == DocumentArchiveLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT);
         }
@@ -345,6 +353,8 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, DeformBrushLifecycleEvent.class)
                 || covers(subscriptionType, ModelingGuideLifecycleEvent.class)
                 || covers(subscriptionType, ArtMeshMirrorLifecycleEvent.class)
+                || covers(subscriptionType, ModelingTempSnapshotLifecycleEvent.class)
+                || covers(subscriptionType, ModelingSoloLifecycleEvent.class)
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)

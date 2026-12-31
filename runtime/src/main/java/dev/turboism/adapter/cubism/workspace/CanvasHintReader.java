@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.workspace;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.CanvasHintSnapshot;
 import java.util.LinkedHashSet;
@@ -26,10 +25,11 @@ final class CanvasHintReader {
     private CanvasHintReader() {}
 
     static List<CanvasHintSnapshot> read(final VerifiedMemberResolver resolver) {
-        final Object controller = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+        final Object controller = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                resolver, GeneratedProjectWorkspaceCallSites::instance);
         if (controller == null) return List.of();
-        final Object activeDocument =
-                resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, controller);
+        final Object activeDocument = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::currentDocument, controller);
         if (activeDocument == null) return List.of();
         return readFromDocument(activeDocument);
     }

@@ -166,6 +166,7 @@ def _host_cell(tasks: dict[str, dict], reviewed: list[str], locale: str, *, user
 
 
 def render_plugins_doc(matrix: dict, locale: str) -> str:
+    """Render the localized Markdown plugin compatibility table for ``locale``."""
     s = STRINGS[locale]
     reviewed = matrix["reviewedVersions"]
     lines = [
@@ -222,6 +223,7 @@ def render_plugins_doc(matrix: dict, locale: str) -> str:
 
 
 def render_capabilities_doc(matrix: dict, locale: str) -> str:
+    """Render the localized Markdown capability compatibility matrix for ``locale``."""
     s = DEV_STRINGS[locale]
     reviewed = matrix["reviewedVersions"]
     lines = [

@@ -468,10 +468,12 @@ class PreparedStoreSnapshotTest(_PreparedStoreBase):
             "host_validation.py",
             "host_validation_queue.py",
             "host_validation_retention.py",
+            "host_validation_retention_archive.py",
             "host_validation_static_gates.py",
             "host_validation_fixtures.py",
             "reviewed_host_artifacts.py",
             "host_validation_containment.py",
+            "host_validation_containment_windows.py",
             "host_validation_evidence.py",
         ):
             queue.copy_verified(tools / name, self.preview / name)

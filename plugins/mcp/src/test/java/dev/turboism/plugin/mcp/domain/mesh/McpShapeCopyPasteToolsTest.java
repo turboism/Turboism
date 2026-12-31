@@ -120,6 +120,97 @@ final class McpShapeCopyPasteToolsTest {
     }
 
     @Test
+    void blendAndMappedPasteForwardOptionalAttributeFilterAndMirrorConfig() {
+        final FakeService fakeService = new FakeService();
+        final McpShapeCopyPasteTools tools =
+                new McpShapeCopyPasteTools(facade(fakeService), new McpExecutionBridge(directScheduler()));
+        final McpToolCatalog catalog = tools.tools();
+
+        final Map<?, ?> blendRes = call(
+                catalog,
+                McpShapeCopyPasteTools.TOOL_BLEND_PASTE,
+                Map.of(
+                        "sessionId",
+                        "session-1",
+                        "targetObjectIds",
+                        List.of("Mesh2"),
+                        "blendWeight",
+                        0.5,
+                        "overwriteKeyform",
+                        true,
+                        "attributeFilter",
+                        Map.of("opacity", false, "drawOrder", false, "multiplyColor", false, "screenColor", false),
+                        "mirror",
+                        Map.of(
+                                "enabled",
+                                true,
+                                "axis",
+                                "horizontal",
+                                "axisPosition",
+                                10.5,
+                                "adjustPointOrder",
+                                true,
+                                "reflectAngle",
+                                true)));
+        assertEquals(Boolean.TRUE, blendRes.get("ok"));
+        assertNotNull(fakeService.lastBlendRequest);
+        assertTrue(fakeService.lastBlendRequest.attributeFilter().positions());
+        assertFalse(fakeService.lastBlendRequest.attributeFilter().opacity());
+        assertFalse(fakeService.lastBlendRequest.attributeFilter().drawOrder());
+        assertTrue(fakeService.lastBlendRequest.mirrorConfig().isActive());
+        assertEquals(
+                MirrorAxis.HORIZONTAL,
+                fakeService.lastBlendRequest.mirrorConfig().axis());
+        assertEquals(10.5f, fakeService.lastBlendRequest.mirrorConfig().axisPosition(), 1e-5f);
+        assertTrue(fakeService.lastBlendRequest.mirrorConfig().adjustPointOrder());
+        assertTrue(fakeService.lastBlendRequest.mirrorConfig().reflectAngle());
+
+        final Map<?, ?> mappedRes = call(
+                catalog,
+                McpShapeCopyPasteTools.TOOL_MAPPED_PASTE,
+                Map.of(
+                        "sessionId",
+                        "session-1",
+                        "mappings",
+                        List.of(Map.of("sourceObjectId", "Mesh1", "targetObjectId", "Mesh2")),
+                        "blendWeight",
+                        1.0,
+                        "overwriteKeyform",
+                        false,
+                        "attributeFilter",
+                        Map.of("positions", false, "artPathWidth", false),
+                        "mirror",
+                        Map.of("enabled", true, "axis", "vertical", "axisPosition", -4.0)));
+        assertEquals(Boolean.TRUE, mappedRes.get("ok"));
+        assertNotNull(fakeService.lastMappedRequest);
+        assertFalse(fakeService.lastMappedRequest.attributeFilter().positions());
+        assertFalse(fakeService.lastMappedRequest.attributeFilter().artPathWidth());
+        assertTrue(fakeService.lastMappedRequest.attributeFilter().opacity());
+        assertEquals(
+                MirrorAxis.VERTICAL,
+                fakeService.lastMappedRequest.mirrorConfig().axis());
+        assertEquals(-4.0f, fakeService.lastMappedRequest.mirrorConfig().axisPosition(), 1e-5f);
+
+        // Invalid mirror config (enabled without valid axis) fails closed with error envelope
+        final Map<?, ?> badMirror = call(
+                catalog,
+                McpShapeCopyPasteTools.TOOL_BLEND_PASTE,
+                Map.of(
+                        "sessionId",
+                        "session-1",
+                        "targetObjectIds",
+                        List.of("Mesh2"),
+                        "blendWeight",
+                        0.5,
+                        "overwriteKeyform",
+                        false,
+                        "mirror",
+                        Map.of("enabled", true, "axis", "none")));
+        assertEquals(Boolean.FALSE, badMirror.get("ok"));
+        assertNotNull(badMirror.get("error"));
+    }
+
+    @Test
     void openPasteBlendSettingDialogReturnsEffectiveStateAndValidatesOutputSchema() {
         final EditorCommandService commands = (EditorCommandService) Proxy.newProxyInstance(
                 EditorCommandService.class.getClassLoader(),
@@ -191,6 +282,8 @@ final class McpShapeCopyPasteToolsTest {
     private static final class FakeService implements ShapeCopyPasteService {
         private boolean overwriteKeyform;
         private float blendWeight = 1.0f;
+        private ShapeBlendPasteRequest lastBlendRequest;
+        private ShapeMappedPasteRequest lastMappedRequest;
 
         @Override
         public ShapeCopySnapshot copyShapes(final List<String> objectIds) {
@@ -204,6 +297,7 @@ final class McpShapeCopyPasteToolsTest {
 
         @Override
         public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
+            this.lastBlendRequest = request;
             return new ShapeCopyPasteResult(
                     Status.EXECUTED,
                     request.targetObjectIds(),
@@ -215,6 +309,7 @@ final class McpShapeCopyPasteToolsTest {
 
         @Override
         public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
+            this.lastMappedRequest = request;
             return new ShapeCopyPasteResult(
                     Status.EXECUTED,
                     request.mappings().stream()

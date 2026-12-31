@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
@@ -653,7 +654,7 @@ final class VerticalToolbarFlyout {
                 @Override
                 public void windowLostFocus(final WindowEvent event) {
                     if (event.getOppositeWindow() instanceof JFrame popup && popup.isUndecorated()) {
-                        SwingUtilities.invokeLater(() -> fitColorChooser(popup));
+                        EdtDispatch.postDeferred("vertical-toolbar-flyout", () -> fitColorChooser(popup));
                     }
                 }
             });

@@ -456,8 +456,20 @@ public final class JavaSourceScan {
 
     private static final Pattern COMPLETABLE_FUTURE_ASYNC_CALL =
             Pattern.compile("\\bCompletableFuture\\s*\\.\\s*(?:<[^>]*>\\s*)?(supplyAsync|runAsync)\\s*\\(");
+    private static final Pattern FORK_JOIN_COMMON_POOL_CALL =
+            Pattern.compile("\\bForkJoinPool\\s*\\.\\s*commonPool\\s*\\(\\s*\\)");
+    private static final Pattern STATIC_IMPORT_FORK_JOIN_COMMON_POOL = Pattern.compile(
+            "\\bimport\\s+static\\s+java\\s*\\.\\s*util\\s*\\.\\s*concurrent\\s*\\.\\s*ForkJoinPool\\s*\\.\\s*(?:commonPool|\\*)\\s*;");
     private static final String COMMON_POOL_NOTE =
             "pass an explicit bounded executor instead of relying on ForkJoinPool.commonPool()";
+    private static final String RUNTIME_EDT_DISPATCH_OWNER = RUNTIME_JAVA + "ui/host/EdtDispatch.java";
+    private static final Pattern RAW_EDT_DISPATCH_CALL =
+            Pattern.compile("\\b(SwingUtilities|EventQueue)\\s*\\.\\s*(invokeLater|invokeAndWait)\\s*\\(");
+    private static final Pattern STATIC_IMPORT_RAW_EDT_DISPATCH = Pattern.compile(
+            "\\bimport\\s+static\\s+(?:javax\\s*\\.\\s*swing\\s*\\.\\s*SwingUtilities|java\\s*\\.\\s*awt\\s*\\.\\s*EventQueue)"
+                    + "\\s*\\.\\s*(?:invokeLater|invokeAndWait|\\*)\\s*;");
+    private static final String RAW_EDT_DISPATCH_NOTE =
+            "route EDT dispatch through EdtDispatch.post / EdtDispatch.postDeferred / EdtDispatch.call instead of raw SwingUtilities/EventQueue";
 
     private static final List<TokenRule> HOST_UI_TRAVERSAL = List.of(
             new TokenRule(
@@ -682,32 +694,88 @@ public final class JavaSourceScan {
     }
 
     /**
-     * Rejects single-argument {@code CompletableFuture.supplyAsync} and {@code runAsync} calls.
+     * Rejects single-argument {@code CompletableFuture.supplyAsync} / {@code runAsync} calls and
+     * direct {@code ForkJoinPool.commonPool()} usage.
      *
      * <p>Strips comments and string literals before balancing call delimiters so nested commas
      * inside lambdas, method calls, or array initializers do not mask missing executor arguments.
      *
      * @param file a source file already read from disk
-     * @return one message per single-argument call, in source order
+     * @return one message per forbidden commonPool call, in source order
      */
     public static List<String> commonPoolAsyncCalls(SourceFile file) {
         String path = file.relativePath().replace('\\', '/');
         String source = stripCommentsAndStrings(String.join("\n", file.lines()));
-        List<String> violations = new ArrayList<>();
+        List<IndexedViolation> violations = new ArrayList<>();
         Matcher match = COMPLETABLE_FUTURE_ASYNC_CALL.matcher(source);
         while (match.find()) {
             if (isSingleArgumentCall(source, match.end())) {
-                long line = source.substring(0, match.start())
-                                .chars()
-                                .filter(c -> c == '\n')
-                                .count()
-                        + 1;
-                violations.add("Forbidden commonPool call 'CompletableFuture." + match.group(1) + "(...)' in " + path
-                        + ":" + line + ": " + COMMON_POOL_NOTE);
+                long line = lineNumberAt(source, match.start());
+                violations.add(new IndexedViolation(
+                        match.start(),
+                        "Forbidden commonPool call 'CompletableFuture." + match.group(1) + "(...)' in " + path + ":"
+                                + line + ": " + COMMON_POOL_NOTE));
             }
         }
-        return violations;
+        Matcher commonPool = FORK_JOIN_COMMON_POOL_CALL.matcher(source);
+        while (commonPool.find()) {
+            long line = lineNumberAt(source, commonPool.start());
+            violations.add(new IndexedViolation(
+                    commonPool.start(),
+                    "Forbidden commonPool call 'ForkJoinPool.commonPool()' in " + path + ":" + line + ": "
+                            + COMMON_POOL_NOTE));
+        }
+        Matcher staticImport = STATIC_IMPORT_FORK_JOIN_COMMON_POOL.matcher(source);
+        while (staticImport.find()) {
+            long line = lineNumberAt(source, staticImport.start());
+            violations.add(new IndexedViolation(
+                    staticImport.start(),
+                    "Forbidden commonPool static import 'ForkJoinPool.commonPool' in " + path + ":" + line + ": "
+                            + COMMON_POOL_NOTE));
+        }
+        violations.sort(java.util.Comparator.comparingInt(IndexedViolation::offset));
+        return violations.stream().map(IndexedViolation::message).toList();
     }
+
+    /**
+     * Rejects raw {@code SwingUtilities.invokeLater/invokeAndWait} and
+     * {@code EventQueue.invokeLater/invokeAndWait} calls in {@code :runtime} production sources
+     * outside {@code dev.turboism.ui.host.EdtDispatch}.
+     *
+     * @param file a source file already read from disk
+     * @return one message per raw EDT dispatch call, in source order
+     */
+    public static List<String> rawEdtDispatchCalls(SourceFile file) {
+        String path = file.relativePath().replace('\\', '/');
+        if (!path.startsWith(RUNTIME_MAIN) || path.equals(RUNTIME_EDT_DISPATCH_OWNER)) {
+            return List.of();
+        }
+        String source = stripCommentsAndStrings(String.join("\n", file.lines()));
+        List<IndexedViolation> violations = new ArrayList<>();
+        Matcher call = RAW_EDT_DISPATCH_CALL.matcher(source);
+        while (call.find()) {
+            long line = lineNumberAt(source, call.start());
+            violations.add(new IndexedViolation(
+                    call.start(),
+                    "Forbidden raw EDT dispatch '" + call.group(1) + "." + call.group(2) + "(...)' in " + path + ":"
+                            + line + ": " + RAW_EDT_DISPATCH_NOTE));
+        }
+        Matcher staticImport = STATIC_IMPORT_RAW_EDT_DISPATCH.matcher(source);
+        while (staticImport.find()) {
+            long line = lineNumberAt(source, staticImport.start());
+            violations.add(new IndexedViolation(
+                    staticImport.start(),
+                    "Forbidden raw EDT dispatch static import in " + path + ":" + line + ": " + RAW_EDT_DISPATCH_NOTE));
+        }
+        violations.sort(java.util.Comparator.comparingInt(IndexedViolation::offset));
+        return violations.stream().map(IndexedViolation::message).toList();
+    }
+
+    private static long lineNumberAt(String source, int offset) {
+        return source.substring(0, offset).chars().filter(c -> c == '\n').count() + 1;
+    }
+
+    private record IndexedViolation(int offset, String message) {}
 
     private static boolean isSingleArgumentCall(String source, int argumentsStart) {
         int parenDepth = 1;

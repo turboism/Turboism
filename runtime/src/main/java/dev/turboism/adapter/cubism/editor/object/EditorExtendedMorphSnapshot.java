@@ -117,7 +117,7 @@ public record EditorExtendedMorphSnapshot(
             return new EditorExtendedMorphSnapshot(
                     true, false, false, Map.of(), 0, System.identityHashCode(extendedMorphSet));
         }
-        return EditorObjectCallSites.withHandles(resolver, handles -> {
+        return EditorObjectCallSiteScope.withHandles(resolver, handles -> {
             final boolean enabled =
                     Boolean.TRUE.equals(handles.extendedMorphSetEnabled().invoke(extendedMorphSet));
             final boolean containsIllegal = Boolean.TRUE.equals(
@@ -179,7 +179,7 @@ public record EditorExtendedMorphSnapshot(
         });
     }
 
-    private static Object findExtension(final EditorObjectCallSites handles, final Object source) {
+    private static Object findExtension(final GeneratedEditorObjectCallSites handles, final Object source) {
         final Object raw = handles.parameterControllableSourceExtensions().invoke(source);
         if (!(raw instanceof List<?> extensions)) {
             return null;

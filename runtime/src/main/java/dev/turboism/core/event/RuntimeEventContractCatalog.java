@@ -58,7 +58,9 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -122,6 +124,8 @@ public final class RuntimeEventContractCatalog {
             DeformBrushLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
+            ModelingTempSnapshotLifecycleEvent.class,
+            ModelingSoloLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
@@ -238,6 +242,8 @@ public final class RuntimeEventContractCatalog {
             DeformBrushLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
+            ModelingTempSnapshotLifecycleEvent.class,
+            ModelingSoloLifecycleEvent.class,
             WorkspaceLifecycleEvent.class,
             WorkspaceLifecycleEvent.Family.class);
 

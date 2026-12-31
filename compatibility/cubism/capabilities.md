@@ -252,6 +252,9 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.MirrorAxis` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.template.ModelTemplateService` | type | 5.1.00–5.3.05 |
 
 ## Editor commands available on a subset of versions
@@ -509,6 +512,9 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setRotationDegrees` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush rotation accessors (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate.Builder#shape` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush shape settings (BrushShapeType) were introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate.Builder#rotationDegrees` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush rotation settings (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.MirrorAxis` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native paste option descriptors and mirrored-position paste axis enum (com.live2d.cubism.doc.model.al/ak/am and com.live2d.cubism.doc.model.mirror.b) were introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapePasteAttributeFilter` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native selective-attribute paste option descriptors (com.live2d.cubism.doc.model.al/ak/am and com.live2d.cubism.doc.model.t) were introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMirrorPasteConfig` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native mirrored-position paste option descriptors (com.live2d.cubism.doc.model.al/ak/am and mirrored form resolution) were introduced in Cubism Editor 5.2.00. |
 
 ## Runtime admission pins
 

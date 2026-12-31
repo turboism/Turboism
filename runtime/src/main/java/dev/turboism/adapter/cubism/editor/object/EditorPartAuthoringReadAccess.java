@@ -20,7 +20,7 @@ import java.util.Set;
 public final class EditorPartAuthoringReadAccess {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final EditorAuthoringGridReader gridReader;
 
     /**
@@ -30,7 +30,7 @@ public final class EditorPartAuthoringReadAccess {
      */
     public EditorPartAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 

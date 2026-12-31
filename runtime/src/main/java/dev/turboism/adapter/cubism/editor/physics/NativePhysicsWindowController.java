@@ -21,6 +21,7 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
@@ -62,7 +63,6 @@ import javax.swing.SwingUtilities;
 final class NativePhysicsWindowController {
 
     private static final String VIEWER_CLASS = "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Main";
-
     private static final String VIEWER_MAIN_PANEL_CLASS = VIEWER_CLASS + "$MainPanel";
     private static final String VIEWER_MAIN_PANEL_OWNER_FIELD = "this$0";
     private static final String PREVIEW_PANEL_OWNER_FIELD = "this$0";
@@ -511,7 +511,7 @@ final class NativePhysicsWindowController {
         final Class<?> controllerClass = type(context.loader(), controllerClassName);
         final Object controller = NativePhysicsSimulatorBridge.getStaticField(controllerClass, singletonFieldName);
         final Object app = context.app();
-        SwingUtilities.invokeLater(() -> invoke(controller, OPEN_SIMULATOR, app));
+        EdtDispatch.postDeferred("native-physics-window-controller", () -> invoke(controller, OPEN_SIMULATOR, app));
         return snapshot(ViewerWindow.find());
     }
 

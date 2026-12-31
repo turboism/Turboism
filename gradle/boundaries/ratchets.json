@@ -6,7 +6,7 @@
     "label": "Editor root package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor",
     "scope": "directOnly",
-    "maxFiles": 24,
+    "maxFiles": 21,
     "maxFileLines": 1000,
     "fileCountGuidance": "place new domain adapters in a classified editor/<domain> sub-package",
     "lineCountGuidance": "decompose collaborators instead of growing root coordination facades"
@@ -31,7 +31,7 @@
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
     "scope": "directOnly",
-    "maxFiles": 58,
+    "maxFiles": 56,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "cubismHighDensityEditorHistoryDecoder",
@@ -124,14 +124,14 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/command",
     "scope": "directOnly",
-    "maxFiles": 41,
+    "maxFiles": 39,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismEditorTimeline",
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline",
     "scope": "directOnly",
-    "maxFiles": 41,
+    "maxFiles": 35,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationModelOpen",
@@ -557,9 +557,9 @@
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1034,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1059,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1058,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1257,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1256,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1367,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1283,
@@ -578,12 +578,10 @@
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1184,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1134,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
-        "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
-        "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
-        "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
+        "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
@@ -592,14 +590,12 @@
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1077,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
-        "cubism/editor/texture/EditorTextureCallSites.java": 1210,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1581,
-        "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1018,
-        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
-        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1580,
+        "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
+        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,
+        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1083,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
         "cubism/editor/timeline/ProjectedScene.java": 1110,
-        "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1730,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
@@ -624,7 +620,7 @@
         "cubism/optimization/drag/EditDragResponsivenessBridge.java": 1530,
         "cubism/optimization/drag/EditDragResponsivenessTransformer.java": 1160,
         "cubism/optimization/export/ExportCloneBypassPatcher.java": 1158,
-        "cubism/optimization/export/FastPngExporter.java": 1032,
+        "cubism/optimization/export/FastPngExporter.java": 1028,
         "cubism/optimization/export/MocBuilderPatcher.java": 1106,
         "cubism/optimization/export/MotionExportPatcher.java": 1219,
         "cubism/optimization/geometry/MatrixScratchBridge.java": 1641,
@@ -685,7 +681,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1475
+        "event/RuntimeEventBroker.java": 1470
       }
     },
     "diagnostics": { },
