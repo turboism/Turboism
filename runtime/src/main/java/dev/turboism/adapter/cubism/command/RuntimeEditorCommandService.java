@@ -641,7 +641,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     RESIZE_ARTMESH_WITH_SCALE,
                     GENERATE_MESH_IN_MODELING_MODE,
                     GENERATE_MESH_IN_MESH_EDITOR_MODE,
-                    AUTO_CREATE_DEFORMERS -> true;
+                    AUTO_CREATE_DEFORMERS,
+                    TEXTURE_ATLAS -> true;
             default -> false;
         };
     }
