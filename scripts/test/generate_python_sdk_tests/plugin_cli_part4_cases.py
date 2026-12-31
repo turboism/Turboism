@@ -468,11 +468,13 @@ class PluginCliAndWheelPart4Test(_PluginCliAndWheelBase):
             self.assertIn("scripts/python_sdk_template/python-ast-rules.json", sync_wf_text)
             self.assertIn("workflow_dispatch:", sync_wf_text)
             self.assertNotIn("schedule:", sync_wf_text)
+            self.assertRegex(sync_wf_text, r"(?m)^permissions:\n  contents: read\n\n")
             self.assertIn('event_type="upstream-python-ast-rules-updated"', sync_wf_text)
-            self.assertIn("actions/create-github-app-token@", sync_wf_text)
+            self.assertRegex(sync_wf_text, r"actions/create-github-app-token@[0-9a-f]{40}\b")
             self.assertIn("PERMISSION_SYNC_APP_ID", sync_wf_text)
             self.assertIn("PERMISSION_SYNC_APP_PRIVATE_KEY", sync_wf_text)
-            self.assertIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
+            self.assertIn("GH_TOKEN: ${{ steps.app_token.outputs.token }}", sync_wf_text)
+            self.assertNotIn("PLUGIN_DIRECTORY_DISPATCH_TOKEN", sync_wf_text)
 
             runtime_sets: dict[str, set[str]] = {}
             for runtime_file in sorted(

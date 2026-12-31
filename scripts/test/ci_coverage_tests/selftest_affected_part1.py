@@ -301,6 +301,54 @@ def self_test_affected_selector_part1():
     assert "checkPreviewBundleLayout" in select(["gradle/distribution-preview.gradle.kts"])
     assert select(["gradle/distribution-preview.gradle.kts"]) == all_fallback_tasks
 
+    # Host-validation packaging and transport integration gate selection.
+    for psd_validation_path in (
+        "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/model/PsdClipMaskPlanner.java",
+        "scripts/preview/package-windows-psd-clip-mask-validation.sh",
+        "scripts/preview/check-psd-clip-mask-validation-bundle.sh",
+        "scripts/preview/windows-psd-clip-mask-validation-plugin.json",
+        "scripts/preview/windows-psd-clip-mask-validation-messages.properties",
+        "testing/integration-tests/src/test/java/dev/turboism/tests/plugin/WindowsPsdClipMaskValidationProbe.java",
+    ):
+        assert select_affected_tests.select_integration_gate_tasks([psd_validation_path]) == [
+            "checkPsdClipMaskHostValidationBundle"
+        ]
+        assert "checkPsdClipMaskHostValidationBundle" in select([psd_validation_path])
+        assert "checkPsdClipMaskHostValidationBundle" in select_affected_tests.select_pr_tasks(
+            [psd_validation_path], dir_to_project, root=ROOT
+        )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/package-windows-history-panel-validation.sh"]
+    ) == ["checkHistoryValidationProbePackaging"]
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/test/test_history_validation_probe_packaging.sh"]
+    )
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/test/test_cubism_host_validation_local_transport.sh"]
+    ) == ["checkCubismHostValidationLocalTransport"]
+    assert select_affected_tests.select_integration_gate_tasks(
+        ["scripts/preview/host-validation-transport.sh"]
+    ) == [
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+    ]
+    assert "checkCubismHostValidationLocalTransport" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    assert "checkHistoryValidationProbePackaging" in select(
+        ["scripts/preview/host-validation-transport.sh"]
+    )
+    for host_gate in (
+        "checkCubismHostValidationLocalTransport",
+        "checkHistoryValidationProbePackaging",
+        "checkPsdClipMaskHostValidationBundle",
+    ):
+        assert host_gate in all_integration_gates
+        assert host_gate in all_fallback_tasks
+        assert host_gate in select_affected_tests.select_pr_tasks(
+            ["sdk/build.gradle.kts"], dir_to_project, root=ROOT
+        )
+
     # Non-code docs outside module directories remain fast (no module tests or root gates).
     assert select(["docs/README.md"]) == []
 

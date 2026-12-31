@@ -30,7 +30,7 @@
     "includedExtensions": [ ".py" ],
     "legacyFileLimits": {
       "scripts/test/test_bootstrap_receipt.py": 1215,
-      "scripts/test/test_check_cubism_version_coverage.py": 2202,
+      "scripts/test/test_check_cubism_version_coverage.py": 2328,
       "scripts/test/test_check_remote_hygiene.py": 1431,
       "scripts/test/test_framework_release.py": 1237,
       "scripts/test/test_generate_compatibility_matrix.py": 1038,
