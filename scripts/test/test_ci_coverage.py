@@ -2708,9 +2708,9 @@ def self_test_affected_selector() -> None:
         "packaging/windows-installer/example.py",
         "plugins/demo/artwork/example.py",
         "testing/host-validation/example.py",
+        "validation/probe/run.py",
     ):
         assert check_formatting_coverage.classify_python_path(active_py) == "active", active_py
-    assert check_formatting_coverage.classify_python_path("validation/probe/run.py") == "exempt"
     for uncovered_py in ("tools/new_script.py", "stray.py"):
         assert check_formatting_coverage.classify_python_path(uncovered_py) == "uncovered", (
             uncovered_py
@@ -2782,7 +2782,7 @@ def self_test_affected_selector() -> None:
         check_formatting_coverage.classify_gradle_kts_path(
             "validation/probe/build.gradle.kts", sample_subprojects
         )
-        == "exempt"
+        == "uncovered"
     )
     assert (
         check_formatting_coverage.classify_gradle_kts_path(
@@ -2803,6 +2803,9 @@ def self_test_affected_selector() -> None:
         "scripts/shellcheck-warning-baseline.json",
         "validation/shared/probe-host-mappings.json",
         "validation/probe/src/META-INF/turboism/plugin.json",
+        "validation/texture-atlas-current-page/host-ab-summary.json",
+        "validation/cubism-version-matrix/inventory.json",
+        "validation/atlas-nesting-host-probe/compatibility-evidence.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(
@@ -2810,11 +2813,7 @@ def self_test_affected_selector() -> None:
             )
             == "active"
         ), active_json
-    for exempt_json in (
-        "testing/fixtures/sample.json",
-        "validation/texture-atlas-current-page/host-ab-summary.json",
-        "validation/cubism-version-matrix/inventory.json",
-    ):
+    for exempt_json in ("testing/fixtures/sample.json",):
         assert (
             check_formatting_coverage.classify_json_path(
                 exempt_json, sample_subprojects, root_json_excludes

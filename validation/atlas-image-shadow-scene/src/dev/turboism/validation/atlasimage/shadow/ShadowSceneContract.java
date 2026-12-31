@@ -1,5 +1,6 @@
 package dev.turboism.validation.atlasimage.shadow;
 
+import dev.turboism.validation.shared.mapping.ProbeHostMappingResolver;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
@@ -47,7 +48,8 @@ final class ShadowSceneContract {
     static final String T039_JAR_BASENAME = "Live2D_Cubism.jar";
     static final int T039_TRUSTED_PATHS_MAX = 4096;
 
-    static final String EDITOR_CLASS = "com.live2d.cubism.doc.modeling.ui.atlasEditor.f$b";
+    private static final ProbeHostMappingResolver MAPPINGS = ProbeHostMappingResolver.loadDefault();
+    static final String EDITOR_CLASS = MAPPINGS.resolveClassOrThrow("atlasImage.editorWindow");
     static final String MODELING_MENU = "建模";
     static final String TEXTURE_MENU = "纹理";
     static final String EDIT_TEXTURE_SET = "编辑纹理集...";
@@ -73,13 +75,13 @@ final class ShadowSceneContract {
     static final String LAYOUT_BUTTON = "自动排版...";
 
     static final String LAYOUT_FIXED_SCALE = "用户指定";
-    static final String LAYOUT_SCALE_CONTROL_CLASS = "com.live2d.ui.control.a.a.j";
+    static final String LAYOUT_SCALE_CONTROL_CLASS = MAPPINGS.resolveClassOrThrow("atlasImage.layoutScaleControl");
     /** 40% is below the host's 0.45 kernel threshold, so the real OK rebuild reaches the kernel. */
     static final String LAYOUT_SCALE_KERNEL_PERCENT = "40";
     /** 60% is above that threshold, so a control run must take the Graphics2D fast path. */
     static final String LAYOUT_SCALE_FAST_PATH_PERCENT = "60";
 
-    static final String LAYOUT_DIALOG_CLASS = "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f";
+    static final String LAYOUT_DIALOG_CLASS = MAPPINGS.resolveClassOrThrow("atlasImage.layoutDialog");
     /** Budget for the modal layout dialog to appear, apply and close; not a performance threshold. */
     static final long LAYOUT_DIALOG_TIMEOUT_SECONDS = 60L;
     /**
@@ -199,7 +201,7 @@ final class ShadowSceneContract {
     static final int EXPORT_DUMP_MAX_DEPTH = 24;
     static final int EXPORT_DUMP_MAX_LINES = 4096;
     static final String EXPORT_DUMP_FILE = "export-dialog.txt";
-    static final String EXPORT_PROGRESS_CLASS = "jp.noids.framework.e.a.f";
+    static final String EXPORT_PROGRESS_CLASS = MAPPINGS.resolveClassOrThrow("atlasImage.frameworkEvent");
     /**
      * Consecutive empty window observations required after the export progress window closes
      * before the probe treats the pipeline as done. The export's trailing dialogs (warnings,

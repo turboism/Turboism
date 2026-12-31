@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -138,13 +139,13 @@ final class PaletteReorderWorkload {
         try {
             Files.writeString(state.resolve("reorder-progress.txt"), "stage=warmup\n");
             reorderOnce(true);
-            Thread.sleep(800L);
+            awaitDelayMillis(800L);
             onEdt(() -> {
                 host.undo();
                 return null;
             });
             onEdt(() -> null);
-            Thread.sleep(350L);
+            awaitDelayMillis(350L);
             final List<String> warmupOrder = onEdt(this::rowNames);
             if (!warmupOrder.equals(baselineOrder)) {
                 throw new IllegalStateException("warm-up Undo did not restore the layer order: " + warmupOrder);
@@ -174,7 +175,7 @@ final class PaletteReorderWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(350L);
+                awaitDelayMillis(350L);
                 final List<String> undoOrder = onEdt(this::rowNames);
                 final boolean undoRestoredOrder = undoOrder.equals(baselineOrder);
                 onEdt(() -> {
@@ -182,7 +183,7 @@ final class PaletteReorderWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(350L);
+                awaitDelayMillis(350L);
                 final List<String> redoOrder = onEdt(this::rowNames);
                 final boolean redoReplayed = redoOrder.equals(orderAfter);
                 onEdt(() -> {
@@ -190,7 +191,7 @@ final class PaletteReorderWorkload {
                     return null;
                 });
                 onEdt(() -> null);
-                Thread.sleep(350L);
+                awaitDelayMillis(350L);
                 final List<String> finalOrder = onEdt(this::rowNames);
                 if (!undoRestoredOrder || !redoReplayed || !finalOrder.equals(baselineOrder)) {
                     throw new IllegalStateException("layer reorder Undo/Redo failed: undo=" + undoOrder + " redo="
@@ -273,7 +274,7 @@ final class PaletteReorderWorkload {
                 table.requestFocusInWindow();
                 return null;
             });
-            Thread.sleep(400L);
+            awaitDelayMillis(400L);
         }
         if (!onEdt(table::isShowing)) {
             throw new IllegalStateException("parts palette table is not showing before the drag");
@@ -385,7 +386,7 @@ final class PaletteReorderWorkload {
             Files.writeString(state.resolve("ui-palette-before.txt"), ui.toString());
             return null;
         });
-        Thread.sleep(900L);
+        awaitDelayMillis(900L);
         try {
             Files.writeString(state.resolve("ui-palette-after.txt"), "tableShowing=" + onEdt(table::isShowing) + "\n");
         } catch (Throwable failure) {
@@ -402,7 +403,7 @@ final class PaletteReorderWorkload {
             if (ignored.x == lastWidth && ignored.y == lastHeight && ignored.x > 0) return;
             lastWidth = ignored.x;
             lastHeight = ignored.y;
-            Thread.sleep(100L);
+            awaitDelayMillis(100L);
         }
         throw new IllegalStateException("canvas size did not settle: " + lastWidth + "x" + lastHeight);
     }
@@ -415,7 +416,7 @@ final class PaletteReorderWorkload {
         });
         for (int attempt = 0; attempt < 60; attempt++) {
             if (onEdt(() -> window.isFocused() && window.isActive())) return;
-            Thread.sleep(50L);
+            awaitDelayMillis(50L);
         }
         throw new IllegalStateException("parts palette window did not become active");
     }
@@ -504,9 +505,16 @@ final class PaletteReorderWorkload {
                 lastChange = System.nanoTime();
             }
             if (count > 0L && System.nanoTime() - lastChange >= quietMillis * 1_000_000L) return;
-            Thread.sleep(10L);
+            awaitDelayMillis(10L);
         }
         throw new IllegalStateException("layer reorder did not quiesce: frames=" + frames.count());
+    }
+
+    private static void awaitDelayMillis(final long millis) throws InterruptedException {
+        if (millis <= 0L) {
+            return;
+        }
+        new CountDownLatch(1).await(millis, TimeUnit.MILLISECONDS);
     }
 
     private List<String> rowNames() {
