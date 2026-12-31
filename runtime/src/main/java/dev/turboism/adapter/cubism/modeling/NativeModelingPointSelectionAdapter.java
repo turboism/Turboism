@@ -104,8 +104,8 @@ final class NativeModelingPointSelectionAdapter {
             for (Map.Entry<Key, Selected> entry : before.entrySet()) {
                 requireLease();
                 if (!expected.contains(entry.getKey())) {
-                    if (!Boolean.TRUE.equals(handles.pointRemove()
-                            .invoke(entry.getValue().selector, entry.getValue().ref))) {
+                    if (!Boolean.TRUE.equals(
+                            handles.pointRemove().invoke(entry.getValue().selector, entry.getValue().ref))) {
                         throw new IllegalStateException("native point selector rejected removal");
                     }
                 }
@@ -154,9 +154,8 @@ final class NativeModelingPointSelectionAdapter {
                 if (key == null) continue;
                 if (key.owner != owner.source())
                     throw new IllegalStateException("native selected point has foreign ownership");
-                final float weight = ((Number)
-                                handles.pointWeight().invoke(owner.pointSelector(), ref, 1.0f))
-                        .floatValue();
+                final float weight =
+                        ((Number) handles.pointWeight().invoke(owner.pointSelector(), ref, 1.0f)).floatValue();
                 if (!Float.isFinite(weight))
                     throw new IllegalStateException("native selected point weight is not finite");
                 selected.put(key, new Selected(owner.pointSelector(), ref, weight));
@@ -165,8 +164,7 @@ final class NativeModelingPointSelectionAdapter {
         return selected;
     }
 
-    private void restore(
-            GeneratedModelingSelectionCallSites handles, Snapshot snapshot, Map<Key, Selected> before) {
+    private void restore(GeneratedModelingSelectionCallSites handles, Snapshot snapshot, Map<Key, Selected> before) {
         for (Selected point : new ArrayList<>(read(handles, snapshot).values())) {
             handles.pointRemove().invoke(point.selector, point.ref);
         }

@@ -860,9 +860,7 @@ class ModelingBrushTest {
                 }
                 assertFalse(overlay.contains(275, 20), "enabled native button must pass input through");
                 assertEquals(
-                        1,
-                        f.pack.entityTraversals,
-                        "repeated hover hit tests must reuse the cached BoundsSnapshot");
+                        1, f.pack.entityTraversals, "repeated hover hit tests must reuse the cached BoundsSnapshot");
 
                 // Live enabled check must remain active without re-traversing.
                 button.enabled = false;
@@ -917,7 +915,8 @@ class ModelingBrushTest {
                 "large point set must use O(1) affine basis + midpoint check instead of 60 per-point projections");
         for (int i = 0; i < affineSnapshot.candidates().size(); i++) {
             var candidate = affineSnapshot.candidates().get(i);
-            Vector expected = f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
+            Vector expected =
+                    f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
             assertEquals(expected.x(), candidate.component().x(), 1.0e-3f);
             assertEquals(expected.y(), candidate.component().y(), 1.0e-3f);
             assertEquals(expected.x(), affineSnapshot.flatPositions()[i * 2], 1.0e-3f);
@@ -941,7 +940,8 @@ class ModelingBrushTest {
         assertEquals(4 + 60, f.camera.projections, "non-linear camera must fall back to per-point projection");
         for (int i = 0; i < nonLinearSnapshot.candidates().size(); i++) {
             var candidate = nonLinearSnapshot.candidates().get(i);
-            Vector expected = f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
+            Vector expected =
+                    f.camera.compute(candidate.canvas().x(), candidate.canvas().y());
             assertEquals(expected.x(), candidate.component().x(), 1.0e-3f);
             assertEquals(expected.y(), candidate.component().y(), 1.0e-3f);
         }

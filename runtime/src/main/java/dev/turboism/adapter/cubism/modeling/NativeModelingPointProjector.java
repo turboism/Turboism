@@ -58,9 +58,8 @@ final class NativeModelingPointProjector {
                 final Object canvas = handles.pointCanvas().invoke(ref);
                 final float canvasX = vectorCoordinate(handles.vectorX().invoke(canvas));
                 final float canvasY = vectorCoordinate(handles.vectorY().invoke(canvas));
-                final long topologyIdentity = key.kind == Kind.MESH
-                        ? ((Number) handles.meshPointUid().invoke(ref)).longValue()
-                        : key.index;
+                final long topologyIdentity =
+                        key.kind == Kind.MESH ? ((Number) handles.meshPointUid().invoke(ref)).longValue() : key.index;
                 if (count * 2 + 1 >= rawCanvas.length) {
                     rawCanvas = Arrays.copyOf(rawCanvas, rawCanvas.length * 2);
                 }
@@ -129,9 +128,8 @@ final class NativeModelingPointProjector {
         final AffineProjection affine = snapshot.affineProjection();
         int ownerIndex = 0;
         int candidateIndex = 0;
-        final List<Object> perPointCanvasObjects = affine == null && !expectedCandidates.isEmpty()
-                ? new ArrayList<>(expectedCandidates.size())
-                : null;
+        final List<Object> perPointCanvasObjects =
+                affine == null && !expectedCandidates.isEmpty() ? new ArrayList<>(expectedCandidates.size()) : null;
 
         for (int s = 0; s < sources.size(); s++) {
             final Object source = sources.get(s);
@@ -227,10 +225,7 @@ final class NativeModelingPointProjector {
     }
 
     private static float[] projectPerPoint(
-            GeneratedModelingSelectionCallSites handles,
-            Object camera,
-            List<Object> canvasObjects,
-            int count) {
+            GeneratedModelingSelectionCallSites handles, Object camera, List<Object> canvasObjects, int count) {
         final float[] projected = new float[count * 2];
         for (int i = 0; i < count; i++) {
             final Object component = handles.project().invoke(camera, canvasObjects.get(i));
@@ -240,8 +235,7 @@ final class NativeModelingPointProjector {
         return projected;
     }
 
-    private static Point2 projectCamera(
-            GeneratedModelingSelectionCallSites handles, Object camera, float x, float y) {
+    private static Point2 projectCamera(GeneratedModelingSelectionCallSites handles, Object camera, float x, float y) {
         final Object docPoint = handles.vectorCreate().construct(x, y);
         final Object componentPoint = handles.project().invoke(camera, docPoint);
         return new Point2(
