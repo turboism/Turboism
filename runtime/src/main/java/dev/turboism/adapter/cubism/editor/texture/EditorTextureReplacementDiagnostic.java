@@ -1010,11 +1010,8 @@ final class EditorTextureReplacementDiagnostic {
         String finish() {
             final String marker =
                     " diagnosticTruncated=" + (skippedFields > 0) + " diagnosticSkippedFields=" + skippedFields;
-            if (line.length() + marker.length() + System.lineSeparator().length() <= maxLength) {
-                line.append(marker);
-            }
-            line.append(System.lineSeparator());
-            return line.toString();
+            if (line.length() + marker.length() + System.lineSeparator().length() <= maxLength) line.append(marker);
+            return line.append(System.lineSeparator()).toString();
         }
     }
 }

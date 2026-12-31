@@ -1,7 +1,7 @@
 {
   "format": "turboism.call-site-bundle/v1",
   "schemaVersion": 1,
-  "package": "dev.turboism.adapter.cubism.core",
+  "package": "dev.turboism.adapter.cubism.core.composition",
   "className": "GeneratedCoreStructuralCallSites",
   "description": "Prebound verified call-site handle table for Cubism Core structural projection and offscreen rendering reads.",
   "strictAccessors": true,

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.host;
+package dev.turboism.mapping.callsite;
 
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
@@ -11,7 +11,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Thread-local nested scope helper for resolver-scoped editor call-site handle tables.
+ * Thread-local nested scope helper for resolver-scoped call-site handle tables.
  *
  * <p>Reuses an already-active open handle table on the calling thread when the resolver matches,
  * otherwise opens a transient handle table for the duration of the callback and always restores
@@ -19,7 +19,7 @@ import java.util.function.Predicate;
  *
  * @param <H> call-site handle table type
  */
-public final class EditorCallSiteScope<H> {
+public final class CallSiteScope<H> {
 
     private record ActiveScope<H>(VerifiedMemberResolver resolver, H handles) {}
 
@@ -41,7 +41,7 @@ public final class EditorCallSiteScope<H> {
      * @param isClosed predicate checking whether a handle table has been closed
      * @param closer callback closing a transient handle table when a scope ends
      */
-    public EditorCallSiteScope(
+    public CallSiteScope(
             final Function<VerifiedMemberResolver, H> opener, final Predicate<H> isClosed, final Consumer<H> closer) {
         this.opener = Objects.requireNonNull(opener, "opener");
         this.isClosed = Objects.requireNonNull(isClosed, "isClosed");

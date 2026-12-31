@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.shapecopypaste;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.ShapeCopyPasteVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
@@ -24,11 +24,10 @@ import java.util.function.Supplier;
  * strings, and zero polling loops.</p>
  */
 public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHostBridge {
-    private static final EditorCallSiteScope<GeneratedShapeCopyPasteCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedShapeCopyPasteCallSites::bind,
-                    GeneratedShapeCopyPasteCallSites::isClosed,
-                    GeneratedShapeCopyPasteCallSites::close);
+    private static final CallSiteScope<GeneratedShapeCopyPasteCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedShapeCopyPasteCallSites::bind,
+            GeneratedShapeCopyPasteCallSites::isClosed,
+            GeneratedShapeCopyPasteCallSites::close);
 
     static final String ALIAS_UTIL_INSTANCE = "shape.copypaste.util.instance";
     static final String ALIAS_UTIL_COPY_ONE = "shape.copypaste.util.copy-one";

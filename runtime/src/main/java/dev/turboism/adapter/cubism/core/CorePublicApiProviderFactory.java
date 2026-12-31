@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.core;
 
 import dev.turboism.adapter.cubism.core.composition.GeneratedCorePartialUpdateCallSites;
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -24,11 +24,10 @@ import java.util.function.Function;
  */
 public final class CorePublicApiProviderFactory {
 
-    private static final EditorCallSiteScope<GeneratedCoreProviderCallSites> PROVIDER_CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedCoreProviderCallSites::bind,
-                    GeneratedCoreProviderCallSites::isClosed,
-                    GeneratedCoreProviderCallSites::close);
+    private static final CallSiteScope<GeneratedCoreProviderCallSites> PROVIDER_CALL_SITES = new CallSiteScope<>(
+            GeneratedCoreProviderCallSites::bind,
+            GeneratedCoreProviderCallSites::isClosed,
+            GeneratedCoreProviderCallSites::close);
 
     private CorePublicApiProviderFactory() {}
 

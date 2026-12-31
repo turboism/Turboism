@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,11 +27,10 @@ import java.util.Optional;
  * {@code PluginNotRegistered}, which is the fail-closed direction.</p>
  */
 public final class VerifiedEditConnectionInspector implements EditConnectionInspector {
-    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedEditToggleIntegrationCallSites::bind,
-                    GeneratedEditToggleIntegrationCallSites::isClosed,
-                    GeneratedEditToggleIntegrationCallSites::close);
+    private static final CallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedEditToggleIntegrationCallSites::bind,
+            GeneratedEditToggleIntegrationCallSites::isClosed,
+            GeneratedEditToggleIntegrationCallSites::close);
 
     /** Verified alias constants matching the editor-model verification records. */
     public static final String ALIAS_HOLDER_INSTANCE = "cubism.integration.websocket.dispatch.holder-instance";

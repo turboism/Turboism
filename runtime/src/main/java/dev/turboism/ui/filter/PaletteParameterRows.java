@@ -1,6 +1,6 @@
 package dev.turboism.ui.filter;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.awt.Component;
@@ -24,11 +24,10 @@ record ParameterFilterRow(JComponent component, String searchText, boolean folde
 }
 
 final class PaletteParameterRows {
-    private static final EditorCallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedPaletteFilterCallSites::bind,
-                    GeneratedPaletteFilterCallSites::isClosed,
-                    GeneratedPaletteFilterCallSites::close);
+    private static final CallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedPaletteFilterCallSites::bind,
+            GeneratedPaletteFilterCallSites::isClosed,
+            GeneratedPaletteFilterCallSites::close);
 
     private PaletteParameterRows() {}
 

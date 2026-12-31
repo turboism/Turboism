@@ -1,9 +1,9 @@
 package dev.turboism.adapter.host;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorSharedModelCallSites;
 import dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -21,18 +21,17 @@ import java.util.Set;
  */
 final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopyPasteHostBridge.ModelingSessionAccess {
 
-    private static final EditorCallSiteScope<GeneratedHostShapeCopyPasteModelCallSites> MODEL_CALL_SITES =
-            new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedHostShapeCopyPasteModelCallSites> MODEL_CALL_SITES =
+            new CallSiteScope<>(
                     GeneratedHostShapeCopyPasteModelCallSites::bind,
                     GeneratedHostShapeCopyPasteModelCallSites::isClosed,
                     GeneratedHostShapeCopyPasteModelCallSites::close);
-    private static final EditorCallSiteScope<GeneratedHostShapeCopyPasteMenuCallSites> MENU_CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedHostShapeCopyPasteMenuCallSites::bind,
-                    GeneratedHostShapeCopyPasteMenuCallSites::isClosed,
-                    GeneratedHostShapeCopyPasteMenuCallSites::close);
-    private static final EditorCallSiteScope<GeneratedHostShapeCopyPasteExtendedCallSites> EXTENDED_CALL_SITES =
-            new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedHostShapeCopyPasteMenuCallSites> MENU_CALL_SITES = new CallSiteScope<>(
+            GeneratedHostShapeCopyPasteMenuCallSites::bind,
+            GeneratedHostShapeCopyPasteMenuCallSites::isClosed,
+            GeneratedHostShapeCopyPasteMenuCallSites::close);
+    private static final CallSiteScope<GeneratedHostShapeCopyPasteExtendedCallSites> EXTENDED_CALL_SITES =
+            new CallSiteScope<>(
                     GeneratedHostShapeCopyPasteExtendedCallSites::bind,
                     GeneratedHostShapeCopyPasteExtendedCallSites::isClosed,
                     GeneratedHostShapeCopyPasteExtendedCallSites::close);

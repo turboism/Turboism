@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
@@ -54,11 +54,10 @@ import javax.swing.SwingUtilities;
  * behaviour is changed.</p>
  */
 public final class NativeEditToggleInjector {
-    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedEditToggleIntegrationCallSites::bind,
-                    GeneratedEditToggleIntegrationCallSites::isClosed,
-                    GeneratedEditToggleIntegrationCallSites::close);
+    private static final CallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedEditToggleIntegrationCallSites::bind,
+            GeneratedEditToggleIntegrationCallSites::isClosed,
+            GeneratedEditToggleIntegrationCallSites::close);
 
     /** Kill switch; any value other than {@code "false"} leaves injection eligible. */
     public static final String ENABLED_PROPERTY = "dev.turboism.integration.edit-toggle.enabled";

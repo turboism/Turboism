@@ -1113,8 +1113,7 @@ abstract class EditorObjectPropertyWriteSupport {
             final BooleanSupplier restored);
 
     /**
-     * Kind.
-     *
+     * Checks write authorization for the given kind.
      * @param kind the kind
      */
     public abstract void requireWriteAuthorized(final Kind kind);

@@ -1554,9 +1554,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
 
         private String describeInputSummary(final Object input) {
-            if (input == null) {
-                return "none";
-            }
+            if (input == null) return "none";
             if (callSites.textureInputModelImageClass().isInstance(input)) {
                 final Object guid =
                         callSites.textureInputModelImageModelImageGuid().invoke(input);

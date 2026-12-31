@@ -1,9 +1,9 @@
 package dev.turboism.ui.filter;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -31,11 +31,10 @@ import javax.swing.text.Document;
  * and teardown.
  */
 final class PaletteFilterAttachmentSupport {
-    private static final EditorCallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedPaletteFilterCallSites::bind,
-                    GeneratedPaletteFilterCallSites::isClosed,
-                    GeneratedPaletteFilterCallSites::close);
+    private static final CallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedPaletteFilterCallSites::bind,
+            GeneratedPaletteFilterCallSites::isClosed,
+            GeneratedPaletteFilterCallSites::close);
 
     /** Verified Editor-model aliases of the deformer id/name search-text chain. */
     private static final List<String> DEFORMER_ID_NAME_ALIASES = List.of(

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
 import java.util.Objects;
@@ -29,11 +29,10 @@ import java.util.Set;
  * write failures are swallowed so a persistence hiccup can never break the checkbox.</p>
  */
 public final class EditToggleConfigStore {
-    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedEditToggleIntegrationCallSites::bind,
-                    GeneratedEditToggleIntegrationCallSites::isClosed,
-                    GeneratedEditToggleIntegrationCallSites::close);
+    private static final CallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedEditToggleIntegrationCallSites::bind,
+            GeneratedEditToggleIntegrationCallSites::isClosed,
+            GeneratedEditToggleIntegrationCallSites::close);
 
     /** UUConfig key persisting the edit toggle; sibling of {@code …RemoteConnect}. */
     public static final String CONFIG_KEY = "CExternalAppSettingDialog.EditEnabled";

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.host;
+package dev.turboism.mapping.callsite;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
-class EditorCallSiteScopeTest {
+class CallSiteScopeTest {
 
     private static final class FakeHandles implements AutoCloseable {
         private final VerifiedMemberResolver resolver;
@@ -39,7 +39,7 @@ class EditorCallSiteScopeTest {
     @Test
     void withHandlesOpensClosesAndCleansUpTransientScope() {
         final AtomicInteger openCount = new AtomicInteger();
-        final EditorCallSiteScope<FakeHandles> scope = new EditorCallSiteScope<>(
+        final CallSiteScope<FakeHandles> scope = new CallSiteScope<>(
                 resolver -> {
                     openCount.incrementAndGet();
                     return new FakeHandles(resolver);
@@ -68,7 +68,7 @@ class EditorCallSiteScopeTest {
     @Test
     void runWithScopeReusesActiveHandlesAndRestoresNestedScopesIncludingOnException() {
         final AtomicInteger openCount = new AtomicInteger();
-        final EditorCallSiteScope<FakeHandles> scope = new EditorCallSiteScope<>(
+        final CallSiteScope<FakeHandles> scope = new CallSiteScope<>(
                 resolver -> {
                     openCount.incrementAndGet();
                     return new FakeHandles(resolver);
@@ -124,8 +124,8 @@ class EditorCallSiteScopeTest {
 
     @Test
     void withHandlesOpensFreshTransientHandlesWhenActiveScopeIsClosedAndOnActionFailure() {
-        final EditorCallSiteScope<FakeHandles> scope =
-                new EditorCallSiteScope<>(FakeHandles::new, FakeHandles::isClosed, FakeHandles::close);
+        final CallSiteScope<FakeHandles> scope =
+                new CallSiteScope<>(FakeHandles::new, FakeHandles::isClosed, FakeHandles::close);
         final VerifiedMemberResolver resolver = createResolver("closed-active");
         final FakeHandles closedOuter = new FakeHandles(resolver);
         closedOuter.close();
@@ -155,7 +155,7 @@ class EditorCallSiteScopeTest {
                 "adapter.editor.host.scope." + sliceId,
                 Set.of("editor.host"),
                 List.of(StaticSelector.classSelector(
-                        "class.self", EditorCallSiteScopeTest.class.getName().replace('.', '/'))),
-                EditorCallSiteScopeTest.class.getClassLoader());
+                        "class.self", CallSiteScopeTest.class.getName().replace('.', '/'))),
+                CallSiteScopeTest.class.getClassLoader());
     }
 }

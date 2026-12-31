@@ -1,8 +1,8 @@
 package dev.turboism.ui.menu;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
@@ -20,7 +20,7 @@ import javax.swing.JMenuBar;
 
 /** Exact-version top-menu operations restricted to pinned verified aliases. */
 public final class VerifiedTopMenuHostOperations implements TopMenuHostOperations {
-    private static final EditorCallSiteScope<GeneratedTopMenuCallSites> CALL_SITE_SCOPE = new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedTopMenuCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
             GeneratedTopMenuCallSites::bind, GeneratedTopMenuCallSites::isClosed, GeneratedTopMenuCallSites::close);
 
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";

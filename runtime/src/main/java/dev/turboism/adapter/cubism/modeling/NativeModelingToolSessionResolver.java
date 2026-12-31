@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.modeling;
 
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Objects;
@@ -12,7 +12,7 @@ import javax.swing.JComponent;
 /** Resolves exact document/mode/model/view/component/camera identity without opening an edit session. */
 public final class NativeModelingToolSessionResolver {
 
-    static final EditorCallSiteScope<GeneratedModelingToolCallSites> CALL_SITES = new EditorCallSiteScope<>(
+    static final CallSiteScope<GeneratedModelingToolCallSites> CALL_SITES = new CallSiteScope<>(
             GeneratedModelingToolCallSites::bind,
             GeneratedModelingToolCallSites::isClosed,
             GeneratedModelingToolCallSites::close);

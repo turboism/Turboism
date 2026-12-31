@@ -1,6 +1,6 @@
 package dev.turboism.ui.workspace.layout;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -27,11 +27,10 @@ import java.util.Set;
  * component types (for example CPMContentsBox).</p>
  */
 public final class VerifiedWorkspaceLayoutHostProvider implements WorkspaceLayoutHostProvider {
-    private static final EditorCallSiteScope<GeneratedWorkspaceLayoutCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedWorkspaceLayoutCallSites::bind,
-                    GeneratedWorkspaceLayoutCallSites::isClosed,
-                    GeneratedWorkspaceLayoutCallSites::close);
+    private static final CallSiteScope<GeneratedWorkspaceLayoutCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedWorkspaceLayoutCallSites::bind,
+            GeneratedWorkspaceLayoutCallSites::isClosed,
+            GeneratedWorkspaceLayoutCallSites::close);
 
     static final Set<String> REQUIRED_ALIASES = Set.of(
             UiEmbeddedPanelAliases.APP_CONTROLLER_INSTANCE,

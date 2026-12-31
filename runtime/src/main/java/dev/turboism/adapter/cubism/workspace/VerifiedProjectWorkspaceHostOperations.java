@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.workspace;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.core.reflect.HostClassCache;
@@ -10,6 +9,7 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -37,12 +37,11 @@ import java.util.regex.Pattern;
 /** Project/workspace HostOperations backed only by exact verified selectors and reviewed host types. */
 public final class VerifiedProjectWorkspaceHostOperations implements ProjectWorkspaceAdapter.HostOperations {
 
-    static final EditorCallSiteScope<GeneratedProjectWorkspaceCallSites> WORKSPACE_CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedProjectWorkspaceCallSites::bind,
-                    GeneratedProjectWorkspaceCallSites::isClosed,
-                    GeneratedProjectWorkspaceCallSites::close);
-    static final EditorCallSiteScope<GeneratedWorkspacePanelCallSites> PANEL_CALL_SITES = new EditorCallSiteScope<>(
+    static final CallSiteScope<GeneratedProjectWorkspaceCallSites> WORKSPACE_CALL_SITES = new CallSiteScope<>(
+            GeneratedProjectWorkspaceCallSites::bind,
+            GeneratedProjectWorkspaceCallSites::isClosed,
+            GeneratedProjectWorkspaceCallSites::close);
+    static final CallSiteScope<GeneratedWorkspacePanelCallSites> PANEL_CALL_SITES = new CallSiteScope<>(
             GeneratedWorkspacePanelCallSites::bind,
             GeneratedWorkspacePanelCallSites::isClosed,
             GeneratedWorkspacePanelCallSites::close);

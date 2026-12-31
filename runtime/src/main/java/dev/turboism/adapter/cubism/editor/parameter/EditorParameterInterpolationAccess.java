@@ -1289,12 +1289,7 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     }
 
     private Object nativeType(ParameterInterpolation.Method method) {
-        return (switch (method) {
-                    case LINEAR -> callSites.extendedTypeLinear();
-                    case ELLIPSE -> callSites.extendedTypeEllipse();
-                    case SNS_CURVE -> callSites.extendedTypeSnsCurve();
-                })
-                .readStatic();
+        return BlendShapeCallSiteRouting.extendedTypeHandle(callSites, method).readStatic();
     }
 
     private void requireReadAuthorized() {
@@ -1398,11 +1393,8 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
         }
 
         void text(final String value) {
-            final int length = value.length();
-            integer(length);
-            for (int i = 0; i < length; i++) {
-                state = mix(state ^ value.charAt(i));
-            }
+            integer(value.length());
+            for (int i = 0; i < value.length(); i++) state = mix(state ^ value.charAt(i));
         }
 
         long finish() {

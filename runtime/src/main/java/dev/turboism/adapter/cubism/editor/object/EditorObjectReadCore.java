@@ -335,9 +335,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return width >= 1 && height >= 1 && (long) width * (long) height <= MAX_TEXTURE_PIXELS;
     }
 
-    private static final dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<
-                    GeneratedEditorObjectImageReadCallSites>
-            IMAGE_READ_CALL_SITES = new dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<>(
+    private static final dev.turboism.mapping.callsite.CallSiteScope<GeneratedEditorObjectImageReadCallSites>
+            IMAGE_READ_CALL_SITES = new dev.turboism.mapping.callsite.CallSiteScope<>(
                     GeneratedEditorObjectImageReadCallSites::bind,
                     GeneratedEditorObjectImageReadCallSites::isClosed,
                     GeneratedEditorObjectImageReadCallSites::close);

@@ -8,7 +8,6 @@ import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.e
 import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNestedIntArrays;
 import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNonNegativeIntArray;
 
-import dev.turboism.adapter.cubism.core.GeneratedCoreStructuralCallSites;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Arrays;

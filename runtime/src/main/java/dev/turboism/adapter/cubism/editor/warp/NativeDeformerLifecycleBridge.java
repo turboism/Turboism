@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.DeformerLifecycleSliceLoader;
 import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -61,11 +61,10 @@ final class NativeDeformerLifecycleBridge {
     private static final int DEFAULT_PARAMETER_GROUP_INDEX = -1;
     static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
 
-    private static final EditorCallSiteScope<GeneratedDeformerLifecycleCallSites> LIFECYCLE_CALL_SITES =
-            new EditorCallSiteScope<>(
-                    GeneratedDeformerLifecycleCallSites::bind,
-                    GeneratedDeformerLifecycleCallSites::isClosed,
-                    GeneratedDeformerLifecycleCallSites::close);
+    private static final CallSiteScope<GeneratedDeformerLifecycleCallSites> LIFECYCLE_CALL_SITES = new CallSiteScope<>(
+            GeneratedDeformerLifecycleCallSites::bind,
+            GeneratedDeformerLifecycleCallSites::isClosed,
+            GeneratedDeformerLifecycleCallSites::close);
 
     private static <T> T withLifecycleSites(
             final VerifiedMemberResolver lifecycleResolver,

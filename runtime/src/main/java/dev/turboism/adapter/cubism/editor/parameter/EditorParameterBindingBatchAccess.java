@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Serial Editor transaction for atomic multi-target binding inversion and GUID transfer. */
 public final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOperations, AutoCloseable {
@@ -1073,20 +1074,16 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         callSites.modelSourceUpdateInstances().invoke(modelSource);
         final Object pack = callSites.appControllerCompletePack().invoke(app);
         callSites.completePackUpdateParameter().invoke(pack, Boolean.TRUE);
-        if (targets.stream()
-                .anyMatch(target -> target.type() == ParameterBindingTargetType.ART_MESH
+        final Predicate<ParameterBindingTarget> isPartPalette =
+                target -> target.type() == ParameterBindingTargetType.ART_MESH
                         || target.type() == ParameterBindingTargetType.ART_PATH
                         || target.type() == ParameterBindingTargetType.GLUE
                         || target.type() == ParameterBindingTargetType.PART
-                        || target.type() == ParameterBindingTargetType.ALIAS)) {
+                        || target.type() == ParameterBindingTargetType.ALIAS;
+        if (targets.stream().anyMatch(isPartPalette)) {
             callSites.completePackUpdatePartPalette().invoke(pack, Boolean.TRUE);
         }
-        if (targets.stream()
-                .anyMatch(target -> target.type() != ParameterBindingTargetType.ART_MESH
-                        && target.type() != ParameterBindingTargetType.ART_PATH
-                        && target.type() != ParameterBindingTargetType.GLUE
-                        && target.type() != ParameterBindingTargetType.PART
-                        && target.type() != ParameterBindingTargetType.ALIAS)) {
+        if (targets.stream().anyMatch(isPartPalette.negate())) {
             callSites.completePackUpdateDeformerPalette().invoke(pack, Boolean.TRUE);
         }
         callSites.completePackRepaintCanvas().invoke(pack, Boolean.TRUE);

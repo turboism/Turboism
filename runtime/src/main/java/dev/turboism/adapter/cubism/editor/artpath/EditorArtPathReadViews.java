@@ -5,11 +5,11 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.int
 import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.number;
 import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.unavailable;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -57,7 +57,7 @@ import java.util.function.Supplier;
  */
 public final class EditorArtPathReadViews {
 
-    static final EditorCallSiteScope<GeneratedEditorArtPathCallSites> CALL_SITES = new EditorCallSiteScope<>(
+    static final CallSiteScope<GeneratedEditorArtPathCallSites> CALL_SITES = new CallSiteScope<>(
             GeneratedEditorArtPathCallSites::bind,
             GeneratedEditorArtPathCallSites::isClosed,
             GeneratedEditorArtPathCallSites::close);

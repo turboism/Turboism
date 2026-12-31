@@ -16,6 +16,7 @@ import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.e
 import dev.turboism.adapter.cubism.core.composition.CoreBlendModeDecoder;
 import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingDefinition;
 import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingReader;
+import dev.turboism.adapter.cubism.core.composition.GeneratedCoreStructuralCallSites;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;

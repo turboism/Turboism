@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.function.Function;
 
@@ -9,7 +9,7 @@ import java.util.function.Function;
  */
 final class EditorObjectCallSiteScope {
 
-    private static final EditorCallSiteScope<GeneratedEditorObjectCallSites> SCOPE = new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedEditorObjectCallSites> SCOPE = new CallSiteScope<>(
             GeneratedEditorObjectCallSites::bind,
             GeneratedEditorObjectCallSites::isClosed,
             GeneratedEditorObjectCallSites::close);

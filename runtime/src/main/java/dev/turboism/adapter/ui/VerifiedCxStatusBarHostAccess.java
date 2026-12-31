@@ -1,6 +1,6 @@
 package dev.turboism.adapter.ui;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.UiStatusBarAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -22,7 +22,7 @@ import java.util.Objects;
  * or the call fails closed.</p>
  */
 public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAccess {
-    private static final EditorCallSiteScope<GeneratedCxStatusBarCallSites> CALL_SITE_SCOPE = new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedCxStatusBarCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
             GeneratedCxStatusBarCallSites::bind,
             GeneratedCxStatusBarCallSites::isClosed,
             GeneratedCxStatusBarCallSites::close);

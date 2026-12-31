@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
@@ -20,7 +20,7 @@ import java.util.function.Supplier;
  * Package-private stateless helpers shared across the Cubism Editor texture access classes.
  */
 final class EditorTextureAccessSupport {
-    private static final EditorCallSiteScope<GeneratedEditorTextureCallSites> SCOPE = new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedEditorTextureCallSites> SCOPE = new CallSiteScope<>(
             GeneratedEditorTextureCallSites::bind,
             GeneratedEditorTextureCallSites::isClosed,
             GeneratedEditorTextureCallSites::close);

@@ -1,8 +1,8 @@
 package dev.turboism.ui.context;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ObjectKind;
@@ -31,11 +31,10 @@ import javax.swing.SwingConstants;
 public final class VerifiedObjectContextMenuNativeAccess
         implements VerifiedObjectContextMenuHostOperations.SelectionResolver,
                 VerifiedObjectContextMenuHostOperations.NativeAppender {
-    private static final EditorCallSiteScope<GeneratedObjectContextMenuCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedObjectContextMenuCallSites::bind,
-                    GeneratedObjectContextMenuCallSites::isClosed,
-                    GeneratedObjectContextMenuCallSites::close);
+    private static final CallSiteScope<GeneratedObjectContextMenuCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedObjectContextMenuCallSites::bind,
+            GeneratedObjectContextMenuCallSites::isClosed,
+            GeneratedObjectContextMenuCallSites::close);
 
     private static final String PARAMETER_GROUP_ROW = "object-context-menu.parameter.group-row.class";
     private static final String PARAMETER_GROUP_SOURCE = "object-context-menu.parameter.group-row.source";

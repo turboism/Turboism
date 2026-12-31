@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
@@ -73,8 +74,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private final EditorModelGuard modelGuard;
     private final String identity;
     private final Object model;
-    private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-            authoringCoordinator;
+    private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
     private final Supplier<GeneratedEditorTimelineCallSites> sharedHandles;
     private final ThreadLocal<GeneratedEditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
@@ -87,8 +87,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-                    authoringCoordinator) {
+            final EditorAuthoringTransactionCoordinator authoringCoordinator) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, null, null);
     }
 
@@ -97,8 +96,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-                    authoringCoordinator,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, null);
     }
@@ -108,8 +106,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-                    authoringCoordinator,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, null, sharedHandles);
     }
@@ -119,8 +116,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-                    authoringCoordinator,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles, null);
@@ -131,8 +127,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
-            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
-                    authoringCoordinator,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
             final TimelineLoopEditAssistHook loopEditAssistHook) {
@@ -218,7 +213,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         return model;
     }
 
-    dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator authoringCoordinator() {
+    EditorAuthoringTransactionCoordinator authoringCoordinator() {
         return authoringCoordinator;
     }
 

@@ -1,6 +1,6 @@
 package dev.turboism.ui.workspace;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.WorkspaceControlAliases;
 import dev.turboism.sdk.ui.workspace.WorkspaceId;
@@ -14,11 +14,10 @@ import java.util.Optional;
 import java.util.Set;
 
 final class WorkspaceReflectionEngine {
-    private static final EditorCallSiteScope<GeneratedWorkspaceReflectionCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedWorkspaceReflectionCallSites::bind,
-                    GeneratedWorkspaceReflectionCallSites::isClosed,
-                    GeneratedWorkspaceReflectionCallSites::close);
+    private static final CallSiteScope<GeneratedWorkspaceReflectionCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedWorkspaceReflectionCallSites::bind,
+            GeneratedWorkspaceReflectionCallSites::isClosed,
+            GeneratedWorkspaceReflectionCallSites::close);
 
     // ponytail: 64-entry ceiling; introduce pagination only if exact-host evidence exceeds it.
     static final int MAX_AVAILABLE_WORKSPACES = 64;

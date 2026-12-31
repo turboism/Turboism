@@ -1277,9 +1277,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     }
 
     private static String text(final Object value) {
-        if (!(value instanceof String text) || text.isBlank()) {
+        if (!(value instanceof String text) || text.isBlank())
             throw new IllegalStateException("Editor parameter structure text is unavailable.");
-        }
         return text;
     }
 

@@ -2,10 +2,10 @@ package dev.turboism.ui.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;
@@ -30,7 +30,7 @@ import javax.swing.UIManager;
 /** Exact-version mesh-toolbar operations restricted to verified aliases. */
 public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostOperations {
 
-    private static final EditorCallSiteScope<GeneratedMeshToolbarCallSites> CALL_SITES = new EditorCallSiteScope<>(
+    private static final CallSiteScope<GeneratedMeshToolbarCallSites> CALL_SITES = new CallSiteScope<>(
             GeneratedMeshToolbarCallSites::bind,
             GeneratedMeshToolbarCallSites::isClosed,
             GeneratedMeshToolbarCallSites::close);

@@ -1,9 +1,9 @@
 package dev.turboism.ui.overlay;
 
-import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.UiBoundingBoxOverlayAliases;
@@ -45,11 +45,10 @@ import javax.imageio.ImageIO;
  * bytecode at the third native call site.</p>
  */
 public final class VerifiedBoundingBoxOverlayButtonHostOperations implements BoundingBoxOverlayButtonHostOperations {
-    private static final EditorCallSiteScope<GeneratedBoundingBoxOverlayCallSites> CALL_SITE_SCOPE =
-            new EditorCallSiteScope<>(
-                    GeneratedBoundingBoxOverlayCallSites::bind,
-                    GeneratedBoundingBoxOverlayCallSites::isClosed,
-                    GeneratedBoundingBoxOverlayCallSites::close);
+    private static final CallSiteScope<GeneratedBoundingBoxOverlayCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
+            GeneratedBoundingBoxOverlayCallSites::bind,
+            GeneratedBoundingBoxOverlayCallSites::isClosed,
+            GeneratedBoundingBoxOverlayCallSites::close);
 
     private static final int MAX_CUSTOM_BUTTONS = 8;
     /**
