@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -12,9 +13,31 @@ import java.util.Optional;
 final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
 
     private static final String CLASS_ALIAS = "cubism.editor-history.semantic.atlas-update.class";
+    private static final String MODEL_SOURCE_ALIAS = "cubism.editor-history.semantic.atlas-update.model-source";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
-        registrar.register(CLASS_ALIAS, EditorHistorySemanticSelectorContract.ATLAS_UPDATE_REQUIRED_ALIASES, this);
+        registrar.register(
+                CLASS_ALIAS,
+                EditorHistorySemanticSelectorContract.ATLAS_UPDATE_REQUIRED_ALIASES,
+                this,
+                WriterFootprint.writer(TextureAtlasUpdateUndoDecoder::collectWriterTargets));
+    }
+
+    private static void collectWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(MODEL_SOURCE_ALIAS)) {
+            collector.abortScan();
+            return;
+        }
+        final Object modelSource = handles.structure().atlasUpdateModelSource().invoke(entry);
+        if (modelSource == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(modelSource, WriterFootprint.TargetScope.TEXTURE_ATLAS);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

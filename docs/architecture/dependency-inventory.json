@@ -61,6 +61,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -170,6 +173,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -423,6 +429,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -451,7 +460,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:digest-utils"
+        ":plugins:shared:digest-utils",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -704,6 +714,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -749,6 +762,18 @@
       "pluginShared": [
         ":plugins:shared:settings-binding",
         ":plugins:shared:swing-utils"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:viewport-solo-bar": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
       ],
       "testImplementation": [
         ":sdk",
@@ -1135,6 +1160,14 @@
         "dev.turboism.plugin.uitheme.domain",
         "dev.turboism.plugin.uitheme.service",
         "dev.turboism.plugin.uitheme.ui"
+      ]
+    },
+    ":plugins:viewport-solo-bar": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.viewportsolobar",
+        "dev.turboism.plugin.viewportsolobar.model",
+        "dev.turboism.plugin.viewportsolobar.ui"
       ]
     },
     ":plugins:virtual-bone-deformer": {
@@ -1648,6 +1681,10 @@
         "dev.turboism.task"
       ],
       [
+        "dev.turboism.psd",
+        "dev.turboism.ui"
+      ],
+      [
         "dev.turboism.recentfile",
         "dev.turboism.adapter"
       ],
@@ -1690,6 +1727,10 @@
       [
         "dev.turboism.screenshot",
         "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.screenshot",
+        "dev.turboism.ui"
       ],
       [
         "dev.turboism.script",

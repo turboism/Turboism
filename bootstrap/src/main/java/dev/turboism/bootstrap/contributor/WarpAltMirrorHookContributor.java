@@ -227,7 +227,8 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
             throw new IllegalStateException("Warp alt mirror bind refused: capability-admitted consumer absent");
         }
         try {
-            current.defineLazyTargets(environment.host().orElseThrow().classLoader());
+            final var host = environment.host().orElseThrow();
+            current.defineLazyTargets(host.classLoader(), host.artifact());
             current.bind();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

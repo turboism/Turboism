@@ -173,6 +173,7 @@ final class SwingUndoTransformerTest {
                 new Class<?>[] {Instrumentation.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isRetransformClassesSupported", "isModifiableClass" -> Boolean.TRUE;
+                    case "getAllLoadedClasses" -> new Class<?>[] {hostClass};
                     case "addTransformer" -> {
                         activeTransformer.set((ClassFileTransformer) args[0]);
                         yield null;
@@ -779,6 +780,16 @@ final class SwingUndoTransformerTest {
                 new Class<?>[] {Instrumentation.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isRetransformClassesSupported", "isModifiableClass" -> Boolean.TRUE;
+                    case "getAllLoadedClasses" ->
+                        originalsByInternalName.keySet().stream()
+                                .map(internal -> {
+                                    try {
+                                        return Class.forName(internal.replace('/', '.'), false, loader);
+                                    } catch (final ClassNotFoundException e) {
+                                        throw new AssertionError(e);
+                                    }
+                                })
+                                .toArray(Class<?>[]::new);
                     case "addTransformer" -> {
                         activeTransformer.set((ClassFileTransformer) args[0]);
                         yield null;

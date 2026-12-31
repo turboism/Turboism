@@ -141,6 +141,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private Object parameterSet;
     private Map<String, String> parameterIdsByGuid = Map.of();
     private String lastRowGeneration;
+    private volatile Boolean lastRenderedDark;
+    private String lastRenderedRowGeneration;
+    private List<List<HostPanelSection>> lastRenderedSectionsByAttachment;
+    private List<Consumer<String>> lastRenderedClickHandlers;
     private boolean failureReported;
     private volatile boolean closed;
 
@@ -159,7 +163,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
         this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
         this.eventBridge = new PanelEventBridge(
-                () -> closed, () -> rendering, this::hasActiveConsumer, this::refreshSafely, this::close);
+                () -> closed,
+                () -> rendering,
+                this::hasActiveConsumer,
+                this::refreshSafely,
+                this::syncRowsOnDragSafely,
+                this::close);
         synchronized (listenerLock) {
             rebindPhysicsSettingsLifecycleLocked(this.eventBroker);
         }
@@ -295,6 +304,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
         Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(sections, "sections");
+        final List<HostPanelSection> immutableSections = List.copyOf(sections);
+        final boolean dark = TurboismThemeTokens.isDark();
         synchronized (slotLock) {
             if (closed) {
                 return;
@@ -303,7 +314,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             if (target == null) {
                 return;
             }
-            target.sections = List.copyOf(sections);
+            if (target.sections.equals(immutableSections)
+                    && lastRenderedDark != null
+                    && lastRenderedDark.booleanValue() == dark) {
+                return;
+            }
+            target.sections = immutableSections;
         }
         EdtDispatch.post("physics panel slot update", this::renderAllAttachmentsSafely);
     }
@@ -502,6 +518,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private void removeSlotRootOnEdt() {
         rows.clear();
         graphCanvases.clear();
+        lastRenderedDark = null;
+        lastRenderedRowGeneration = null;
+        lastRenderedSectionsByAttachment = null;
+        lastRenderedClickHandlers = null;
         final Object root = slotRoot;
         slotRoot = null;
         if (root == null) {
@@ -516,6 +536,22 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REMOVE_FAILED, failure);
+        }
+    }
+
+    private void syncRowsOnDragSafely() {
+        if (closed || rendering || rows.isEmpty() || !SwingUtilities.isEventDispatchThread()) {
+            return;
+        }
+        try {
+            repaintChangedRows(rows);
+            failureReported = false;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (!failureReported) {
+                failureReported = true;
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REFRESH_FAILED, failure);
+            }
         }
     }
 
@@ -655,6 +691,22 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         rendering = true;
         try {
             final boolean dark = TurboismThemeTokens.isDark();
+            final String rowGeneration = sourceGenerationSignature(parameterPanel);
+            final List<List<HostPanelSection>> currentSectionsByAttachment = new ArrayList<>(snapshot.size());
+            final List<Consumer<String>> currentClickHandlers = new ArrayList<>(snapshot.size());
+            for (final SlotAttachment attachment : snapshot) {
+                currentSectionsByAttachment.add(attachment.sections);
+                currentClickHandlers.add(attachment.onHeaderClick);
+            }
+            if (slotRoot != null
+                    && lastRenderedDark != null
+                    && lastRenderedDark.booleanValue() == dark
+                    && Objects.equals(rowGeneration, lastRenderedRowGeneration)
+                    && tryUpdateGraphsInPlace(currentSectionsByAttachment, currentClickHandlers, dark)) {
+                lastRenderedSectionsByAttachment = List.copyOf(currentSectionsByAttachment);
+                lastRenderedClickHandlers = List.copyOf(currentClickHandlers);
+                return;
+            }
             final Palette currentPalette = resolvePalette(dark);
             if (slotRoot == null) {
                 if (invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
@@ -669,18 +721,79 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
             rows.clear();
             graphCanvases.clear();
-            for (final SlotAttachment attachment : snapshot) {
-                for (final HostPanelSection section : attachment.sections) {
-                    addSection(section, rowIndex, attachment.onHeaderClick, currentPalette, dark);
+            for (int index = 0; index < currentSectionsByAttachment.size(); index++) {
+                final Consumer<String> clickHandler = currentClickHandlers.get(index);
+                for (final HostPanelSection section : currentSectionsByAttachment.get(index)) {
+                    addSection(section, rowIndex, clickHandler, currentPalette, dark);
                 }
             }
-            invoke(slotRoot, C_WIDGET_REVALIDATE);
-            invoke(slotRoot, C_WIDGET_REPAINT);
+            lastRenderedDark = Boolean.valueOf(dark);
+            lastRenderedRowGeneration = rowGeneration;
+            lastRenderedSectionsByAttachment = List.copyOf(currentSectionsByAttachment);
+            lastRenderedClickHandlers = List.copyOf(currentClickHandlers);
             invoke(borderPane, C_WIDGET_REVALIDATE);
             invoke(borderPane, C_WIDGET_REPAINT);
         } finally {
             rendering = false;
         }
+    }
+
+    private boolean tryUpdateGraphsInPlace(
+            final List<List<HostPanelSection>> nextByAttachment,
+            final List<Consumer<String>> nextClickHandlers,
+            final boolean dark) {
+        if (lastRenderedSectionsByAttachment == null
+                || lastRenderedClickHandlers == null
+                || lastRenderedSectionsByAttachment.size() != nextByAttachment.size()
+                || lastRenderedClickHandlers.size() != nextClickHandlers.size()) {
+            return false;
+        }
+        final List<HostPanelItem.ResponseGraph> nextGraphs = new ArrayList<>(graphCanvases.size());
+        for (int attachmentIndex = 0; attachmentIndex < nextByAttachment.size(); attachmentIndex++) {
+            if (lastRenderedClickHandlers.get(attachmentIndex) != nextClickHandlers.get(attachmentIndex)) {
+                return false;
+            }
+            final List<HostPanelSection> previousSections = lastRenderedSectionsByAttachment.get(attachmentIndex);
+            final List<HostPanelSection> nextSections = nextByAttachment.get(attachmentIndex);
+            if (previousSections.size() != nextSections.size()) {
+                return false;
+            }
+            for (int sectionIndex = 0; sectionIndex < nextSections.size(); sectionIndex++) {
+                final HostPanelSection previousSection = previousSections.get(sectionIndex);
+                final HostPanelSection nextSection = nextSections.get(sectionIndex);
+                if (!previousSection.id().equals(nextSection.id())
+                        || !previousSection.title().equals(nextSection.title())
+                        || !Objects.equals(previousSection.tooltip(), nextSection.tooltip())
+                        || previousSection.tone() != nextSection.tone()
+                        || previousSection.clickableHeader() != nextSection.clickableHeader()
+                        || previousSection.items().size() != nextSection.items().size()) {
+                    return false;
+                }
+                for (int itemIndex = 0; itemIndex < nextSection.items().size(); itemIndex++) {
+                    final HostPanelItem previousItem = previousSection.items().get(itemIndex);
+                    final HostPanelItem nextItem = nextSection.items().get(itemIndex);
+                    if (previousItem instanceof HostPanelItem.ResponseGraph
+                            && nextItem instanceof HostPanelItem.ResponseGraph nextGraph) {
+                        nextGraphs.add(nextGraph);
+                    } else if (!previousItem.equals(nextItem)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        if (nextGraphs.size() != graphCanvases.size()) {
+            return false;
+        }
+        boolean anySizeChanged = false;
+        for (int i = 0; i < nextGraphs.size(); i++) {
+            if (graphCanvases.get(i).updateGraph(nextGraphs.get(i), dark)) {
+                anySizeChanged = true;
+            }
+        }
+        if (anySizeChanged) {
+            invoke(borderPane, C_WIDGET_REVALIDATE);
+        }
+        return true;
     }
 
     private void addSection(

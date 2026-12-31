@@ -1135,6 +1135,97 @@ class HookInstallPipelineTest {
         assertTrue(metrics.retransformMs() >= 0L);
     }
 
+    @Test
+    void allPhaseHooksCompletePrepareReadOnlyBeforeAnyEagerPrepareAndRegisterRuns() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final DeferredWeave eagerSerial = new DeferredWeave() {
+            @Override
+            public Instrumentation instrumentation() {
+                return null;
+            }
+
+            @Override
+            public void prepareReadOnly() {
+                events.add("read-only:eager-serial");
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() {
+                events.add("prepare-and-register:eager-serial");
+                return List.of(FirstTarget.class);
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                events.add("finish:eager-serial");
+            }
+
+            @Override
+            public void weave() {
+                events.add("weave:eager-serial");
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                events.add("rollback:eager-serial");
+            }
+        };
+        final DeferredWeave lazySerial = new DeferredWeave() {
+            @Override
+            public Instrumentation instrumentation() {
+                return null;
+            }
+
+            @Override
+            public void prepareReadOnly() {
+                events.add("read-only:lazy-serial");
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() {
+                events.add("prepare-and-register:lazy-serial");
+                return List.of();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                events.add("finish:lazy-serial");
+            }
+
+            @Override
+            public void weave() {
+                events.add("weave:lazy-serial");
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                events.add("rollback:lazy-serial");
+            }
+        };
+        final DeferredWeave parallelSibling = new ParallelFakeWeave(
+                events, "parallel-sibling", SecondTarget.class, () -> events.add("read-only:parallel-sibling"));
+
+        final HookContributor first = FakeContributor.deferring("first", events, eagerSerial);
+        final HookContributor second = FakeContributor.deferring("second", events, lazySerial);
+        final HookContributor third = FakeContributor.deferring("third", events, parallelSibling);
+
+        final List<HookContributor> installed =
+                pipeline(retransform).installPhase(List.of(first, second, third), PHASE, environment());
+
+        assertEquals(List.of(first, second, third), installed);
+        final int eagerRegisterIndex = events.indexOf("prepare-and-register:eager-serial");
+        assertTrue(eagerRegisterIndex > 0, "eager prepareAndRegister must run: " + events);
+        assertTrue(
+                events.indexOf("read-only:parallel-sibling") < eagerRegisterIndex,
+                "parallel prepareReadOnly must finish before any prepareAndRegister runs: " + events);
+        assertTrue(
+                events.indexOf("read-only:eager-serial") < eagerRegisterIndex,
+                "serial prepareReadOnly must finish before any prepareAndRegister runs: " + events);
+        assertTrue(
+                events.indexOf("read-only:lazy-serial") < eagerRegisterIndex,
+                "sibling serial prepareReadOnly must finish before earlier hook's prepareAndRegister runs: " + events);
+    }
+
     private static final class ThirdTarget {}
 
     @FunctionalInterface

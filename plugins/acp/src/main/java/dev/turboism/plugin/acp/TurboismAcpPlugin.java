@@ -326,8 +326,13 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     public void onCubismActivityChanged(final CubismActivityChangedEvent event) {
         if (event == null) return;
         entityIndex.invalidate();
+        synchronized (this) {
+            if (enabled && window == null) {
+                currentSelection = AcpSelectionContext.EMPTY;
+            }
+        }
         scheduleActiveProjectRefresh();
-        scheduleSelectionRefresh(null);
+        scheduleSelectionRefresh();
         requestEntityIndexRefresh();
     }
 
@@ -339,7 +344,13 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     @SubscribeEvent
     public void onSelectionChanged(final SelectionChangedEvent event) {
         if (event == null) return;
-        scheduleSelectionRefresh(AcpSelectionContext.fromSelectionSummary(event.currentSelection()));
+        final AcpSelectionContext resolved = AcpSelectionContext.fromSelectionSummary(event.currentSelection());
+        synchronized (this) {
+            if (!enabled) return;
+            currentSelection = resolved;
+            if (window == null) return;
+        }
+        scheduleSelectionPublish(resolved);
     }
 
     /**
@@ -358,7 +369,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             scheduleSelectionPublish(AcpSelectionContext.EMPTY);
         } else if (after.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
             entityIndex.invalidate();
-            scheduleSelectionRefresh(null);
+            scheduleSelectionRefresh();
             requestEntityIndexRefresh();
         }
         scheduleActiveProjectRefresh();
@@ -373,7 +384,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     public void onModelObjectLifecycle(final ModelObjectLifecycleEvent.After event) {
         if (event == null || !event.succeeded()) return;
         entityIndex.invalidate();
-        scheduleSelectionRefresh(null);
+        scheduleSelectionRefresh();
         requestEntityIndexRefresh();
     }
 
@@ -386,7 +397,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     public void onParameterStructureLifecycle(final ParameterStructureLifecycleEvent.After event) {
         if (event == null || !event.succeeded()) return;
         entityIndex.invalidate();
-        scheduleSelectionRefresh(null);
+        scheduleSelectionRefresh();
         requestEntityIndexRefresh();
     }
 
@@ -404,7 +415,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                     || kind == HistoryLifecycleEvent.Kind.REDO
                     || kind == HistoryLifecycleEvent.Kind.MOVE_TO) {
                 entityIndex.invalidate();
-                scheduleSelectionRefresh(null);
+                scheduleSelectionRefresh();
                 requestEntityIndexRefresh();
             }
         }
@@ -458,16 +469,13 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         });
     }
 
-    private void scheduleSelectionRefresh(final AcpSelectionContext eventFallback) {
+    private void scheduleSelectionRefresh() {
         final PluginContext currentContext;
         synchronized (this) {
-            if (!enabled) return;
+            if (!enabled || window == null) return;
             currentContext = context();
         }
-        final AcpSelectionContext fromRead = AcpSelectionContext.readSafely(currentContext);
-        final AcpSelectionContext resolved = fromRead.hasSelection()
-                ? fromRead
-                : (eventFallback != null && eventFallback.hasSelection() ? eventFallback : AcpSelectionContext.EMPTY);
+        final AcpSelectionContext resolved = AcpSelectionContext.readSafely(currentContext);
         currentSelection = resolved;
         scheduleSelectionPublish(resolved);
     }

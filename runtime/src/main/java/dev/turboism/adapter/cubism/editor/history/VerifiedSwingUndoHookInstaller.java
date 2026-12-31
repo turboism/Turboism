@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +64,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
     private VerifiedSwingUndoHookInstaller(
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
+            final Path hostArtifact,
             final List<SwingUndoTransformer.ClassTarget> classTargets) {
         final SwingUndoTransformer transformer = new SwingUndoTransformer(classTargets, hostClassLoader, CALLBACK_KEY);
         final List<HistoryHookLifecycle.Target> targets = new ArrayList<>(classTargets.size());
@@ -74,6 +76,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         this.lifecycle = new HistoryHookLifecycle<>(
                 instrumentation,
                 hostClassLoader,
+                hostArtifact,
                 CALLBACK_KEY,
                 List.of(transformer),
                 targets,
@@ -95,6 +98,24 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             final Instrumentation instrumentation,
             final VerifiedMemberResolver swingHistoryResolver,
             final ClassLoader hostClassLoader) {
+        return fromVerifiedResolver(instrumentation, swingHistoryResolver, hostClassLoader, null);
+    }
+
+    /**
+     * Builds an installer for the verified {@code editor-swing-history} resolver, statically
+     * verifying unloaded targets against {@code hostArtifact} when supplied.
+     *
+     * @param instrumentation the JVM instrumentation used to retransform host classes
+     * @param swingHistoryResolver verified resolver for the {@code editor-swing-history} slice
+     * @param hostClassLoader loader that defines the host classes
+     * @param hostArtifact optional Cubism JAR path for static verification of unloaded targets
+     * @return a configured, not-yet-installed hook installer
+     */
+    public static VerifiedSwingUndoHookInstaller fromVerifiedResolver(
+            final Instrumentation instrumentation,
+            final VerifiedMemberResolver swingHistoryResolver,
+            final ClassLoader hostClassLoader,
+            final Path hostArtifact) {
         final VerifiedMemberResolver verified = Objects.requireNonNull(swingHistoryResolver, "swingHistoryResolver");
         if (!verified.authorizesFeature(
                 EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
@@ -255,6 +276,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         return new VerifiedSwingUndoHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                hostArtifact,
                 classTargets);
     }
 

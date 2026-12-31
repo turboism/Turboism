@@ -4,6 +4,7 @@ import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -447,12 +448,7 @@ public final class ConversationHistory {
         }
         final Path directory = root.resolve(validated).normalize();
         if (directory.startsWith(root) && Files.isDirectory(directory) && !Files.isSymbolicLink(directory)) {
-            try (var walk = Files.walk(directory)) {
-                for (Path path :
-                        walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                    Files.deleteIfExists(path);
-                }
-            }
+            PluginRecursiveDeletes.delete(directory, PluginRecursiveDeletes.ErrorPolicy.FAIL_FAST);
         }
         return true;
     }

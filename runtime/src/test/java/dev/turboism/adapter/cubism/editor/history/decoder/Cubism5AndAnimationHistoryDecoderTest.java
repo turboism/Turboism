@@ -141,12 +141,88 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(
                 HistoryAction.DetailLevel.FULL,
                 changeResult.detail().orElseThrow().detailLevel());
+        assertEquals(1, changeResult.detail().orElseThrow().changes().size());
+        assertEquals(
+                Optional.of("keyValue"),
+                changeResult.detail().orElseThrow().changes().get(0).property());
         assertEquals(
                 Optional.of("0.25"),
                 changeResult.detail().orElseThrow().changes().get(0).before());
         assertEquals(
                 Optional.of("0.75"),
                 changeResult.detail().orElseThrow().changes().get(0).after());
+
+        // Rebind parameter only (keyValue unchanged)
+        final ChangeMorphTargetParamUndoDouble rebindOnly = new ChangeMorphTargetParamUndoDouble(
+                morphTarget, new HostGuid("param-guid-1"), new HostGuid("param-guid-2"), 1.0f, 1.0f);
+        final NativeHistoryDecodeResult rebindResult =
+                registry.decode(resolver, rebindOnly, "Rebind blend shape parameter");
+        assertDecodedOperation(rebindResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                rebindResult.detail().orElseThrow().detailLevel());
+        assertEquals(1, rebindResult.detail().orElseThrow().changes().size());
+        assertEquals(
+                Optional.of("parameterGuid"),
+                rebindResult.detail().orElseThrow().changes().get(0).property());
+        assertEquals(
+                Optional.of("param-guid-1"),
+                rebindResult.detail().orElseThrow().changes().get(0).before());
+        assertEquals(
+                Optional.of("param-guid-2"),
+                rebindResult.detail().orElseThrow().changes().get(0).after());
+
+        // Both parameterGuid and keyValue changed
+        final ChangeMorphTargetParamUndoDouble bothChanged = new ChangeMorphTargetParamUndoDouble(
+                morphTarget, new HostGuid("param-guid-1"), new HostGuid("param-guid-2"), 0.25f, 0.75f);
+        final NativeHistoryDecodeResult bothResult =
+                registry.decode(resolver, bothChanged, "Rebind and adjust blend shape parameter");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, bothResult.outcome());
+        final HistoryEntryDetail bothDetail = bothResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, bothDetail.detailLevel());
+        assertEquals(2, bothDetail.changes().size());
+        assertEquals(Optional.of("parameterGuid"), bothDetail.changes().get(0).property());
+        assertEquals(Optional.of("param-guid-1"), bothDetail.changes().get(0).before());
+        assertEquals(Optional.of("param-guid-2"), bothDetail.changes().get(0).after());
+        assertEquals(Optional.of("keyValue"), bothDetail.changes().get(1).property());
+        assertEquals(Optional.of("0.25"), bothDetail.changes().get(1).before());
+        assertEquals(Optional.of("0.75"), bothDetail.changes().get(1).after());
+
+        // Bind from null GUID
+        final ChangeMorphTargetParamUndoDouble bindFromNull =
+                new ChangeMorphTargetParamUndoDouble(morphTarget, null, new HostGuid("param-guid-2"), 1.0f, 1.0f);
+        final NativeHistoryDecodeResult bindResult =
+                registry.decode(resolver, bindFromNull, "Bind blend shape parameter");
+        assertDecodedOperation(bindResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
+        final HistoryEntryDetail bindDetail = bindResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, bindDetail.detailLevel());
+        assertEquals(Optional.of("history.before-value-unavailable"), bindDetail.degradationCode());
+        assertEquals(1, bindDetail.changes().size());
+        assertEquals(Optional.of("parameterGuid"), bindDetail.changes().get(0).property());
+        assertEquals(Optional.empty(), bindDetail.changes().get(0).before());
+        assertEquals(Optional.of("param-guid-2"), bindDetail.changes().get(0).after());
+
+        // Unbind to null GUID
+        final ChangeMorphTargetParamUndoDouble unbindToNull =
+                new ChangeMorphTargetParamUndoDouble(morphTarget, new HostGuid("param-guid-1"), null, 1.0f, 1.0f);
+        final NativeHistoryDecodeResult unbindResult =
+                registry.decode(resolver, unbindToNull, "Unbind blend shape parameter");
+        assertDecodedOperation(unbindResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
+        final HistoryEntryDetail unbindDetail = unbindResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, unbindDetail.detailLevel());
+        assertEquals(Optional.of("history.after-value-unavailable"), unbindDetail.degradationCode());
+        assertEquals(1, unbindDetail.changes().size());
+        assertEquals(Optional.of("parameterGuid"), unbindDetail.changes().get(0).property());
+        assertEquals(Optional.of("param-guid-1"), unbindDetail.changes().get(0).before());
+        assertEquals(Optional.empty(), unbindDetail.changes().get(0).after());
+
+        // Neither parameterGuid nor keyValue changed -> NO_CHANGE
+        final ChangeMorphTargetParamUndoDouble unchanged = new ChangeMorphTargetParamUndoDouble(
+                morphTarget, new HostGuid("param-guid-1"), new HostGuid("param-guid-1"), 0.5f, 0.5f);
+        final NativeHistoryDecodeResult unchangedResult =
+                registry.decode(resolver, unchanged, "No-op blend shape parameter");
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, unchangedResult.outcome());
+        assertEquals(Optional.empty(), unchangedResult.detail());
     }
 
     @Test
@@ -662,6 +738,16 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         "getNewKeyValue",
                         "()Ljava/lang/Float;"),
                 method(
+                        "cubism.editor-history.semantic.morph-target-param.old-parameter-guid",
+                        ChangeMorphTargetParamUndoDouble.class,
+                        "getOldParameterGuid",
+                        hostGuidDesc),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.new-parameter-guid",
+                        ChangeMorphTargetParamUndoDouble.class,
+                        "getNewParameterGuid",
+                        hostGuidDesc),
+                method(
                         "cubism.editor-history.semantic.morph-target-param.morph-target",
                         ChangeMorphTargetParamUndoDouble.class,
                         "getMorphTarget",
@@ -1085,17 +1171,38 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
     public static final class ChangeMorphTargetParamUndoDouble {
         private final Object morphTarget;
+        private final HostGuid oldParameterGuid;
+        private final HostGuid newParameterGuid;
         private final Float oldKeyValue;
         private final Float newKeyValue;
 
         ChangeMorphTargetParamUndoDouble(final Object morphTarget, final Float oldKeyValue, final Float newKeyValue) {
+            this(morphTarget, null, null, oldKeyValue, newKeyValue);
+        }
+
+        ChangeMorphTargetParamUndoDouble(
+                final Object morphTarget,
+                final HostGuid oldParameterGuid,
+                final HostGuid newParameterGuid,
+                final Float oldKeyValue,
+                final Float newKeyValue) {
             this.morphTarget = morphTarget;
+            this.oldParameterGuid = oldParameterGuid;
+            this.newParameterGuid = newParameterGuid;
             this.oldKeyValue = oldKeyValue;
             this.newKeyValue = newKeyValue;
         }
 
         public Object getMorphTarget() {
             return morphTarget;
+        }
+
+        public HostGuid getOldParameterGuid() {
+            return oldParameterGuid;
+        }
+
+        public HostGuid getNewParameterGuid() {
+            return newParameterGuid;
         }
 
         public Float getOldKeyValue() {

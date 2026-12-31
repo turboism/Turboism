@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -18,10 +19,12 @@ import java.util.Optional;
 final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
 
     private static final String BRUSH_CLASS = "cubism.editor-history.semantic.art-path-brush-add-remove.class";
+    private static final String BRUSH_SETTING = "cubism.editor-history.semantic.art-path-brush-add-remove.setting";
     private static final String BRUSH_GUID = "cubism.editor-model.art-path-brush.guid";
     private static final String BRUSH_NAME = "cubism.editor-model.art-path-brush.name";
 
     private static final String EXT_CLASS = "cubism.editor-history.semantic.editor-extension-add-remove.class";
+    private static final String EXT_OWNER = "cubism.editor-history.semantic.editor-extension-add-remove.owner";
     private static final String EXT_GUID = "cubism.editor-history.semantic.extension.guid";
 
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
@@ -50,12 +53,57 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
                 BRUSH_CLASS,
                 EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeBrush(context.handles(), entry, context.boundedLabel(label)));
+                        decodeBrush(context.handles(), entry, context.boundedLabel(label)),
+                WriterFootprint.writer(BrushAndExtensionUndoDecoder::collectBrushWriterTargets));
         registrar.register(
                 EXT_CLASS,
                 EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeExtension(context.resolver(), context.handles(), entry, context.boundedLabel(label)));
+                        decodeExtension(context.resolver(), context.handles(), entry, context.boundedLabel(label)),
+                WriterFootprint.writer(BrushAndExtensionUndoDecoder::collectExtensionWriterTargets));
+    }
+
+    private static void collectBrushWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(BRUSH_SETTING)) {
+            collector.abortScan();
+            return;
+        }
+        final Object setting =
+                handles.structure().artPathBrushAddRemoveSetting().invoke(entry);
+        final Object brush = handles.structure().artPathBrushAddRemoveBrush().invoke(entry);
+        if (setting == null || brush == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(setting, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(brush, WriterFootprint.TargetScope.DEFAULT);
+    }
+
+    private static void collectExtensionWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(EXT_OWNER)) {
+            collector.abortScan();
+            return;
+        }
+        final Object owner = handles.structure().editorExtensionAddRemoveOwner().invoke(entry);
+        final Object extension =
+                handles.structure().editorExtensionAddRemoveExtension().invoke(entry);
+        if (owner == null || extension == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(owner, WriterFootprint.TargetScope.DEFAULT);
+        // Extension list mutations can add or remove CDeformerOriginalShapeExtension on a deformer,
+        // so also conflict with DeformerToolUndoDecoder's ORIGINAL_SHAPE live post-state read.
+        collector.recordTarget(owner, WriterFootprint.TargetScope.ORIGINAL_SHAPE);
+        collector.recordTarget(extension, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
