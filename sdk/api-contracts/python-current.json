@@ -16044,7 +16044,7 @@
             "DEFAULT_BAKE_FRAME_STEP": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 15,
+              "order": 16,
               "value": 2
             },
             "bake_audio_keyframes": {
@@ -16075,6 +16075,12 @@
               "annotation": "float | None",
               "has_default": true,
               "order": 5,
+              "value": null
+            },
+            "fit_curve": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 15,
               "value": null
             },
             "invert": {
@@ -64480,6 +64486,49 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "frame_step"
+                  }
+                ],
+                "return_annotation": "int"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sound_track_guid"
+                  },
+                  {
+                    "annotation": "AnimationLipSyncEffect.VolumeType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "volume_type"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame_step"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fit_curve"
                   }
                 ],
                 "return_annotation": "int"

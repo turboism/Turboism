@@ -1148,6 +1148,41 @@
       "alias": "cubism.editor-model.mutable-sequence.double-value",
       "kind": "method",
       "optional": true
+    },
+    "mutableSequenceCompanion": {
+      "alias": "cubism.editor-model.mutable-sequence.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "mutableSequenceOptimizeCurve": {
+      "alias": "cubism.editor-model.mutable-sequence.optimize-curve",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceClear": {
+      "alias": "cubism.editor-model.mutable-sequence.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequencePoints": {
+      "alias": "cubism.editor-model.mutable-sequence.points",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceCreate": {
+      "alias": "cubism.editor-model.mutable-sequence.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "bezierPointPos": {
+      "alias": "cubism.editor-model.bezier-point.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "bezierPointValue": {
+      "alias": "cubism.editor-model.bezier-point.value",
+      "kind": "method",
+      "optional": true
     }
   }
 }
