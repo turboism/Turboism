@@ -22,13 +22,8 @@ import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Window;
-import java.text.AttributedCharacterIterator;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -55,7 +50,7 @@ import javax.swing.JTextField;
  * Paired plugin-owned Swing windows for agent conversation and unified settings. Both windows share
  * one controller and hide rather than terminate it when closed.
  */
-public final class AcpChatWindow implements AcpChatController.View {
+public final class AcpChatWindow extends AcpChatWindowSupport implements AcpChatController.View {
 
     final AcpChatDialogs dialogs = new AcpChatDialogs(this);
     final AcpChatLayoutBuilder layout = new AcpChatLayoutBuilder(this);
@@ -815,10 +810,6 @@ public final class AcpChatWindow implements AcpChatController.View {
         return dialogs.createCustomCommandDialog(owner, command, approved);
     }
 
-    static String sanitizeCustomCommandForDialog(final String command) {
-        return AcpChatDialogs.sanitizeCustomCommandForDialog(command);
-    }
-
     @Override
     public void showTurnCheckpoint(final TurnCheckpointState checkpoint) {
         transcriptRenderer.showTurnCheckpoint(checkpoint);
@@ -846,14 +837,6 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     JPopupMenu buildTodoPopover() {
         return composerOptionsPresenter.buildTodoPopover();
-    }
-
-    static Dimension permissionDialogMinimum() {
-        return AcpChatDialogs.permissionDialogMinimum();
-    }
-
-    static void ensureMinimumSize(final Component component, final Dimension minimum) {
-        AcpChatDialogs.ensureMinimumSize(component, minimum);
     }
 
     /**
@@ -911,37 +894,8 @@ public final class AcpChatWindow implements AcpChatController.View {
         interactions.appendAttachment(attachment, user);
     }
 
-    /**
-     * Installs the conversation composer contract: unmodified Enter submits, while Shift+Enter,
-     * Ctrl+Enter, and Ctrl+Shift+Enter retain multiline editing. Enter remains available to the
-     * platform input method while it owns uncommitted composition text.
-     */
-    static AtomicBoolean configurePromptKeys(final JTextArea input, final Runnable submit) {
-        return AcpComposerInputController.configurePromptKeys(input, submit);
-    }
-
-    static boolean hasUncommittedText(final AttributedCharacterIterator text, final int committedCharacters) {
-        return AcpComposerInputController.hasUncommittedText(text, committedCharacters);
-    }
-
-    static boolean recordLifecycleMessage(final String previous, final String next) {
-        return AcpSessionPresenter.recordLifecycleMessage(previous, next);
-    }
-
     void refreshTaskStatus() {
         sessionPresenter.refreshTaskStatus();
-    }
-
-    static String selectedConfigValue(final JComboBox<AcpConfigOption.Choice> combo) {
-        return AcpComposerOptionsPresenter.selectedConfigValue(combo);
-    }
-
-    static int safePrefixLength(final CharSequence text, final int requested) {
-        return AcpTranscriptRenderer.safePrefixLength(text, requested);
-    }
-
-    static String formatMessageTimestamp(final Instant instant, final ZoneId zone, final java.util.Locale locale) {
-        return AcpTranscriptRenderer.formatMessageTimestamp(instant, zone, locale);
     }
 
     AcpThemeControls.ThemedPopupMenu buildImageContextMenu(final ImageSource source) {
@@ -952,35 +906,9 @@ public final class AcpChatWindow implements AcpChatController.View {
         return interactions.imageAtOffset(offset);
     }
 
-    static void installFallbackSwingUis(final javax.swing.UIDefaults defaults) {
-        AcpWindowThemeSupport.installFallbackSwingUis(defaults);
-    }
-
-    static String boundedToolMetadata(final String value) {
-        return AcpActivityGroupRenderer.boundedToolMetadata(value);
-    }
-
     void refreshTheme() {
         themeSupport.refreshTheme();
     }
-
-    enum Sender {
-        USER,
-        AGENT,
-        SYSTEM,
-        ERROR,
-        TOOL,
-        THINKING
-    }
-
-    /** Selector item carrying the profile id; the label is rendered from the catalog. */
-    record AgentItem(String id, String unused) {
-        AgentItem {
-            Objects.requireNonNull(id, "id");
-        }
-    }
-
-    record ImageSource(AcpAttachment attachment, javax.swing.ImageIcon icon) {}
 
     JPopupMenu buildSessionContextMenu(final SessionItem item) {
         return sessionPresenter.buildSessionContextMenu(item);
@@ -988,49 +916,5 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
         return sessionPresenter.createRenameSessionDialog(owner, item, onConfirm);
-    }
-
-    static String sessionDateTime(final String timestamp, final ZoneId zone) {
-        return AcpWindowThemeSupport.sessionDateTime(timestamp, zone);
-    }
-
-    static final class SessionRenderer extends AcpSessionRowRenderer {
-        SessionRenderer() {}
-
-        SessionRenderer(final String pinnedBadge) {
-            super(pinnedBadge);
-        }
-    }
-
-    static record SessionItem(
-            String sessionId, String label, String dateTime, String model, String stamp, boolean pinned) {
-        SessionItem(final String sessionId, final String label, final String dateTime) {
-            this(sessionId, label, dateTime, "", "", false);
-        }
-
-        SessionItem(final String sessionId, final String label, final String dateTime, final String model) {
-            this(sessionId, label, dateTime, model, "", false);
-        }
-
-        SessionItem(
-                final String sessionId,
-                final String label,
-                final String dateTime,
-                final String model,
-                final String stamp) {
-            this(sessionId, label, dateTime, model, stamp, false);
-        }
-
-        SessionItem {
-            Objects.requireNonNull(sessionId, "sessionId");
-            Objects.requireNonNull(label, "label");
-            model = model == null ? "" : model;
-            stamp = stamp == null ? "" : stamp;
-        }
-
-        @Override
-        public String toString() {
-            return label;
-        }
     }
 }
