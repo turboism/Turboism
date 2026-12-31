@@ -138,7 +138,7 @@ public final class CallSiteScope<H> {
      * @param target receiver instance
      * @return field value
      */
-    public Object getField(
+    public Object readField(
             final VerifiedMemberResolver resolver,
             final Function<H, VerifiedFieldHandle> accessor,
             final Object target) {

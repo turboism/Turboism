@@ -990,7 +990,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     }
 
     private Object extField(Function<GeneratedExternalAppLinkCallSites, VerifiedFieldHandle> fn, Object target) {
-        return EXTERNAL_CALL_SITES.getField(externalResolver, fn, target);
+        return EXTERNAL_CALL_SITES.readField(externalResolver, fn, target);
     }
 
     private Object extStaticField(Function<GeneratedExternalAppLinkCallSites, VerifiedFieldHandle> fn) {

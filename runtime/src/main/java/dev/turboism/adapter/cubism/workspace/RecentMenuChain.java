@@ -94,7 +94,7 @@ final class RecentMenuChain {
      */
     private static Object lastActiveDocument(final VerifiedMemberResolver projectResolver, final Object app) {
         if (app == null) return null;
-        final Object history = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.getField(
+        final Object history = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.readField(
                 projectResolver, GeneratedProjectWorkspaceCallSites::viewContextHistory, app);
         if (!(history instanceof List<?> contexts) || contexts.isEmpty()) return null;
         final Object context = contexts.get(contexts.size() - 1);
