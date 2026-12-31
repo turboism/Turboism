@@ -107,7 +107,7 @@ public final class CubismFacadeImpl implements CubismFacade, CubismFacadeNarrowa
 
     @Override
     public dev.turboism.sdk.cubism.model.RotationChainPoseService rotationChainPose() {
-        return physicsAndSkinningDelegate.rotationChainPose();
+        return CubismFacadeAdapters.rotationChainPose(this);
     }
 
     @Override
