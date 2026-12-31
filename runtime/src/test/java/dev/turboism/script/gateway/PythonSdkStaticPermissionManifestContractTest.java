@@ -43,6 +43,7 @@ final class PythonSdkStaticPermissionManifestContractTest {
             "PluginPermission",
             "Registration",
             "SdkEnum",
+            "SdkWritableStream",
             "SelectionTableFooter",
             "UiInlineLabel",
             "UiInlineLabel.Run",
