@@ -448,25 +448,34 @@ def render_registry_java_source(bundles: list[BundleSpec]) -> str:
         lines.append("    private static final List<BundleDescriptor> BUNDLES = List.of();")
     else:
         lines.append("    private static final List<BundleDescriptor> BUNDLES = List.of(")
-        for b_idx, bundle in enumerate(bundles):
+        for b_idx in range(len(bundles)):
             b_comma = "," if b_idx + 1 < len(bundles) else ""
-            lines.append("            new BundleDescriptor(")
-            lines.append(f'                    "{escape_java(bundle.resource_name)}",')
-            lines.append(f'                    "{escape_java(bundle.package_name)}",')
-            lines.append(f'                    "{escape_java(bundle.class_name)}",')
+            lines.append(f"            bundle{b_idx}(){b_comma}")
+        lines.append("    );")
+        for b_idx, bundle in enumerate(bundles):
+            lines.extend(
+                [
+                    "",
+                    f"    private static BundleDescriptor bundle{b_idx}() {{",
+                    "        return new BundleDescriptor(",
+                    f'                "{escape_java(bundle.resource_name)}",',
+                    f'                "{escape_java(bundle.package_name)}",',
+                    f'                "{escape_java(bundle.class_name)}",',
+                ]
+            )
             if not bundle.entries:
-                lines.append(f"                    List.of()){b_comma}")
+                lines.append("                List.of());")
             else:
-                lines.append("                    List.of(")
+                lines.append("                List.of(")
                 for e_idx, entry in enumerate(bundle.entries):
                     e_comma = "," if e_idx + 1 < len(bundle.entries) else ""
                     opt_lit = "true" if entry.optional else "false"
                     lines.append(
-                        f'                            new EntryDescriptor("{escape_java(entry.name)}", '
+                        f'                        new EntryDescriptor("{escape_java(entry.name)}", '
                         f'"{escape_java(entry.alias)}", HandleKind.{entry.kind.enum_name}, {opt_lit}){e_comma}'
                     )
-                lines.append(f"                    )){b_comma}")
-        lines.append("    );")
+                lines.append("                ));")
+            lines.append("    }")
 
     lines.extend(
         [
