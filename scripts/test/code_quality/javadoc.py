@@ -119,6 +119,10 @@ def _format_javadoc_finding(kind: str, name: str, display: str, line: str) -> st
         return f"missing @param tag for {name}: {display}:{line}"
     if kind == "return":
         return f"missing @return tag for {name}: {display}:{line}"
+    if kind == "deprecated":
+        return f"missing @deprecated tag for {name}: {display}:{line}"
+    if kind == "deprecated-since":
+        return f"mismatched @Deprecated(since) for {name}: {display}:{line}"
     if kind == "package-info":
         return f"undocumented package-info.java for {name}: {display}:{line}"
     return f"undocumented public {kind} {name}: {display}:{line}"
