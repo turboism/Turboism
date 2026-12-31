@@ -644,23 +644,15 @@ public interface AnimationTrack {
     }
 
     /**
-     * Bakes LipSync {@code ATTR_SOUND_LEVEL} keyframes on this motion-exportable track
-     * ({@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}) from the
-     * synchronized sound or nested scene track identified by {@code soundTrackGuid} inside a
-     * single host undo step with native Cubism Bezier curve fitting enabled.
+     * Delegates to {@link #bakeLipSyncKeyframes(String, AnimationLipSyncEffect.VolumeType, OptionalInt, OptionalInt, int, boolean)}
+     * with native Cubism Bezier curve fitting enabled ({@code fitCurve = true}).
      *
-     * @param soundTrackGuid non-blank guid of the sound or nested scene track supplying {@code MovieSoundLevel}
+     * @param soundTrackGuid non-blank guid of the sound or nested scene track
      * @param volumeType non-null audio volume sampling mode
-     * @param startFrame optional inclusive start frame (empty uses the sound track's start frame)
-     * @param endFrame optional inclusive end frame (empty uses the sound track's end frame)
-     * @param frameStep positive frame interval between baked keyframes (native Cubism default is {@code 2})
+     * @param startFrame optional inclusive start frame
+     * @param endFrame optional inclusive end frame
+     * @param frameStep positive frame interval between baked keyframes
      * @return number of persisted keyframes in the baked range on {@code ATTR_SOUND_LEVEL}
-     * @throws NullPointerException when {@code volumeType}, {@code startFrame}, or {@code endFrame} is {@code null}
-     * @throws IllegalArgumentException when {@code soundTrackGuid} is null/blank, {@code frameStep < 1},
-     *     or {@code startFrame > endFrame}
-     * @throws IllegalStateException when this track is neither {@link AnimationTrackKind#LIVE2D_MODEL}
-     *     nor {@link AnimationTrackKind#MOC3}, has no LipSync effect, or the sound track cannot supply audio levels
-     * @throws UnsupportedOperationException when LipSync audio keyframe baking lacks exact verified host evidence
      */
     default int bakeLipSyncKeyframes(
             final String soundTrackGuid,

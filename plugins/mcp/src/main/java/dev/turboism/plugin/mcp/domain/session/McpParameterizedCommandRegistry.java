@@ -23,7 +23,6 @@ import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
-import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
@@ -42,7 +41,6 @@ import dev.turboism.sdk.cubism.command.EditorShowViewerRequest;
 import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
-import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,7 +50,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -581,79 +578,7 @@ final class McpParameterizedCommandRegistry {
                     McpMeshDrawOrderCommandSupport::parseChangeAllMeshDrawOrder),
             McpFadeCommandContracts.fadeSettingContract(),
             McpFadeCommandContracts.reflectFadeContract(),
-            new Contract(
-                    "lipsync",
-                    EditorParameterizedCommand.LIPSYNC,
-                    EditorLipSyncRequest.class,
-                    List.of(
-                            "modelTrackName",
-                            "invert",
-                            "relative",
-                            "parameterIds",
-                            "soundTrackName",
-                            "effectLevel",
-                            "lipSyncBase",
-                            "lipSyncScale",
-                            "soundLevel",
-                            "targetFrame",
-                            "bakeAudioKeyframes",
-                            "bakeStartFrame",
-                            "bakeEndFrame",
-                            "bakeFrameStep",
-                            "volumeType",
-                            "fitCurve"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("lipsync")),
-                                    entry(
-                                            "modelTrackName",
-                                            stringSchema("Model track name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry("invert", booleanSchema()),
-                                    entry("relative", booleanSchema()),
-                                    entry(
-                                            "parameterIds",
-                                            stringArraySchema(
-                                                    "Optional Live2D parameter IDs to bind to the lip-sync effect.")),
-                                    entry(
-                                            "soundTrackName",
-                                            stringSchema(
-                                                    "Optional sound or nested scene track name to bind via syncTrackGuid.",
-                                                    1,
-                                                    MAX_ARGUMENT_STRING_LENGTH)),
-                                    entry("effectLevel", numberSchema()),
-                                    entry("lipSyncBase", numberSchema()),
-                                    entry("lipSyncScale", numberSchema()),
-                                    entry("soundLevel", numberSchema()),
-                                    entry(
-                                            "targetFrame",
-                                            integerSchema(
-                                                    "Frame index for static lip-sync attribute writes.", 0, 1_000_000)),
-                                    entry("bakeAudioKeyframes", booleanSchema()),
-                                    entry(
-                                            "bakeStartFrame",
-                                            integerSchema(
-                                                    "Optional inclusive start frame for audio baking.", 0, 1_000_000)),
-                                    entry(
-                                            "bakeEndFrame",
-                                            integerSchema(
-                                                    "Optional inclusive end frame for audio baking.", 0, 1_000_000)),
-                                    entry(
-                                            "bakeFrameStep",
-                                            integerSchema(
-                                                    "Positive frame interval between baked audio keyframes (default 2).",
-                                                    1,
-                                                    10_000)),
-                                    entry(
-                                            "volumeType",
-                                            immutableMap(
-                                                    entry("type", "string"),
-                                                    entry("enum", List.of("TRACK_OUTPUT", "SOUND_SOURCE")),
-                                                    entry(
-                                                            "description",
-                                                            "Optional LipSync audio volume sampling mode."))),
-                                    entry("fitCurve", booleanSchema())),
-                            List.of("kind", "modelTrackName", "invert", "relative")),
-                    McpParameterizedCommandRegistry::parseLipSync),
+            McpFadeCommandContracts.lipSyncContract(),
             new Contract(
                     "add_parameter_for_rotation_deformer",
                     EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
@@ -1029,7 +954,7 @@ final class McpParameterizedCommandRegistry {
         }
     }
 
-    private static String optionalString(final Map<String, Object> arguments, final String key) {
+    static String optionalString(final Map<String, Object> arguments, final String key) {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return null;
         }
@@ -1076,73 +1001,6 @@ final class McpParameterizedCommandRegistry {
             throw new McpHistoryCommandDomain.InputException(key + " must be a string");
         }
         return text;
-    }
-
-    private static EditorLipSyncRequest parseLipSync(final Map<String, Object> arguments) {
-        final String modelTrackName = McpHistoryCommandDomain.requiredString(arguments, "modelTrackName");
-        final boolean invert = McpHistoryCommandDomain.requiredBoolean(arguments, "invert");
-        final boolean relative = McpHistoryCommandDomain.requiredBoolean(arguments, "relative");
-        final List<String> parameterIds = optionalStringList(arguments, "parameterIds");
-        final Optional<String> soundTrackName = Optional.ofNullable(optionalString(arguments, "soundTrackName"));
-        final Optional<Double> effectLevel = optionalDouble(arguments, "effectLevel");
-        final Optional<Double> lipSyncBase = optionalDouble(arguments, "lipSyncBase");
-        final Optional<Double> lipSyncScale = optionalDouble(arguments, "lipSyncScale");
-        final Optional<Double> soundLevel = optionalDouble(arguments, "soundLevel");
-        final int targetFrame = optionalInteger(arguments, "targetFrame").orElse(0);
-        final boolean bakeAudioKeyframes = optionalBoolean(arguments, "bakeAudioKeyframes", false);
-        final OptionalInt bakeStartFrame = optionalInt(arguments, "bakeStartFrame");
-        final OptionalInt bakeEndFrame = optionalInt(arguments, "bakeEndFrame");
-        final int bakeFrameStep =
-                optionalInteger(arguments, "bakeFrameStep").orElse(EditorLipSyncRequest.DEFAULT_BAKE_FRAME_STEP);
-        final Optional<AnimationLipSyncEffect.VolumeType> volumeType = Optional.ofNullable(
-                        optionalString(arguments, "volumeType"))
-                .map(McpParameterizedCommandRegistry::lipSyncVolumeType);
-        final boolean fitCurve = optionalBoolean(arguments, "fitCurve", true);
-        return new EditorLipSyncRequest(
-                modelTrackName,
-                invert,
-                relative,
-                parameterIds,
-                soundTrackName,
-                effectLevel,
-                lipSyncBase,
-                lipSyncScale,
-                soundLevel,
-                targetFrame,
-                bakeAudioKeyframes,
-                bakeStartFrame,
-                bakeEndFrame,
-                bakeFrameStep,
-                volumeType,
-                fitCurve);
-    }
-
-    private static AnimationLipSyncEffect.VolumeType lipSyncVolumeType(final String raw) {
-        try {
-            return AnimationLipSyncEffect.VolumeType.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException("volumeType must be TRACK_OUTPUT or SOUND_SOURCE");
-        }
-    }
-
-    private static Optional<Double> optionalDouble(final Map<String, Object> arguments, final String key) {
-        final Object value = arguments.get(key);
-        if (value == null) {
-            return Optional.empty();
-        }
-        if (!(value instanceof Number number)) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be a number");
-        }
-        final double result = number.doubleValue();
-        if (!Double.isFinite(result)) {
-            throw new McpHistoryCommandDomain.InputException(key + " must be finite");
-        }
-        return Optional.of(result);
-    }
-
-    private static OptionalInt optionalInt(final Map<String, Object> arguments, final String key) {
-        final Optional<Integer> value = optionalInteger(arguments, key);
-        return value.isPresent() ? OptionalInt.of(value.get()) : OptionalInt.empty();
     }
 
     private static EditorInversionOfMovementRequest parseInversionOfMovement(final Map<String, Object> arguments) {
