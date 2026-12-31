@@ -83,6 +83,8 @@ final class AsmVisitorContractCoverageTest {
             Map.entry(
                     "customtree/CustomTreeBytecodeWeaver.java",
                     Set.of("deformer-tree-custom-object", "parts-tree-custom-object")),
+            Map.entry(
+                    "editor/history/UndoTransformerBytecodeSupport.java", Set.of("native-undo-manager", "swing-undo")),
             Map.entry("optimization/animation/AnimationGraphCurveDrawEmitters.java", Set.of("animation-acceleration")),
             Map.entry("optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache")),
             Map.entry("optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch")),
