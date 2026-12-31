@@ -51,6 +51,13 @@ from turboism_dev.alias_vocabulary import VocabularyError
 from turboism_dev.alias_vocabulary import constants as vocabulary_constants
 from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
 from turboism_dev.json_io import read_json
+from turboism_dev.manifest_renderer import (
+    SLICE_CATALOG_RELPATH,
+    ManifestRenderError,
+    manifest_relpath,
+    render_manifest,
+    render_slice_catalog,
+)
 from turboism_dev.paths import repo_root
 
 ROOT = repo_root()
@@ -204,6 +211,8 @@ def load_families(root: Path) -> list[dict]:
         family.setdefault("coverageSourceGlobs", [])
         family.setdefault("coverage", False)
         family.setdefault("aliases", None)
+        family.setdefault("manifest", None)
+        family.setdefault("sliceCatalog", None)
         family.setdefault("runtimeScopeVersions", [])
         family["path"] = path.name
         families.append(family)
@@ -667,6 +676,46 @@ def render_all(root: Path) -> dict[str, str]:
     violations: list[str] = []
     for relpath, family in sorted(targets.items()):
         template_path = root / TEMPLATE_ROOT / relpath
+        slice_catalog_rel = family.get("sliceCatalog")
+        manifest_spec = family.get("manifest")
+        is_slice_catalog = bool(slice_catalog_rel) and relpath == SLICE_CATALOG_RELPATH
+        is_manifest = False
+        if manifest_spec is not None:
+            try:
+                is_manifest = relpath == manifest_relpath(manifest_spec)
+            except ManifestRenderError as exc:
+                violations.append(f"{family['path']}: {exc}")
+                continue
+        if is_slice_catalog:
+            if template_path.is_file():
+                violations.append(
+                    f"{relpath}: template-free slice catalog must not also have an authoring template"
+                )
+                continue
+            if not isinstance(slice_catalog_rel, str):
+                violations.append(f"{family['path']}: sliceCatalog must be a string path")
+                continue
+            catalog_path = root / slice_catalog_rel
+            if not catalog_path.is_file():
+                violations.append(f"{family['path']}: missing slice catalog {slice_catalog_rel}")
+                continue
+            try:
+                catalog_spec = read_json(catalog_path)
+                rendered[relpath] = render_slice_catalog(catalog_spec, family, records)
+            except (ManifestRenderError, json.JSONDecodeError, OSError) as exc:
+                violations.append(f"{relpath}: {exc}")
+            continue
+        if is_manifest:
+            if template_path.is_file():
+                violations.append(
+                    f"{relpath}: template-free manifest must not also have an authoring template"
+                )
+                continue
+            try:
+                rendered[relpath] = render_manifest(family, records)
+            except ManifestRenderError as exc:
+                violations.append(f"{relpath}: {exc}")
+            continue
         if not template_path.is_file():
             violations.append(f"{relpath}: no authoring template")
             continue

@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.awt.geom.Point2D;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1111,8 +1112,10 @@ final class SwingUndoDecoderRegistryTest {
         final Class<?> fcClass = defineClassWithFields(
                 loader, fcClassSel.ownerInternalName(), delegateBaseInternal, List.of(fcDelegateSel));
 
+        final StaticSelector feAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1.after");
         final StaticSelector feBeforeSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1.before");
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2.before");
         final Class<?> baseDataIdClass = defineClassWithFields(
                 loader, internalFromDescriptor(feBeforeSel.descriptor()), idValueSel.ownerInternalName(), List.of());
         final Object baseDataIdOld = baseDataIdClass.getDeclaredConstructor().newInstance();
@@ -1137,13 +1140,8 @@ final class SwingUndoDecoderRegistryTest {
                                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-0.target")
                         .memberName(),
                 baseCreator);
+        setField(feEdit, feAfterSel.memberName(), baseDataIdNew);
         setField(feEdit, feBeforeSel.memberName(), baseDataIdOld);
-        setField(
-                feEdit,
-                resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2.after")
-                        .memberName(),
-                baseDataIdNew);
 
         final Object fcWrappedFe = fcClass.getDeclaredConstructor().newInstance();
         setField(fcWrappedFe, fcDelegateSel.memberName(), feEdit);
@@ -1175,15 +1173,15 @@ final class SwingUndoDecoderRegistryTest {
         setField(
                 ffEdit,
                 resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1.before")
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1.after")
                         .memberName(),
-                baseDataIdOld);
+                baseDataIdNew);
         setField(
                 ffEdit,
                 resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2.after")
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2.before")
                         .memberName(),
-                baseDataIdNew);
+                baseDataIdOld);
         final Object fcWrappedFf = fcClass.getDeclaredConstructor().newInstance();
         setField(fcWrappedFf, fcDelegateSel.memberName(), ffEdit);
         final SwingUndoDecoderRegistry.SwingDecodeResult fcFfResult = registry.decode(resolver, fcWrappedFf);
@@ -2553,37 +2551,188 @@ final class SwingUndoDecoderRegistryTest {
                 Optional.of(HistoryVocabulary.encodeBoolean(false)),
                 fMResult.detail().changes().get(0).after());
 
-        // ui/A/g$g: target/after/before=jp/live2d/type_editor/a
+        // ui/A/g$g: target=a, before=b, after=c (jp/live2d/type_editor/a)
         final SwingUndoDecoderRegistry.SwingDecodeResult uiAGResult = decodeLegacyWithSlots(
                 loader,
                 resolver,
                 "jp-live2d-cubism-ui-cap-a-g-g",
-                Map.of("a", affineBefore, "b", affineAfter, "c", affineBefore));
+                Map.of("a", affineAfter, "b", affineBefore, "c", affineAfter));
         assertEquals(HistoryAction.DetailLevel.FULL, uiAGResult.detail().detailLevel());
         assertEquals(
-                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
                 uiAGResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAGResult.detail().changes().get(0).before());
         assertEquals(
                 Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
                 uiAGResult.detail().changes().get(0).after());
 
-        // view/event/aj$a: target=DDPointShapeFill, before/after=DDPointShapeFill$a
-        final SwingUndoDecoderRegistry.SwingDecodeResult ajAResult = decodeLegacyWithSlots(
-                loader,
-                resolver,
-                "jp-live2d-cubism-view-event-aj-a",
-                Map.of("a", fillInstance, "b", ptBefore, "c", ptAfter));
-        assertEquals(HistoryAction.DetailLevel.FULL, ajAResult.detail().detailLevel());
+        // f/z: before=a, after=b, target=c (Model)
+        final Object modelBefore = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "ModelBefore"));
+        final Object modelAfter = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "ModelAfter"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult fZResult = decodeLegacyWithSlots(
+                loader, resolver, "jp-live2d-cubism-f-z", Map.of("a", modelBefore, "b", modelAfter, "c", modelObj));
+        assertEquals(HistoryAction.DetailLevel.FULL, fZResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("HeroModel"), fZResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("ModelBefore"), fZResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("ModelAfter"), fZResult.detail().changes().get(0).after());
+
+        // f/a: before=a ([D), after=b ([D)
+        final SwingUndoDecoderRegistry.SwingDecodeResult fAResult = decodeLegacyWithSlots(
+                loader, resolver, "jp-live2d-cubism-f-a", Map.of("a", new double[] {0.0, 0.5}, "b", new double[] {
+                    0.0, 1.0
+                }));
+        assertEquals(HistoryAction.DetailLevel.FULL, fAResult.detail().detailLevel());
+        assertEquals(
+                SwingUndoDecoderSupport.formatValue(resolver, new double[] {0.0, 0.5}),
+                fAResult.detail().changes().get(0).before());
+        assertEquals(
+                SwingUndoDecoderSupport.formatValue(resolver, new double[] {0.0, 1.0}),
+                fAResult.detail().changes().get(0).after());
+
+        // view/event/aj$a: target=DDPointShapeFill + DDPointShapeFill$a, count=anchor/Point2D/weight, add-flag=g
+        final StaticSelector ajClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class");
+        final StaticSelector ajCoordSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count");
+        final Class<?> ajCoordType =
+                defineThrowingToStringPoint2DSubclass(loader, internalFromDescriptor(ajCoordSel.descriptor()));
+        final Point2D.Double ajCoord =
+                (Point2D.Double) ajCoordType.getDeclaredConstructor().newInstance();
+        ajCoord.setLocation(12.5, -3.25);
+        assertEquals(Optional.of("(12.5,-3.25)"), SwingUndoDecoderSupport.formatValue(resolver, ajCoord));
+        assertEquals(Optional.of("(1.0,2.5)"), SwingUndoDecoderSupport.formatValue(null, new Point2D.Double(1.0, 2.5)));
+
+        final List<StaticSelector> ajSlots = legacySlots(resolver, "jp-live2d-cubism-view-event-aj-a");
+        final Class<?> ajClass =
+                defineUndoEditWithFields(loader, ajClassSel.ownerInternalName(), "Point Shape Edit", ajSlots);
+        final String expectedPointBefore =
+                HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", expectedFillSummary, "1.5");
+        final String expectedPointAfter =
+                HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", expectedFillSummary, "2.5");
+
+        // 1) g=true (ADD) with non-null anchor c
+        final Object ajAddWithAnchor = ajClass.getDeclaredConstructor().newInstance();
+        setField(ajAddWithAnchor, "a", fillInstance);
+        setField(ajAddWithAnchor, "b", ptBefore);
+        setField(ajAddWithAnchor, "c", ptAfter);
+        setField(ajAddWithAnchor, "d", ajCoord);
+        setField(ajAddWithAnchor, "e", true);
+        setField(ajAddWithAnchor, "f", false);
+        setField(ajAddWithAnchor, "g", true);
+        setField(ajAddWithAnchor, "h", 1.5f);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ajAddAnchorRes = registry.decode(resolver, ajAddWithAnchor);
+        assertEquals(HistoryAction.DetailLevel.FULL, ajAddAnchorRes.detail().detailLevel());
         assertEquals(
                 Optional.of(expectedFillSummary),
-                ajAResult.detail().targets().get(0).id());
+                ajAddAnchorRes.detail().targets().get(0).id());
         assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", expectedFillSummary, "1.5")),
-                ajAResult.detail().changes().get(0).before());
+                Optional.of(expectedPointBefore),
+                ajAddAnchorRes.detail().targets().get(0).displayName());
         assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", expectedFillSummary, "2.5")),
-                ajAResult.detail().changes().get(0).after());
-        assertTrue(ajAResult.detail().degradationCode().isEmpty());
+                HistoryChange.Operation.ADD,
+                ajAddAnchorRes.detail().changes().get(0).operation());
+        assertEquals(Optional.empty(), ajAddAnchorRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                expectedPointAfter,
+                                "(12.5,-3.25)",
+                                HistoryVocabulary.encodeBoolean(true),
+                                HistoryVocabulary.encodeBoolean(false),
+                                "1.5"))),
+                ajAddAnchorRes.detail().changes().get(0).after());
+        assertTrue(ajAddAnchorRes.detail().degradationCode().isEmpty());
+
+        // 2) g=true (ADD) with null anchor c (boundary point) -> still FULL
+        final Object ajAddNullAnchor = ajClass.getDeclaredConstructor().newInstance();
+        setField(ajAddNullAnchor, "a", fillInstance);
+        setField(ajAddNullAnchor, "b", ptBefore);
+        setField(ajAddNullAnchor, "c", null);
+        setField(ajAddNullAnchor, "d", ajCoord);
+        setField(ajAddNullAnchor, "e", false);
+        setField(ajAddNullAnchor, "f", false);
+        setField(ajAddNullAnchor, "g", true);
+        setField(ajAddNullAnchor, "h", 1.5f);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ajAddNullRes = registry.decode(resolver, ajAddNullAnchor);
+        assertEquals(HistoryAction.DetailLevel.FULL, ajAddNullRes.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                ajAddNullRes.detail().changes().get(0).operation());
+        assertEquals(Optional.empty(), ajAddNullRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                "(12.5,-3.25)",
+                                HistoryVocabulary.encodeBoolean(false),
+                                HistoryVocabulary.encodeBoolean(false),
+                                "1.5"))),
+                ajAddNullRes.detail().changes().get(0).after());
+        assertTrue(ajAddNullRes.detail().degradationCode().isEmpty());
+
+        // 3) g=false (REMOVE) with non-null anchor c
+        final Object ajRemoveWithAnchor = ajClass.getDeclaredConstructor().newInstance();
+        setField(ajRemoveWithAnchor, "a", fillInstance);
+        setField(ajRemoveWithAnchor, "b", ptBefore);
+        setField(ajRemoveWithAnchor, "c", ptAfter);
+        setField(ajRemoveWithAnchor, "d", ajCoord);
+        setField(ajRemoveWithAnchor, "e", true);
+        setField(ajRemoveWithAnchor, "f", false);
+        setField(ajRemoveWithAnchor, "g", false);
+        setField(ajRemoveWithAnchor, "h", 0.0f);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ajRemoveAnchorRes =
+                registry.decode(resolver, ajRemoveWithAnchor);
+        assertEquals(HistoryAction.DetailLevel.FULL, ajRemoveAnchorRes.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                ajRemoveAnchorRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                expectedPointAfter,
+                                "(12.5,-3.25)",
+                                HistoryVocabulary.encodeBoolean(true),
+                                HistoryVocabulary.encodeBoolean(false),
+                                "0.0"))),
+                ajRemoveAnchorRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.empty(), ajRemoveAnchorRes.detail().changes().get(0).after());
+        assertTrue(ajRemoveAnchorRes.detail().degradationCode().isEmpty());
+
+        // 4) g=false (REMOVE) with null anchor c (deleting last point) -> still FULL
+        final Object ajRemoveNullAnchor = ajClass.getDeclaredConstructor().newInstance();
+        setField(ajRemoveNullAnchor, "a", fillInstance);
+        setField(ajRemoveNullAnchor, "b", ptBefore);
+        setField(ajRemoveNullAnchor, "c", null);
+        setField(ajRemoveNullAnchor, "d", ajCoord);
+        setField(ajRemoveNullAnchor, "e", false);
+        setField(ajRemoveNullAnchor, "f", false);
+        setField(ajRemoveNullAnchor, "g", false);
+        setField(ajRemoveNullAnchor, "h", 0.0f);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ajRemoveNullRes =
+                registry.decode(resolver, ajRemoveNullAnchor);
+        assertEquals(HistoryAction.DetailLevel.FULL, ajRemoveNullRes.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                ajRemoveNullRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                "(12.5,-3.25)",
+                                HistoryVocabulary.encodeBoolean(false),
+                                HistoryVocabulary.encodeBoolean(false),
+                                "0.0"))),
+                ajRemoveNullRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), ajRemoveNullRes.detail().changes().get(0).after());
+        assertTrue(ajRemoveNullRes.detail().degradationCode().isEmpty());
     }
 
     @Test
@@ -2627,15 +2776,26 @@ final class SwingUndoDecoderRegistryTest {
         final StaticSelector morphMemIdx = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.index");
         final Class<?> morphMemClassType = defineUndoEditWithFields(
-                loader, morphMemClass.ownerInternalName(), "Add Texture", List.of(morphMemTex, morphMemIdx));
+                loader, morphMemClass.ownerInternalName(), "Delete Texture", List.of(morphMemTex, morphMemIdx));
         final Object morphMemEdit = morphMemClassType.getDeclaredConstructor().newInstance();
         setField(morphMemEdit, morphMemTex.memberName(), texImg);
         setField(morphMemEdit, morphMemIdx.memberName(), 1);
         final SwingUndoDecoderRegistry.SwingDecodeResult morphMemResult = registry.decode(resolver, morphMemEdit);
         assertTrue(morphMemResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, morphMemResult.detail().detailLevel());
+        assertEquals("MORPH_TEXTURE", morphMemResult.detail().targets().get(0).type());
         assertEquals(
                 Optional.of("AtlasMain (1024x512)"),
                 morphMemResult.detail().targets().get(0).id());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                morphMemResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("textureIndex"),
+                morphMemResult.detail().changes().get(0).property());
+        assertEquals(Optional.of("1"), morphMemResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), morphMemResult.detail().changes().get(0).after());
+        assertTrue(morphMemResult.detail().degradationCode().isEmpty());
 
         // 2) SwingMovieTrackUndoDecoder.decodeAttr: IMvAttr with throwing toString() uses MOVIE_ATTR_NAME_ALIAS
         final StaticSelector movieAttrEditClass =
@@ -3471,6 +3631,24 @@ final class SwingUndoDecoderRegistryTest {
         mv.visitCode();
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineThrowingToStringPoint2DSubclass(
+            final DynamicClassLoader loader, final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/awt/geom/Point2D$Double", null);
+        emitDefaultCtor(cw, "java/awt/geom/Point2D$Double");
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/AssertionError");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitLdcInsn("Host Object.toString() must never be invoked");
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/AssertionError", "<init>", "(Ljava/lang/Object;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
         cw.visitEnd();

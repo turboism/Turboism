@@ -18,6 +18,7 @@ import java.awt.Paint;
 import java.awt.RadialGradientPaint;
 import java.awt.TexturePaint;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Array;
@@ -75,7 +76,7 @@ final class SwingUndoDecoderSupport {
             return false;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(alias, target));
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(alias, target));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -98,8 +99,8 @@ final class SwingUndoDecoderSupport {
     private static Optional<Object> readFieldValue(
             final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final var field = handles.fieldByAlias(alias);
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(resolver, handles -> {
+                final var field = isStatic ? handles.catalogStaticField(alias) : handles.catalogField(alias);
                 return isStatic ? field.readStatic() : field.read(target);
             }));
         } catch (Throwable failure) {
@@ -125,8 +126,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(target)));
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogMethod(alias).invoke(target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -139,8 +140,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(target, arguments)));
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogMethod(alias).invoke(target, arguments)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -302,7 +303,13 @@ final class SwingUndoDecoderSupport {
             return Optional.of(HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size())));
         }
         if (resolver != null && depth < 2) {
-            return formatHostObjectSummary(resolver, value, depth);
+            final Optional<String> hostSummary = formatHostObjectSummary(resolver, value, depth);
+            if (hostSummary.isPresent()) {
+                return hostSummary;
+            }
+        }
+        if (value instanceof Point2D point) {
+            return Optional.of("(" + formatNumber(point.getX()) + "," + formatNumber(point.getY()) + ")");
         }
         return Optional.empty();
     }

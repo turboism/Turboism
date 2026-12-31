@@ -39,12 +39,12 @@ final class NativeSelectionProjection {
             return Optional.empty();
         }
         try {
-            return HistoryDecoderCallSites.withHandles(
+            return HistoryDecoderRuntime.withHandles(
                     resolver,
                     handles -> project(
                             label,
-                            selected(handles.entryPreSelection().invoke(entry), resolver, handles),
-                            selected(handles.entryPostSelection().invoke(entry), resolver, handles)));
+                            selected(handles.selection().entryPreSelection().invoke(entry), resolver, handles),
+                            selected(handles.selection().entryPostSelection().invoke(entry), resolver, handles)));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
@@ -95,21 +95,22 @@ final class NativeSelectionProjection {
     }
 
     private static Map<HistoryTarget, Set<Integer>> selected(
-            final Object raw, final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles) {
+            final Object raw, final VerifiedMemberResolver resolver, final HistoryDecoderRuntime handles) {
         if (!(raw instanceof List<?> snapshots) || snapshots.size() > MAX_TARGETS) return null;
         final Map<HistoryTarget, Set<Integer>> result = new LinkedHashMap<>();
         int remainingPoints = MAX_POINTS;
         for (final Object saved : snapshots) {
             if (!handles.isExactClass(SNAPSHOT_CLASS, saved)) continue;
-            if (!(handles.selectionSnapshotCopyField().read(saved) instanceof List<?> entries)
+            if (!(handles.selection().selectionSnapshotCopyField().read(saved) instanceof List<?> entries)
                     || entries.size() > MAX_TARGETS) {
                 return null;
             }
             for (final Object selected : entries) {
-                if (!handles.artMeshSelectionClass().isInstance(selected)) continue;
+                if (!handles.selection().artMeshSelectionClass().isInstance(selected)) continue;
                 if (result.size() >= MAX_TARGETS) return null;
                 final var target = ModelTargetProjection.resolve(
-                                resolver, handles.artMeshSelectionSource().invoke(selected))
+                                resolver,
+                                handles.selection().artMeshSelectionSource().invoke(selected))
                         .filter(mesh -> mesh.id().isPresent());
                 if (target.isEmpty()) return null;
                 final Set<Integer> indexes = indexes(handles, selected, remainingPoints);
@@ -121,18 +122,18 @@ final class NativeSelectionProjection {
         return result;
     }
 
-    private static Set<Integer> indexes(
-            final HistoryDecoderCallSites handles, final Object selection, final int limit) {
-        final Object selector = handles.artMeshSelectionPointSelector().invoke(selection);
+    private static Set<Integer> indexes(final HistoryDecoderRuntime handles, final Object selection, final int limit) {
+        final Object selector =
+                handles.selection().artMeshSelectionPointSelector().invoke(selection);
         if (selector == null) return null;
-        if (!(handles.pointSelectorSelectedPoints().invoke(selector) instanceof List<?> selected)
+        if (!(handles.core().pointSelectorSelectedPoints().invoke(selector) instanceof List<?> selected)
                 || selected.size() > limit) {
             return null;
         }
         final Set<Integer> result = new HashSet<>();
         for (final Object point : selected) {
-            if (!handles.modelingMeshPointClass().isInstance(point)) return null;
-            result.add((Integer) handles.modelingMeshPointIndex().invoke(point));
+            if (!handles.core().modelingMeshPointClass().isInstance(point)) return null;
+            result.add((Integer) handles.core().modelingMeshPointIndex().invoke(point));
         }
         return result;
     }

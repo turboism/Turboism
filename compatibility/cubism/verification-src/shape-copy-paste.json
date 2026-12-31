@@ -1622,6 +1622,36 @@
           "id": "cubism.mapping.shape_copy_paste.40"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.v53.constraint-set.remove-all",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
+        "memberName": "remove",
+        "descriptor": "(Ljava/lang/Iterable;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.shape_copy_paste.41"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -1752,7 +1782,8 @@
         49,
         50,
         51,
-        52
+        52,
+        53
       ]
     },
     {
@@ -1794,7 +1825,8 @@
         49,
         50,
         51,
-        52
+        52,
+        53
       ]
     },
     {
@@ -1836,7 +1868,8 @@
         49,
         50,
         51,
-        52
+        52,
+        53
       ]
     }
   ],

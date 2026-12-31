@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
@@ -8,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Decoder for the exact native Part-membership entries the Editor itself creates.
@@ -25,17 +27,17 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
     private static final List<PartMembershipVariant> VARIANTS = List.of(
             new PartMembershipVariant(
                     "cubism.editor-history.semantic.part-membership.class",
-                    "cubism.editor-history.semantic.part-membership.part",
-                    "cubism.editor-history.semantic.part-membership.child",
-                    "cubism.editor-history.semantic.part-membership.index",
-                    "cubism.editor-history.semantic.part-membership.is-add",
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipPart,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipChild,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipIndex,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipIsAdd,
                     EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES),
             new PartMembershipVariant(
                     "cubism.editor-history.semantic.part-membership.handler.class",
-                    "cubism.editor-history.semantic.part-membership.handler.part",
-                    "cubism.editor-history.semantic.part-membership.handler.child",
-                    "cubism.editor-history.semantic.part-membership.handler.index",
-                    "cubism.editor-history.semantic.part-membership.handler.is-add",
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipHandlerPart,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipHandlerChild,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipHandlerIndex,
+                    GeneratedHistoryDecoderStructureCallSites::partMembershipHandlerIsAdd,
                     EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_HANDLER_REQUIRED_ALIASES));
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
@@ -69,11 +71,12 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final PartMembershipVariant variant) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object rawPart = handles.methodByAlias(variant.partAlias()).invoke(entry);
-        final Object rawChild = handles.methodByAlias(variant.childAlias()).invoke(entry);
-        handles.methodByAlias(variant.indexAlias()).invoke(entry);
-        final Object rawIsAdd = handles.methodByAlias(variant.isAddAlias()).invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final GeneratedHistoryDecoderStructureCallSites structure = handles.structure();
+        final Object rawPart = variant.partGetter().apply(structure).invoke(entry);
+        final Object rawChild = variant.childGetter().apply(structure).invoke(entry);
+        variant.indexGetter().apply(structure).invoke(entry);
+        final Object rawIsAdd = variant.isAddGetter().apply(structure).invoke(entry);
         if (!(rawIsAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.part-membership-shape-invalid");
         }
@@ -109,7 +112,7 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
 
     private static Optional<PartMembershipVariant> matchVariant(
             final VerifiedMemberResolver resolver, final Object entry) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             for (final PartMembershipVariant variant : VARIANTS) {
                 if (NativeHistoryDecoderRegistry.authorized(resolver, variant.requiredAliases())
                         && handles.isExactClass(variant.classAlias(), entry)) {
@@ -122,9 +125,9 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
 
     private record PartMembershipVariant(
             String classAlias,
-            String partAlias,
-            String childAlias,
-            String indexAlias,
-            String isAddAlias,
+            Function<GeneratedHistoryDecoderStructureCallSites, VerifiedMethodCallSite> partGetter,
+            Function<GeneratedHistoryDecoderStructureCallSites, VerifiedMethodCallSite> childGetter,
+            Function<GeneratedHistoryDecoderStructureCallSites, VerifiedMethodCallSite> indexGetter,
+            Function<GeneratedHistoryDecoderStructureCallSites, VerifiedMethodCallSite> isAddGetter,
             Set<String> requiredAliases) {}
 }

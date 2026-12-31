@@ -478,7 +478,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 root / "compatibility/cubism/verification-src/core-slice.json", shared
             )
             _declare_capability_ids(
-                root / "compatibility/cubism/verification-src/gated-feature.json", shared
+                root / "compatibility/cubism/verification-src/gated-feature.json",
+                shared,
             )
             _add_boundary(
                 root / "compatibility/cubism/version-boundaries.json",
@@ -502,7 +503,11 @@ class CubismVersionCoverageTests(unittest.TestCase):
             )
             _add_boundary(
                 root / "compatibility/cubism/version-boundaries.json",
-                {"id": "fixture.capability.late", "absentOn": ["5.0.00"], "presentFrom": "5.1.00"},
+                {
+                    "id": "fixture.capability.late",
+                    "absentOn": ["5.0.00"],
+                    "presentFrom": "5.1.00",
+                },
             )
 
             failures, _ = check_cubism_version_coverage(root)
@@ -616,7 +621,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected static selector failure, got: {failures}",
             )
 
-    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(self) -> None:
+    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             jar_dir = _create_synthetic_repo(root, with_jars=True)
@@ -686,7 +693,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected missing companion JAR failure, got: {failures}",
             )
 
-    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(self) -> None:
+    def test_selector_contracts_catch_generic_mismatch_non_null_and_modal_ui(
+        self,
+    ) -> None:
         """Bytecode contract gate catches generic erasure mismatch, undeclared Kotlin non-null, and modal UI."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
@@ -896,7 +905,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
             self.assertEqual(failures, [], f"expected accurate contracts to pass, got: {failures}")
             self.assertTrue(summary["jarsVerified"])
 
-    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(self) -> None:
+    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _create_synthetic_repo(root, with_jars=False)
@@ -912,7 +923,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                             "appearanceSettingsPackage": {"kind": "prefix"},
                         },
                         "parameter-point-context-menu.json": {
-                            "contextSuffix": {"kind": "class_suffix", "base": "@value:owner"},
+                            "contextSuffix": {
+                                "kind": "class_suffix",
+                                "base": "@value:owner",
+                            },
                             "methodDescriptorSuffix": {
                                 "kind": "descriptor_fragment",
                                 "owner": "@value:owner",
@@ -936,7 +950,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         "parameter-point-context-menu.json": {
                             "contextSuffix": {"kind": "prefix"},
                             "badSuffix": {"kind": "class_suffix"},
-                            "badFrag": {"kind": "descriptor_fragment", "memberKind": "method"},
+                            "badFrag": {
+                                "kind": "descriptor_fragment",
+                                "memberKind": "method",
+                            },
                         },
                     },
                 },
@@ -969,7 +986,11 @@ class CubismVersionCoverageTests(unittest.TestCase):
 
             # CLI returns non-zero exit code when illegal kind="prefix" is present
             cli = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "check_cubism_version_coverage.py"), str(root)],
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "check_cubism_version_coverage.py"),
+                    str(root),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -1018,7 +1039,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"referenced tables should not fail orphan gate: {failures}",
             )
 
-    def test_selector_contracts_catch_descriptor_prefix_and_tableswitch_bounds(self) -> None:
+    def test_selector_contracts_catch_descriptor_prefix_and_tableswitch_bounds(
+        self,
+    ) -> None:
         """Bytecode contract gate catches descriptor prefix and tableswitch mode-bound drift."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
@@ -1140,7 +1163,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 root, cubism_ref=jar_dir, require_jars=True
             )
             self.assertEqual(
-                failures, [], f"expected accurate switch contract to pass, got: {failures}"
+                failures,
+                [],
+                f"expected accurate switch contract to pass, got: {failures}",
             )
             self.assertTrue(summary["jarsVerified"])
 
@@ -1176,7 +1201,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 )
                 self.assertEqual(low, 1)
 
-    def test_official_feature_timeline_rejects_mismatched_command_introduced_in(self) -> None:
+    def test_official_feature_timeline_rejects_mismatched_command_introduced_in(
+        self,
+    ) -> None:
         """Negative test: 5.1.00 (or 5.3.03) feature mis-mapped to a 5.0.00 command fails closed."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1425,6 +1452,214 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "    }\n"
                 "}\n"
             ),
+            "jp/live2d/cubism/ui/morphEditor/TextureImage.java": (
+                "package jp.live2d.cubism.ui.morphEditor;\npublic class TextureImage {}\n"
+            ),
+            "jp/live2d/cubism/ui/morphEditor/TextureManager.java": (
+                "package jp.live2d.cubism.ui.morphEditor;\n"
+                "public class TextureManager {\n"
+                "    public int getTextureImageNo(TextureImage img) { return 0; }\n"
+                "    public boolean deleteTextureImage(TextureImage img) { return true; }\n"
+                "    public int insertTextureImage(TextureImage img, int idx) { return idx; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/morphEditor/a/a.java": (
+                "package jp.live2d.cubism.ui.morphEditor.a;\n"
+                "import jp.live2d.cubism.ui.morphEditor.TextureImage;\n"
+                "import jp.live2d.cubism.ui.morphEditor.TextureManager;\n"
+                "public class a {\n"
+                "    TextureManager a; TextureImage b; int c; int wrongIdx;\n"
+                "    public void redo() {\n"
+                "        this.c = this.a.getTextureImageNo(this.b);\n"
+                "        this.a.deleteTextureImage(this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.a.insertTextureImage(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/type_editor/g.java": (
+                "package jp.live2d.type_editor;\n"
+                "public class g extends java.awt.geom.Point2D.Double {}\n"
+            ),
+            "jp/noids/model3Dp/parts/draw/data/DDPointShapeFill.java": (
+                "package jp.noids.model3Dp.parts.draw.data;\n"
+                "import jp.live2d.type_editor.g;\n"
+                "public class DDPointShapeFill {\n"
+                "    public static class a {\n"
+                "        public a g() { return null; }\n"
+                "    }\n"
+                "    public a insertNewPoint(g pt, float w, boolean e, boolean f, a anchor) { return null; }\n"
+                "    public boolean deletePoints(a[] pts) { return true; }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/view/event/aj.java": (
+                "package jp.live2d.cubism.view.event;\n"
+                "import jp.live2d.type_editor.g;\n"
+                "import jp.noids.model3Dp.parts.draw.data.DDPointShapeFill;\n"
+                "public class aj {\n"
+                "    public static class a {\n"
+                "        DDPointShapeFill a;\n"
+                "        DDPointShapeFill.a b;\n"
+                "        DDPointShapeFill.a c;\n"
+                "        g d;\n"
+                "        boolean e; boolean f; boolean g; float h;\n"
+                "        public void redo() { if (this.g) { a(); } else { b(); } }\n"
+                "        public void undo() { if (this.g) { b(); } else { a(); } }\n"
+                "        private void a() { this.b = this.a.insertNewPoint(this.d, this.h, this.e, this.f, this.c); }\n"
+                "        private void b() { this.a.deletePoints(new DDPointShapeFill.a[] { this.b }); this.c = this.b.g(); }\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/type_editor/a.java": (
+                "package jp.live2d.type_editor;\n"
+                "import java.awt.geom.AffineTransform;\n"
+                "public class a extends AffineTransform {\n"
+                "    public a a() { return new a(); }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/ui/A/g.java": ("package jp.live2d.cubism.ui.A;\npublic class g {}\n"),
+            "jp/live2d/cubism/ui/A/g$g.java": (
+                "package jp.live2d.cubism.ui.A;\n"
+                "public class g$g {\n"
+                "    jp.live2d.type_editor.a a;\n"
+                "    jp.live2d.type_editor.a b;\n"
+                "    jp.live2d.type_editor.a c;\n"
+                "    final g d;\n"
+                "    public g$g(g outer, jp.live2d.type_editor.a target) {\n"
+                "        this.d = outer;\n"
+                "        this.a = target;\n"
+                "        this.b = target.a();\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        if (this.c == null) { this.c = this.a.a(); }\n"
+                "        this.a.setTransform(this.b);\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        if (this.b == null) { this.b = this.a.a(); }\n"
+                "        this.a.setTransform(this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/Model.java": (
+                "package jp.noids.model3Dp;\n"
+                "public class Model {\n"
+                "    public Model deepClone_sharedTexture() { return new Model(); }\n"
+                "    public void init_sharedTexture(Object other) {}\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/IDa.java": (
+                "package jp.noids.model3Dp;\n"
+                "public class IDa {\n"
+                "    public static class BaseData {}\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/base/creator/IBaseDataCreator.java": (
+                "package jp.noids.model3Dp.parts.base.creator;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "public interface IBaseDataCreator {\n"
+                "    IDa.BaseData getTargetBaseDataID();\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/draw/creator/DrawDataCreator.java": (
+                "package jp.noids.model3Dp.parts.draw.creator;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "public class DrawDataCreator {\n"
+                "    public IDa.BaseData getTargetBaseDataID() { return null; }\n"
+                "}\n"
+            ),
+            "jp/noids/model3Dp/parts/b.java": (
+                "package jp.noids.model3Dp.parts;\npublic class b {}\n"
+            ),
+            "jp/noids/graphics/interpolate/IInterpolatable.java": (
+                "package jp.noids.graphics.interpolate;\npublic interface IInterpolatable {}\n"
+            ),
+            "jp/noids/framework/ID.java": (
+                "package jp.noids.framework;\n"
+                "public class ID {\n"
+                "    public static class Param {}\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/e/b.java": ("package jp.live2d.cubism.e;\npublic class b {}\n"),
+            "jp/live2d/cubism/f/z.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "public class z {\n"
+                "    Model a; Model b; Model c;\n"
+                "    public z(String label, Model target, Model after) {\n"
+                "        this.c = target; this.b = after; this.redo();\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        if (this.a == null) { this.a = this.c.deepClone_sharedTexture(); }\n"
+                "        this.c.init_sharedTexture(this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        if (this.b == null) { this.b = this.c.deepClone_sharedTexture(); }\n"
+                "        this.c.init_sharedTexture(this.a);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/e.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import java.util.HashMap;\n"
+                "import jp.live2d.cubism.e.b;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "import jp.noids.model3Dp.parts.base.creator.IBaseDataCreator;\n"
+                "public class e {\n"
+                "    IBaseDataCreator a; IDa.BaseData b; IDa.BaseData c; IBaseDataCreator d;\n"
+                "    public e(Model m, IBaseDataCreator target, IDa.BaseData after, HashMap map, b ctx) {\n"
+                "        this.a = target; this.b = after; this.redo();\n"
+                "    }\n"
+                "    private void a(IDa.BaseData from, IDa.BaseData to) {}\n"
+                "    public void redo() {\n"
+                "        this.c = this.d.getTargetBaseDataID();\n"
+                "        this.a(this.c, this.b);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.a(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/f.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import java.util.HashMap;\n"
+                "import jp.live2d.cubism.e.b;\n"
+                "import jp.noids.model3Dp.IDa;\n"
+                "import jp.noids.model3Dp.Model;\n"
+                "import jp.noids.model3Dp.parts.draw.creator.DrawDataCreator;\n"
+                "public class f {\n"
+                "    DrawDataCreator a; IDa.BaseData b; IDa.BaseData c;\n"
+                "    public f(Model m, DrawDataCreator target, IDa.BaseData after, HashMap map, b ctx) {\n"
+                "        this.a = target; this.b = after; this.a();\n"
+                "    }\n"
+                "    private void a(IDa.BaseData from, IDa.BaseData to) {}\n"
+                "    private void a() {\n"
+                "        this.c = this.a.getTargetBaseDataID();\n"
+                "        this.a(this.c, this.b);\n"
+                "    }\n"
+                "    public void redo() { this.a(); }\n"
+                "    public void undo() {\n"
+                "        this.b = this.a.getTargetBaseDataID();\n"
+                "        this.a(this.b, this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/cubism/f/a.java": (
+                "package jp.live2d.cubism.f;\n"
+                "import jp.noids.framework.ID;\n"
+                "import jp.noids.graphics.interpolate.IInterpolatable;\n"
+                "import jp.noids.model3Dp.parts.b;\n"
+                "public class a {\n"
+                "    double[] a; double[] b;\n"
+                "    public a(b p, IInterpolatable[] pivots, ID.Param param, double[] before, double[] after) {\n"
+                "        this.a = before; this.b = after; this.redo();\n"
+                "    }\n"
+                "    private void a(double[] from, double[] to) {}\n"
+                "    public void redo() { this.a(this.a, this.b); }\n"
+                "    public void undo() { this.a(this.b, this.a); }\n"
+                "}\n"
+            ),
             "jp/noids/design/layer/core/LayerRef.java": (
                 "package jp.noids.design.layer.core;\npublic class LayerRef {}\n"
             ),
@@ -1512,6 +1747,9 @@ class CubismVersionCoverageTests(unittest.TestCase):
             duration_owner: str = "jp/noids/movie/ui/track/edit/a/a",
             bounds_map: dict[str, str] | None = None,
             fade_map: dict[str, str] | None = None,
+            morph_index_field: str = "c",
+            aj_add_flag_field: str = "g",
+            legacy_overrides: dict[str, str] | None = None,
             reorder_map: dict[str, tuple[str, str]] | None = None,
         ) -> list[dict[str, object]]:
             bm = bounds_map or {
@@ -1528,6 +1766,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "after-fade-in-msec": "d",
                 "after-fade-out-msec": "e",
             }
+            lo = legacy_overrides or {}
             rm = reorder_map or {
                 "atlas.layer-order-edit": ("d", "c"),
                 "domain.design-layer.jp-noids-design-layer-b-m-a": ("d", "c"),
@@ -1598,6 +1837,138 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         "descriptor": "I",
                     }
                 )
+            sels.extend(
+                [
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.class",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.manager",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": "a",
+                        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/TextureManager;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.texture",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": "b",
+                        "descriptor": "Ljp/live2d/cubism/ui/morphEditor/TextureImage;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.index",
+                        "ownerInternalName": "jp/live2d/cubism/ui/morphEditor/a/a",
+                        "memberName": morph_index_field,
+                        "descriptor": "I",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-0.target",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "a",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "b",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "c",
+                        "descriptor": "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": "d",
+                        "descriptor": "Ljp/live2d/type_editor/g;",
+                    },
+                    {
+                        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag",
+                        "ownerInternalName": "jp/live2d/cubism/view/event/aj$a",
+                        "memberName": aj_add_flag_field,
+                        "descriptor": "Z",
+                    },
+                ]
+            )
+            legacy_prefix = "cubism.editor-swing-history.domain.legacy-ui."
+            legacy_defs = [
+                (
+                    "jp-live2d-cubism-ui-cap-a-g-g",
+                    "jp/live2d/cubism/ui/A/g$g",
+                    [
+                        ("slot-0.target", "a", "Ljp/live2d/type_editor/a;"),
+                        ("slot-1.before", "b", "Ljp/live2d/type_editor/a;"),
+                        ("slot-2.after", "c", "Ljp/live2d/type_editor/a;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-z",
+                    "jp/live2d/cubism/f/z",
+                    [
+                        ("slot-0.before", "a", "Ljp/noids/model3Dp/Model;"),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/Model;"),
+                        ("slot-2.target", "c", "Ljp/noids/model3Dp/Model;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-e",
+                    "jp/live2d/cubism/f/e",
+                    [
+                        (
+                            "slot-0.target",
+                            "a",
+                            "Ljp/noids/model3Dp/parts/base/creator/IBaseDataCreator;",
+                        ),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                        ("slot-2.before", "c", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-f",
+                    "jp/live2d/cubism/f/f",
+                    [
+                        (
+                            "slot-0.target",
+                            "a",
+                            "Ljp/noids/model3Dp/parts/draw/creator/DrawDataCreator;",
+                        ),
+                        ("slot-1.after", "b", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                        ("slot-2.before", "c", "Ljp/noids/model3Dp/IDa$BaseData;"),
+                    ],
+                ),
+                (
+                    "jp-live2d-cubism-f-a",
+                    "jp/live2d/cubism/f/a",
+                    [
+                        ("slot-0.before", "a", "[D"),
+                        ("slot-1.after", "b", "[D"),
+                    ],
+                ),
+            ]
+            for slug, owner, fields in legacy_defs:
+                sels.append(
+                    {
+                        "alias": f"{legacy_prefix}{slug}.class",
+                        "ownerInternalName": owner,
+                    }
+                )
+                for slot_suffix, default_member, desc in fields:
+                    key = f"{slug}.{slot_suffix}"
+                    sels.append(
+                        {
+                            "alias": f"{legacy_prefix}{key}",
+                            "ownerInternalName": owner,
+                            "memberName": lo.get(key, default_member),
+                            "descriptor": desc,
+                        }
+                    )
             for key, owner in reorder_owners.items():
                 before_name, after_name = rm[key]
                 sels.extend(
@@ -1669,7 +2040,8 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     ),
                 )
                 self.assertTrue(
-                    any("movie-track.start-edit" in f for f in swapped_failures), swapped_failures
+                    any("movie-track.start-edit" in f for f in swapped_failures),
+                    swapped_failures,
                 )
                 self.assertTrue(
                     any("movie-track.duration-edit" in f for f in swapped_failures),
@@ -1716,7 +2088,58 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     swapped_fade_failures,
                 )
 
-                # 5) Swapped reorder before-index / after-index fields fail for all 3 edits
+                # 5) Reversed or rotated legacy-ui slots fail for each of the 5 classes
+                legacy_mutations = [
+                    (
+                        "jp-live2d-cubism-ui-cap-a-g-g",
+                        {
+                            "jp-live2d-cubism-ui-cap-a-g-g.slot-1.before": "c",
+                            "jp-live2d-cubism-ui-cap-a-g-g.slot-2.after": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-z",
+                        {
+                            "jp-live2d-cubism-f-z.slot-0.before": "b",
+                            "jp-live2d-cubism-f-z.slot-1.after": "c",
+                            "jp-live2d-cubism-f-z.slot-2.target": "a",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-e",
+                        {
+                            "jp-live2d-cubism-f-e.slot-1.after": "c",
+                            "jp-live2d-cubism-f-e.slot-2.before": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-f",
+                        {
+                            "jp-live2d-cubism-f-f.slot-1.after": "c",
+                            "jp-live2d-cubism-f-f.slot-2.before": "b",
+                        },
+                    ),
+                    (
+                        "jp-live2d-cubism-f-a",
+                        {
+                            "jp-live2d-cubism-f-a.slot-0.before": "b",
+                            "jp-live2d-cubism-f-a.slot-1.after": "a",
+                        },
+                    ),
+                ]
+                for slug, overrides in legacy_mutations:
+                    legacy_failures = _verify_editor_swing_history_undo_semantics(
+                        "cubism-5.3.05-editor-swing-history.json",
+                        "5.3.05",
+                        jar_index,
+                        make_selectors(legacy_overrides=overrides),
+                    )
+                    self.assertTrue(
+                        any(f"legacy-ui.{slug}" in f for f in legacy_failures),
+                        f"expected legacy-ui.{slug} failure for {overrides}, got {legacy_failures}",
+                    )
+
+                # 6) Swapped reorder before-index / after-index fields fail for all 3 edits
                 swapped_reorder_failures = _verify_editor_swing_history_undo_semantics(
                     "cubism-5.3.05-editor-swing-history.json",
                     "5.3.05",
@@ -1747,6 +2170,30 @@ class CubismVersionCoverageTests(unittest.TestCase):
                         any("undo()" in f for f in label_failures),
                         f"expected undo() failure for {expected_label}, got: {swapped_reorder_failures}",
                     )
+
+                # 6) Wrong morphEditor/a/a index field fails
+                wrong_morph_idx_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(morph_index_field="wrongIdx"),
+                )
+                self.assertTrue(
+                    any("morph-editor.texture-remove" in f for f in wrong_morph_idx_failures),
+                    wrong_morph_idx_failures,
+                )
+
+                # 7) Wrong aj$a add-flag field fails
+                wrong_aj_flag_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(aj_add_flag_field="e"),
+                )
+                self.assertTrue(
+                    any("legacy-ui.aj$a" in f for f in wrong_aj_flag_failures),
+                    wrong_aj_flag_failures,
+                )
             finally:
                 jar_index.zf.close()
 

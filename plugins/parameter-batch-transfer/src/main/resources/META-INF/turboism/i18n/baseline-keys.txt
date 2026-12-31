@@ -18,6 +18,15 @@ dialog.similarChange.question
 dialog.similarChange.title
 dialog.similarChange.yes
 dialog.sourceColumn
+dialog.status.mirrorMatched
+dialog.status.mirrorNone
+dialog.status.noChanges
+dialog.status.pendingChanges
+dialog.status.scopeConflicts
+dialog.status.scopeConflictsHidden
+dialog.status.scopeHidden
+dialog.status.scopePreserved
+dialog.status.scopePreservedHidden
 dialog.targetColumn
 dialog.title
 dialog.titleMulti

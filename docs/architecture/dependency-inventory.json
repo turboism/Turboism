@@ -44,8 +44,21 @@
         ":sdk"
       ],
       "pluginShared": [
+        ":plugins:shared:digest-utils",
         ":plugins:shared:io-utils",
         ":plugins:shared:settings-binding"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:animation-curve-tools": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
       ],
       "testImplementation": [
         ":sdk",
@@ -85,7 +98,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -285,6 +298,7 @@
       ],
       "pluginShared": [
         ":plugins:shared:declarative-mesh",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:io-utils",
         ":plugins:shared:psd",
         ":plugins:shared:settings-binding"
@@ -326,7 +340,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -341,7 +355,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -407,7 +421,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -422,7 +436,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -524,7 +538,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils",
+        ":plugins:shared:digest-utils",
         ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
@@ -555,7 +569,7 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:digest-utils"
       ],
       "testImplementation": [
         ":sdk",
@@ -616,6 +630,11 @@
       ],
       "testImplementation": [
         ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:digest-utils": {
+      "testImplementation": [
         ":testing:test-support"
       ]
     },
@@ -779,6 +798,14 @@
         "dev.turboism.plugin.acp.ui",
         "dev.turboism.plugin.acp.ui.controls",
         "dev.turboism.plugin.acp.ui.render"
+      ]
+    },
+    ":plugins:animation-curve-tools": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.animationcurvetools",
+        "dev.turboism.plugin.animationcurvetools.domain",
+        "dev.turboism.plugin.animationcurvetools.ui"
       ]
     },
     ":plugins:atlas-bitmask-nesting": {

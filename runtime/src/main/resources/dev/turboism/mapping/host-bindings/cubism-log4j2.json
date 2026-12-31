@@ -1,0 +1,131 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "logManager": {
+      "default": "org/apache/logging/log4j/LogManager",
+      "external": true
+    },
+    "loggerContext": {
+      "default": "org/apache/logging/log4j/core/LoggerContext",
+      "external": true
+    },
+    "configuration": {
+      "default": "org/apache/logging/log4j/core/config/Configuration",
+      "external": true
+    },
+    "loggerConfig": {
+      "default": "org/apache/logging/log4j/core/config/LoggerConfig",
+      "external": true
+    },
+    "appender": {
+      "default": "org/apache/logging/log4j/core/Appender",
+      "external": true
+    },
+    "logEvent": {
+      "default": "org/apache/logging/log4j/core/LogEvent",
+      "external": true
+    },
+    "level": {
+      "default": "org/apache/logging/log4j/Level",
+      "external": true
+    },
+    "message": {
+      "default": "org/apache/logging/log4j/message/Message",
+      "external": true
+    }
+  },
+  "bindings": {
+    "getContext": {
+      "owner": "@class:logManager",
+      "kind": "staticCall",
+      "member": "getContext",
+      "descriptor": "(Z)Lorg/apache/logging/log4j/spi/LoggerContext;"
+    },
+    "getConfiguration": {
+      "owner": "@class:loggerContext",
+      "kind": "virtual",
+      "member": "getConfiguration",
+      "descriptor": "()Lorg/apache/logging/log4j/core/config/Configuration;"
+    },
+    "updateLoggers": {
+      "owner": "@class:loggerContext",
+      "kind": "virtual",
+      "member": "updateLoggers",
+      "descriptor": "()V"
+    },
+    "getRootLogger": {
+      "owner": "@class:configuration",
+      "kind": "virtual",
+      "member": "getRootLogger",
+      "descriptor": "()Lorg/apache/logging/log4j/core/config/LoggerConfig;"
+    },
+    "getAppenders": {
+      "owner": "@class:loggerConfig",
+      "kind": "virtual",
+      "member": "getAppenders",
+      "descriptor": "()Ljava/util/Map;"
+    },
+    "removeAppender": {
+      "owner": "@class:loggerConfig",
+      "kind": "virtual",
+      "member": "removeAppender",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "addAppender": {
+      "owner": "@class:loggerConfig",
+      "kind": "virtual",
+      "member": "addAppender",
+      "descriptor": "(Lorg/apache/logging/log4j/core/Appender;Lorg/apache/logging/log4j/Level;Lorg/apache/logging/log4j/core/Filter;)V"
+    },
+    "appenderAppend": {
+      "owner": "@class:appender",
+      "kind": "virtual",
+      "member": "append",
+      "descriptor": "(Lorg/apache/logging/log4j/core/LogEvent;)V"
+    },
+    "eventGetLevel": {
+      "owner": "@class:logEvent",
+      "kind": "virtual",
+      "member": "getLevel",
+      "descriptor": "()Lorg/apache/logging/log4j/Level;"
+    },
+    "levelName": {
+      "owner": "@class:level",
+      "kind": "virtual",
+      "member": "name",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "eventGetMessage": {
+      "owner": "@class:logEvent",
+      "kind": "virtual",
+      "member": "getMessage",
+      "descriptor": "()Lorg/apache/logging/log4j/message/Message;"
+    },
+    "messageGetFormattedMessage": {
+      "owner": "@class:message",
+      "kind": "virtual",
+      "member": "getFormattedMessage",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "eventGetTimeMillis": {
+      "owner": "@class:logEvent",
+      "kind": "virtual",
+      "member": "getTimeMillis",
+      "descriptor": "()J"
+    },
+    "eventGetLoggerName": {
+      "owner": "@class:logEvent",
+      "kind": "virtual",
+      "member": "getLoggerName",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "eventGetThrown": {
+      "owner": "@class:logEvent",
+      "kind": "virtual",
+      "member": "getThrown",
+      "descriptor": "()Ljava/lang/Throwable;"
+    }
+  }
+}

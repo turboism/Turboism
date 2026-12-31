@@ -1,0 +1,249 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "textureAtlas": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas",
+    "modelImageEntry": "@cubism.doc.model.texture.textureAtlas.CTextureAtlas.ModelImageEntry",
+    "modelSource": "@cubism.doc.model.CModelSource",
+    "textureManager": "@cubism.doc.model.texture.CTextureManager",
+    "modelImage": "@cubism.doc.model.texture.modelImage.CModelImage",
+    "imageResource": "@graphics.CImageResource",
+    "writableImage": "@graphics.CWritableImage",
+    "colorType": "@graphics.n",
+    "uiGraphics": "@ui.g",
+    "progress": "@util.a.a",
+    "progressCompanion": "@util.a.a.a",
+    "edgeHelper": "@util.edgeHelper",
+    "tileHelper": {
+      "default": "@util.tileHelper",
+      "optional": true
+    },
+    "graphicsHints": {
+      "default": "@jp.noids.graphics.i",
+      "optional": true
+    }
+  },
+  "bindings": {
+    "textureAtlasGetWidth": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()I"
+    },
+    "textureAtlasGetHeight": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()I"
+    },
+    "textureAtlasGetModelImages": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getModelImages",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "textureAtlasGetName": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getName",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "textureAtlasGetModelSource": {
+      "owner": "@class:textureAtlas",
+      "kind": "virtual",
+      "member": "getModelSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "modelSourceGetTextureManager": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getTextureManager",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+    },
+    "textureManagerGetModelImage": {
+      "owner": "@class:textureManager",
+      "kind": "virtual",
+      "member": "getModelImage",
+      "descriptor": "(Lcom/live2d/type/CModelImageGuid;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+    },
+    "entryGetModelImageGuid": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "getModelImageGuid",
+      "descriptor": "()Lcom/live2d/type/CModelImageGuid;"
+    },
+    "entryCalcTransform": {
+      "owner": "@class:modelImageEntry",
+      "kind": "virtual",
+      "member": "calcModelImageLocalToAtlasTransform",
+      "descriptor": "()Lcom/live2d/type/CAffine;"
+    },
+    "modelImageGetFilteredImage": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getFilteredImage",
+      "descriptor": "()Lcom/live2d/graphics/CImageResource;"
+    },
+    "modelImageGetName": {
+      "owner": "@class:modelImage",
+      "kind": "virtual",
+      "member": "getName",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "imageResourceGetImage": {
+      "owner": "@class:imageResource",
+      "kind": "virtual",
+      "member": "getImage",
+      "descriptor": "()Lcom/live2d/graphics/CWritableImage;"
+    },
+    "writableImageGetJBufferedImage": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getJBufferedImage",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "newWritableImage": {
+      "owner": "@class:writableImage",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(IILcom/live2d/graphics/n;)V"
+    },
+    "colorTypeArgb": {
+      "owner": "@class:colorType",
+      "kind": "getter",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "writableImageFill": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "fill",
+      "descriptor": "(I)V"
+    },
+    "writableImageGetGraphics": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "getGraphics",
+      "descriptor": "()Lcom/live2d/ui/g;"
+    },
+    "writableImageFlush": {
+      "owner": "@class:writableImage",
+      "kind": "virtual",
+      "member": "flush",
+      "descriptor": "()V"
+    },
+    "uiGUnwrapGraphics2D": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/awt/Graphics2D;"
+    },
+    "uiGEnableBicubic": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()V"
+    },
+    "uiGSetTransform": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/type/CAffine;)V"
+    },
+    "uiGDrawImage": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CImage;II)Z"
+    },
+    "uiGDispose": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()V"
+    },
+    "progressCompanionInstance": {
+      "owner": "@class:progress",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/a/a$a;"
+    },
+    "progressUnwrap": {
+      "owner": "@class:progressCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)Lcom/live2d/util/a/a;"
+    },
+    "progressStart": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/lang/String;Z)V"
+    },
+    "progressText": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "progressStep": {
+      "owner": "@class:progress",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(I)V"
+    },
+    "edgeHelperInstance": {
+      "owner": "@class:edgeHelper",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/D;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/util/C;"
+        }
+      }
+    },
+    "edgeHelperDrawTile": {
+      "owner": "@class:edgeHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/ui/g;Lcom/live2d/graphics/CWritableImage;IIZ)V"
+    },
+    "edgeHelperEdgeFill": {
+      "owner": "@class:edgeHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+    },
+    "tileHelperInstance": {
+      "owner": "@class:tileHelper",
+      "kind": "getter",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/f/g;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "Lcom/live2d/util/d/g;"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "Lcom/live2d/util/e/g;"
+        }
+      },
+      "optional": true
+    },
+    "tileHelperDraw": {
+      "owner": "@class:tileHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V",
+      "optional": true
+    },
+    "graphicsHintsBicubic": {
+      "owner": "@class:graphicsHints",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Graphics;)V",
+      "optional": true
+    }
+  }
+}

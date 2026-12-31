@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * cannot answer is therefore not denied the custom run; the dispatcher still refuses a run whose
  * own transaction is rejected.</p>
  */
-public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProbe {
+public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProbe, AutoCloseable {
 
     private static final String APP_CONTROLLER = "cubism.editor-model.app-controller.instance";
     private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
@@ -34,6 +34,7 @@ public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProb
             "auto mesh guard: the host Undo-group probe is unauthorized, so an open group is not detected";
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEditorMeshCallSites handles;
     private final Consumer<String> diagnostics;
     private final AtomicBoolean reported = new AtomicBoolean();
 
@@ -45,7 +46,13 @@ public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProb
      */
     public EditorAutoMeshUndoGroupProbe(final VerifiedMemberResolver resolver, final Consumer<String> diagnostics) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = GeneratedEditorMeshCallSites.bind(this.resolver);
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+    }
+
+    @Override
+    public void close() {
+        handles.close();
     }
 
     @Override
@@ -55,16 +62,16 @@ public final class EditorAutoMeshUndoGroupProbe implements AutoMeshUndoGroupProb
             return false;
         }
         try {
-            final Object app = resolver.invokeStatic(APP_CONTROLLER);
+            final Object app = handles.appControllerInstance().invokeStatic();
             if (app == null) {
                 return false;
             }
-            final Object document = resolver.invoke(CURRENT_DOCUMENT, app);
-            if (!resolver.isInstance(MODELING_DOCUMENT_CLASS, document)) {
+            final Object document = handles.appControllerCurrentDocument().invoke(app);
+            if (!handles.modelingDocumentClass().isInstance(document)) {
                 return false;
             }
-            final Object editMode = resolver.invoke(MODELING_EDIT_MODE, document);
-            return editMode != null && resolver.invoke(CURRENT_UNDO, editMode) != null;
+            final Object editMode = handles.modelingDocumentEditMode().invoke(document);
+            return editMode != null && handles.editModeCurrentUndo().invoke(editMode) != null;
         } catch (RuntimeException | LinkageError failure) {
             FatalErrors.rethrowIfFatal(failure);
             reportOnce();

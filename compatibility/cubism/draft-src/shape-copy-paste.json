@@ -248,6 +248,12 @@
         "template": 1
       }
     ],
+    "shape.copypaste.v53.constraint-set.remove-all": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.v53.constraint-set.try-add": [
       {
         "versions": "5.3.00-5.3.05",

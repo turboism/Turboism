@@ -49,6 +49,7 @@ final class SessionDeformerOps implements DeformerOps {
 
     @Override
     public EditObjectNode deformerStructure() throws EditSessionException {
+        ops.requireAdmitting();
         return ops.dispatch("GetDeformerStructure", access -> {
             ops.require(
                     access,
@@ -78,6 +79,7 @@ final class SessionDeformerOps implements DeformerOps {
 
     @Override
     public boolean addRotationDeformer(final AddRotationDeformer request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddRotationDeformer", access -> {
             ops.require(
@@ -124,6 +126,7 @@ final class SessionDeformerOps implements DeformerOps {
 
     @Override
     public boolean addWarpDeformer(final AddWarpDeformer request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         if (request.considerChildKeyforms().isPresent() || request.snapCenter().isPresent()) {
             throw new EditUnavailableException(
@@ -183,6 +186,7 @@ final class SessionDeformerOps implements DeformerOps {
 
     @Override
     public boolean editRotationDeformer(final EditRotationDeformer request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditRotationDeformer", access -> {
             ops.require(
@@ -249,6 +253,7 @@ final class SessionDeformerOps implements DeformerOps {
 
     @Override
     public boolean editWarpDeformer(final EditWarpDeformer request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditWarpDeformer", access -> {
             ops.require(

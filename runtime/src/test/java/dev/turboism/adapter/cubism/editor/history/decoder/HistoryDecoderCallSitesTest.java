@@ -129,80 +129,81 @@ class HistoryDecoderCallSitesTest {
                 selectors,
                 HistoryDecoderCallSitesTest.class.getClassLoader());
 
-        final HistoryDecoderCallSites handles = HistoryDecoderCallSites.open(resolver);
+        final HistoryDecoderRuntime handles = HistoryDecoderRuntime.open(resolver);
         assertFalse(handles.isClosed());
-        assertNotNull(handles.listUndo);
-        assertNotNull(handles.listRedo);
-        assertNotNull(handles.listTarget);
-        assertNotNull(handles.formGuid);
-        assertNotNull(handles.formGuidValue);
-        assertNotNull(handles.partSourceId);
-        assertNotNull(handles.partIdValue);
-        assertNotNull(handles.controllableSourceId);
-        assertNotNull(handles.idValue);
-        assertNotNull(handles.controllableSourceLocalName);
-        assertNotNull(handles.keyformGrid);
-        assertNotNull(handles.keyformGridBindings);
-        assertNotNull(handles.keyformGridFormsForGuid);
-        assertNotNull(handles.keyformOnGridClass);
-        assertNotNull(handles.keyformOnGridAccessKey);
-        assertNotNull(handles.keyformAccessKeyClass);
-        assertNotNull(handles.keyformAccessKeyCoordinates);
-        assertNotNull(handles.keyOnParameterClass);
-        assertNotNull(handles.keyOnParameterBinding);
-        assertNotNull(handles.keyformBindingClass);
-        assertNotNull(handles.keyformBindingParameter);
-        assertNotNull(handles.parameterSourceId);
-        assertNotNull(handles.parameterSourceName);
-        assertNotNull(handles.keyOnParameterValue);
-        assertNotNull(handles.floatColorRed);
-        assertNotNull(handles.floatColorGreen);
-        assertNotNull(handles.floatColorBlue);
-        assertNotNull(handles.floatColorAlpha);
-        assertNotNull(handles.liveTrackModelClass);
-        assertNotNull(handles.liveTrackFormEdit);
-        assertNotNull(handles.formEditApply);
-        assertNotNull(handles.formEditLocal);
-        assertNotNull(handles.formEditFlatten);
-        assertNotNull(handles.parameterSourceParamType);
-        assertNotNull(handles.parameterBookmarkLabelSetClass);
-        assertNotNull(handles.parameterBookmarkCarrierTrackSetClass);
-        assertNotNull(handles.parameterBookmarkLabelClass);
-        assertNotNull(handles.parameterBookmarkLabelSetOwner);
-        assertNotNull(handles.parameterBookmarkLabelSetLabels);
-        assertNotNull(handles.parameterBookmarkCarrierTrackSetSortedTrack);
-        assertNotNull(handles.parameterBookmarkCarrierTrackSetAllKeyObjects);
-        assertNotNull(handles.parameterBookmarkLabelTitle);
-        assertNotNull(handles.parameterBookmarkLabelOwnerTrackGuid);
-        assertNotNull(handles.parameterBookmarkLabelParamIds);
-        assertNotNull(handles.parameterBookmarkLabelTrackPosition);
-        assertNotNull(handles.parameterBookmarkLabelCanvasPosition);
-        assertNotNull(handles.parameterBookmarkLabelViewPosition);
-        assertNotNull(handles.parameterBookmarkLabelWindowPosition);
-        assertNotNull(handles.trackSourceGuid);
-        assertNotNull(handles.guidValue);
-        assertNotNull(handles.vectorX);
-        assertNotNull(handles.vectorY);
-        assertNotNull(handles.pointX);
-        assertNotNull(handles.pointY);
+        assertNotNull(handles.core().listUndo());
+        assertNotNull(handles.core().listRedo());
+        assertNotNull(handles.core().listTarget());
+        assertNotNull(handles.core().formGuid());
+        assertNotNull(handles.core().formGuidValue());
+        assertNotNull(handles.core().partSourceId());
+        assertNotNull(handles.core().partIdValue());
+        assertNotNull(handles.core().controllableSourceId());
+        assertNotNull(handles.core().idValue());
+        assertNotNull(handles.core().controllableSourceLocalName());
+        assertNotNull(handles.core().keyformGrid());
+        assertNotNull(handles.core().keyformGridBindings());
+        assertNotNull(handles.core().keyformGridFormsForGuid());
+        assertNotNull(handles.core().keyformOnGridClass());
+        assertNotNull(handles.core().keyformOnGridAccessKey());
+        assertNotNull(handles.core().keyformAccessKeyClass());
+        assertNotNull(handles.core().keyformAccessKeyCoordinates());
+        assertNotNull(handles.core().keyOnParameterClass());
+        assertNotNull(handles.core().keyOnParameterBinding());
+        assertNotNull(handles.core().keyformBindingClass());
+        assertNotNull(handles.core().keyformBindingParameter());
+        assertNotNull(handles.core().parameterSourceId());
+        assertNotNull(handles.core().parameterSourceName());
+        assertNotNull(handles.core().keyOnParameterValue());
+        assertNotNull(handles.core().floatColorRed());
+        assertNotNull(handles.core().floatColorGreen());
+        assertNotNull(handles.core().floatColorBlue());
+        assertNotNull(handles.core().floatColorAlpha());
+        assertNotNull(handles.core().liveTrackModelClass());
+        assertNotNull(handles.core().liveTrackFormEdit());
+        assertNotNull(handles.core().formEditApply());
+        assertNotNull(handles.core().formEditLocal());
+        assertNotNull(handles.core().formEditFlatten());
+        assertNotNull(handles.core().parameterSourceParamType());
+        assertNotNull(handles.core().parameterBookmarkLabelSetClass());
+        assertNotNull(handles.core().parameterBookmarkCarrierTrackSetClass());
+        assertNotNull(handles.core().parameterBookmarkLabelClass());
+        assertNotNull(handles.core().parameterBookmarkLabelSetOwner());
+        assertNotNull(handles.core().parameterBookmarkLabelSetLabels());
+        assertNotNull(handles.core().parameterBookmarkCarrierTrackSetSortedTrack());
+        assertNotNull(handles.core().parameterBookmarkCarrierTrackSetAllKeyObjects());
+        assertNotNull(handles.core().parameterBookmarkLabelTitle());
+        assertNotNull(handles.core().parameterBookmarkLabelOwnerTrackGuid());
+        assertNotNull(handles.core().parameterBookmarkLabelParamIds());
+        assertNotNull(handles.core().parameterBookmarkLabelTrackPosition());
+        assertNotNull(handles.core().parameterBookmarkLabelCanvasPosition());
+        assertNotNull(handles.core().parameterBookmarkLabelViewPosition());
+        assertNotNull(handles.core().parameterBookmarkLabelWindowPosition());
+        assertNotNull(handles.core().trackSourceGuid());
+        assertNotNull(handles.core().guidValue());
+        assertNotNull(handles.core().vectorX());
+        assertNotNull(handles.core().vectorY());
+        assertNotNull(handles.core().pointX());
+        assertNotNull(handles.core().pointY());
 
         handles.close();
         assertTrue(handles.isClosed());
-        assertTrue(handles.listUndo.isClosed());
-        assertTrue(handles.keyformOnGridClass.isClosed());
-        assertTrue(handles.floatColorAlpha.isClosed());
-        assertTrue(handles.liveTrackModelClass.isClosed());
-        assertTrue(handles.liveTrackFormEdit.isClosed());
-        assertTrue(handles.formEditApply.isClosed());
-        assertTrue(handles.formEditLocal.isClosed());
-        assertTrue(handles.formEditFlatten.isClosed());
-        assertTrue(handles.parameterSourceParamType.isClosed());
-        assertTrue(handles.parameterBookmarkLabelSetClass.isClosed());
-        assertTrue(handles.parameterBookmarkCarrierTrackSetClass.isClosed());
-        assertTrue(handles.parameterBookmarkLabelClass.isClosed());
-        assertTrue(handles.parameterBookmarkLabelSetLabels.isClosed());
-        assertTrue(handles.parameterBookmarkCarrierTrackSetAllKeyObjects.isClosed());
-        assertTrue(handles.pointY.isClosed());
+        assertTrue(handles.core().listUndo().isClosed());
+        assertTrue(handles.core().keyformOnGridClass().isClosed());
+        assertTrue(handles.core().floatColorAlpha().isClosed());
+        assertTrue(handles.core().liveTrackModelClass().isClosed());
+        assertTrue(handles.core().liveTrackFormEdit().isClosed());
+        assertTrue(handles.core().formEditApply().isClosed());
+        assertTrue(handles.core().formEditLocal().isClosed());
+        assertTrue(handles.core().formEditFlatten().isClosed());
+        assertTrue(handles.core().parameterSourceParamType().isClosed());
+        assertTrue(handles.core().parameterBookmarkLabelSetClass().isClosed());
+        assertTrue(handles.core().parameterBookmarkCarrierTrackSetClass().isClosed());
+        assertTrue(handles.core().parameterBookmarkLabelClass().isClosed());
+        assertTrue(handles.core().parameterBookmarkLabelSetLabels().isClosed());
+        assertTrue(
+                handles.core().parameterBookmarkCarrierTrackSetAllKeyObjects().isClosed());
+        assertTrue(handles.core().pointY().isClosed());
     }
 
     @Test
@@ -217,9 +218,9 @@ class HistoryDecoderCallSitesTest {
                         "()Ljava/lang/Object;")),
                 HistoryDecoderCallSitesTest.class.getClassLoader());
 
-        try (HistoryDecoderCallSites scoped = HistoryDecoderCallSites.open(resolver)) {
-            HistoryDecoderCallSites.runWithScope(resolver, scoped, active -> {
-                final HistoryDecoderCallSites reused = HistoryDecoderCallSites.withHandles(resolver, h -> h);
+        try (HistoryDecoderRuntime scoped = HistoryDecoderRuntime.open(resolver)) {
+            HistoryDecoderRuntime.runWithScope(resolver, scoped, active -> {
+                final HistoryDecoderRuntime reused = HistoryDecoderRuntime.withHandles(resolver, h -> h);
                 assertTrue(reused == scoped);
                 try (NativeHistoryDecodeContext context = new NativeHistoryDecodeContext(resolver)) {
                     assertTrue(context.handles() == scoped);
@@ -230,7 +231,7 @@ class HistoryDecoderCallSitesTest {
             assertFalse(scoped.isClosed());
         }
 
-        final HistoryDecoderCallSites selfOpened;
+        final HistoryDecoderRuntime selfOpened;
         try (NativeHistoryDecodeContext context = new NativeHistoryDecodeContext(resolver)) {
             selfOpened = context.handles();
             assertFalse(selfOpened.isClosed());

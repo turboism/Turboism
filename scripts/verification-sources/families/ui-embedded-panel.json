@@ -13,5 +13,14 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "EmbeddedPanelVerificationManifest",
+    "recordSlug": "ui-embedded-panel",
+    "label": "embedded-panel",
+    "javadoc": "Runtime trust root for the Cubism embedded-panel UI binding.",
+    "capabilityId": "cubism.editor-ui.embedded-panel",
+    "admissionEvidence": true
   }
 }
