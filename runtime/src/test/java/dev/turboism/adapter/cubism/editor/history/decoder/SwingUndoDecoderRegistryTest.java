@@ -571,7 +571,8 @@ final class SwingUndoDecoderRegistryTest {
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.draw-color");
         final StaticSelector textLayerFillColorSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.fill-color");
-        final StaticSelector ldColorRedSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector ldColorRedSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
         final StaticSelector ldColorGreenSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
         final StaticSelector ldColorBlueSel =
@@ -651,7 +652,8 @@ final class SwingUndoDecoderRegistryTest {
                 movieFull.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("Title Track"), movieFull.detail().targets().get(0).displayName());
-        assertEquals(Optional.of("textLayer"), movieFull.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("textLayer"), movieFull.detail().changes().get(0).property());
         final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
@@ -682,7 +684,8 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(moviePartial.tier2());
         assertEquals(HistoryAction.DetailLevel.PARTIAL, moviePartial.detail().detailLevel());
         assertFalse(moviePartial.lazyPostStatePending());
-        assertEquals(Optional.of("textLayer"), moviePartial.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("textLayer"), moviePartial.detail().changes().get(0).property());
         assertEquals(Optional.empty(), moviePartial.detail().changes().get(0).before());
         assertEquals(Optional.empty(), moviePartial.detail().changes().get(0).after());
         assertEquals(
@@ -4044,8 +4047,10 @@ final class SwingUndoDecoderRegistryTest {
         final StaticSelector ptKeyFramesSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.key-frames");
 
-        final StaticSelector fMinSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
-        final StaticSelector fMaxSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
         final StaticSelector fKeyFramesSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
 
@@ -4110,14 +4115,16 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.FULL, fullResult.detail().detailLevel());
         assertFalse(fullResult.lazyPostStatePending());
         assertEquals(
-                Optional.of("effectSettings"), fullResult.detail().changes().get(0).property());
+                Optional.of("effectSettings"),
+                fullResult.detail().changes().get(0).property());
         final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
         final String expectedBefore = HistoryVocabulary.encodeValueToken(
                 "MOVIE_EFFECT_VISUAL_SUMMARY", "(0.0..10.0,5.0) [2]", "1.0", unknown, unknown, unknown, unknown);
         final String expectedAfter = HistoryVocabulary.encodeValueToken(
                 "MOVIE_EFFECT_VISUAL_SUMMARY", unknown, unknown, unknown, "15.0..45.0 [3]", unknown, unknown);
         assertEquals(
-                Optional.of(expectedBefore), fullResult.detail().changes().get(0).before());
+                Optional.of(expectedBefore),
+                fullResult.detail().changes().get(0).before());
         assertEquals(
                 Optional.of(expectedAfter), fullResult.detail().changes().get(0).after());
 
@@ -4134,7 +4141,8 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of(expectedBefore),
                 beforeOnlyResult.detail().changes().get(0).before());
-        assertEquals(Optional.empty(), beforeOnlyResult.detail().changes().get(0).after());
+        assertEquals(
+                Optional.empty(), beforeOnlyResult.detail().changes().get(0).after());
         assertEquals(
                 Optional.of("history.swing.movie-editor.effect-settings-partial"),
                 beforeOnlyResult.detail().degradationCode());
@@ -4147,7 +4155,8 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, emptyResult.detail().detailLevel());
         assertFalse(emptyResult.lazyPostStatePending());
         assertEquals(
-                Optional.of("effectSettings"), emptyResult.detail().changes().get(0).property());
+                Optional.of("effectSettings"),
+                emptyResult.detail().changes().get(0).property());
         assertEquals(Optional.empty(), emptyResult.detail().changes().get(0).before());
         assertEquals(Optional.empty(), emptyResult.detail().changes().get(0).after());
     }

@@ -320,7 +320,8 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, rangePreUndo.detail().detailLevel());
         assertTrue(rangePreUndo.lazyPostStatePending());
         assertEquals(
-                Optional.of("sceneBounds"), rangePreUndo.detail().changes().get(0).property());
+                Optional.of("sceneBounds"),
+                rangePreUndo.detail().changes().get(0).property());
         assertEquals(
                 Optional.of("100,0,90"), rangePreUndo.detail().changes().get(0).before());
         assertEquals(Optional.empty(), rangePreUndo.detail().changes().get(0).after());
@@ -908,10 +909,10 @@ final class SwingUndoLazyPostStateDecoderTest {
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.before");
         final StaticSelector effectAfterSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.after");
-        final StaticSelector visualHandlerSel = resolver.verifiedSelector(
-                EditorSwingHistorySliceLoader.MOVIE_EDITOR_TRACK_VISUAL_HANDLER_ALIAS);
-        final StaticSelector snapshotSel = resolver.verifiedSelector(
-                EditorSwingHistorySliceLoader.MOVIE_EDITOR_VISUAL_HANDLER_SNAPSHOT_ALIAS);
+        final StaticSelector visualHandlerSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_TRACK_VISUAL_HANDLER_ALIAS);
+        final StaticSelector snapshotSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_VISUAL_HANDLER_SNAPSHOT_ALIAS);
 
         final StaticSelector xyFieldSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.xy");
@@ -937,8 +938,10 @@ final class SwingUndoLazyPostStateDecoderTest {
         final StaticSelector ptKeyFramesSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-pt.key-frames");
 
-        final StaticSelector fMinSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
-        final StaticSelector fMaxSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
         final StaticSelector fKeyFramesSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
 
@@ -963,9 +966,7 @@ final class SwingUndoLazyPostStateDecoderTest {
                 xyFieldSel.ownerInternalName(),
                 List.of(xyFieldSel, scaleXFieldSel, scaleYFieldSel, rotateFieldSel, anchorXyFieldSel, shearFieldSel));
         final Class<?> visualHandlerType = defineBeanWithMethods(
-                loader,
-                snapshotSel.ownerInternalName(),
-                Map.of(snapshotSel.memberName(), snapshotSel.descriptor()));
+                loader, snapshotSel.ownerInternalName(), Map.of(snapshotSel.memberName(), snapshotSel.descriptor()));
         final Class<?> visualTrackType = defineBeanWithMethods(
                 loader,
                 visualHandlerSel.ownerInternalName(),
@@ -1007,20 +1008,25 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(HistoryAction.DetailLevel.FULL, effectTip.detail().detailLevel());
         assertFalse(effectTip.lazyPostStatePending());
         assertEquals(
-                Optional.of("effectSettings"), effectTip.detail().changes().get(0).property());
+                Optional.of("effectSettings"),
+                effectTip.detail().changes().get(0).property());
         assertEquals(
-                Optional.of(expectedBeforeVisual), effectTip.detail().changes().get(0).before());
+                Optional.of(expectedBeforeVisual),
+                effectTip.detail().changes().get(0).before());
         assertEquals(
-                Optional.of(expectedLiveVisual), effectTip.detail().changes().get(0).after());
+                Optional.of(expectedLiveVisual),
+                effectTip.detail().changes().get(0).after());
 
         final SwingUndoDecoderRegistry.SwingDecodeResult effectSnap =
                 registry.decode(resolver, effectEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, effectSnap.detail().detailLevel());
         assertTrue(effectSnap.lazyPostStatePending());
         assertEquals(
-                Optional.of("effectSettings"), effectSnap.detail().changes().get(0).property());
+                Optional.of("effectSettings"),
+                effectSnap.detail().changes().get(0).property());
         assertEquals(
-                Optional.of(expectedBeforeVisual), effectSnap.detail().changes().get(0).before());
+                Optional.of(expectedBeforeVisual),
+                effectSnap.detail().changes().get(0).before());
         assertEquals(Optional.empty(), effectSnap.detail().changes().get(0).after());
         assertEquals(
                 Optional.of("history.swing.movie-editor.effect-settings-partial"),
@@ -1042,8 +1048,8 @@ final class SwingUndoLazyPostStateDecoderTest {
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.before");
         final StaticSelector textAfterSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after");
-        final StaticSelector liveTextLayerSel = resolver.verifiedSelector(
-                EditorSwingHistorySliceLoader.MOVIE_EDITOR_TEXT_TRACK_TEXT_LAYER_ALIAS);
+        final StaticSelector liveTextLayerSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_TEXT_TRACK_TEXT_LAYER_ALIAS);
 
         final StaticSelector tlTextSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.text-layer.text");
@@ -1125,10 +1131,10 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, textEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
         assertEquals(HistoryAction.DetailLevel.FULL, textTip.detail().detailLevel());
         assertFalse(textTip.lazyPostStatePending());
+        assertEquals(Optional.of("textLayer"), textTip.detail().changes().get(0).property());
         assertEquals(
-                Optional.of("textLayer"), textTip.detail().changes().get(0).property());
-        assertEquals(
-                Optional.of(expectedBeforeText), textTip.detail().changes().get(0).before());
+                Optional.of(expectedBeforeText),
+                textTip.detail().changes().get(0).before());
         assertEquals(
                 Optional.of(expectedLiveText), textTip.detail().changes().get(0).after());
 
@@ -1139,7 +1145,8 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of("textLayer"), textSnap.detail().changes().get(0).property());
         assertEquals(
-                Optional.of(expectedBeforeText), textSnap.detail().changes().get(0).before());
+                Optional.of(expectedBeforeText),
+                textSnap.detail().changes().get(0).before());
         assertEquals(Optional.empty(), textSnap.detail().changes().get(0).after());
         assertEquals(
                 Optional.of("history.swing.movie-editor.text-partial"),

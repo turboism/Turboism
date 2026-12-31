@@ -621,8 +621,8 @@ final class SwingUndoDecoderSupport {
 
     private static Optional<String> formatMovieEffectVisualState(
             final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
-        final Optional<String> xy = readSummaryMember(resolver, group, "xy", value)
-                .flatMap(raw -> formatValue(resolver, raw, depth + 1));
+        final Optional<String> xy =
+                readSummaryMember(resolver, group, "xy", value).flatMap(raw -> formatValue(resolver, raw, depth + 1));
         final Optional<String> scaleX = readSummaryMember(resolver, group, "scale-x", value)
                 .flatMap(raw -> formatValue(resolver, raw, depth + 1));
         final Optional<String> scaleY = readSummaryMember(resolver, group, "scale-y", value)

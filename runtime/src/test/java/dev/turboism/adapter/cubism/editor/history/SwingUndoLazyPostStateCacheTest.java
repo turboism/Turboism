@@ -744,8 +744,10 @@ final class SwingUndoLazyPostStateCacheTest {
                 "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-cap-c.after");
         final StaticSelector scaleXFieldSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.movie-effect-visual-state.scale-x");
-        final StaticSelector fMinSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
-        final StaticSelector fMaxSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
         final StaticSelector fKeyFramesSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
 
@@ -756,7 +758,9 @@ final class SwingUndoLazyPostStateCacheTest {
                 fKeyFramesSel.memberName());
         defineBeanWithFields(
                 loader,
-                effectTrackSel.descriptor().substring(1, effectTrackSel.descriptor().length() - 1),
+                effectTrackSel
+                        .descriptor()
+                        .substring(1, effectTrackSel.descriptor().length() - 1),
                 List.of());
         final Class<?> visualStateType =
                 defineBeanWithFields(loader, scaleXFieldSel.ownerInternalName(), List.of(scaleXFieldSel));
@@ -782,7 +786,8 @@ final class SwingUndoLazyPostStateCacheTest {
         setField(effectEdit, effectBeforeSel.memberName(), beforeVisual);
         final SwingUndoDecoderRegistry.SwingDecodeResult effectBeforeOnly =
                 registry.decode(resolver, effectEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
-        assertEquals(HistoryAction.DetailLevel.PARTIAL, effectBeforeOnly.detail().detailLevel());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, effectBeforeOnly.detail().detailLevel());
         assertTrue(effectBeforeOnly.lazyPostStatePending());
         EditorHistoryMetadataRegistry.registerObservedSwing(effectEdit, effectBeforeOnly);
 
@@ -918,7 +923,8 @@ final class SwingUndoLazyPostStateCacheTest {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
         for (final String methodName : doubleGetters) {
-            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", "D", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", "D", null, null)
+                    .visitEnd();
             final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "()D", null, null);
             mv.visitCode();
             mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -927,7 +933,8 @@ final class SwingUndoLazyPostStateCacheTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }
-        cw.visitField(Opcodes.ACC_PUBLIC, keyFramesGetter + "_val", "[I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, keyFramesGetter + "_val", "[I", null, null)
+                .visitEnd();
         final MethodVisitor kf = cw.visitMethod(Opcodes.ACC_PUBLIC, keyFramesGetter, "()[I", null, null);
         kf.visitCode();
         kf.visitVarInsn(Opcodes.ALOAD, 0);
