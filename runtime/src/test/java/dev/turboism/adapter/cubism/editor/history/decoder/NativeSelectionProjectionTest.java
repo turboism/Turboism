@@ -7,10 +7,12 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +64,48 @@ class NativeSelectionProjectionTest {
         assertEquals(Optional.of("vertexSelection"), detail.changes().get(0).property());
         assertEquals(Optional.of("1"), detail.changes().get(0).before());
         assertEquals(Optional.of("3"), detail.changes().get(0).after());
+
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(CubismOperation.CHANGE_SELECTION, resolution.operation());
+        assertEquals(Optional.of("ArtMesh1"), resolution.subjectId());
+    }
+
+    @Test
+    void decodesObjectSelectionAndMixedSelectionAndResolvesToChangeSelection() {
+        final VerifiedMemberResolver resolver = authorizedResolver();
+        final FakeArtMeshSource meshA = new FakeArtMeshSource(new FakeId("ArtMesh1"), "Face");
+        final FakeArtMeshSource meshB = new FakeArtMeshSource(new FakeId("ArtMesh2"), "Hair");
+
+        // Single ArtMesh object selection change -> (ART_MESH, SET, selection) -> CHANGE_SELECTION
+        final FakeSelection meshASelected = new FakeSelection(meshA, new FakePointSelector(List.of()));
+        final FakeUndoEntry objectSelectEntry =
+                new FakeUndoEntry(List.of(new FakeSnapshot(List.of())), List.of(new FakeSnapshot(List.of(meshASelected))));
+        final HistoryEntryDetail objectDetail = NativeSelectionProjection.decode(
+                        resolver, objectSelectEntry, "Select ArtMesh")
+                .orElseThrow();
+        assertEquals(1, objectDetail.changes().size());
+        assertEquals(Optional.of("selection"), objectDetail.changes().get(0).property());
+        assertEquals(Optional.of("false"), objectDetail.changes().get(0).before());
+        assertEquals(Optional.of("true"), objectDetail.changes().get(0).after());
+        final NativeHistoryOperations.Resolution objectResolution = NativeHistoryOperations.resolve(objectDetail);
+        assertEquals(CubismOperation.CHANGE_SELECTION, objectResolution.operation());
+        assertEquals(Optional.of("ArtMesh1"), objectResolution.subjectId());
+
+        // Same-leaf mixed selection + vertexSelection across two ArtMeshes -> CHANGE_SELECTION
+        final FakeSelection meshBPointsBefore =
+                new FakeSelection(meshB, new FakePointSelector(List.of(new FakeMeshPoint(0))));
+        final FakeSelection meshBPointsAfter = new FakeSelection(
+                meshB, new FakePointSelector(List.of(new FakeMeshPoint(0), new FakeMeshPoint(1))));
+        final FakeUndoEntry mixedEntry = new FakeUndoEntry(
+                List.of(new FakeSnapshot(List.of(meshBPointsBefore))),
+                List.of(new FakeSnapshot(List.of(meshASelected, meshBPointsAfter))));
+        final HistoryEntryDetail mixedDetail = NativeSelectionProjection.decode(
+                        resolver, mixedEntry, "Select Mesh and Vertices")
+                .orElseThrow();
+        assertEquals(2, mixedDetail.changes().size());
+        final NativeHistoryOperations.Resolution mixedResolution = NativeHistoryOperations.resolve(mixedDetail);
+        assertEquals(CubismOperation.CHANGE_SELECTION, mixedResolution.operation());
+        assertTrue(mixedResolution.subjectId().isEmpty());
     }
 
     private static VerifiedMemberResolver authorizedResolver() {

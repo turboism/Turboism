@@ -160,7 +160,10 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("textureuvdata", "textureUvData"),
             Map.entry("fixwidthdata", "fixWidthData"),
             Map.entry("spritedata", "spriteData"),
-            Map.entry("textureinput", "textureInput"));
+            Map.entry("textureinput", "textureInput"),
+            Map.entry("vertexselection", "vertexSelection"),
+            Map.entry("formediteffect", "formEditEffect"),
+            Map.entry("paramtype", "paramType"));
 
     private static final Set<String> BLANKABLE_TEXT_PROPERTIES = Set.of("memo");
 
