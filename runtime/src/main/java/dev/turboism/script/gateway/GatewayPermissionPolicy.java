@@ -356,6 +356,13 @@ final class GatewayPermissionPolicy {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
                 return GatewayCubismDomainPolicy.SCOPE_NETWORK_READ;
             }
+            if ("deformBrush".equals(memberName)) {
+                GatewayPermissionPrimitives.requireAnyPermission(
+                        grantedPermissionIds,
+                        PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                        PermissionIds.TURBOISM_CUBISM_EDIT);
+                return GatewayCubismDomainPolicy.SCOPE_DEFORM_BRUSH_ACCESS;
+            }
         }
         if (metadata.explicitDomain() != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
             if (GatewayCubismDomainPolicy.isCubismExplicitDomain(metadata.explicitDomain())) {

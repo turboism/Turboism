@@ -328,6 +328,8 @@ def check_probe_host_mappings(
     cubism_ref: Path | None,
 ) -> list[str]:
     """Validate probe-host-mappings.json and allowlisted validation obfuscated classes across all reviewed JARs."""
+    if not (root / "validation").is_dir():
+        return []
     errors: list[str] = []
     classes_map = _load_probe_host_mappings(root, errors)
     obfuscated_classes = _load_validation_obfuscated_classes(root, errors)

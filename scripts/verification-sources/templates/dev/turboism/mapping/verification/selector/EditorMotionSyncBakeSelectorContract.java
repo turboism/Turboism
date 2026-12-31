@@ -40,7 +40,21 @@ public final class EditorMotionSyncBakeSelectorContract {
             "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
             "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
             "cubism.editor-model.motion-sync-resampler.instance",
-            "cubism.editor-model.motion-sync-resampler.resample");
+            "cubism.editor-model.motion-sync-resampler.resample",
+            "cubism.editor-model.attr-f.value-data",
+            "cubism.editor-model.attr-f.set-value-data",
+            "cubism.editor-model.mutable-sequence.class",
+            "cubism.editor-model.mutable-sequence.companion",
+            "cubism.editor-model.mutable-sequence.optimize-curve",
+            "cubism.editor-model.mutable-sequence.simplify-curve",
+            "cubism.editor-model.mutable-sequence.force-update",
+            "cubism.editor-model.scene-source.movie-info",
+            "cubism.editor-model.movie-info.duration",
+            "cubism.editor-model.movie-info.set-duration",
+            "cubism.editor-model.movie-info.workspace-start",
+            "cubism.editor-model.movie-info.set-workspace-start",
+            "cubism.editor-model.movie-info.workspace-end",
+            "cubism.editor-model.movie-info.set-workspace-end");
 
     private EditorMotionSyncBakeSelectorContract() {}
 }

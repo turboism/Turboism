@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -982,29 +981,7 @@ public final class NativeMotionSyncBridge {
             final int startFrame,
             final int frameCount,
             final MotionSyncSettings.BakeOptions options) {
-        OptionalInt updatedDuration = OptionalInt.empty();
-        if (options.adjustTrackLength()) {
-            final int requiredEnd = startFrame + frameCount;
-            final int currentEnd = track.startFrame() + track.durationFrames();
-            if (requiredEnd > currentEnd) {
-                updatedDuration = OptionalInt.of(requiredEnd - track.startFrame());
-            }
-        }
-
-        final Map<ParameterId, Map<Integer, Double>> batchKeyframes = new LinkedHashMap<>(keyframesByParam.size());
-        for (final Map.Entry<ParameterId, List<MotionSyncSettings.BakedKeyframe>> entry : keyframesByParam.entrySet()) {
-            final List<MotionSyncSettings.BakedKeyframe> list = entry.getValue();
-            if (list.isEmpty()) {
-                continue;
-            }
-            final Map<Integer, Double> frameMap = new LinkedHashMap<>(list.size());
-            for (final MotionSyncSettings.BakedKeyframe kf : list) {
-                frameMap.put(kf.frame(), (double) kf.value());
-            }
-            batchKeyframes.put(entry.getKey(), frameMap);
-        }
-
-        return track.setParameterKeyframes(batchKeyframes, updatedDuration);
+        return MotionSyncBakeCommitTarget.writeToTrack(track, keyframesByParam, startFrame, frameCount, options);
     }
 
     private static Optional<AnimationTrack> findTrack(final List<AnimationTrack> tracks, final String trackGuid) {

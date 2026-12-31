@@ -348,6 +348,7 @@ final class GatewayPermissionPrimitives {
         EXTERNAL_APP_LINK,
         SKINNING,
         DEFORM_PATH,
+        DEFORM_BRUSH,
         OW_PROJECT
     }
 

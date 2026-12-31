@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.modeling-guide
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.1.0` |
+| 版本 | `0.1.1` |
 | 插件 ID | `dev.turboism.plugin.modeling-guide` |
 | 类别 | `modeling` |
 | 标签 | guide, modeling, angle, constraint |
@@ -109,6 +109,10 @@ interface: none
 - 若缺少方向约束按钮，请确认插件已启用且当前文档处于建模视图。
 
 ## 更新日志
+
+### 0.1.1
+
+- 插件现在仅打包摘要计算工具，移除了未使用的文件操作代码。
 
 ### 0.1.0
 

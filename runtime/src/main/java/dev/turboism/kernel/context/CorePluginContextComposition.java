@@ -72,7 +72,8 @@ final class CorePluginContextComposition {
                 env.screenshotCaptureEngine(),
                 env.keybindingService(),
                 env.keybindingsOpener());
-        final HostCapabilityBundle hostCapabilities = HostCapabilityBundle.create(hostAccess, env, boundaryProxy);
+        final HostCapabilityBundle hostCapabilities =
+                HostCapabilityBundle.create(hostAccess, resolvedDependencies, env, boundaryProxy);
         return new Composition(
                 resolvedDependencies,
                 cubismServices,
