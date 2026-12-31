@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -1598,6 +1599,265 @@ final class SaveOptimizationParityTest {
         }
     }
 
+    @Test
+    void preEncoderReadsCachedFilteredImageWithoutTriggeringLazyGetFilteredImage() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader(true);
+        final Random rng = new Random(0xF117E201L);
+        final int width = 128;
+        final int height = 96;
+
+        final BufferedImage atlasImg = newRandomArgbImage(width, height, rng);
+        final BufferedImage cachedImgA = newRandomArgbImage(width, height, rng);
+        final BufferedImage cachedImgB = newRandomArgbImage(width, height, rng);
+        final BufferedImage lazyImgA = newRandomArgbImage(width, height, rng);
+        final BufferedImage lazyImgB = newRandomArgbImage(width, height, rng);
+
+        final byte[] expectedAtlasPng = ImageSaveFastPngSupport.encodePngSequentialIfSupported(atlasImg);
+        final byte[] expectedCachedAPng = ImageSaveFastPngSupport.encodePngSequentialIfSupported(cachedImgA);
+        final byte[] expectedCachedBPng = ImageSaveFastPngSupport.encodePngSequentialIfSupported(cachedImgB);
+        assertNotNull(expectedAtlasPng);
+        assertNotNull(expectedCachedAPng);
+        assertNotNull(expectedCachedBPng);
+
+        final Object atlasResource = newSyntheticImageResource(loader, atlasImg, () -> {
+            throw new AssertionError("Supported ARGB atlas should not fall back to getPngBytes");
+        });
+        final Object cachedResA = newSyntheticImageResource(loader, cachedImgA, () -> {
+            throw new AssertionError("Supported cached filtered image A should not fall back to getPngBytes");
+        });
+        final Object cachedResB = newSyntheticImageResource(loader, cachedImgB, () -> {
+            throw new AssertionError("Supported cached filtered image B should not fall back to getPngBytes");
+        });
+        final Object lazyResA = newSyntheticImageResource(loader, lazyImgA, () -> {
+            throw new AssertionError("Un-evaluated model image A must never be encoded");
+        });
+        final Object lazyResB = newSyntheticImageResource(loader, lazyImgB, () -> {
+            throw new AssertionError("Un-evaluated model image B must never be encoded");
+        });
+
+        final Object unevaluatedModelImageA = newSyntheticModelImage(loader, null, lazyResA);
+        final Object cachedModelImageA = newSyntheticModelImage(loader, cachedResA, lazyResA);
+        final Object unevaluatedModelImageB = newSyntheticModelImage(loader, null, lazyResB);
+        final Object cachedModelImageB = newSyntheticModelImage(loader, cachedResB, lazyResB);
+
+        final List<Object> modelImages =
+                List.of(unevaluatedModelImageA, cachedModelImageA, unevaluatedModelImageB, cachedModelImageB);
+        final Object modelSource = newSyntheticModelSource(loader, List.of(atlasResource), modelImages);
+
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-raw-filter"));
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool);
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+
+            final Class<?> modelImageClass =
+                    loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+            final Field lazyFilterCalls = modelImageClass.getField("lazyFilterCalls");
+            for (final Object modelImage : modelImages) {
+                assertEquals(
+                        0,
+                        lazyFilterCalls.getInt(modelImage),
+                        "Pre-encoder must never invoke lazy CModelImage.getFilteredImage()");
+            }
+
+            final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Method getImageFileBuf = resourceClass.getMethod("access$getImageFileBuf$p", resourceClass);
+
+            assertNull(
+                    getImageFileBuf.invoke(null, lazyResA),
+                    "Un-evaluated lazy filtered image A must not be pre-encoded");
+            assertNull(
+                    getImageFileBuf.invoke(null, lazyResB),
+                    "Un-evaluated lazy filtered image B must not be pre-encoded");
+
+            final byte[] actualAtlasPng = (byte[]) getImageFileBuf.invoke(null, atlasResource);
+            final byte[] actualCachedAPng = (byte[]) getImageFileBuf.invoke(null, cachedResA);
+            final byte[] actualCachedBPng = (byte[]) getImageFileBuf.invoke(null, cachedResB);
+            assertArrayEquals(expectedAtlasPng, actualAtlasPng, "Atlas PNG bytes must match fast PNG encoder");
+            assertArrayEquals(
+                    expectedCachedAPng, actualCachedAPng, "Cached filtered image A PNG bytes must match parity");
+            assertArrayEquals(
+                    expectedCachedBPng, actualCachedBPng, "Cached filtered image B PNG bytes must match parity");
+
+            assertDecodedPixelsMatch(atlasImg, actualAtlasPng);
+            assertDecodedPixelsMatch(cachedImgA, actualCachedAPng);
+            assertDecodedPixelsMatch(cachedImgB, actualCachedBPng);
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderSkipsModelImagesWithoutFallbackWhenRawFilteredFieldUnavailable() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader(false);
+        final Random rng = new Random(0xF117E202L);
+        final BufferedImage atlasA = newRandomArgbImage(64, 64, rng);
+        final BufferedImage atlasB = newRandomArgbImage(64, 64, rng);
+        final BufferedImage lazyImg = newRandomArgbImage(64, 64, rng);
+
+        final byte[] expectedAtlasAPng = ImageSaveFastPngSupport.encodePngSequentialIfSupported(atlasA);
+        final byte[] expectedAtlasBPng = ImageSaveFastPngSupport.encodePngSequentialIfSupported(atlasB);
+
+        final Object atlasResA = newSyntheticImageResource(loader, atlasA, () -> {
+            throw new AssertionError("Supported ARGB atlas A should not fall back to getPngBytes");
+        });
+        final Object atlasResB = newSyntheticImageResource(loader, atlasB, () -> {
+            throw new AssertionError("Supported ARGB atlas B should not fall back to getPngBytes");
+        });
+        final Object lazyRes = newSyntheticImageResource(loader, lazyImg, () -> {
+            throw new AssertionError("Lazy model image must not be encoded when raw field is unavailable");
+        });
+
+        final Object modelImage = newSyntheticModelImage(loader, null, lazyRes);
+        final Object modelSource = newSyntheticModelSource(loader, List.of(atlasResA, atlasResB), List.of(modelImage));
+
+        final ThreadPoolExecutor testPool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-preencode-missing-field"));
+        try {
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, testPool);
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+
+            final Class<?> modelImageClass =
+                    loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+            assertEquals(
+                    0,
+                    modelImageClass.getField("lazyFilterCalls").getInt(modelImage),
+                    "Missing _filteredImage field must skip model images without falling back to getFilteredImage()");
+
+            final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Method getImageFileBuf = resourceClass.getMethod("access$getImageFileBuf$p", resourceClass);
+            assertNull(getImageFileBuf.invoke(null, lazyRes), "Skipped model image resource must remain unencoded");
+            assertArrayEquals(expectedAtlasAPng, (byte[]) getImageFileBuf.invoke(null, atlasResA));
+            assertArrayEquals(expectedAtlasBPng, (byte[]) getImageFileBuf.invoke(null, atlasResB));
+        } finally {
+            testPool.shutdownNow();
+            assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void preEncoderSubmitsLargeAtlasesBeforeRegularCandidatesWithByteParity() throws Exception {
+        final InMemoryClassLoader loader = newPreEncoderStubLoader(true);
+        final Random rng = new Random(0xA71A5F12L);
+        final AtomicBoolean recordEnabled = new AtomicBoolean(false);
+        final List<String> executionOrder = new CopyOnWriteArrayList<>();
+
+        final BufferedImage reg0 =
+                newRecordingRandomArgbImage(128, 128, rng, "regular-0", recordEnabled, executionOrder);
+        final BufferedImage reg1 =
+                newRecordingRandomArgbImage(128, 128, rng, "regular-1", recordEnabled, executionOrder);
+        final BufferedImage large0 =
+                newRecordingRandomArgbImage(4096, 4096, rng, "large-0", recordEnabled, executionOrder);
+        final BufferedImage reg2 =
+                newRecordingRandomArgbImage(128, 128, rng, "regular-2", recordEnabled, executionOrder);
+        final BufferedImage large1 =
+                newRecordingRandomArgbImage(4096, 4096, rng, "large-1", recordEnabled, executionOrder);
+
+        final byte[] expectedReg0 = ImageSaveFastPngSupport.encodePngSequentialIfSupported(reg0);
+        final byte[] expectedReg1 = ImageSaveFastPngSupport.encodePngSequentialIfSupported(reg1);
+        final byte[] expectedLarge0 = ImageSaveFastPngSupport.encodePngInterruptibleIfSupported(large0);
+        final byte[] expectedReg2 = ImageSaveFastPngSupport.encodePngSequentialIfSupported(reg2);
+        final byte[] expectedLarge1 = ImageSaveFastPngSupport.encodePngInterruptibleIfSupported(large1);
+
+        // Interleave regular candidates ahead of large atlases in collection order.
+        final List<Object> resources = List.of(
+                newSyntheticImageResource(loader, reg0, () -> {
+                    throw new AssertionError("reg0 should use fast PNG encoder");
+                }),
+                newSyntheticImageResource(loader, reg1, () -> {
+                    throw new AssertionError("reg1 should use fast PNG encoder");
+                }),
+                newSyntheticImageResource(loader, large0, () -> {
+                    throw new AssertionError("large0 should use fast PNG encoder");
+                }),
+                newSyntheticImageResource(loader, reg2, () -> {
+                    throw new AssertionError("reg2 should use fast PNG encoder");
+                }),
+                newSyntheticImageResource(loader, large1, () -> {
+                    throw new AssertionError("large1 should use fast PNG encoder");
+                }));
+
+        final Object modelSource = newSyntheticModelSource(loader, resources);
+        // Single-threaded FIFO pool ensures execution order deterministically matches submission order.
+        final ThreadPoolExecutor fifoPool =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("test-preencode-atlas-first"));
+        try {
+            recordEnabled.set(true);
+            final long ampleHeapBytes = 1024L * 1024L * 1024L;
+            ImageSavePreEncoder.preEncodeBeforeSerialize(modelSource, fifoPool, () -> ampleHeapBytes);
+            assertEquals(0L, ImageSavePreEncoder.currentInFlightPixels(), "inFlightPixels must return to zero");
+            assertEquals(
+                    List.of("large-0", "large-1", "regular-0", "regular-1", "regular-2"),
+                    executionOrder,
+                    "Large atlases must be submitted to the shared pool before regular candidates");
+
+            final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+            final Method getImageFileBuf = resourceClass.getMethod("access$getImageFileBuf$p", resourceClass);
+            assertArrayEquals(expectedReg0, (byte[]) getImageFileBuf.invoke(null, resources.get(0)));
+            assertArrayEquals(expectedReg1, (byte[]) getImageFileBuf.invoke(null, resources.get(1)));
+            assertArrayEquals(expectedLarge0, (byte[]) getImageFileBuf.invoke(null, resources.get(2)));
+            assertArrayEquals(expectedReg2, (byte[]) getImageFileBuf.invoke(null, resources.get(3)));
+            assertArrayEquals(expectedLarge1, (byte[]) getImageFileBuf.invoke(null, resources.get(4)));
+        } finally {
+            fifoPool.shutdownNow();
+            assertTrue(fifoPool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    private static BufferedImage newRandomArgbImage(final int width, final int height, final Random rng) {
+        final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        fillRandomArgb(img, rng);
+        return img;
+    }
+
+    private static BufferedImage newRecordingRandomArgbImage(
+            final int width,
+            final int height,
+            final Random rng,
+            final String tag,
+            final AtomicBoolean recordEnabled,
+            final List<String> executionOrder) {
+        final AtomicBoolean recorded = new AtomicBoolean();
+        final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB) {
+            @Override
+            public WritableRaster getRaster() {
+                if (recordEnabled.get() && recorded.compareAndSet(false, true)) {
+                    executionOrder.add(tag);
+                }
+                return super.getRaster();
+            }
+        };
+        fillRandomArgb(img, rng);
+        return img;
+    }
+
+    private static void fillRandomArgb(final BufferedImage img, final Random rng) {
+        final int width = img.getWidth();
+        final int height = img.getHeight();
+        final int[] data = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < height; y++) {
+            final int rowBase = y * width;
+            final int rowColor = ((0x80 + (y & 0x7F)) << 24) | (rng.nextInt() & 0x00FFFFFF);
+            for (int x = 0; x < width; x++) {
+                data[rowBase + x] = rowColor ^ ((x & 0xFF) << 8) ^ ((x + y) & 0xFF);
+            }
+        }
+    }
+
+    private static void assertDecodedPixelsMatch(final BufferedImage expected, final byte[] pngBytes)
+            throws IOException {
+        assertNotNull(pngBytes, "Pre-encoded PNG bytes must be populated");
+        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(pngBytes));
+        assertNotNull(decoded, "Encoded PNG bytes must decode via ImageIO");
+        final int w = expected.getWidth();
+        final int h = expected.getHeight();
+        assertArrayEquals(
+                expected.getRGB(0, 0, w, h, null, 0, w),
+                decoded.getRGB(0, 0, w, h, null, 0, w),
+                "Decoded pixels must match source image");
+    }
+
     private static long readFastPngStripLaneTaskCount() {
         try {
             final Field stripLaneField = FastPngEncoder.class.getDeclaredField("STRIP_LANE");
@@ -1609,6 +1869,10 @@ final class SaveOptimizationParityTest {
     }
 
     private static InMemoryClassLoader newPreEncoderStubLoader() {
+        return newPreEncoderStubLoader(true);
+    }
+
+    private static InMemoryClassLoader newPreEncoderStubLoader(final boolean includeRawFilteredField) {
         final Map<String, byte[]> stubs = new HashMap<>();
         stubs.put("com/live2d/type/CArrayList", emptyStubClass("com/live2d/type/CArrayList"));
         stubs.put(
@@ -1629,10 +1893,22 @@ final class SaveOptimizationParityTest {
         stubs.put("com/live2d/graphics/CWritableImage", syntheticWritableImageBytes());
         stubs.put("com/live2d/graphics/CImageResource", syntheticImageResourceBytes());
         stubs.put("com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas", syntheticTextureAtlasBytes());
-        stubs.put("com/live2d/cubism/doc/model/texture/modelImage/CModelImage", syntheticModelImageBytes());
+        stubs.put(
+                "com/live2d/cubism/doc/model/texture/modelImage/CModelImage",
+                syntheticModelImageBytes(includeRawFilteredField));
         stubs.put("com/live2d/cubism/doc/model/texture/CTextureManager", syntheticTextureManagerBytes());
         stubs.put("com/live2d/cubism/doc/model/CModelSource", syntheticModelSourceBytes());
         return new InMemoryClassLoader(SaveOptimizationParityTest.class.getClassLoader(), stubs, true);
+    }
+
+    private static Object newSyntheticModelImage(
+            final InMemoryClassLoader loader, final Object cachedFilteredResource, final Object lazyResource)
+            throws Exception {
+        final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
+        final Class<?> modelImageClass = loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+        return modelImageClass
+                .getConstructor(resourceClass, resourceClass)
+                .newInstance(cachedFilteredResource, lazyResource);
     }
 
     private static Object newSyntheticImageResource(
@@ -1648,14 +1924,21 @@ final class SaveOptimizationParityTest {
 
     private static Object newSyntheticModelSource(final InMemoryClassLoader loader, final List<Object> resources)
             throws Exception {
+        return newSyntheticModelSource(loader, resources, List.of());
+    }
+
+    private static Object newSyntheticModelSource(
+            final InMemoryClassLoader loader, final List<Object> atlasResources, final List<Object> modelImages)
+            throws Exception {
         final Class<?> resourceClass = loader.loadClass("com.live2d.graphics.CImageResource");
         final Class<?> atlasClass = loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
-        final List<Object> atlases = new ArrayList<>(resources.size());
-        for (final Object resource : resources) {
+        final List<Object> atlases = new ArrayList<>(atlasResources.size());
+        for (final Object resource : atlasResources) {
             atlases.add(atlasClass.getConstructor(resourceClass).newInstance(resource));
         }
         final Class<?> managerClass = loader.loadClass("com.live2d.cubism.doc.model.texture.CTextureManager");
-        final Object manager = managerClass.getConstructor(List.class).newInstance(atlases);
+        final Object manager =
+                managerClass.getConstructor(List.class, List.class).newInstance(atlases, modelImages);
         final Class<?> modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
         return modelSourceClass.getConstructor(managerClass).newInstance(manager);
     }
@@ -1812,22 +2095,58 @@ final class SaveOptimizationParityTest {
         return cw.toByteArray();
     }
 
-    private static byte[] syntheticModelImageBytes() {
+    private static byte[] syntheticModelImageBytes(final boolean includeRawFilteredField) {
         final String owner = "com/live2d/cubism/doc/model/texture/modelImage/CModelImage";
         final String resDesc = "Lcom/live2d/graphics/CImageResource;";
+        final String rawFilteredFieldName = ReviewedResourceTable.hostSymbol("modelImage.filteredImageField");
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        if (includeRawFilteredField) {
+            cw.visitField(Opcodes.ACC_PRIVATE, rawFilteredFieldName, resDesc, null, null)
+                    .visitEnd();
+        }
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "lazyResource", resDesc, null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "lazyFilterCalls", "I", null, null).visitEnd();
+
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
         init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitInsn(Opcodes.ACONST_NULL);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "lazyResource", resDesc);
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
 
+        final MethodVisitor initWithResources =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + resDesc + resDesc + ")V", null, null);
+        initWithResources.visitCode();
+        initWithResources.visitVarInsn(Opcodes.ALOAD, 0);
+        initWithResources.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        if (includeRawFilteredField) {
+            initWithResources.visitVarInsn(Opcodes.ALOAD, 0);
+            initWithResources.visitVarInsn(Opcodes.ALOAD, 1);
+            initWithResources.visitFieldInsn(Opcodes.PUTFIELD, owner, rawFilteredFieldName, resDesc);
+        }
+        initWithResources.visitVarInsn(Opcodes.ALOAD, 0);
+        initWithResources.visitVarInsn(Opcodes.ALOAD, 2);
+        initWithResources.visitFieldInsn(Opcodes.PUTFIELD, owner, "lazyResource", resDesc);
+        initWithResources.visitInsn(Opcodes.RETURN);
+        initWithResources.visitMaxs(0, 0);
+        initWithResources.visitEnd();
+
         final MethodVisitor getter = cw.visitMethod(Opcodes.ACC_PUBLIC, "getFilteredImage", "()" + resDesc, null, null);
         getter.visitCode();
-        getter.visitInsn(Opcodes.ACONST_NULL);
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitInsn(Opcodes.DUP);
+        getter.visitFieldInsn(Opcodes.GETFIELD, owner, "lazyFilterCalls", "I");
+        getter.visitInsn(Opcodes.ICONST_1);
+        getter.visitInsn(Opcodes.IADD);
+        getter.visitFieldInsn(Opcodes.PUTFIELD, owner, "lazyFilterCalls", "I");
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitFieldInsn(Opcodes.GETFIELD, owner, "lazyResource", resDesc);
         getter.visitInsn(Opcodes.ARETURN);
         getter.visitMaxs(0, 0);
         getter.visitEnd();
@@ -1842,14 +2161,20 @@ final class SaveOptimizationParityTest {
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
         cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "atlases", "Ljava/util/List;", null, null)
                 .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "modelImages", "Ljava/util/List;", null, null)
+                .visitEnd();
 
-        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/List;)V", null, null);
+        final MethodVisitor init =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/util/List;Ljava/util/List;)V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
         init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
         init.visitVarInsn(Opcodes.ALOAD, 0);
         init.visitVarInsn(Opcodes.ALOAD, 1);
         init.visitFieldInsn(Opcodes.PUTFIELD, owner, "atlases", "Ljava/util/List;");
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 2);
+        init.visitFieldInsn(Opcodes.PUTFIELD, owner, "modelImages", "Ljava/util/List;");
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
@@ -1866,7 +2191,8 @@ final class SaveOptimizationParityTest {
         final MethodVisitor getModelImages =
                 cw.visitMethod(Opcodes.ACC_PUBLIC, "getAllModelImages", "()Ljava/util/List;", null, null);
         getModelImages.visitCode();
-        getModelImages.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", "()Ljava/util/List;", true);
+        getModelImages.visitVarInsn(Opcodes.ALOAD, 0);
+        getModelImages.visitFieldInsn(Opcodes.GETFIELD, owner, "modelImages", "Ljava/util/List;");
         getModelImages.visitInsn(Opcodes.ARETURN);
         getModelImages.visitMaxs(0, 0);
         getModelImages.visitEnd();

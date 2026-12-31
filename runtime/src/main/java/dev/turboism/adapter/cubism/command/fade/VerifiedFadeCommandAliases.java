@@ -70,9 +70,6 @@ public final class VerifiedFadeCommandAliases {
             "cubism.editor-command.animation.effect.companion.key-attr-fade-out";
 
     static final String ANIMATION_SCENE_SOURCE_ALL_TRACKS = "cubism.editor-command.animation.scene-source.all-tracks";
-    static final String ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT =
-            "cubism.editor-command.animation.scene-edit-mode.begin-edit";
-    static final String ANIMATION_SCENE_EDIT_MODE_END_EDIT = "cubism.editor-command.animation.scene-edit-mode.end-edit";
     static final String ANIMATION_MOVIE_INFO_GET_FADE_IN = "cubism.editor-command.animation.movie-info.get-fade-in";
     static final String ANIMATION_MOVIE_INFO_SET_FADE_IN = "cubism.editor-command.animation.movie-info.set-fade-in";
     static final String ANIMATION_MOVIE_INFO_GET_FADE_OUT = "cubism.editor-command.animation.movie-info.get-fade-out";

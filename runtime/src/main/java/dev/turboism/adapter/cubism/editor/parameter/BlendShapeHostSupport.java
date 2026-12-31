@@ -65,8 +65,6 @@ abstract class BlendShapeHostSupport {
 
     static final String VECTOR_Y = "cubism.editor-model.vector.y";
 
-    static final String VECTOR_CREATE = "cubism.editor-model.vector.create";
-
     static final String WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
 
     static final String ROTATION_FORM_SET_ANGLE = "cubism.editor-model.rotation-form.set-angle";
@@ -194,8 +192,6 @@ abstract class BlendShapeHostSupport {
             KEY_VALUE = "cubism.editor-model.morph-target.key-value";
 
     static final String KEY_FORM = "cubism.editor-model.morph-target.keyform-guid";
-
-    static final String MORPH_TARGET_UTILS = "cubism.editor-model.morph-target-utils.instance";
 
     static final String MORPH_TARGET_CHANGE_PARAMETER = "cubism.editor-model.morph-target.change-parameter";
 

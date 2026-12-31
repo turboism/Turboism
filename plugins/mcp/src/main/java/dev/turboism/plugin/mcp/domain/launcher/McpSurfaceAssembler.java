@@ -76,6 +76,7 @@ import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureStore;
 import dev.turboism.plugin.mcp.domain.visual.McpPoseGridDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpRenderDomain;
+import dev.turboism.plugin.mcp.domain.visual.McpTempSnapshotTools;
 import dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain;
 import dev.turboism.plugin.mcp.support.McpLabelStyleSupport;
 import dev.turboism.plugin.mcp.support.McpPluginSettings;
@@ -522,9 +523,6 @@ public final class McpSurfaceAssembler {
         final McpPhysicsDomain physics =
                 new McpPhysicsDomain(cubism, checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpExpressionPoseTools expressionPose = new McpExpressionPoseTools(cubism, fileGrants, execution);
-        final McpOwUserDataTools owUserData = new McpOwUserDataTools(cubism, fileGrants, execution);
-        final McpOwModelSettingsTools owModelSettings = new McpOwModelSettingsTools(cubism, fileGrants, execution);
-        final McpOwPreviewTools owPreview = new McpOwPreviewTools(checked.cubism(), execution);
         final McpOwProjectTools owProject = new McpOwProjectTools(checked.cubism(), fileGrants, execution);
         final McpOwDiagnosticsTools owDiagnostics = new McpOwDiagnosticsTools(checked.cubism(), execution);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
@@ -656,10 +654,11 @@ public final class McpSurfaceAssembler {
                         new McpOwHitAreaTools(cubism, execution).tools(),
                         new McpShapeCopyPasteTools(cubism, execution).tools(),
                         new McpDeformBrushTools(cubism, checked.editorCommands(), execution).tools(),
+                        new McpTempSnapshotTools(cubism, execution).tools(),
                         new McpOwMotionTools(cubism, fileGrants, execution).tools(),
-                        owUserData.tools(),
-                        owModelSettings.tools(),
-                        owPreview.tools(),
+                        new McpOwUserDataTools(cubism, fileGrants, execution).tools(),
+                        new McpOwModelSettingsTools(cubism, fileGrants, execution).tools(),
+                        new McpOwPreviewTools(checked.cubism(), execution).tools(),
                         owProject.tools(),
                         owDiagnostics.tools(),
                         autoYure.tools(),

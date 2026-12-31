@@ -42,12 +42,6 @@ public final class UpdateFileSupport {
     private static final WriteOptions STATE_WRITE =
             WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED);
 
-    /**
-     * Suffix of the single bounded recovery image kept when a document can no longer be read as the
-     * current schema. Retention is exactly one image.
-     */
-    static final String UNREADABLE_SUFFIX = RecoveryBackups.SUFFIX;
-
     /** Shared Wine mount-boundary error reason delegated to {@link ConfinedPaths}. */
     static final String WINE_MOUNT_POINT_REASON = ConfinedPaths.WINE_MOUNT_POINT_REASON;
 

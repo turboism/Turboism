@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintTarget;
@@ -123,25 +122,19 @@ public final class VerifiedParameterRowRepaintInstaller implements VerifiedHookI
 
     private static List<WeaveTarget> targets(final ParameterRowRepaintTarget target, final WeaveSource source)
             throws Exception {
-        final Class<?> controllerOwner = source.load(target.controllerOwner());
         for (final ParameterRowRepaintTarget.MethodDep dep : target.methodDependencies()) {
-            HostMemberVerifier.requireMethod(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyMethod(dep.owner(), dep.name(), dep.descriptor());
         }
         for (final ParameterRowRepaintTarget.FieldDep dep : target.fieldDependencies()) {
-            HostMemberVerifier.requireField(source.load(dep.owner()), dep.name(), dep.descriptor());
+            source.verifyField(dep.owner(), dep.name(), dep.descriptor());
         }
         final List<String> owners = target.rewrittenOwners();
-        final List<Class<?>> loadedOwners = new java.util.ArrayList<>(owners.size());
-        for (final String owner : owners) {
-            loadedOwners.add(target.controllerOwner().equals(owner) ? controllerOwner : source.load(owner));
-        }
         final ParameterRowRepaintTransformer transformer = new ParameterRowRepaintTransformer(
-                source.loader(), source.artifact(), source.referenceBytes(controllerOwner), target);
+                source.loader(), source.artifact(), source.referenceBytes(target.controllerOwner()), target);
         final List<WeaveTarget> weaveTargets = new java.util.ArrayList<>(owners.size());
-        for (int i = 0; i < owners.size(); i++) {
-            final String owner = owners.get(i);
-            weaveTargets.add(WeaveTarget.single(
-                    loadedOwners.get(i), transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
+        for (final String owner : owners) {
+            weaveTargets.add(
+                    source.target(owner, transformer, 1, () -> transformer.matchesFor(owner), transformer::failure));
         }
         return weaveTargets;
     }

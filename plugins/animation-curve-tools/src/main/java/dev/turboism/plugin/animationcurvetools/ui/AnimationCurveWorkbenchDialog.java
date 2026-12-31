@@ -57,6 +57,7 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
 
     private transient AnimationScene scene;
     private transient boolean stale;
+    private transient boolean sceneUnavailable;
 
     /**
      * Creates the non-modal Animation Curve &amp; Retime Workbench dialog.
@@ -183,6 +184,29 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     }
 
     /**
+     * Marks the workbench as having no active animation scene, keeping the stale state active,
+     * displaying an unavailable-scene banner, and disabling write actions across all tabs until a
+     * valid scene is rebound.
+     */
+    public void markSceneUnavailable() {
+        this.stale = true;
+        this.sceneUnavailable = true;
+        updateStaleBadge();
+        easingPanel.setSceneAvailable(false);
+        pastePanel.setSceneAvailable(false);
+        retimePanel.setSceneAvailable(false);
+    }
+
+    /**
+     * Returns whether the dialog is currently in the no-active-scene unavailable state.
+     *
+     * @return {@code true} if no active scene is available
+     */
+    public boolean isSceneUnavailable() {
+        return sceneUnavailable;
+    }
+
+    /**
      * Rebinds the workbench to {@code newScene}, refreshing all three tabs and clearing the stale
      * indicator.
      *
@@ -193,8 +217,12 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         final boolean differentScene = !Objects.equals(this.scene.guid(), newScene.guid());
         this.scene = newScene;
         this.stale = false;
+        this.sceneUnavailable = false;
         updateSceneHeader();
         updateStaleBadge();
+        easingPanel.setSceneAvailable(true);
+        pastePanel.setSceneAvailable(true);
+        retimePanel.setSceneAvailable(true);
         easingPanel.rebindScene(newScene, differentScene);
         pastePanel.rebindScene(newScene, differentScene);
         retimePanel.rebindScene(newScene, differentScene);
@@ -202,15 +230,18 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
 
     /**
      * Refreshes the workbench from the active scene resolver (or re-reads the currently bound scene
-     * when no resolver is supplied).
+     * when no resolver is supplied). When the resolver returns empty, transitions the workbench
+     * into an explicit unavailable state instead of silently falling back to the previous snapshot.
      */
     public void refreshFromActiveScene() {
         if (sceneResolver != null) {
             final Optional<AnimationScene> fresh = sceneResolver.get();
             if (fresh.isPresent()) {
                 rebindScene(fresh.get());
-                return;
+            } else {
+                markSceneUnavailable();
             }
+            return;
         }
         rebindScene(scene);
     }
@@ -260,7 +291,16 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     }
 
     private void updateStaleBadge() {
-        if (stale) {
+        if (sceneUnavailable) {
+            final TurboismThemeTokens.BannerColors err = TurboismThemeTokens.errorBanner();
+            staleBadgeLabel.setText(text.apply("workbench.badge.noActiveScene"));
+            staleBadgeLabel.setOpaque(true);
+            staleBadgeLabel.setBackground(err.background());
+            staleBadgeLabel.setForeground(err.foreground());
+            staleBadgeLabel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(err.border()), BorderFactory.createEmptyBorder(2, 6, 2, 6)));
+            staleBadgeLabel.setVisible(true);
+        } else if (stale) {
             final TurboismThemeTokens.BannerColors warn = TurboismThemeTokens.warningBanner();
             staleBadgeLabel.setText(text.apply("workbench.badge.stale"));
             staleBadgeLabel.setOpaque(true);
@@ -272,6 +312,10 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         } else {
             staleBadgeLabel.setVisible(false);
         }
+    }
+
+    JLabel staleBadgeLabelForTest() {
+        return staleBadgeLabel;
     }
 
     private void bindEscapeKey() {

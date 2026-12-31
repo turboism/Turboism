@@ -51,7 +51,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.WindowConstants;
 
 /** User-controlled view of the current local MCP endpoint, client configs, credentials, and connection history. */
@@ -77,7 +76,6 @@ public final class McpConnectionWindow {
     private static final int PROMPT_FIELD_WIDTH = 480;
     private static final int CLIENT_CONFIG_ROWS = 7;
     private static final int CLIENT_CONFIG_COLUMNS = 52;
-    private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
     private static final String CARD_TABLE = "table";
     private static final String CARD_EMPTY = "empty";
     private static final McpClientConfigGenerator.ClientType[] CLIENT_TYPES = {
@@ -134,7 +132,6 @@ public final class McpConnectionWindow {
     private final JPanel historyCards = new JPanel(historyCardLayout);
     private final JLabel lastRefreshedLabel = new JLabel(" ");
     private final JButton refresh = new JButton();
-    private volatile Timer copyFeedbackTimer;
     private java.util.function.Supplier<McpConnectionSnapshot> snapshot =
             () -> new McpConnectionSnapshot(null, null, List.of());
     private TokenRotator tokenRotator;
@@ -223,16 +220,10 @@ public final class McpConnectionWindow {
         });
     }
 
-    /** Stops the copy-feedback timer and disposes the window frame. */
+    /** Clears inline copy feedback and disposes the window frame. */
     public void dispose() {
-        stopCopyFeedbackTimer();
+        clearCopyFeedback();
         frame.dispose();
-    }
-
-    /** Test seam: reports whether the copy-feedback clear timer is currently scheduled. */
-    boolean copyFeedbackTimerRunning() {
-        final Timer timer = copyFeedbackTimer;
-        return timer != null && timer.isRunning();
     }
 
     private void configure() {
@@ -240,16 +231,20 @@ public final class McpConnectionWindow {
         frame.setMinimumSize(new Dimension(820, 640));
         frame.addWindowListener(new WindowAdapter() {
             @Override
+            public void windowDeactivated(final WindowEvent event) {
+                clearCopyFeedback();
+            }
+
+            @Override
             public void windowClosing(final WindowEvent event) {
-                stopCopyFeedbackTimer();
-                copyFeedbackLabel.setText(" ");
+                clearCopyFeedback();
                 policyCustomizedByUser = false;
                 updateResetPolicyButtonState();
             }
 
             @Override
             public void windowClosed(final WindowEvent event) {
-                stopCopyFeedbackTimer();
+                clearCopyFeedback();
             }
         });
         frame.setContentPane(content());
@@ -503,6 +498,7 @@ public final class McpConnectionWindow {
         });
         toolShapeCombo.addItemListener(event -> {
             if (!updatingPolicyControls && event.getStateChange() == ItemEvent.SELECTED) {
+                clearCopyFeedback();
                 policyCustomizedByUser = true;
                 updateGeneratedConfigViews();
             }
@@ -526,6 +522,7 @@ public final class McpConnectionWindow {
         });
         toolScopeCombo.addItemListener(event -> {
             if (!updatingPolicyControls && event.getStateChange() == ItemEvent.SELECTED) {
+                clearCopyFeedback();
                 policyCustomizedByUser = true;
                 updateGeneratedConfigViews();
             }
@@ -536,6 +533,7 @@ public final class McpConnectionWindow {
         strictScopeCheck.setOpaque(false);
         strictScopeCheck.addActionListener(ignored -> {
             if (!updatingPolicyControls) {
+                clearCopyFeedback();
                 policyCustomizedByUser = true;
                 updateGeneratedConfigViews();
             }
@@ -545,6 +543,7 @@ public final class McpConnectionWindow {
         resetPolicyDefaults.setText(localization.text("button.reset-policy-defaults", "Reset to defaults"));
         resetPolicyDefaults.setEnabled(false);
         resetPolicyDefaults.addActionListener(ignored -> {
+            clearCopyFeedback();
             policyCustomizedByUser = false;
             applyPolicyToControls(lastSnapshot.defaultPolicy());
             updateGeneratedConfigViews();
@@ -560,6 +559,7 @@ public final class McpConnectionWindow {
         }
         attachClientConfigScrollToSelectedTab();
         clientTabs.addChangeListener(ignored -> {
+            clearCopyFeedback();
             attachClientConfigScrollToSelectedTab();
             updateClientConfigView();
         });
@@ -601,6 +601,7 @@ public final class McpConnectionWindow {
     }
 
     private void refresh() {
+        clearCopyFeedback();
         final McpConnectionSnapshot current = snapshot.get();
         this.lastSnapshot = current;
         if (!policyInitialized || !policyCustomizedByUser) {
@@ -672,6 +673,7 @@ public final class McpConnectionWindow {
     }
 
     private void toggleTokenVisibility() {
+        clearCopyFeedback();
         tokenRevealed = !tokenRevealed;
         final String endpointText =
                 lastSnapshot.endpoint() == null ? "" : lastSnapshot.endpoint().toString();
@@ -800,20 +802,10 @@ public final class McpConnectionWindow {
         copyFeedbackLabel.setForeground(
                 error ? (dark ? ERROR_DARK : ERROR_LIGHT) : (dark ? SUCCESS_DARK : SUCCESS_LIGHT));
         copyFeedbackLabel.setText(message);
-        Timer timer = copyFeedbackTimer;
-        if (timer == null) {
-            timer = new Timer(COPY_FEEDBACK_DURATION_MS, ignored -> copyFeedbackLabel.setText(" "));
-            timer.setRepeats(false);
-            copyFeedbackTimer = timer;
-        }
-        timer.restart();
     }
 
-    private void stopCopyFeedbackTimer() {
-        final Timer timer = copyFeedbackTimer;
-        if (timer != null) {
-            timer.stop();
-        }
+    private void clearCopyFeedback() {
+        copyFeedbackLabel.setText(" ");
     }
 
     static String agentPrompt(final PluginLocalization localization, final McpConnectionSnapshot snapshot) {

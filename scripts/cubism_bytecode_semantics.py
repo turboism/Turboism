@@ -56,8 +56,24 @@ _ID_CONVERTER_ALIAS_BY_TARGET = {
 _IMV_TRACK_OWNER = "jp/noids/movie/track/IMvTrack"
 _MV_MOVIE_INFO_OWNER = "jp/noids/movie/core/MvMovieInfo"
 _CONTAINER_LAYER_OWNER = "jp/noids/design/layer/core/ContainerLayer"
+_ILAYER_OWNER = "jp/noids/design/layer/core/ILayer"
 _LAYER_REF_OWNER = "jp/noids/design/layer/core/LayerRef"
 _MV_TRACK_GROUP_OWNER = "jp/noids/movie/track/MvTrack_Group"
+_DRAW_DATA_CREATOR_OWNER = "jp/noids/model3Dp/parts/draw/creator/DrawDataCreator"
+_ISOURCE_REGION_OWNER = "jp/live2d/cubism/ui/morphEditor/source/ISourceRegion"
+
+_MORPH_RELOCATOR_CLASS_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor."
+    "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.class"
+)
+_MORPH_RELOCATOR_SOURCE_REGION_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor."
+    "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.source-region"
+)
+_MORPH_RELOCATOR_INDEX_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor."
+    "jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-a.index"
+)
 
 _SINGLE_INT_TRACK_UNDO_SPECS = (
     (
@@ -453,6 +469,154 @@ def _verify_reorder_edit_semantics(
         )
 
 
+def _verify_morph_relocator_edit_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify morph texture relocator undo/redo bytecode matches source-region and index selectors."""
+    cls_sel = by_alias.get(_MORPH_RELOCATOR_CLASS_ALIAS)
+    if cls_sel is None:
+        failures.append(
+            f"{filename}: missing required selector {_MORPH_RELOCATOR_CLASS_ALIAS!r} on {version}"
+        )
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {_MORPH_RELOCATOR_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(
+            f"{filename}: morph-editor.relocator semantic check failed on {version}: {error}"
+        )
+        return
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} missing redo() or undo()"
+        )
+        return
+
+    source_region_desc = f"L{_ISOURCE_REGION_OWNER};"
+    source_region_field = _require_field_selector(
+        by_alias,
+        _MORPH_RELOCATOR_SOURCE_REGION_ALIAS,
+        owner,
+        source_region_desc,
+        filename,
+        version,
+        failures,
+    )
+    index_field = _require_int_field_selector(
+        by_alias,
+        _MORPH_RELOCATOR_INDEX_ALIAS,
+        owner,
+        filename,
+        version,
+        failures,
+    )
+    if source_region_field is None or index_field is None:
+        return
+
+    get_source_region_ref = (_DRAW_DATA_CREATOR_OWNER, "getSourceRegion", f"(){source_region_desc}")
+    set_source_region_ref = (
+        _DRAW_DATA_CREATOR_OWNER,
+        "setSourceRegion",
+        f"({source_region_desc})V",
+    )
+    get_child_pos_ref = (_CONTAINER_LAYER_OWNER, "getChildPos", f"(L{_ILAYER_OWNER};)I")
+    remove_child_ref = (_CONTAINER_LAYER_OWNER, "removeChild", f"(L{_ILAYER_OWNER};)V")
+    add_child_ref = (
+        _CONTAINER_LAYER_OWNER,
+        "addChild",
+        f"(L{_ILAYER_OWNER};I)L{_LAYER_REF_OWNER};",
+    )
+
+    redo_instrs = _decode_method_instructions(redo_code, cp)
+    undo_instrs = _decode_method_instructions(undo_code, cp)
+
+    redo_stores_source_region = False
+    redo_stores_index = False
+    redo_removes_child = False
+    for idx, (op, operand) in enumerate(redo_instrs):
+        if op in (0xB6, 0xB9) and operand == remove_child_ref:
+            redo_removes_child = True
+        if idx + 1 >= len(redo_instrs):
+            continue
+        next_op, next_operand = redo_instrs[idx + 1]
+        if (
+            op in (0xB6, 0xB9)
+            and operand == get_source_region_ref
+            and next_op == 0xB5
+            and next_operand == (owner, source_region_field, source_region_desc)
+        ):
+            redo_stores_source_region = True
+        if (
+            op in (0xB6, 0xB9)
+            and operand == get_child_pos_ref
+            and next_op == 0xB5
+            and next_operand == (owner, index_field, "I")
+        ):
+            redo_stores_index = True
+
+    undo_restores_source_region = False
+    undo_adds_child = False
+    for idx, (op, operand) in enumerate(undo_instrs):
+        if idx + 1 >= len(undo_instrs):
+            continue
+        next_op, next_operand = undo_instrs[idx + 1]
+        if (
+            op == 0xB4
+            and operand == (owner, source_region_field, source_region_desc)
+            and next_op in (0xB6, 0xB9)
+            and next_operand == set_source_region_ref
+        ):
+            undo_restores_source_region = True
+        if (
+            op == 0xB4
+            and operand == (owner, index_field, "I")
+            and next_op in (0xB6, 0xB9)
+            and next_operand == add_child_ref
+        ):
+            undo_adds_child = True
+
+    if not redo_stores_source_region:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} redo() does not store "
+            f"DrawDataCreator.getSourceRegion() into {_MORPH_RELOCATOR_SOURCE_REGION_ALIAS!r} "
+            f"(field {source_region_field!r})"
+        )
+    if not redo_stores_index:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} redo() does not store "
+            f"ContainerLayer.getChildPos(ILayer) into {_MORPH_RELOCATOR_INDEX_ALIAS!r} "
+            f"(field {index_field!r})"
+        )
+    if not redo_removes_child:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} redo() does not invoke "
+            f"ContainerLayer.removeChild(ILayer)"
+        )
+    if not undo_restores_source_region:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} undo() does not pass "
+            f"{_MORPH_RELOCATOR_SOURCE_REGION_ALIAS!r} (field {source_region_field!r}) "
+            f"to DrawDataCreator.setSourceRegion(ISourceRegion)"
+        )
+    if not undo_adds_child:
+        failures.append(
+            f"{filename}: morph-editor.relocator ({owner}) on {version} undo() does not pass "
+            f"{_MORPH_RELOCATOR_INDEX_ALIAS!r} (field {index_field!r}) "
+            f"to ContainerLayer.addChild(ILayer, I)"
+        )
+
+
 def _verify_morph_texture_remove_semantics(
     filename: str,
     version: str,
@@ -764,6 +928,8 @@ def verify_editor_swing_history_undo_semantics(
         )
     _verify_morph_texture_remove_semantics(filename, version, jar_index, by_alias, failures)
     _verify_point_shape_add_remove_semantics(filename, version, jar_index, by_alias, failures)
+
+    _verify_morph_relocator_edit_semantics(filename, version, jar_index, by_alias, failures)
 
     verify_legacy_ui_undo_semantics(
         LegacyUiVerificationContext(

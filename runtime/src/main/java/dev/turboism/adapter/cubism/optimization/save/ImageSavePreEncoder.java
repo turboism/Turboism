@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -40,6 +42,8 @@ public final class ImageSavePreEncoder {
     private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
     private static final String LAYER_SET_CLASS = "com.live2d.cubism.doc.resources.LayerSet";
     private static final String LAYER_CLASS = "com.live2d.cubism.doc.resources.CLayer";
+    private static final String HOST_BINDING_TABLE = "atlas-preview-images";
+    private static final String RAW_FILTERED_IMAGE_BINDING = "modelImageRawFilteredImage";
 
     private static final int MIN_PARALLEL_RESOURCES = 2;
     private static final int MIN_POOL_THREADS = 2;
@@ -108,23 +112,6 @@ public final class ImageSavePreEncoder {
         long addedByteCount = 0L;
         try {
             final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
-            for (final PendingEncode task : regularCandidates) {
-                if (isCancelledOrInterrupted(cancelled)) {
-                    cancelled.set(true);
-                    break;
-                }
-                try {
-                    regularFutures.add(
-                            pool.submit(() -> encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
-                } catch (final RejectedExecutionException saturated) {
-                    if (isCancelledOrInterrupted(cancelled)) {
-                        cancelled.set(true);
-                        break;
-                    }
-                    regularFutures.add(CompletableFuture.completedFuture(
-                            encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
-                }
-            }
             for (final PendingEncode largeTask : largeAtlasCandidates) {
                 if (isCancelledOrInterrupted(cancelled)) {
                     cancelled.set(true);
@@ -140,6 +127,23 @@ public final class ImageSavePreEncoder {
                     }
                     largeAtlasFutures.add(CompletableFuture.completedFuture(
                             encodeLargeAtlasCandidate(largeTask, handles, cancelled, heapSupplier)));
+                }
+            }
+            for (final PendingEncode task : regularCandidates) {
+                if (isCancelledOrInterrupted(cancelled)) {
+                    cancelled.set(true);
+                    break;
+                }
+                try {
+                    regularFutures.add(
+                            pool.submit(() -> encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
+                } catch (final RejectedExecutionException saturated) {
+                    if (isCancelledOrInterrupted(cancelled)) {
+                        cancelled.set(true);
+                        break;
+                    }
+                    regularFutures.add(CompletableFuture.completedFuture(
+                            encodeRegularCandidate(task, handles, cancelled, heapSupplier)));
                 }
             }
             addedByteCount += collectAndWriteBack(largeAtlasCandidates, largeAtlasFutures, handles, cancelled);
@@ -311,7 +315,7 @@ public final class ImageSavePreEncoder {
             collectFromList(
                     handles.getTextureAtlases.invoke(textureManager), handles.getCachedAtlasImage, seen, resources);
             collectFromList(
-                    handles.getAllModelImages.invoke(textureManager), handles.getFilteredImage, seen, resources);
+                    handles.getAllModelImages.invoke(textureManager), handles.getRawFilteredImage, seen, resources);
             if (handles.getTextureList != null && handles.getTextureGroupChildren != null) {
                 final Object texGroup = handles.getTextureList.invoke(textureManager);
                 if (texGroup != null) {
@@ -567,7 +571,7 @@ public final class ImageSavePreEncoder {
                     lookup.findVirtual(textureManagerClass, "getTextureAtlases", MethodType.methodType(List.class)),
                     lookup.findVirtual(textureAtlasClass, "getCachedAtlasImage", MethodType.methodType(resourceClass)),
                     lookup.findVirtual(textureManagerClass, "getAllModelImages", MethodType.methodType(List.class)),
-                    lookup.findVirtual(modelImageClass, "getFilteredImage", MethodType.methodType(resourceClass)),
+                    resolveOptionalRawFilteredImageGetter(loader, modelImageClass),
                     findOptionalVirtual(lookup, textureManagerClass, "getTextureList", textureGroupClass),
                     findOptionalVirtual(
                             lookup,
@@ -606,6 +610,18 @@ public final class ImageSavePreEncoder {
         }
     }
 
+    private static MethodHandle resolveOptionalRawFilteredImageGetter(
+            final ClassLoader loader, final Class<?> modelImageClass) {
+        try {
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(HOST_BINDING_TABLE, loader);
+            return binder.getter(
+                    modelImageClass, RAW_FILTERED_IMAGE_BINDING, MethodType.methodType(Object.class, Object.class));
+        } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
+            // Skip model image filtered resources when direct field access is unavailable.
+            return null;
+        }
+    }
+
     private static MethodHandle findOptionalVirtual(
             final MethodHandles.Lookup lookup, final Class<?> owner, final String name, final Class<?> returnType) {
         try {
@@ -632,7 +648,7 @@ public final class ImageSavePreEncoder {
             MethodHandle getTextureAtlases,
             MethodHandle getCachedAtlasImage,
             MethodHandle getAllModelImages,
-            MethodHandle getFilteredImage,
+            MethodHandle getRawFilteredImage,
             MethodHandle getTextureList,
             MethodHandle getTextureGroupChildren,
             MethodHandle getTextureImageResource,
