@@ -87,6 +87,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String CSV_TYPE_HANDLERS = "cubism.editor-command.file.csv.type-handlers";
     static final String CSV_FILTER_CREATE_V50 = "cubism.editor-command.file.csv.filter-create-v50";
     static final String CSV_FILTER_CREATE_V53 = "cubism.editor-command.file.csv.filter-create-v53";
+    static final String CSV_FORMAT_PARAM_GUID_V534 = "cubism.editor-command.file.csv.format-param-guid-v534";
     static final String CSV_COLLECT_OBJECT_ROWS = "cubism.editor-command.file.csv.collect-object-rows";
     static final String CSV_PARSE_OBJECT_ROW = "cubism.editor-command.file.csv.parse-object-row";
     static final String CSV_PARSE_PARAM_ROW = "cubism.editor-command.file.csv.parse-param-row";
@@ -109,6 +110,9 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String PART_CHILDREN = "cubism.editor-command.file.part.children";
     static final String MODEL_HANDLER = "cubism.editor-command.file.model.handler";
     static final String MODEL_HANDLER_ID_TABLE = "cubism.editor-command.file.model-handler.id-table";
+    static final String MODEL_HANDLER_REMOVE_PARAM = "cubism.editor-command.file.model-handler.remove-param";
+    static final String MODELING_VIEW_MODEL = "cubism.editor-command.file.modeling-view.model";
+    static final String MODEL_PARAMETER_SET = "cubism.editor-command.file.model.parameter-set";
     static final String ID_TABLE_ALL_IDS = "cubism.editor-command.file.id-table.all-ids";
     static final String ID_VALIDATOR_INSTANCE = "cubism.editor-command.file.id-validator.instance";
     static final String ID_VALIDATOR_IS_VALID = "cubism.editor-command.file.id-validator.is-valid";
@@ -123,6 +127,10 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     static final String PARAM_GROUP_NAME = "cubism.editor-command.file.param-group.name";
     static final String PARAM_GROUP_LABEL_COLOR = "cubism.editor-command.file.param-group.label-color";
     static final String PARAM_GROUP_VISIBILITY_COLOR = "cubism.editor-command.file.param-group.visibility-color";
+    static final String PARAM_GROUP_PARENT_GROUP = "cubism.editor-command.file.param-group.parent-group";
+    static final String PARAM_GROUP_HANDLER = "cubism.editor-command.file.param-group.handler";
+    static final String PARAM_GROUP_HANDLER_REMOVE_GROUP =
+            "cubism.editor-command.file.param-group-handler.remove-group";
     static final String LABEL_COLOR_TYPE = "cubism.editor-command.file.label-color.type";
     static final String PARAM_GUID = "cubism.editor-command.file.param.guid";
     static final String PARAM_PARENT_GROUP = "cubism.editor-command.file.param.parent-group";

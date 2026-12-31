@@ -25,6 +25,7 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedFieldHandle csvTypeHandlers;
     final VerifiedConstructorCallSite csvFilterCreateV50;
     final VerifiedConstructorCallSite csvFilterCreateV53;
+    final VerifiedMethodCallSite csvFormatParamGuidV534;
     final VerifiedMethodCallSite csvCollectObjectRows;
     final VerifiedMethodCallSite csvParseObjectRow;
     final VerifiedMethodCallSite csvParseParamRow;
@@ -53,6 +54,9 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite guidValue;
     final VerifiedMethodCallSite modelHandler;
     final VerifiedMethodCallSite modelHandlerIdTable;
+    final VerifiedMethodCallSite modelHandlerRemoveParam;
+    final VerifiedMethodCallSite modelingViewModel;
+    final VerifiedMethodCallSite modelParameterSet;
     final VerifiedMethodCallSite idTableAllIds;
     final VerifiedFieldHandle idValidatorInstance;
     final VerifiedMethodCallSite idValidatorIsValid;
@@ -68,6 +72,9 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite paramGroupName;
     final VerifiedMethodCallSite paramGroupLabelColor;
     final VerifiedMethodCallSite paramGroupVisibilityColor;
+    final VerifiedMethodCallSite paramGroupParentGroup;
+    final VerifiedMethodCallSite paramGroupHandler;
+    final VerifiedMethodCallSite paramGroupHandlerRemoveGroup;
     final VerifiedMethodCallSite labelColorType;
     final VerifiedMethodCallSite paramGuid;
     final VerifiedMethodCallSite paramGetId;
@@ -86,6 +93,7 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite editModeIsEditing;
     final VerifiedMethodCallSite editModeBeginEdit;
     final VerifiedMethodCallSite editModeEndEdit;
+    final VerifiedMethodCallSite groupUndoAddEdit;
     final VerifiedMethodCallSite groupUndoUndo;
 
     private VerifiedCsvEngineCallSites(final VerifiedMemberResolver resolver, final VerifiedCallSiteBundle bundle) {
@@ -98,6 +106,8 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
                 resolver.hasAlias(CSV_FILTER_CREATE_V50) ? bundle.bindConstructor(CSV_FILTER_CREATE_V50) : null;
         this.csvFilterCreateV53 =
                 resolver.hasAlias(CSV_FILTER_CREATE_V53) ? bundle.bindConstructor(CSV_FILTER_CREATE_V53) : null;
+        this.csvFormatParamGuidV534 =
+                resolver.hasAlias(CSV_FORMAT_PARAM_GUID_V534) ? bundle.bindStatic(CSV_FORMAT_PARAM_GUID_V534) : null;
         this.csvCollectObjectRows = bundle.bindStatic(CSV_COLLECT_OBJECT_ROWS);
         this.csvParseObjectRow = bundle.bind(CSV_PARSE_OBJECT_ROW);
         this.csvParseParamRow = bundle.bind(CSV_PARSE_PARAM_ROW);
@@ -126,6 +136,9 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
         this.guidValue = bundle.bind(FILE_GUID_VALUE);
         this.modelHandler = bundle.bind(MODEL_HANDLER);
         this.modelHandlerIdTable = bundle.bind(MODEL_HANDLER_ID_TABLE);
+        this.modelHandlerRemoveParam = bundle.bind(MODEL_HANDLER_REMOVE_PARAM);
+        this.modelingViewModel = bundle.bind(MODELING_VIEW_MODEL);
+        this.modelParameterSet = bundle.bind(MODEL_PARAMETER_SET);
         this.idTableAllIds = bundle.bind(ID_TABLE_ALL_IDS);
         this.idValidatorInstance = bundle.bindStaticField(ID_VALIDATOR_INSTANCE);
         this.idValidatorIsValid = bundle.bind(ID_VALIDATOR_IS_VALID);
@@ -141,6 +154,9 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
         this.paramGroupName = bundle.bind(PARAM_GROUP_NAME);
         this.paramGroupLabelColor = bundle.bind(PARAM_GROUP_LABEL_COLOR);
         this.paramGroupVisibilityColor = bundle.bind(PARAM_GROUP_VISIBILITY_COLOR);
+        this.paramGroupParentGroup = bundle.bind(PARAM_GROUP_PARENT_GROUP);
+        this.paramGroupHandler = bundle.bind(PARAM_GROUP_HANDLER);
+        this.paramGroupHandlerRemoveGroup = bundle.bind(PARAM_GROUP_HANDLER_REMOVE_GROUP);
         this.labelColorType = bundle.bind(LABEL_COLOR_TYPE);
         this.paramGuid = bundle.bind(PARAM_GUID);
         this.paramGetId = bundle.bind(PARAM_GET_ID);
@@ -159,6 +175,7 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
         this.editModeIsEditing = bundle.bind(FILE_SCENE_EDIT_MODE_IS_EDITING);
         this.editModeBeginEdit = bundle.bind(FILE_SCENE_EDIT_MODE_BEGIN_EDIT);
         this.editModeEndEdit = bundle.bind(FILE_SCENE_EDIT_MODE_END_EDIT);
+        this.groupUndoAddEdit = bundle.bind(FILE_GROUP_UNDO_ADD_EDIT);
         this.groupUndoUndo = bundle.bind(GROUP_UNDO_UNDO);
     }
 
@@ -168,6 +185,10 @@ final class VerifiedCsvEngineCallSites implements AutoCloseable {
 
     boolean supportsAliasFilter() {
         return csvFilterCreateV53 != null;
+    }
+
+    boolean supportsNativeEmptyGuidFormat() {
+        return csvFormatParamGuidV534 != null;
     }
 
     Object createFilter(
