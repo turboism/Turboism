@@ -45,6 +45,16 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     static final String MODELING_PART_SOURCE_IS_SKETCH = "cubism.editor-command.modeling.part-source.is-sketch";
     static final String MODELING_PART_SOURCE_ENABLE_DRAW_ORDER_GROUP =
             "cubism.editor-command.modeling.part-source.enable-draw-order-group";
+    static final String MODELING_MESH_GENERATOR_SET_INNER_MARGIN =
+            "cubism.editor-command.modeling.mesh-generator.set-inner-margin";
+    static final String MODELING_MESH_GENERATOR_SET_MIN_MARGIN =
+            "cubism.editor-command.modeling.mesh-generator.set-min-margin";
+    static final String MODELING_MESH_GENERATOR_SET_DENSITY_SCALE =
+            "cubism.editor-command.modeling.mesh-generator.set-density-scale";
+    static final String MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT =
+            "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt";
+    static final String MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA =
+            "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha";
 
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
             EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
@@ -100,28 +110,46 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                         MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
                         request.commandId(),
                         () -> resizeArtMeshWithScale((EditorResizeArtMeshWithScaleRequest) request));
-            case GENERATE_MESH_IN_MODELING_MODE ->
-                executeWithMeshLifecycle(
+            case GENERATE_MESH_IN_MODELING_MODE -> {
+                final EditorGenerateMeshInModelingModeRequest meshRequest =
+                        (EditorGenerateMeshInModelingModeRequest) request;
+                yield executeWithMeshLifecycle(
                         MeshEditLifecycleEvent.Operation.GENERATE_MESH,
                         request.commandId(),
                         () -> generateMesh(
                                 request.commandId(),
-                                ((EditorGenerateMeshInModelingModeRequest) request).outerDensity(),
-                                ((EditorGenerateMeshInModelingModeRequest) request).innerDensity(),
-                                ((EditorGenerateMeshInModelingModeRequest) request).margin(),
+                                new MeshGenerateParams(
+                                        meshRequest.outerDensity(),
+                                        meshRequest.innerDensity(),
+                                        meshRequest.margin(),
+                                        meshRequest.innerMargin(),
+                                        meshRequest.minMargin(),
+                                        meshRequest.densityScale(),
+                                        meshRequest.minBoundsPt(),
+                                        meshRequest.thresholdAlpha()),
                                 false,
                                 "Generate Mesh"));
-            case GENERATE_MESH_IN_MESH_EDITOR_MODE ->
-                executeWithMeshLifecycle(
+            }
+            case GENERATE_MESH_IN_MESH_EDITOR_MODE -> {
+                final EditorGenerateMeshInMeshEditorModeRequest meshRequest =
+                        (EditorGenerateMeshInMeshEditorModeRequest) request;
+                yield executeWithMeshLifecycle(
                         MeshEditLifecycleEvent.Operation.GENERATE_MESH,
                         request.commandId(),
                         () -> generateMesh(
                                 request.commandId(),
-                                ((EditorGenerateMeshInMeshEditorModeRequest) request).outerDensity(),
-                                ((EditorGenerateMeshInMeshEditorModeRequest) request).innerDensity(),
-                                ((EditorGenerateMeshInMeshEditorModeRequest) request).margin(),
+                                new MeshGenerateParams(
+                                        meshRequest.outerDensity(),
+                                        meshRequest.innerDensity(),
+                                        meshRequest.margin(),
+                                        meshRequest.innerMargin(),
+                                        meshRequest.minMargin(),
+                                        meshRequest.densityScale(),
+                                        meshRequest.minBoundsPt(),
+                                        meshRequest.thresholdAlpha()),
                                 true,
                                 "Generate Mesh (Mesh Editor)"));
+            }
             case CHANGE_MESH_DRAW_ORDER -> changeSelectedMeshDrawOrder((EditorChangeMeshDrawOrderRequest) request);
             case CHANGE_ALL_MESH_DRAW_ORDER -> changeAllMeshDrawOrder((EditorChangeAllMeshDrawOrderRequest) request);
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
@@ -328,11 +356,19 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         scaleSites.copyableCopyDefaultStatic().invokeStatic(form, transformed, null, 2, null);
     }
 
+    private record MeshGenerateParams(
+            int outerDensity,
+            int innerDensity,
+            int margin,
+            Integer innerMargin,
+            Integer minMargin,
+            Float densityScale,
+            Integer minBoundsPt,
+            Integer thresholdAlpha) {}
+
     private EditorCommandResult generateMesh(
             final String commandId,
-            final int outerDensity,
-            final int innerDensity,
-            final int margin,
+            final MeshGenerateParams params,
             final boolean meshEditorMode,
             final String undoLabel) {
         support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
@@ -351,14 +387,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     (context, ignored, groupUndo) -> {
                         final List<Object> targets = meshEditorTargetArtMeshes(context.editMode());
                         return applyMeshGeneration(
-                                context,
-                                targets,
-                                groupUndo,
-                                outerDensity,
-                                innerDensity,
-                                margin,
-                                usesThreeArgUpdateMesh,
-                                undoLabel);
+                                context, targets, groupUndo, params, usesThreeArgUpdateMesh, undoLabel);
                     },
                     Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_LIST,
                     Aliases.MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_ART_MESH,
@@ -371,6 +400,11 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY,
                     Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY,
                     Aliases.MODELING_MESH_GENERATOR_SET_MARGIN,
+                    MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
+                    MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
+                    MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
+                    MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
+                    MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
                     Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
                     Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY);
         }
@@ -378,15 +412,8 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 modelingCommandResolver,
                 commandId,
                 undoLabel,
-                (context, selected, groupUndo) -> applyMeshGeneration(
-                        context,
-                        selected,
-                        groupUndo,
-                        outerDensity,
-                        innerDensity,
-                        margin,
-                        usesThreeArgUpdateMesh,
-                        undoLabel),
+                (context, selected, groupUndo) ->
+                        applyMeshGeneration(context, selected, groupUndo, params, usesThreeArgUpdateMesh, undoLabel),
                 Aliases.MODELING_ART_MESH_CLASS,
                 Aliases.MODELING_CONTROLLABLE_GET_EXTENSIONS,
                 Aliases.MODELING_CONTROLLABLE_ADD_EXTENSION,
@@ -396,6 +423,11 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                 Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY,
                 Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY,
                 Aliases.MODELING_MESH_GENERATOR_SET_MARGIN,
+                MODELING_MESH_GENERATOR_SET_INNER_MARGIN,
+                MODELING_MESH_GENERATOR_SET_MIN_MARGIN,
+                MODELING_MESH_GENERATOR_SET_DENSITY_SCALE,
+                MODELING_MESH_GENERATOR_SET_MIN_BOUNDS_PT,
+                MODELING_MESH_GENERATOR_SET_THRESHOLD_ALPHA,
                 Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
                 Aliases.MODELING_UI_EVENT_UPDATED_DIRECTLY);
     }
@@ -429,9 +461,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final VerifiedCommandSupport.ModelingContext context,
             final List<?> candidates,
             final Object groupUndo,
-            final int outerDensity,
-            final int innerDensity,
-            final int margin,
+            final MeshGenerateParams params,
             final boolean usesThreeArgUpdateMesh,
             final String undoLabel) {
         final List<Object> artMeshes = new ArrayList<>();
@@ -459,31 +489,45 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                                 .invoke(support.appInstance()),
                         "completePack must not be null")
                 : null;
+        final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final GeneratedCommandDomainCallSites domainSites = support.domainCallSites(modelingCommandResolver);
         for (Object artMesh : artMeshes) {
             registerSimpleUndo(undoLabel, artMesh, groupUndo);
             final Object extension = resolveOrAttachMeshGeneratorExtension(artMesh);
             final Object setting = Objects.requireNonNull(
-                    support.callSites(modelingCommandResolver)
-                            .modelingMeshGeneratorSetting()
-                            .invoke(extension),
-                    "MeshGenerateSetting must not be null");
-            support.callSites(modelingCommandResolver)
-                    .modelingMeshGeneratorSetOuterDensity()
-                    .invoke(setting, outerDensity);
-            support.callSites(modelingCommandResolver)
-                    .modelingMeshGeneratorSetInnerDensity()
-                    .invoke(setting, innerDensity);
-            support.callSites(modelingCommandResolver)
-                    .modelingMeshGeneratorSetMargin()
-                    .invoke(setting, margin);
+                    sites.modelingMeshGeneratorSetting().invoke(extension), "MeshGenerateSetting must not be null");
+            sites.modelingMeshGeneratorSetOuterDensity().invoke(setting, params.outerDensity());
+            sites.modelingMeshGeneratorSetInnerDensity().invoke(setting, params.innerDensity());
+            sites.modelingMeshGeneratorSetMargin().invoke(setting, params.margin());
+            if (params.innerMargin() != null) {
+                domainSites
+                        .modelingMeshGeneratorSetInnerMargin()
+                        .invoke(setting, params.innerMargin().intValue());
+            }
+            if (params.minMargin() != null) {
+                domainSites
+                        .modelingMeshGeneratorSetMinMargin()
+                        .invoke(setting, params.minMargin().intValue());
+            }
+            if (params.densityScale() != null) {
+                domainSites
+                        .modelingMeshGeneratorSetDensityScale()
+                        .invoke(setting, params.densityScale().floatValue());
+            }
+            if (params.minBoundsPt() != null) {
+                domainSites
+                        .modelingMeshGeneratorSetMinBoundsPt()
+                        .invoke(setting, params.minBoundsPt().intValue());
+            }
+            if (params.thresholdAlpha() != null) {
+                domainSites
+                        .modelingMeshGeneratorSetThresholdAlpha()
+                        .invoke(setting, params.thresholdAlpha().intValue());
+            }
             if (usesThreeArgUpdateMesh) {
-                support.callSites(modelingCommandResolver)
-                        .modelingMeshGeneratorUpdateMesh()
-                        .invoke(extension, completePack, eventType, callback);
+                sites.modelingMeshGeneratorUpdateMesh().invoke(extension, completePack, eventType, callback);
             } else {
-                support.callSites(modelingCommandResolver)
-                        .modelingMeshGeneratorUpdateMesh()
-                        .invoke(extension, eventType, callback);
+                sites.modelingMeshGeneratorUpdateMesh().invoke(extension, eventType, callback);
             }
         }
         return true;

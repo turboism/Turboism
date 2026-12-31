@@ -866,7 +866,19 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.mesh-generator.set-density-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.mesh-generator.set-inner-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-generator.set-inner-margin": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -878,7 +890,25 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-generator.set-min-margin": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.mesh-generator.set-outer-density": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

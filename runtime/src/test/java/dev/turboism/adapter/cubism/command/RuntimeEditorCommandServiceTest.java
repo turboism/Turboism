@@ -2551,7 +2551,8 @@ class RuntimeEditorCommandServiceTest {
         final List<EditorParameterizedRequest> requests = List.of(
                 new EditorResizeArtMeshWithScaleRequest(1.5, 1.5),
                 new EditorGenerateMeshInModelingModeRequest(20, 20, 5),
-                new EditorGenerateMeshInMeshEditorModeRequest(20, 20, 5),
+                new EditorGenerateMeshInModelingModeRequest(20, 0, 5, 4, 2, 1.25f, 8, 64),
+                EditorGenerateMeshInMeshEditorModeRequest.fromPreset("standard"),
                 new EditorAutoCreateDeformersRequest(
                         "auto", true, Map.of(new ArtMeshId("ArtMesh1"), AutoDeformerSlot.FACE)));
 

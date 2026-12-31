@@ -148,6 +148,27 @@ final class EditorCommandSlicesWiringContractTest {
                 registeredAdapterSliceIds.add(candidate.adapterSliceId());
                 final Path recordPath = VERIFICATION_DIR.resolve(candidate.recordFileName());
                 assertTrue(Files.isRegularFile(recordPath), "Missing materialized verification record " + recordPath);
+                if (SLICE_MODELING.equals(catalogSliceId)) {
+                    final String recordText;
+                    try {
+                        recordText = Files.readString(recordPath);
+                    } catch (IOException ex) {
+                        throw new AssertionError("Failed to read " + recordPath, ex);
+                    }
+                    for (final String alias : List.of(
+                            "cubism.editor-command.modeling.mesh-generator.set-outer-density",
+                            "cubism.editor-command.modeling.mesh-generator.set-inner-density",
+                            "cubism.editor-command.modeling.mesh-generator.set-margin",
+                            "cubism.editor-command.modeling.mesh-generator.set-inner-margin",
+                            "cubism.editor-command.modeling.mesh-generator.set-min-margin",
+                            "cubism.editor-command.modeling.mesh-generator.set-density-scale",
+                            "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt",
+                            "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha")) {
+                        assertTrue(
+                                recordText.contains("\"" + alias + "\""),
+                                "Materialized " + candidate.recordFileName() + " must contain alias " + alias);
+                    }
+                }
             }
         }
 
