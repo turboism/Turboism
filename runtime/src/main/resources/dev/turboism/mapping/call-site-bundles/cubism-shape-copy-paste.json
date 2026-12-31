@@ -1,0 +1,155 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.shapecopypaste",
+  "className": "GeneratedShapeCopyPasteCallSites",
+  "description": "Prebound call-site handles for shape copy-paste host bridge.",
+  "strictAccessors": true,
+  "entries": {
+    "shapeCopypasteControllableGetCalculatedForm": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable.get-calculated-form",
+      "optional": true
+    },
+    "shapeCopypasteControllableGetCurrentKeyform": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable.get-current-keyform",
+      "optional": true
+    },
+    "shapeCopypasteControllableGetGuid": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable.get-guid",
+      "optional": true
+    },
+    "shapeCopypasteControllableGetInterpolatedForm": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable.get-interpolated-form",
+      "optional": true
+    },
+    "shapeCopypasteControllableGetSource": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable.get-source",
+      "optional": true
+    },
+    "shapeCopypasteControllableHandlerCreateUndoKeyformEdit": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable-handler.create-undo-keyform-edit",
+      "optional": true
+    },
+    "shapeCopypasteControllableSourceGetHandler": {
+      "kind": "method",
+      "alias": "shape.copypaste.controllable-source.get-handler",
+      "optional": true
+    },
+    "shapeCopypasteCopyDataWeightList": {
+      "kind": "method",
+      "alias": "shape.copypaste.copy-data.weight-list",
+      "optional": true
+    },
+    "shapeCopypasteCopyableCopyDefault": {
+      "kind": "staticMethod",
+      "alias": "shape.copypaste.copyable.copy-default",
+      "optional": true
+    },
+    "shapeCopypasteFormGetAllPointRef": {
+      "kind": "method",
+      "alias": "shape.copypaste.form.get-all-point-ref",
+      "optional": true
+    },
+    "shapeCopypasteTypeArtMesh": {
+      "kind": "class",
+      "alias": "shape.copypaste.type.art-mesh",
+      "optional": true
+    },
+    "shapeCopypasteTypeArtPath": {
+      "kind": "class",
+      "alias": "shape.copypaste.type.art-path",
+      "optional": true
+    },
+    "shapeCopypasteTypeRotationDeformer": {
+      "kind": "class",
+      "alias": "shape.copypaste.type.rotation-deformer",
+      "optional": true
+    },
+    "shapeCopypasteTypeWarpDeformer": {
+      "kind": "class",
+      "alias": "shape.copypaste.type.warp-deformer",
+      "optional": true
+    },
+    "shapeCopypasteUtilCopyOne": {
+      "kind": "method",
+      "alias": "shape.copypaste.util.copy-one",
+      "optional": true
+    },
+    "shapeCopypasteUtilInstance": {
+      "kind": "staticField",
+      "alias": "shape.copypaste.util.instance",
+      "optional": true
+    },
+    "shapeCopypasteV50BlendPaste": {
+      "kind": "method",
+      "alias": "shape.copypaste.v50.blend-paste",
+      "optional": true
+    },
+    "shapeCopypasteV52ApplyMap": {
+      "kind": "method",
+      "alias": "shape.copypaste.v52.apply-map",
+      "optional": true
+    },
+    "shapeCopypasteV52CacheEntryCtor": {
+      "kind": "constructor",
+      "alias": "shape.copypaste.v52.cache-entry.ctor",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintGetBlendWeight": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint.get-blend-weight",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintGetConstraintParam": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint.get-constraint-param",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintGetConstraintValue": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint.get-constraint-value",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintGetMorphParam": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint.get-morph-param",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintSetCreateUndo": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint-set.create-undo",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintSetGetConstraints": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint-set.get-constraints",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintSetRemoveAll": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint-set.remove-all",
+      "optional": true
+    },
+    "shapeCopypasteV53ConstraintSetTryAdd": {
+      "kind": "method",
+      "alias": "shape.copypaste.v53.constraint-set.try-add",
+      "optional": true
+    },
+    "shapeCopypasteV53TypeAlias": {
+      "kind": "class",
+      "alias": "shape.copypaste.v53.type.alias",
+      "optional": true
+    },
+    "shapeCopypasteV53TypePart": {
+      "kind": "class",
+      "alias": "shape.copypaste.v53.type.part",
+      "optional": true
+    }
+  }
+}

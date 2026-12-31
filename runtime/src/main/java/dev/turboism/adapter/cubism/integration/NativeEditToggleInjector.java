@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
@@ -53,6 +54,11 @@ import javax.swing.SwingUtilities;
  * behaviour is changed.</p>
  */
 public final class NativeEditToggleInjector {
+    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedEditToggleIntegrationCallSites::bind,
+                    GeneratedEditToggleIntegrationCallSites::isClosed,
+                    GeneratedEditToggleIntegrationCallSites::close);
 
     /** Kill switch; any value other than {@code "false"} leaves injection eligible. */
     public static final String ENABLED_PROPERTY = "dev.turboism.integration.edit-toggle.enabled";
@@ -232,13 +238,15 @@ public final class NativeEditToggleInjector {
 
     private Component remoteJCheckBox() {
         try {
-            final Object remoteCheckbox =
-                    resolver.readStaticField(EditorIntegrationSettingsDialogSelectorContract.REMOTE_CHECKBOX_ALIAS);
+            final Object remoteCheckbox = CALL_SITE_SCOPE.getStaticField(
+                    resolver, GeneratedEditToggleIntegrationCallSites::externalAppSettingsDialogRemoteCheckbox);
             if (remoteCheckbox == null) {
                 return null;
             }
-            final Object component =
-                    resolver.invoke(EditorIntegrationSettingsDialogSelectorContract.JCHECKBOX_ALIAS, remoteCheckbox);
+            final Object component = CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedEditToggleIntegrationCallSites::externalAppSettingsCheckboxJcheckbox,
+                    remoteCheckbox);
             return component instanceof Component ? (Component) component : null;
         } catch (RuntimeException failure) {
             return null;

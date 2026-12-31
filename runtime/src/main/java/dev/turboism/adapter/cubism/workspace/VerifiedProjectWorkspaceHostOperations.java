@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.workspace;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.core.reflect.HostClassCache;
@@ -35,6 +36,16 @@ import java.util.regex.Pattern;
 
 /** Project/workspace HostOperations backed only by exact verified selectors and reviewed host types. */
 public final class VerifiedProjectWorkspaceHostOperations implements ProjectWorkspaceAdapter.HostOperations {
+
+    static final EditorCallSiteScope<GeneratedProjectWorkspaceCallSites> WORKSPACE_CALL_SITES =
+            new EditorCallSiteScope<>(
+                    GeneratedProjectWorkspaceCallSites::bind,
+                    GeneratedProjectWorkspaceCallSites::isClosed,
+                    GeneratedProjectWorkspaceCallSites::close);
+    static final EditorCallSiteScope<GeneratedWorkspacePanelCallSites> PANEL_CALL_SITES = new EditorCallSiteScope<>(
+            GeneratedWorkspacePanelCallSites::bind,
+            GeneratedWorkspacePanelCallSites::isClosed,
+            GeneratedWorkspacePanelCallSites::close);
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_DOCUMENT_CONTENT_GETTER = hostSymbol("documentContentGetter");
 
@@ -153,10 +164,11 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     @Override
     public Optional<ProjectSnapshot> activeProject() {
         try {
-            final Object appController = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+            final Object appController = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                    resolver, GeneratedProjectWorkspaceCallSites::instance);
             if (appController == null) return Optional.empty();
-            final Object currentDocument =
-                    resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, appController);
+            final Object currentDocument = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::currentDocument, appController);
             return projectSnapshot(appController, currentDocument);
         } catch (VerifiedAccessException exception) {
             if (exception.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
@@ -171,10 +183,11 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     @Override
     public Optional<String> activeProjectId() {
         try {
-            final Object appController = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+            final Object appController = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                    resolver, GeneratedProjectWorkspaceCallSites::instance);
             if (appController == null) return Optional.empty();
-            final Object project =
-                    resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_PROJECT, appController);
+            final Object project = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::currentProject, appController);
             return project == null ? Optional.empty() : Optional.of(identities.idFor(project, "project"));
         } catch (VerifiedAccessException exception) {
             if (exception.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
@@ -189,10 +202,11 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     @Override
     public Optional<DocumentSnapshot> activeDocument() {
         try {
-            final Object appController = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+            final Object appController = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                    resolver, GeneratedProjectWorkspaceCallSites::instance);
             if (appController == null) return Optional.empty();
-            final Object currentDocument =
-                    resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, appController);
+            final Object currentDocument = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::currentDocument, appController);
             return currentDocument == null
                     ? Optional.empty()
                     : Optional.of(document(currentDocument).snapshot());
@@ -227,10 +241,12 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
         final Object appController;
         final Object currentDocument;
         try {
-            appController = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+            appController = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                    resolver, GeneratedProjectWorkspaceCallSites::instance);
             currentDocument = appController == null
                     ? null
-                    : resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_DOCUMENT, appController);
+                    : VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                            resolver, GeneratedProjectWorkspaceCallSites::currentDocument, appController);
         } catch (RuntimeException failure) {
             return new ProjectWorkspaceAdapter.ActiveProjectDocument(Optional.empty(), Optional.empty());
         }
@@ -266,12 +282,14 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
      */
     private Optional<ProjectSnapshot> projectSnapshot(
             final Object appController, final Object currentDocument, final DocumentBuild resolvedActive) {
-        final Object project = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_CURRENT_PROJECT, appController);
+        final Object project = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::currentProject, appController);
         if (project == null) return Optional.empty();
         final String projectId = identities.idFor(project, "project");
         final List<DocumentSnapshot> documents = new ArrayList<>();
         DocumentBuild active = resolvedActive;
-        final Object rawDocuments = resolver.invoke(ProjectWorkspaceAliases.PROJECT_DOCUMENTS, project);
+        final Object rawDocuments = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::documents, project);
         if (rawDocuments instanceof Iterable<?> iterable) {
             for (Object document : iterable) {
                 if (document == null) continue;
@@ -306,21 +324,38 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     @Override
     public Optional<WorkspaceSnapshot> workspace() {
         try {
-            final Object appController = resolver.invokeStatic(ProjectWorkspaceAliases.APP_CONTROLLER_INSTANCE);
+            final Object appController = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.callStatic(
+                    resolver, GeneratedProjectWorkspaceCallSites::instance);
             if (appController == null) return Optional.empty();
-            final Object mainFrame = resolver.invoke(ProjectWorkspaceAliases.APP_CONTROLLER_MAIN_FRAME, appController);
+            final Object mainFrame = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::mainFrame, appController);
             if (mainFrame == null) return Optional.empty();
-            final Object dockManager = resolver.invoke(ProjectWorkspaceAliases.MAIN_FRAME_DOCK_MANAGER, mainFrame);
+            final Object dockManager = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::dockManager, mainFrame);
             if (dockManager == null) return Optional.empty();
-            final Object workspace = resolver.invoke(ProjectWorkspaceAliases.DOCK_WRAPPER_LAST_WORKSPACE, dockManager);
+            final Object workspace = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::lastWorkspace, dockManager);
             if (workspace == null) return Optional.empty();
-            final Object id = resolver.invoke(ProjectWorkspaceAliases.WORKSPACE_ID, workspace);
-            final String idValue = id == null ? "" : text(resolver.invoke(ProjectWorkspaceAliases.ID_VALUE, id), "");
-            final String displayName =
-                    text(resolver.invoke(ProjectWorkspaceAliases.WORKSPACE_NAME, workspace), "Workspace");
-            final Object guid = resolver.invoke(ProjectWorkspaceAliases.WORKSPACE_GUID, workspace);
-            final String guidValue =
-                    guid == null ? "" : text(resolver.invoke(ProjectWorkspaceAliases.GUID_VALUE, guid), "");
+            final Object id = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::id, workspace);
+            final String idValue = id == null
+                    ? ""
+                    : text(
+                            VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                    resolver, GeneratedProjectWorkspaceCallSites::valueMethod, id),
+                            "");
+            final String displayName = text(
+                    VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                            resolver, GeneratedProjectWorkspaceCallSites::nameMethod, workspace),
+                    "Workspace");
+            final Object guid = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::guidMethod, workspace);
+            final String guidValue = guid == null
+                    ? ""
+                    : text(
+                            VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                    resolver, GeneratedProjectWorkspaceCallSites::value, guid),
+                            "");
             if (idValue.isBlank() && guidValue.isBlank()) return Optional.empty();
             final String stableWorkspaceId = idValue.isBlank() ? "workspace-" + safeSegment(guidValue) : idValue;
             return Optional.of(new WorkspaceSnapshot(
@@ -357,10 +392,12 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
             contentOwner = invokePublic(document, HOST_DOCUMENT_CONTENT_GETTER).orElse(null);
             file = imageSourceFile(contentOwner);
         } else {
-            contentOwner = resolver.invoke(ProjectWorkspaceAliases.DOCUMENT_FILE_CONTENT, document);
+            contentOwner = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::fileContent, document);
             file = contentOwner == null
                     ? null
-                    : asFile(resolver.invoke(ProjectWorkspaceAliases.FILE_CONTENT_FILE, contentOwner));
+                    : asFile(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                            resolver, GeneratedProjectWorkspaceCallSites::file, contentOwner));
         }
         final String documentId = identities.idFor(document, "document");
         final String fallbackName = file == null || file.getName().isBlank() ? "untitled" : file.getName();
@@ -506,7 +543,8 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
             return imageContent(content);
         }
         final ProjectContentKind kind = contentKind(content);
-        final File file = asFile(resolver.invoke(ProjectWorkspaceAliases.FILE_CONTENT_FILE, content));
+        final File file = asFile(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                resolver, GeneratedProjectWorkspaceCallSites::file, content));
         final String fallbackName = file == null || file.getName().isBlank() ? "Untitled" : file.getName();
         final String name =
                 switch (kind) {
@@ -542,15 +580,18 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
                             .ANIMATION_RESOURCE_ALIASES)) {
                 return List.of();
             }
-            final Object animation = resolver.invoke("cubism.animation-content.animation", animationFileContent);
+            final Object animation = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::animation, animationFileContent);
             if (animation == null) {
                 return List.of();
             }
-            final Object resourceManager = resolver.invoke("cubism.animation.resource-manager", animation);
+            final Object resourceManager = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::resourceManager, animation);
             if (resourceManager == null) {
                 return List.of();
             }
-            final Object rawRefs = resolver.invoke("cubism.resource-manager.ref-list", resourceManager);
+            final Object rawRefs = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                    resolver, GeneratedProjectWorkspaceCallSites::refList, resourceManager);
             if (!(rawRefs instanceof Iterable<?> refList)) {
                 return List.of();
             }
@@ -563,14 +604,23 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
                 if (data == null) {
                     continue;
                 }
-                final Object rawGuid = resolver.invoke("cubism.resource-data.guid", data);
-                final String guid =
-                        rawGuid == null ? null : asNonBlankString(resolver.invoke("cubism.guid.uuid-string", rawGuid));
+                final Object rawGuid = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                        resolver, GeneratedProjectWorkspaceCallSites::guid, data);
+                final String guid = rawGuid == null
+                        ? null
+                        : asNonBlankString(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::uuidString, rawGuid));
                 final String resourceId = guid != null ? guid : "anim-res-" + (++fallbackCounter);
-                final String rawName = asNonBlankString(resolver.invoke("cubism.resource-data.name", data));
-                final Object ref = resolver.invoke("cubism.resource-data.ref", data);
-                final File srcFile = ref != null && resolver.isInstance("cubism.resource-file.class", ref)
-                        ? asFile(resolver.invoke("cubism.resource-file.src-file", ref))
+                final String rawName =
+                        asNonBlankString(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::name, data));
+                final Object ref = VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                        resolver, GeneratedProjectWorkspaceCallSites::ref, data);
+                final File srcFile = ref != null
+                                && VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.matchesType(
+                                        resolver, GeneratedProjectWorkspaceCallSites::classHandle, ref)
+                        ? asFile(VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.call(
+                                resolver, GeneratedProjectWorkspaceCallSites::srcFile, ref))
                         : null;
                 final String displayName = rawName != null
                         ? rawName
@@ -587,11 +637,14 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
 
     private ResourceKind animationResourceKind(final Object ref, final File srcFile) {
         if (ref != null) {
-            if (resolver.isInstance("cubism.resource-linked-sound.class", ref)) {
+            if (VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.matchesType(
+                    resolver, GeneratedProjectWorkspaceCallSites::classHandle3, ref)) {
                 return ResourceKind.AUDIO;
             }
-            if (resolver.isInstance("cubism.resource-linked-image.class", ref)
-                    || resolver.isInstance("cubism.resource-linked-guide-images.class", ref)) {
+            if (VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.matchesType(
+                            resolver, GeneratedProjectWorkspaceCallSites::classHandle2, ref)
+                    || VerifiedProjectWorkspaceHostOperations.WORKSPACE_CALL_SITES.matchesType(
+                            resolver, GeneratedProjectWorkspaceCallSites::classHandleClass, ref)) {
                 return ResourceKind.IMAGE;
             }
         }

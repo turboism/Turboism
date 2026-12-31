@@ -1,0 +1,18 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedEditorTimelineCallSites",
+  "description": "Composite prebound call-site bundle for Cubism Editor timeline operations.",
+  "strictAccessors": true,
+  "subTables": {
+    "animation": "timeline-animation.json",
+    "editLifecycle": "timeline-edit-lifecycle.json",
+    "parameterGroup": "timeline-parameter-group.json",
+    "pasteParameter": "timeline-paste-parameter.json",
+    "pointCurve": "timeline-point-curve.json",
+    "sceneMovie": "timeline-scene-movie.json",
+    "trackCurve": "timeline-track-curve.json"
+  },
+  "entries": { }
+}

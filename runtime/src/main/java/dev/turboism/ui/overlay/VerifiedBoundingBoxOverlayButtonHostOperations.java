@@ -1,5 +1,6 @@
 package dev.turboism.ui.overlay;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -44,6 +45,11 @@ import javax.imageio.ImageIO;
  * bytecode at the third native call site.</p>
  */
 public final class VerifiedBoundingBoxOverlayButtonHostOperations implements BoundingBoxOverlayButtonHostOperations {
+    private static final EditorCallSiteScope<GeneratedBoundingBoxOverlayCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedBoundingBoxOverlayCallSites::bind,
+                    GeneratedBoundingBoxOverlayCallSites::isClosed,
+                    GeneratedBoundingBoxOverlayCallSites::close);
 
     private static final int MAX_CUSTOM_BUTTONS = 8;
     /**
@@ -502,31 +508,48 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
             return Optional.empty();
         }
         try {
-            final Object app = editorModelResolver.invokeStatic(ModelingSelectionSelectorContract.APP);
-            final Object document =
-                    app == null ? null : editorModelResolver.invoke(ModelingSelectionSelectorContract.DOCUMENT, app);
-            if (!editorModelResolver.isInstance(ModelingSelectionSelectorContract.DOCUMENT_CLASS, document)) {
+            final Object app = CALL_SITE_SCOPE.callStatic(
+                    editorModelResolver, GeneratedBoundingBoxOverlayCallSites::appControllerInstance);
+            final Object document = app == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(
+                            editorModelResolver,
+                            GeneratedBoundingBoxOverlayCallSites::appControllerCurrentDocument,
+                            app);
+            if (!CALL_SITE_SCOPE.matchesType(
+                    editorModelResolver, GeneratedBoundingBoxOverlayCallSites::modelingDocumentClass, document)) {
                 return Optional.of(Set.of());
             }
-            final Object mode = editorModelResolver.invoke(ModelingSelectionSelectorContract.CURRENT_MODE, document);
-            if (!editorModelResolver.isInstance(ModelingSelectionSelectorContract.MAIN_MODE_CLASS, mode)) {
+            final Object mode = CALL_SITE_SCOPE.call(
+                    editorModelResolver,
+                    GeneratedBoundingBoxOverlayCallSites::modelingDocumentCurrentEditMode,
+                    document);
+            if (!CALL_SITE_SCOPE.matchesType(
+                    editorModelResolver, GeneratedBoundingBoxOverlayCallSites::modelingModeClass, mode)) {
                 return Optional.of(Set.of());
             }
-            final Object selector = editorModelResolver.invoke(ModelingSelectionSelectorContract.MAIN_SELECTOR, mode);
+            final Object selector = CALL_SITE_SCOPE.call(
+                    editorModelResolver, GeneratedBoundingBoxOverlayCallSites::modelingModeSelector, mode);
             final Object rawSelected = selector == null
                     ? null
-                    : editorModelResolver.invoke(ModelingSelectionSelectorContract.SELECTED_OBJECTS, selector);
+                    : CALL_SITE_SCOPE.call(
+                            editorModelResolver,
+                            GeneratedBoundingBoxOverlayCallSites::modelingSelectorSelectedObjects,
+                            selector);
             if (!(rawSelected instanceof List<?> selected) || selected.isEmpty()) {
                 return Optional.of(Set.of());
             }
             final EnumSet<BoundingBoxOverlayButton.TargetKind> kinds =
                     EnumSet.noneOf(BoundingBoxOverlayButton.TargetKind.class);
             for (Object item : selected) {
-                if (editorModelResolver.isInstance(WARP_SOURCE_CLASS, item)) {
+                if (CALL_SITE_SCOPE.matchesType(
+                        editorModelResolver, GeneratedBoundingBoxOverlayCallSites::warpSourceClass, item)) {
                     kinds.add(BoundingBoxOverlayButton.TargetKind.WARP_DEFORMER);
-                } else if (editorModelResolver.isInstance(ART_MESH_SOURCE_CLASS, item)) {
+                } else if (CALL_SITE_SCOPE.matchesType(
+                        editorModelResolver, GeneratedBoundingBoxOverlayCallSites::artMeshSourceClass, item)) {
                     kinds.add(BoundingBoxOverlayButton.TargetKind.ART_MESH);
-                } else if (editorModelResolver.isInstance(ROTATION_SOURCE_CLASS, item)) {
+                } else if (CALL_SITE_SCOPE.matchesType(
+                        editorModelResolver, GeneratedBoundingBoxOverlayCallSites::rotationSourceClass, item)) {
                     kinds.add(BoundingBoxOverlayButton.TargetKind.ROTATION_DEFORMER);
                 } else {
                     kinds.add(BoundingBoxOverlayButton.TargetKind.OTHER);
@@ -545,22 +568,26 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
     private Throwable detachButton(final Object button, final Object sceneGraph) {
         Throwable first = null;
         try {
-            resolver.invoke(UiBoundingBoxOverlayAliases.BUTTON_SET_ENABLED, button, Boolean.FALSE);
+            CALL_SITE_SCOPE.call(
+                    resolver, GeneratedBoundingBoxOverlayCallSites::buttonSetEnabled, button, Boolean.FALSE);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: detach step failure merged with fatal prioritized
             first = append(first, failure);
         }
         if (sceneGraph != null) {
             try {
-                resolver.invoke(UiBoundingBoxOverlayAliases.SCENE_REMOVE_VOLATILE, sceneGraph, button);
+                CALL_SITE_SCOPE.call(
+                        resolver, GeneratedBoundingBoxOverlayCallSites::sceneRemoveVolatile, sceneGraph, button);
             } catch (RuntimeException | Error failure) {
                 // @containment-exempt: detach step failure merged with fatal prioritized
                 first = append(first, failure);
             }
             try {
-                final Object objects = resolver.invoke(UiBoundingBoxOverlayAliases.SCENE_COMPONENT_OBJECTS, sceneGraph);
-                final Object children = resolver.invoke(UiBoundingBoxOverlayAliases.ENTITY_CHILDREN, objects);
-                resolver.invoke(UiBoundingBoxOverlayAliases.ENTITIES_REMOVE, children, button);
+                final Object objects = CALL_SITE_SCOPE.call(
+                        resolver, GeneratedBoundingBoxOverlayCallSites::sceneComponentObjects, sceneGraph);
+                final Object children =
+                        CALL_SITE_SCOPE.call(resolver, GeneratedBoundingBoxOverlayCallSites::entityChildren, objects);
+                CALL_SITE_SCOPE.call(resolver, GeneratedBoundingBoxOverlayCallSites::entitiesRemove, children, button);
             } catch (RuntimeException | Error failure) {
                 // @containment-exempt: detach step failure merged with fatal prioritized
                 first = append(first, failure);
@@ -581,7 +608,8 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
                     }
                     return kotlinUnit();
                 });
-        return resolver.invoke(UiBoundingBoxOverlayAliases.BUTTON_CREATE, overlay, iconSet(descriptor), callback);
+        return CALL_SITE_SCOPE.call(
+                resolver, GeneratedBoundingBoxOverlayCallSites::buttonCreate, overlay, iconSet(descriptor), callback);
     }
 
     // Button currency is identity: descriptors bind the exact native widget instance.
@@ -609,8 +637,16 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
         // the toggled set. Feeding our semantic order (normal, hover, pressed,
         // disabled) put the hover image on the disabled slot and pressed on the
         // hover slot — hover never visibly changed.
-        return resolver.construct(
-                UiBoundingBoxOverlayAliases.ICON_SET_CREATE, normal, disabled, hover, pressed, normal, hover, pressed);
+        return CALL_SITE_SCOPE.instantiate(
+                resolver,
+                GeneratedBoundingBoxOverlayCallSites::iconSetCreate,
+                normal,
+                disabled,
+                hover,
+                pressed,
+                normal,
+                hover,
+                pressed);
     }
 
     private Object writableImage(final String pluginId, final String path) {
@@ -622,7 +658,8 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
             if (image == null) {
                 throw new IllegalStateException("overlay icon resource is not a supported image");
             }
-            return resolver.construct(UiBoundingBoxOverlayAliases.WRITABLE_IMAGE_CREATE, normalizeArgb(image));
+            return CALL_SITE_SCOPE.instantiate(
+                    resolver, GeneratedBoundingBoxOverlayCallSites::writableImageCreate, normalizeArgb(image));
         } catch (IOException exception) {
             throw new IllegalStateException("overlay icon resource could not be read", exception);
         }

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -132,14 +131,15 @@ class GeneratedCoreSelectorContractTest {
     }
 
     @Test
-    void structuralCallSitesUseOneGeneratedAliasMap() throws Exception {
+    void structuralProjectorUsesPreboundCallSiteBundle() throws Exception {
         assertEquals(
-                Set.of("callSites", "closed"),
-                Arrays.stream(CoreCallSiteTable.class.getDeclaredFields())
+                Set.of("callSites", "profileAliases"),
+                Arrays.stream(CoreStructuralProjector.class.getDeclaredFields())
                         .map(java.lang.reflect.Field::getName)
                         .collect(java.util.stream.Collectors.toSet()));
         assertEquals(
-                Map.class, CoreCallSiteTable.class.getDeclaredField("callSites").getType());
+                GeneratedCoreStructuralCallSites.class,
+                CoreStructuralProjector.class.getDeclaredField("callSites").getType());
     }
 
     @Test

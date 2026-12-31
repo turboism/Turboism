@@ -50,7 +50,7 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
             "cubism.editor-model.extended-morph-setting.scale",
             "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorAuthoringWriter writer;
 
@@ -59,9 +59,12 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     }
 
     EditorParameterInterpolationAccess(
-            VerifiedMemberResolver resolver, EditorAuthoringWriter writer, EditorParameterCallSites sharedCallSites) {
+            VerifiedMemberResolver resolver,
+            EditorAuthoringWriter writer,
+            GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = resolver;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.writer = writer;
     }
@@ -1286,7 +1289,12 @@ final class EditorParameterInterpolationAccess implements AutoCloseable {
     }
 
     private Object nativeType(ParameterInterpolation.Method method) {
-        return callSites.extendedTypeHandle(method).readStatic();
+        return (switch (method) {
+                    case LINEAR -> callSites.extendedTypeLinear();
+                    case ELLIPSE -> callSites.extendedTypeEllipse();
+                    case SNS_CURVE -> callSites.extendedTypeSnsCurve();
+                })
+                .readStatic();
     }
 
     private void requireReadAuthorized() {

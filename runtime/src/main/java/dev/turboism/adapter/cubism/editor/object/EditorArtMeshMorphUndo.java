@@ -7,7 +7,7 @@ import java.util.Objects;
 /** Pure admission snapshots. The eager native creation undo must never be registered too. */
 public final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmission {
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final Object controllableSource;
     private final Object formList;
     private final Object targetSet;
@@ -51,7 +51,7 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
             final Runnable requireCurrent,
             final Runnable refresh) {
         this.resolver = Objects.requireNonNull(resolver);
-        this.callSites = EditorObjectCallSites.open(this.resolver);
+        this.callSites = GeneratedEditorObjectCallSites.bind(this.resolver);
         this.controllableSource = controllableSource;
         this.formList = Objects.requireNonNull(formList);
         this.targetSet = Objects.requireNonNull(targetSet);

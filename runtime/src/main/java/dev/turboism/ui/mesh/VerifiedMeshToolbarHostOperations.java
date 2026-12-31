@@ -2,6 +2,7 @@ package dev.turboism.ui.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -28,6 +29,11 @@ import javax.swing.UIManager;
 
 /** Exact-version mesh-toolbar operations restricted to verified aliases. */
 public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostOperations {
+
+    private static final EditorCallSiteScope<GeneratedMeshToolbarCallSites> CALL_SITES = new EditorCallSiteScope<>(
+            GeneratedMeshToolbarCallSites::bind,
+            GeneratedMeshToolbarCallSites::isClosed,
+            GeneratedMeshToolbarCallSites::close);
 
     private static final String MESH_TOOL_MODE_INSTANCE = "cubism.ui-main-toolbar.mesh-tool-mode.instance";
     private static final String MESH_TOOL_MODE_TOOL_PANEL = "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel";
@@ -187,36 +193,44 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
                 + ":"
                 + contribution.controlId();
         final String rowId = nativeId + SLIDER_ROW_SUFFIX;
-        if (children.stream().anyMatch(widget -> rowId.equals(resolver.invoke(WIDGET_NAME, widget)))) {
+        if (children.stream()
+                .anyMatch(widget ->
+                        rowId.equals(CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetName, widget)))) {
             throw new IllegalStateException("mesh-toolbar slider contribution is already materialized");
         }
 
-        final Object slider = resolver.construct(
-                SLIDER_CREATE, 0, contribution.minimum(), contribution.maximum(), contribution.currentValue());
-        if (!resolver.isInstance(SLIDER_CLASS, slider)) {
+        final Object slider = CALL_SITES.instantiate(
+                resolver,
+                GeneratedMeshToolbarCallSites::sliderCreate,
+                0,
+                contribution.minimum(),
+                contribution.maximum(),
+                contribution.currentValue());
+        if (!CALL_SITES.matchesType(resolver, GeneratedMeshToolbarCallSites::sliderClass, slider)) {
             throw new IllegalStateException("mesh-toolbar slider has an unverified type");
         }
-        resolver.invoke(SLIDER_SET_MIN, slider, contribution.minimum());
-        resolver.invoke(SLIDER_SET_MAX, slider, contribution.maximum());
-        resolver.invoke(SLIDER_SET_VALUE, slider, contribution.currentValue());
-        resolver.invoke(WIDGET_SET_NAME, slider, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, slider, contribution.label());
-        resolver.invoke(WIDGET_SET_PREF_WIDTH, slider, SLIDER_WIDTH);
-        resolver.invoke(WIDGET_SET_PREF_HEIGHT, slider, SLIDER_HEIGHT);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderSetMin, slider, contribution.minimum());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderSetMax, slider, contribution.maximum());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderSetValue, slider, contribution.currentValue());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetName, slider, nativeId);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetTooltip, slider, contribution.label());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetPrefWidth, slider, SLIDER_WIDTH);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetPrefHeight, slider, SLIDER_HEIGHT);
         final Object callback = resolver.createFunctionalArgumentProxy(SLIDER_SET_ON_CHANGED, 0, ignored -> {
             onChanged.accept(valueOf(slider));
             return kotlinUnit();
         });
-        resolver.invoke(SLIDER_SET_ON_CHANGED, slider, callback);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderSetOnChanged, slider, callback);
 
-        final Object row = resolver.construct(VBOX_CREATE);
-        final Object title = resolver.construct(MeshToolbarSelectorContract.LABEL_CREATE, contribution.label());
-        resolver.invoke(WIDGET_SET_NAME, row, rowId);
-        resolver.invoke(CONTAINER_ADD, row, title, TITLE_INDEX);
-        resolver.invoke(CONTAINER_ADD, row, slider, SLIDER_INDEX);
+        final Object row = CALL_SITES.instantiate(resolver, GeneratedMeshToolbarCallSites::vboxCreate);
+        final Object title =
+                CALL_SITES.instantiate(resolver, GeneratedMeshToolbarCallSites::labelCreate, contribution.label());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetName, row, rowId);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerAdd, row, title, TITLE_INDEX);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerAdd, row, slider, SLIDER_INDEX);
         final JComponent rowPeer = Objects.requireNonNull(peer(row), "mesh-toolbar slider row peer");
         rowPeer.setVisible(false);
-        resolver.invoke(CONTAINER_ADD, panel, row, mirrorIndex);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerAdd, panel, row, mirrorIndex);
         final JComponent themedRoot = themeControls(panel);
         refresh(panel);
 
@@ -241,7 +255,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
             @Override
             public void setValue(final int value) {
                 onEdt(() -> {
-                    resolver.invoke(SLIDER_SET_VALUE, slider, value);
+                    CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderSetValue, slider, value);
                     return null;
                 });
             }
@@ -252,7 +266,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
                     return;
                 }
                 onEdtEventually(() -> {
-                    resolver.invoke(CONTAINER_REMOVE, panel, row);
+                    CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerRemove, panel, row);
                     releaseControls(themedRoot);
                     refresh(panel);
                 });
@@ -261,7 +275,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private int valueOf(final Object slider) {
-        final Object value = resolver.invoke(SLIDER_VALUE, slider);
+        final Object value = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::sliderValue, slider);
         if (!(value instanceof Number number)) {
             throw new IllegalStateException("mesh-toolbar slider value is unavailable");
         }
@@ -269,11 +283,12 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private Object resolveToolPanel() {
-        final Object instance = resolver.readStaticField(MESH_TOOL_MODE_INSTANCE);
+        final Object instance =
+                CALL_SITES.getStaticField(resolver, GeneratedMeshToolbarCallSites::meshToolModeInstance);
         if (instance == null) {
             throw new IllegalStateException("mesh-toolbar tool mode is unavailable");
         }
-        final Object panel = resolver.invoke(MESH_TOOL_MODE_TOOL_PANEL, instance);
+        final Object panel = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::meshToolModeToolPanel, instance);
         if (panel == null) {
             throw new IllegalStateException("mesh-toolbar tool panel is unavailable");
         }
@@ -281,7 +296,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private Object panelContainer(final Object panel) {
-        final Object container = resolver.invoke(MESH_TOOL_PANEL_PANEL, panel);
+        final Object container = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::meshToolPanelPanel, panel);
         if (container == null) {
             throw new IllegalStateException("mesh-toolbar slider anchor container is unavailable");
         }
@@ -290,7 +305,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
 
     private ButtonHandle installButton(final MeshToolbarContributionDescriptor contribution, final Runnable action) {
         final Object arrow = resolveArrow();
-        final Object container = resolver.invoke(WIDGET_PARENT, arrow);
+        final Object container = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetParent, arrow);
         if (container == null) {
             throw new IllegalStateException("mesh-toolbar anchor parent is unavailable");
         }
@@ -306,7 +321,9 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
                 + contribution.pluginGeneration()
                 + ":"
                 + contribution.toolId();
-        if (children.stream().anyMatch(widget -> nativeId.equals(resolver.invoke(WIDGET_NAME, widget)))) {
+        if (children.stream()
+                .anyMatch(widget -> nativeId.equals(
+                        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetName, widget)))) {
             throw new IllegalStateException("mesh-toolbar contribution is already materialized");
         }
 
@@ -328,7 +345,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
             action.run();
             return kotlinUnit();
         });
-        final Object button = resolver.construct(ICON_BUTTON_CREATE, normal, callback);
+        final Object button =
+                CALL_SITES.instantiate(resolver, GeneratedMeshToolbarCallSites::iconButtonCreate, normal, callback);
 
         // The host button is a CAbstractButton-derived wrapper, never a Swing component. The
         // six exact state icons are installed through the verified CAbstractButton CIcon state
@@ -336,26 +354,34 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         // the verified CIcon(javax.swing.Icon) alias. Direct Swing icon slots are not the native
         // state contract, and any type/conversion/setter failure fails closed before any host
         // state change or container insertion.
-        if (!resolver.isInstance(ABSTRACT_BUTTON_CLASS, button)) {
+        if (!CALL_SITES.matchesType(resolver, GeneratedMeshToolbarCallSites::abstractButtonClass, button)) {
             throw new IllegalStateException("mesh-toolbar button has an unverified host type");
         }
-        final Object unwrapped = resolver.invoke(ABSTRACT_BUTTON_GET_JABSTRACT_BUTTON, button);
+        final Object unwrapped =
+                CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::abstractButtonGetJabstractButton, button);
         if (!(unwrapped instanceof AbstractButton swingButton)) {
             throw new IllegalStateException("mesh-toolbar button does not expose a Swing AbstractButton");
         }
-        resolver.invoke(ABSTRACT_BUTTON_SET_ICON, button, hostIcon(normal));
-        resolver.invoke(ABSTRACT_BUTTON_SET_PRESSED_ICON, button, hostIcon(active));
-        resolver.invoke(ICON_BUTTON_SET_ROLLOVER_ICON, button, hostIcon(rollOver));
-        resolver.invoke(ABSTRACT_BUTTON_SET_SELECTED_ICON, button, hostIcon(selected));
-        resolver.invoke(ABSTRACT_BUTTON_SET_DISABLED_ICON, button, hostIcon(disabled));
-        resolver.invoke(ABSTRACT_BUTTON_SET_DISABLED_SELECTED_ICON, button, hostIcon(disabledSelected));
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::abstractButtonSetIcon, button, hostIcon(normal));
+        CALL_SITES.call(
+                resolver, GeneratedMeshToolbarCallSites::abstractButtonSetPressedIcon, button, hostIcon(active));
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::iconButtonSetRolloverIcon, button, hostIcon(rollOver));
+        CALL_SITES.call(
+                resolver, GeneratedMeshToolbarCallSites::abstractButtonSetSelectedIcon, button, hostIcon(selected));
+        CALL_SITES.call(
+                resolver, GeneratedMeshToolbarCallSites::abstractButtonSetDisabledIcon, button, hostIcon(disabled));
+        CALL_SITES.call(
+                resolver,
+                GeneratedMeshToolbarCallSites::abstractButtonSetDisabledSelectedIcon,
+                button,
+                hostIcon(disabledSelected));
         swingButton.setRolloverEnabled(true);
         // FlatLaf needs the native content area to paint the selection highlight.
         swingButton.setOpaque(false);
         swingButton.setBorderPainted(false);
         swingButton.setFocusPainted(false);
-        resolver.invoke(WIDGET_SET_NAME, button, nativeId);
-        resolver.invoke(WIDGET_SET_TOOLTIP, button, contribution.label());
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetName, button, nativeId);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetSetTooltip, button, contribution.label());
         // No forced footprint: the host icon button adopts the native mesh-toolbar row sizing
         // exactly like its adjacent native peers; the six owned 32x32 rasters stay the baseline.
 
@@ -374,7 +400,12 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         // side effect.
         captureNativePeers(container, arrow);
 
-        resolver.invoke(CONTAINER_ADD, container, button, meshInsertionIndex(children, arrowIndex));
+        CALL_SITES.call(
+                resolver,
+                GeneratedMeshToolbarCallSites::containerAdd,
+                container,
+                button,
+                meshInsertionIndex(children, arrowIndex));
         final JComponent themedRoot = themeControls(container);
         refresh(container);
 
@@ -394,7 +425,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
             // Roll back the just-inserted contribution: the binding failed, so no handle must
             // be returned and the container must not keep a button with no working observer.
             try {
-                resolver.invoke(CONTAINER_REMOVE, container, button);
+                CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerRemove, container, button);
                 releaseControls(themedRoot);
                 refresh(container);
             } catch (RuntimeException | Error cleanupFailure) {
@@ -420,7 +451,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
                         // deactivates the exact custom tool, it never touches native state.
                         clearNativeSelections();
                     }
-                    resolver.invoke(ABSTRACT_BUTTON_SET_SELECTED, button, selected);
+                    CALL_SITES.call(
+                            resolver, GeneratedMeshToolbarCallSites::abstractButtonSetSelected, button, selected);
                     return null;
                 });
             }
@@ -438,7 +470,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
                     // suppressed onto that same object, exactly once.
                     Throwable primary = null;
                     try {
-                        resolver.invoke(CONTAINER_REMOVE, container, button);
+                        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerRemove, container, button);
                         releaseControls(themedRoot);
                         refresh(container);
                     } catch (RuntimeException | Error failure) {
@@ -477,17 +509,18 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     private List<NativePeer> resolveNativePeers(final Object container, final Object arrow) {
         final ArrayList<NativePeer> peers = new ArrayList<>();
         for (Object child : children(container)) {
-            if (!resolver.isInstance(ABSTRACT_BUTTON_CLASS, child)) {
+            if (!CALL_SITES.matchesType(resolver, GeneratedMeshToolbarCallSites::abstractButtonClass, child)) {
                 continue;
             }
             // The widget-system name is read through the verified alias (the host widget name
             // is not necessarily the Swing component name), so the exclusion matches exactly
             // what {@code WIDGET_SET_NAME} wrote.
-            final Object name = resolver.invoke(WIDGET_NAME, child);
+            final Object name = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetName, child);
             if (name instanceof String value && value.startsWith(MESH_BUTTON_PREFIX)) {
                 continue;
             }
-            final Object unwrapped = resolver.invoke(ABSTRACT_BUTTON_GET_JABSTRACT_BUTTON, child);
+            final Object unwrapped =
+                    CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::abstractButtonGetJabstractButton, child);
             if (!(unwrapped instanceof AbstractButton peer)) {
                 throw new IllegalStateException("mesh-toolbar native peer does not expose a Swing AbstractButton");
             }
@@ -497,7 +530,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
         // (exact-host evidence: it is the real native event source). If exact classification
         // ever drifts so the arrow is not captured, fail closed before any insertion or
         // listener side effect instead of silently losing the native switch signal.
-        final Object unwrappedArrow = resolver.invoke(ABSTRACT_BUTTON_GET_JABSTRACT_BUTTON, arrow);
+        final Object unwrappedArrow =
+                CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::abstractButtonGetJabstractButton, arrow);
         if (!(unwrappedArrow instanceof AbstractButton arrowPeer) || !identityContains(peers, arrowPeer)) {
             throw new IllegalStateException(
                     "mesh-toolbar native arrow peer is missing from the captured native peer set");
@@ -541,7 +575,11 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
      */
     private void clearNativeSelections() {
         for (NativePeer nativePeer : nativePeers) {
-            resolver.invoke(ABSTRACT_BUTTON_SET_SELECTED, nativePeer.wrapper(), Boolean.FALSE);
+            CALL_SITES.call(
+                    resolver,
+                    GeneratedMeshToolbarCallSites::abstractButtonSetSelected,
+                    nativePeer.wrapper(),
+                    Boolean.FALSE);
         }
     }
 
@@ -614,15 +652,16 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private Object resolveArrow() {
-        final Object instance = resolver.readStaticField(MESH_TOOL_MODE_INSTANCE);
+        final Object instance =
+                CALL_SITES.getStaticField(resolver, GeneratedMeshToolbarCallSites::meshToolModeInstance);
         if (instance == null) {
             throw new IllegalStateException("mesh-toolbar tool mode is unavailable");
         }
-        final Object panel = resolver.invoke(MESH_TOOL_MODE_TOOL_PANEL, instance);
+        final Object panel = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::meshToolModeToolPanel, instance);
         if (panel == null) {
             throw new IllegalStateException("mesh-toolbar tool panel is unavailable");
         }
-        final Object arrow = resolver.invoke(MESH_TOOL_PANEL_ARROW_BUTTON, panel);
+        final Object arrow = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::meshToolPanelArrowButton, panel);
         if (arrow == null) {
             throw new IllegalStateException("mesh-toolbar anchor button is unavailable");
         }
@@ -630,7 +669,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private List<?> children(final Object container) {
-        final Object result = resolver.invoke(CONTAINER_CHILDREN, container);
+        final Object result = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::containerChildren, container);
         if (!(result instanceof List<?> list)) {
             throw new IllegalStateException("mesh-toolbar container children are unavailable");
         }
@@ -640,7 +679,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     private int meshInsertionIndex(final List<?> children, final int arrowIndex) {
         int index = arrowIndex + 1;
         while (index < children.size()) {
-            final Object name = resolver.invoke(WIDGET_NAME, children.get(index));
+            final Object name =
+                    CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetName, children.get(index));
             if (!(name instanceof String value) || !value.startsWith(MESH_BUTTON_PREFIX)) {
                 break;
             }
@@ -713,7 +753,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     private JComponent peer(final Object widget) {
         if (widget == null) return null;
         try {
-            final Object value = resolver.invoke(WIDGET_JCOMPONENT, widget);
+            final Object value = CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetJcomponent, widget);
             return value instanceof JComponent component ? component : null;
         } catch (RuntimeException failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -728,8 +768,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
      * closed before container insertion.
      */
     private Object hostIcon(final Icon icon) {
-        final Object value = resolver.construct(ICON_CREATE, icon);
-        if (!resolver.isInstance(ICON_CLASS, value)) {
+        final Object value = CALL_SITES.instantiate(resolver, GeneratedMeshToolbarCallSites::iconCreate, icon);
+        if (!CALL_SITES.matchesType(resolver, GeneratedMeshToolbarCallSites::iconClass, value)) {
             throw new IllegalStateException("mesh-toolbar icon has an unverified host type");
         }
         return value;
@@ -740,8 +780,8 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     }
 
     private void refresh(final Object container) {
-        resolver.invoke(WIDGET_REVALIDATE, container);
-        resolver.invoke(WIDGET_REPAINT, container);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetRevalidate, container);
+        CALL_SITES.call(resolver, GeneratedMeshToolbarCallSites::widgetRepaint, container);
     }
 
     private static <T> T onEdt(final Operation<T> operation) {

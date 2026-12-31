@@ -1,0 +1,180 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.externalapp",
+  "className": "GeneratedExternalAppLinkCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Editor external-app link integration.",
+  "strictAccessors": true,
+  "entries": {
+    "externalAppAuthClearOld": {
+      "alias": "cubism.editor-command.external-app.auth-clear-old",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthDataGetApps": {
+      "alias": "cubism.editor-command.external-app.auth-data-get-apps",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthEntryAccessTime": {
+      "alias": "cubism.editor-command.external-app.auth-entry-access-time",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthEntryAuthorized": {
+      "alias": "cubism.editor-command.external-app.auth-entry-authorized",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthEntryOrigin": {
+      "alias": "cubism.editor-command.external-app.auth-entry-origin",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthEntryUnauthorized": {
+      "alias": "cubism.editor-command.external-app.auth-entry-unauthorized",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthExists": {
+      "alias": "cubism.editor-command.external-app.auth-exists",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthGetData": {
+      "alias": "cubism.editor-command.external-app.auth-get-data",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthGetV1": {
+      "alias": "cubism.editor-command.external-app.auth-get-v1",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthGetV2": {
+      "alias": "cubism.editor-command.external-app.auth-get-v2",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthInstance": {
+      "alias": "cubism.editor-command.external-app.auth-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "externalAppAuthReset": {
+      "alias": "cubism.editor-command.external-app.auth-reset",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthSave": {
+      "alias": "cubism.editor-command.external-app.auth-save",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthSetV1": {
+      "alias": "cubism.editor-command.external-app.auth-set-v1",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppAuthSetV2": {
+      "alias": "cubism.editor-command.external-app.auth-set-v2",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppCallbackField": {
+      "alias": "cubism.editor-command.external-app.callback-field",
+      "kind": "field",
+      "optional": true
+    },
+    "externalAppCompanion": {
+      "alias": "cubism.editor-command.external-app.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "externalAppConnected": {
+      "alias": "cubism.editor-command.external-app.connected",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppGetPort": {
+      "alias": "cubism.editor-command.external-app.get-port",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppGetRemote": {
+      "alias": "cubism.editor-command.external-app.get-remote",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "externalAppInstance": {
+      "alias": "cubism.editor-command.external-app.instance",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppManager": {
+      "alias": "cubism.editor-command.external-app.manager",
+      "kind": "staticField",
+      "optional": true
+    },
+    "externalAppSessionAuthorized": {
+      "alias": "cubism.editor-command.external-app.session-authorized",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessionConnected": {
+      "alias": "cubism.editor-command.external-app.session-connected",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessionId": {
+      "alias": "cubism.editor-command.external-app.session-id",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessionName": {
+      "alias": "cubism.editor-command.external-app.session-name",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessionOrigin": {
+      "alias": "cubism.editor-command.external-app.session-origin",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessionToken": {
+      "alias": "cubism.editor-command.external-app.session-token",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSessions": {
+      "alias": "cubism.editor-command.external-app.sessions",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSetCallback": {
+      "alias": "cubism.editor-command.external-app.set-callback",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSetPort": {
+      "alias": "cubism.editor-command.external-app.set-port",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppSetRemote": {
+      "alias": "cubism.editor-command.external-app.set-remote",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppStart": {
+      "alias": "cubism.editor-command.external-app.start",
+      "kind": "method",
+      "optional": true
+    },
+    "externalAppStop": {
+      "alias": "cubism.editor-command.external-app.stop",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

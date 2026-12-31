@@ -12,10 +12,10 @@ import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchAccess;
-import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
+import dev.turboism.adapter.cubism.editor.parameter.GeneratedEditorParameterCallSites;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess;
 import dev.turboism.adapter.cubism.editor.part.EditorPartStructureAccess;
@@ -23,7 +23,7 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBakeBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
-import dev.turboism.adapter.cubism.editor.texture.EditorTextureCallSites;
+import dev.turboism.adapter.cubism.editor.texture.GeneratedEditorTextureCallSites;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -64,12 +64,12 @@ import java.util.Optional;
 abstract class EditorModelAccessSupport {
 
     VerifiedMemberResolver resolver;
-    EditorParameterCallSites parameterCallSites;
-    EditorObjectCallSites objectCallSites;
-    EditorTextureCallSites textureCallSites;
-    EditorCoreCallSites coreCallSites;
+    GeneratedEditorParameterCallSites parameterCallSites;
+    GeneratedEditorObjectCallSites objectCallSites;
+    GeneratedEditorTextureCallSites textureCallSites;
+    GeneratedEditorCoreCallSites coreCallSites;
 
-    final EditorCoreCallSites coreHandles() {
+    final GeneratedEditorCoreCallSites coreHandles() {
         return coreCallSites;
     }
 

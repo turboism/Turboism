@@ -16,7 +16,7 @@ import java.util.Objects;
 public final class EditorObjectClipMaskAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectCallSites callSites;
+    private final GeneratedEditorObjectCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorCurrentGuard currentGuard;
     private final EditorObjectReadCore core;
@@ -52,10 +52,10 @@ public final class EditorObjectClipMaskAccess implements AutoCloseable {
             final EditorCurrentGuard currentGuard,
             final EditorObjectReadCore core,
             final EditorObjectWriteAccess writes,
-            final EditorObjectCallSites sharedCallSites) {
+            final GeneratedEditorObjectCallSites sharedCallSites) {
         this.resolver = resolver;
         this.ownsCallSites = sharedCallSites == null;
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorObjectCallSites.open(this.resolver);
+        this.callSites = sharedCallSites != null ? sharedCallSites : GeneratedEditorObjectCallSites.bind(this.resolver);
         this.currentGuard = currentGuard;
         this.core = core;
         this.writes = writes;

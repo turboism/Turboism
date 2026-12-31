@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,6 +27,11 @@ import java.util.Optional;
  * {@code PluginNotRegistered}, which is the fail-closed direction.</p>
  */
 public final class VerifiedEditConnectionInspector implements EditConnectionInspector {
+    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedEditToggleIntegrationCallSites::bind,
+                    GeneratedEditToggleIntegrationCallSites::isClosed,
+                    GeneratedEditToggleIntegrationCallSites::close);
 
     /** Verified alias constants matching the editor-model verification records. */
     public static final String ALIAS_HOLDER_INSTANCE = "cubism.integration.websocket.dispatch.holder-instance";
@@ -60,27 +66,37 @@ public final class VerifiedEditConnectionInspector implements EditConnectionInsp
             return Optional.empty();
         }
         try {
-            final Object holder = resolver.readStaticField(ALIAS_HOLDER_INSTANCE);
+            final Object holder = CALL_SITE_SCOPE.getStaticField(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketDispatchHolderInstance);
             if (holder == null) {
                 return Optional.empty();
             }
-            final Object dispatcher = resolver.invoke(ALIAS_DISPATCHER_INSTANCE, holder);
+            final Object dispatcher = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketDispatchInstance, holder);
             if (dispatcher == null) {
                 return Optional.empty();
             }
-            final Object record = resolver.invoke(ALIAS_SESSION_LOOKUP, dispatcher, socket);
+            final Object record = CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedEditToggleIntegrationCallSites::websocketDispatchSessionLookup,
+                    dispatcher,
+                    socket);
             if (record == null) {
                 return Optional.empty();
             }
             // Sanity: the record must name this socket — a mismatched record means the host
             // surface drifted and the whole inspection is untrusted.
-            final Object owner = resolver.invoke(ALIAS_SESSION_SOCKET, record);
+            final Object owner = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketSessionSocket, record);
             if (owner != socket) {
                 return Optional.empty();
             }
-            final boolean registered = Boolean.TRUE.equals(resolver.invoke(ALIAS_SESSION_REGISTERED, record));
-            final boolean authorized = Boolean.TRUE.equals(resolver.invoke(ALIAS_SESSION_APPROVED, record));
-            final Object key = resolver.invoke(ALIAS_SESSION_KEY, record);
+            final boolean registered = Boolean.TRUE.equals(CALL_SITE_SCOPE.call(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketSessionRegistered, record));
+            final boolean authorized = Boolean.TRUE.equals(CALL_SITE_SCOPE.call(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketSessionApproved, record));
+            final Object key = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedEditToggleIntegrationCallSites::websocketSessionKey, record);
             return Optional.of(
                     new EditConnectionInfo(registered, authorized, key instanceof String text ? text : "", ""));
         } catch (RuntimeException | LinkageError failure) {

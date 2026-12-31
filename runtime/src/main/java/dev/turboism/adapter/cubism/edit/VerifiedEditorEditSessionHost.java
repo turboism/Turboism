@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider;
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -31,6 +32,10 @@ import java.util.function.Supplier;
  * manager refuses the session before a mutating member is reached.</p>
  */
 public final class VerifiedEditorEditSessionHost implements EditorEditSessionHost {
+    private static final EditorCallSiteScope<GeneratedEditSessionCallSites> CALL_SITE_SCOPE = new EditorCallSiteScope<>(
+            GeneratedEditSessionCallSites::bind,
+            GeneratedEditSessionCallSites::isClosed,
+            GeneratedEditSessionCallSites::close);
 
     /** Bounded synchronous wait for host-thread dispatch. */
     public static final long DEFAULT_DISPATCH_TIMEOUT_MS = 30_000;
@@ -149,8 +154,10 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", active.document());
-        final Object edit = resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, label);
+        final Object editMode = CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::modelingDocumentEditMode, active.document());
+        final Object edit =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeBegin, editMode, label);
         if (edit == null) {
             throw new IllegalStateException("Editor edit session did not begin");
         }
@@ -172,7 +179,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
         if (editMode == null) {
             throw new IllegalArgumentException("Editor edit session token is invalid or closed");
         }
-        resolver.invoke("cubism.editor-model.edit-mode.end", editMode, cancel, null);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeEnd, editMode, cancel, null);
         // The token is evicted only after the native close succeeded — a failed endEdit keeps
         // it valid so the recovery path can retry the bracket close.
         synchronized (editLock) {
@@ -187,27 +194,31 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                 throw new IllegalArgumentException("Editor edit session token is invalid or closed");
             }
         }
-        resolver.invoke("cubism.editor-model.undo.group-undo", edit);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::undoGroupUndo, edit);
     }
 
     @Override
     public Object currentEditGroup(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", active.document());
-        return resolver.invoke("cubism.editor-model.edit-mode.current-undo", editMode);
+        final Object editMode = CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::modelingDocumentEditMode, active.document());
+        return CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::editModeCurrentUndo, editMode);
     }
 
     @Override
     public void undoGroup(final EditorAuthoringTransactionCoordinator.Binding binding, final Object group) {
         currentFor(binding);
-        resolver.invoke("cubism.editor-model.undo.group-undo", Objects.requireNonNull(group, "group"));
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::undoGroupUndo, Objects.requireNonNull(group, "group"));
     }
 
     @Override
     public void undoRedoTo(final EditorAuthoringTransactionCoordinator.Binding binding, final int position) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object manager = resolver.invoke(UNDO_MANAGER_ALIAS, active.document());
-        resolver.invoke("cubism.editor-history.manager.move-to", manager, Integer.valueOf(position));
+        final Object manager =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::documentUndoManager, active.document());
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::managerMoveTo, manager, Integer.valueOf(position));
     }
 
     @Override
@@ -226,18 +237,23 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public void revert(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        final Object manager = resolver.invoke(UNDO_MANAGER_ALIAS, active.document());
-        resolver.invoke(UNDO_REVERT_ALIAS, manager);
+        final Object manager =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::documentUndoManager, active.document());
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::managerRevert, manager);
     }
 
     @Override
     public Optional<Object> mainWindow(final EditorAuthoringTransactionCoordinator.Binding binding) {
         Objects.requireNonNull(binding, "binding");
         try {
-            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-            final Object mainFrame = resolver.invoke("cubism.editor-model.app-controller.main-frame", app);
-            final Object window = resolver.invoke("cubism.editor-model.main-frame.main-window", mainFrame);
-            final Object jframe = resolver.invoke("cubism.editor-model.main-frame.jframe", window);
+            final Object app =
+                    CALL_SITE_SCOPE.callStatic(resolver, GeneratedEditSessionCallSites::appControllerInstance);
+            final Object mainFrame =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::appControllerMainFrame, app);
+            final Object window =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::mainFrameMainWindow, mainFrame);
+            final Object jframe =
+                    CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::mainFrameJframe, window);
             return Optional.ofNullable(jframe);
         } catch (RuntimeException unverified) {
             return Optional.empty();
@@ -247,16 +263,21 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
     @Override
     public void refreshAfterSession(final EditorAuthoringTransactionCoordinator.Binding binding) {
         final VerifiedEditorAuthoringTransactionHost.NativeBinding active = currentFor(binding);
-        resolver.invoke("cubism.editor-model.model-source.update-instances", active.source());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::modelSourceUpdateInstances, active.source());
+        final Object app = CALL_SITE_SCOPE.callStatic(resolver, GeneratedEditSessionCallSites::appControllerInstance);
+        final Object completePack =
+                CALL_SITE_SCOPE.call(resolver, GeneratedEditSessionCallSites::appControllerCompletePack, app);
         // The official session refresh runs once at session end — palette updates post
         // deferred UI callbacks, so they must run after the native edit bracket closed;
         // mid-session they could open a host edit that displaces the session's group.
-        resolver.invoke("cubism.editor-model.complete-pack.update-parameter", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdateParameter, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdatePartPalette, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackUpdateDeformerPalette, completePack, Boolean.TRUE);
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedEditSessionCallSites::completePackRepaintCanvas, completePack, Boolean.TRUE);
     }
 
     @Override
@@ -366,27 +387,27 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
 
         @Override
         public Object invoke(final String alias, final Object target, final Object... arguments) {
-            return resolver.invoke(alias, target, arguments);
+            return EditSessionCallSiteRouting.invoke(resolver, alias, target, arguments);
         }
 
         @Override
         public Object invokeStatic(final String alias, final Object... arguments) {
-            return resolver.invokeStatic(alias, arguments);
+            return EditSessionCallSiteRouting.invokeStatic(resolver, alias, arguments);
         }
 
         @Override
         public Object construct(final String alias, final Object... arguments) {
-            return resolver.construct(alias, arguments);
+            return EditSessionCallSiteRouting.construct(resolver, alias, arguments);
         }
 
         @Override
         public Object readStaticField(final String alias) {
-            return resolver.readStaticField(alias);
+            return EditSessionCallSiteRouting.readStaticField(resolver, alias);
         }
 
         @Override
         public boolean isInstance(final String alias, final Object value) {
-            return resolver.isInstance(alias, value);
+            return EditSessionCallSiteRouting.isInstance(resolver, alias, value);
         }
     }
 }

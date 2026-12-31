@@ -1,5 +1,6 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.UiStatusBarAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -21,6 +22,10 @@ import java.util.Objects;
  * or the call fails closed.</p>
  */
 public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAccess {
+    private static final EditorCallSiteScope<GeneratedCxStatusBarCallSites> CALL_SITE_SCOPE = new EditorCallSiteScope<>(
+            GeneratedCxStatusBarCallSites::bind,
+            GeneratedCxStatusBarCallSites::isClosed,
+            GeneratedCxStatusBarCallSites::close);
 
     private static final String PREFIX_INFO = "[I] ";
     private static final String PREFIX_WARNING = "[!] ";
@@ -55,39 +60,43 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
 
     @Override
     public Object contentRoot() {
-        final Object appController = resolver.invokeStatic(UiStatusBarAliases.APP_CONTROLLER_INSTANCE);
+        final Object appController =
+                CALL_SITE_SCOPE.callStatic(resolver, GeneratedCxStatusBarCallSites::appControllerInstance);
         if (appController == null) {
             return null;
         }
-        final Object mainFrameController = resolver.invoke(UiStatusBarAliases.APP_CONTROLLER_MAIN_FRAME, appController);
+        final Object mainFrameController =
+                CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::appControllerMainFrame, appController);
         if (mainFrameController == null) {
             return null;
         }
-        final Object frame = resolver.invoke(UiStatusBarAliases.MAIN_FRAME_CONTROLLER_FRAME, mainFrameController);
+        final Object frame = CALL_SITE_SCOPE.call(
+                resolver, GeneratedCxStatusBarCallSites::mainFrameControllerFrame, mainFrameController);
         if (frame == null) {
             return null;
         }
-        return resolver.invoke(UiStatusBarAliases.FRAME_CONTENT_PANE, frame);
+        return CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::frameContentPane, frame);
     }
 
     @Override
     public Registration showCanvasHint(final CanvasHintNotification notification) {
         Objects.requireNonNull(notification, "notification");
-        final Object appController = resolver.invokeStatic(UiStatusBarAliases.APP_CONTROLLER_INSTANCE);
+        final Object appController =
+                CALL_SITE_SCOPE.callStatic(resolver, GeneratedCxStatusBarCallSites::appControllerInstance);
         if (appController == null) {
             throw new IllegalStateException("CX canvas-hint app controller is not ready");
         }
-        final Object viewContext =
-                resolver.invoke(UiStatusBarAliases.APP_CONTROLLER_CURRENT_VIEW_CONTEXT, appController);
+        final Object viewContext = CALL_SITE_SCOPE.call(
+                resolver, GeneratedCxStatusBarCallSites::appControllerCurrentViewContext, appController);
         if (viewContext == null) {
             throw new IllegalStateException("CX canvas-hint view context is not ready");
         }
-        if (!resolver.isInstance(UiStatusBarAliases.VIEW_CONTEXT_CLASS, viewContext)) {
+        if (!CALL_SITE_SCOPE.matchesType(resolver, GeneratedCxStatusBarCallSites::viewContextClass, viewContext)) {
             throw new IllegalStateException("CX canvas-hint view context type is invalid");
         }
         showHint(viewContext, notification);
-        return () ->
-                resolver.invoke(UiStatusBarAliases.VIEW_CONTEXT_SHOW_HINT, viewContext, "", 0.0f, notification.id());
+        return () -> CALL_SITE_SCOPE.call(
+                resolver, GeneratedCxStatusBarCallSites::viewContextShowHint, viewContext, "", 0.0f, notification.id());
     }
 
     /**
@@ -100,8 +109,9 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
         final boolean clickable = notification.onClick().isPresent();
         final boolean positioned = notification.position().isPresent();
         if (!clickable && !positioned) {
-            resolver.invoke(
-                    UiStatusBarAliases.VIEW_CONTEXT_SHOW_HINT,
+            CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedCxStatusBarCallSites::viewContextShowHint,
                     viewContext,
                     notification.message(),
                     durationSeconds,
@@ -112,8 +122,9 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
         // invoking, so a position-only hint passes no click callback.
         final Object nativeAction = clickable ? nativeAction(notification) : null;
         final Object nativePosition = positioned ? nativePosition(notification) : null;
-        resolver.invoke(
-                UiStatusBarAliases.VIEW_CONTEXT_SHOW_HINT_WITH_ACTION,
+        CALL_SITE_SCOPE.call(
+                resolver,
+                GeneratedCxStatusBarCallSites::viewContextShowHintWithAction,
                 viewContext,
                 notification.message(),
                 durationSeconds,
@@ -135,7 +146,8 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
 
     private Object nativePosition(final CanvasHintNotification notification) {
         final CanvasHintPosition override = notification.position().orElseThrow();
-        return resolver.construct(UiStatusBarAliases.POSITION_CREATE, override.x(), override.y());
+        return CALL_SITE_SCOPE.instantiate(
+                resolver, GeneratedCxStatusBarCallSites::positionCreate, override.x(), override.y());
     }
 
     private static float nativeDurationSeconds(final float durationSeconds) {
@@ -144,10 +156,12 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
 
     @Override
     public List<?> children(final Object container) {
-        if (container == null || !resolver.isInstance(UiStatusBarAliases.CONTAINER_CLASS, container)) {
+        if (container == null
+                || !CALL_SITE_SCOPE.matchesType(resolver, GeneratedCxStatusBarCallSites::containerClass, container)) {
             return null;
         }
-        final Object children = resolver.invoke(UiStatusBarAliases.CONTAINER_CHILDREN, container);
+        final Object children =
+                CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::containerChildren, container);
         if (!(children instanceof List<?> list)) {
             throw new IllegalStateException("CX status-region container children are not a List; failing closed");
         }
@@ -156,28 +170,31 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
 
     @Override
     public boolean isCLabel(final Object widget) {
-        return resolver.isInstance(UiStatusBarAliases.LABEL_CLASS, widget);
+        return CALL_SITE_SCOPE.matchesType(resolver, GeneratedCxStatusBarCallSites::labelClass, widget);
     }
 
     @Override
     public boolean isCMemoryViewerPanel(final Object widget) {
-        return resolver.isInstance(UiStatusBarAliases.MEMORY_VIEWER_CLASS, widget);
+        return CALL_SITE_SCOPE.matchesType(resolver, GeneratedCxStatusBarCallSites::memoryViewerClass, widget);
     }
 
     @Override
     public Object createLabel(final String id, final String text) {
         Objects.requireNonNull(id, "id");
-        return resolver.construct(UiStatusBarAliases.LABEL_CREATE, Objects.requireNonNull(text, "text"));
+        return CALL_SITE_SCOPE.instantiate(
+                resolver, GeneratedCxStatusBarCallSites::labelCreate, Objects.requireNonNull(text, "text"));
     }
 
     @Override
     public void setName(final Object widget, final String id) {
-        resolver.invoke(UiStatusBarAliases.WIDGET_SET_NAME, widget, Objects.requireNonNull(id, "id"));
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedCxStatusBarCallSites::widgetSetName, widget, Objects.requireNonNull(id, "id"));
     }
 
     @Override
     public void setText(final Object widget, final String text) {
-        resolver.invoke(UiStatusBarAliases.LABEL_SET_TEXT, widget, Objects.requireNonNull(text, "text"));
+        CALL_SITE_SCOPE.call(
+                resolver, GeneratedCxStatusBarCallSites::labelSetText, widget, Objects.requireNonNull(text, "text"));
     }
 
     @Override
@@ -192,25 +209,25 @@ public final class VerifiedCxStatusBarHostAccess implements CxStatusBarHostAcces
                 };
         // Operations always set the raw message immediately before appearance.
         // Preserve it byte-for-byte even when the message itself starts with a marker.
-        final Object current = resolver.invoke(UiStatusBarAliases.LABEL_TEXT, widget);
+        final Object current = CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::labelText, widget);
         final String text = current instanceof String value ? value : "";
-        resolver.invoke(UiStatusBarAliases.LABEL_SET_TEXT, widget, prefix + text);
-        resolver.invoke(UiStatusBarAliases.WIDGET_SET_TOOLTIP, widget, severity);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::labelSetText, widget, prefix + text);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::widgetSetTooltip, widget, severity);
     }
 
     @Override
     public void add(final Object parent, final Object widget, final int index) {
-        resolver.invoke(UiStatusBarAliases.CONTAINER_ADD, parent, widget, index);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::containerAdd, parent, widget, index);
     }
 
     @Override
     public void remove(final Object parent, final Object widget) {
-        resolver.invoke(UiStatusBarAliases.CONTAINER_REMOVE, parent, widget);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::containerRemove, parent, widget);
     }
 
     @Override
     public void refresh(final Object widget) {
-        resolver.invoke(UiStatusBarAliases.WIDGET_REVALIDATE, widget);
-        resolver.invoke(UiStatusBarAliases.WIDGET_REPAINT, widget);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::widgetRevalidate, widget);
+        CALL_SITE_SCOPE.call(resolver, GeneratedCxStatusBarCallSites::widgetRepaint, widget);
     }
 }

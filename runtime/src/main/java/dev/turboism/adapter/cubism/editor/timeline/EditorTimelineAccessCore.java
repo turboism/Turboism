@@ -76,10 +76,10 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
-    private final Supplier<EditorTimelineCallSites> sharedHandles;
-    private final ThreadLocal<EditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
+    private final Supplier<GeneratedEditorTimelineCallSites> sharedHandles;
+    private final ThreadLocal<GeneratedEditorTimelineCallSites> undoCallbackHandles = new ThreadLocal<>();
     private final TimelineLoopEditAssistHook loopEditAssistHook;
-    private volatile EditorTimelineCallSites callSites;
+    private volatile GeneratedEditorTimelineCallSites callSites;
     private volatile boolean closed;
 
     EditorTimelineAccessCore(
@@ -110,7 +110,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, null, sharedHandles);
     }
 
@@ -122,7 +122,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles, null);
     }
 
@@ -134,7 +134,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
             final PhysicsAuthoringRuntime physicsAuthoringRuntime,
-            final Supplier<EditorTimelineCallSites> sharedHandles,
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles,
             final TimelineLoopEditAssistHook loopEditAssistHook) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
@@ -156,8 +156,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                         "Editor animation scene loop motion edit assist");
     }
 
-    EditorTimelineCallSites handles() {
-        final EditorTimelineCallSites callbackHandles = undoCallbackHandles.get();
+    GeneratedEditorTimelineCallSites handles() {
+        final GeneratedEditorTimelineCallSites callbackHandles = undoCallbackHandles.get();
         if (callbackHandles != null) {
             return callbackHandles;
         }
@@ -167,7 +167,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (sharedHandles != null) {
             return sharedHandles.get();
         }
-        EditorTimelineCallSites current = callSites;
+        GeneratedEditorTimelineCallSites current = callSites;
         if (current != null) {
             return current;
         }
@@ -177,7 +177,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             }
             current = callSites;
             if (current == null) {
-                current = EditorTimelineCallSites.bind(resolver);
+                current = GeneratedEditorTimelineCallSites.bind(resolver);
                 callSites = current;
             }
             return current;
@@ -187,7 +187,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     @Override
     public synchronized void close() {
         closed = true;
-        final EditorTimelineCallSites current = callSites;
+        final GeneratedEditorTimelineCallSites current = callSites;
         callSites = null;
         if (current != null) {
             current.close();
@@ -541,8 +541,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             action.run();
             return;
         }
-        try (EditorTimelineCallSites temporary = EditorTimelineCallSites.bind(resolver)) {
-            final EditorTimelineCallSites previous = undoCallbackHandles.get();
+        try (GeneratedEditorTimelineCallSites temporary = GeneratedEditorTimelineCallSites.bind(resolver)) {
+            final GeneratedEditorTimelineCallSites previous = undoCallbackHandles.get();
             undoCallbackHandles.set(temporary);
             try {
                 action.run();
@@ -969,7 +969,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     Object curveTypeConstant(final AnimationCurveType curveType) {
-        return handles().curveTypeHandle(curveType).readStatic();
+        return TimelineCallSiteRouting.curveTypeHandle(handles(), curveType).readStatic();
     }
 
     double scalarValue(final Object attribute, final int frame) {
@@ -1003,7 +1003,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Object hostAnimationTargetVersion(final AnimationTargetVersion version) {
         Objects.requireNonNull(version, "targetVersion");
-        return handles().animTargetVersionHandle(version).readStatic();
+        return TimelineCallSiteRouting.animTargetVersionHandle(handles(), version)
+                .readStatic();
     }
 
     AnimationFrameIndexType frameIndexType(final Object rawType) {
@@ -1012,7 +1013,8 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Object hostFrameIndexType(final AnimationFrameIndexType frameIndexType) {
         Objects.requireNonNull(frameIndexType, "frameIndexType");
-        return handles().frameIndexTypeHandle(frameIndexType).readStatic();
+        return TimelineCallSiteRouting.frameIndexTypeHandle(handles(), frameIndexType)
+                .readStatic();
     }
 
     Color colorValue(final Object rawColor, final String label) {
@@ -1039,7 +1041,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
     }
 
     void requireInstance(final String classAlias, final Object value, final String message) {
-        if (!handles().classCheck(classAlias).isInstance(value)) {
+        if (!TimelineCallSiteRouting.classCheck(handles(), classAlias).isInstance(value)) {
             throw unavailable(message);
         }
     }

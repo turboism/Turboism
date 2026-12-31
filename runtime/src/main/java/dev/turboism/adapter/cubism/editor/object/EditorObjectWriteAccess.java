@@ -67,7 +67,7 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter,
-            final EditorObjectCallSites sharedObjectCallSites) {
+            final GeneratedEditorObjectCallSites sharedObjectCallSites) {
         this.resolver = resolver;
         this.core = core;
         this.hierarchyEditAccess = hierarchyEditAccess;
@@ -78,7 +78,7 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
     }
 
     @Override
-    EditorObjectWriteCallSites handles() {
+    GeneratedEditorObjectWriteCallSites handles() {
         return super.handles();
     }
 
@@ -779,7 +779,8 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                             if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                                 throw unavailable("Editor object Undo handler is unavailable.");
                             }
-                            objectUndo = handles().undoSite(undoKind).invoke(handler, action);
+                            objectUndo = EditorObjectCallSiteRouting.undoSite(handles(), undoKind)
+                                    .invoke(handler, action);
                             EditorAuthoringWrite.requireUndoAccepted(
                                     handles().undoAdd().invoke(edit, objectUndo, Boolean.TRUE), "Editor object");
                             EditorObjectValidationTrace.event(

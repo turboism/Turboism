@@ -1,5 +1,6 @@
 package dev.turboism.ui.filter;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -30,6 +31,11 @@ import javax.swing.text.Document;
  * and teardown.
  */
 final class PaletteFilterAttachmentSupport {
+    private static final EditorCallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedPaletteFilterCallSites::bind,
+                    GeneratedPaletteFilterCallSites::isClosed,
+                    GeneratedPaletteFilterCallSites::close);
 
     /** Verified Editor-model aliases of the deformer id/name search-text chain. */
     private static final List<String> DEFORMER_ID_NAME_ALIASES = List.of(
@@ -501,7 +507,7 @@ final class PaletteFilterAttachmentSupport {
         }
         final Object source;
         try {
-            source = appearance.invoke(profile.get().alias(), node);
+            source = CALL_SITE_SCOPE.call(appearance, GeneratedPaletteFilterCallSites::partNodeSource, node);
         } catch (VerifiedAccessException unreadableNode) {
             // Per-node fail closed: an unresolvable node simply does not match the keyword.
             return "";
@@ -511,16 +517,19 @@ final class PaletteFilterAttachmentSupport {
         }
         final StringBuilder builder = new StringBuilder();
         try {
-            final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+            final Object id = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedPaletteFilterCallSites::parameterControllableSourceId, source);
             if (id == null) {
                 return "";
             }
             PaletteFilterHostOperations.appendToken(
-                    builder, PaletteFilterHostOperations.text(resolver.invoke("cubism.editor-model.id.value", id)));
-            PaletteFilterHostOperations.appendToken(
                     builder,
                     PaletteFilterHostOperations.text(
-                            resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source)));
+                            CALL_SITE_SCOPE.call(resolver, GeneratedPaletteFilterCallSites::idValue, id)));
+            PaletteFilterHostOperations.appendToken(
+                    builder,
+                    PaletteFilterHostOperations.text(CALL_SITE_SCOPE.call(
+                            resolver, GeneratedPaletteFilterCallSites::parameterControllableSourceLocalName, source)));
         } catch (VerifiedAccessException perNodeFailure) {
             // Per-node fail closed: an unresolvable node simply does not match the keyword.
             return "";

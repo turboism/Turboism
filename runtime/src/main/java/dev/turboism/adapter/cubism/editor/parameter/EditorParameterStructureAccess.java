@@ -39,7 +39,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
     private static final String STRUCTURE_BATCH_OPERATION_ID = "cubism.parameter.structure-edit-batch";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
@@ -81,9 +81,10 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter authoringWriter,
-            final EditorParameterCallSites sharedCallSites) {
+            final GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         if ((authoringCoordinator == null) != (authoringBinding == null)) {

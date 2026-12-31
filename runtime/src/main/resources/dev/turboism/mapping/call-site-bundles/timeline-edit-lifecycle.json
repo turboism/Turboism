@@ -1,0 +1,280 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline",
+  "className": "GeneratedTimelineEditLifecycleCallSites",
+  "description": "Prebound call-site handles for timeline editLifecycle operations.",
+  "strictAccessors": true,
+  "entries": {
+    "animationTemplateDataClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.animation-template-data.class",
+      "optional": true
+    },
+    "animationTemplateDataEnd": {
+      "kind": "field",
+      "alias": "cubism.editor-model.animation-template-data.end",
+      "optional": true
+    },
+    "animationTemplateDataRows": {
+      "kind": "field",
+      "alias": "cubism.editor-model.animation-template-data.rows",
+      "optional": true
+    },
+    "animationTemplateDataStart": {
+      "kind": "field",
+      "alias": "cubism.editor-model.animation-template-data.start",
+      "optional": true
+    },
+    "completePackRepaintCanvas": {
+      "kind": "method",
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "optional": true
+    },
+    "completePackUpdateProject": {
+      "kind": "method",
+      "alias": "cubism.editor-model.complete-pack.update-project",
+      "optional": true
+    },
+    "editModeBaseEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.edit-mode-base.end",
+      "optional": true
+    },
+    "modelParameterSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.model.parameter-set",
+      "optional": true
+    },
+    "mvParamCtrlGroupClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.mv-param-ctrl-group.class",
+      "optional": true
+    },
+    "mvParamCtrlGroupExpanded": {
+      "kind": "field",
+      "alias": "cubism.editor-model.mv-param-ctrl-group.expanded",
+      "optional": true
+    },
+    "mvParamCtrlGroupHeadGuid": {
+      "kind": "field",
+      "alias": "cubism.editor-model.mv-param-ctrl-group.head-guid",
+      "optional": true
+    },
+    "paramCtrlGroupEffectBlendAttrIdPrefix": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix",
+      "optional": true
+    },
+    "paramCtrlGroupEffectClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.class",
+      "optional": true
+    },
+    "paramCtrlGroupEffectFindBlendAttr": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.find-blend-attr",
+      "optional": true
+    },
+    "paramCtrlGroupEffectGroupList": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.group-list",
+      "optional": true
+    },
+    "paramCtrlGroupEffectName": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-effect.name",
+      "optional": true
+    },
+    "paramCtrlGroupHeadGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group.head-guid",
+      "optional": true
+    },
+    "paramCtrlGroupMarkers": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group.markers",
+      "optional": true
+    },
+    "paramCtrlGroupSetClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-group-set.class",
+      "optional": true
+    },
+    "paramCtrlGroupSetGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-group-set.groups",
+      "optional": true
+    },
+    "paramCtrlMarkerGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-marker.guid",
+      "optional": true
+    },
+    "paramCtrlTrackProviderAllTracks": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-provider.all-tracks",
+      "optional": true
+    },
+    "paramCtrlTrackProviderClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.param-ctrl-track-provider.class",
+      "optional": true
+    },
+    "paramCtrlTrackSourceGroupEffect": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-source.group-effect",
+      "optional": true
+    },
+    "paramCtrlTrackSourceGroupSet": {
+      "kind": "method",
+      "alias": "cubism.editor-model.param-ctrl-track-source.group-set",
+      "optional": true
+    },
+    "parameterId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter.id",
+      "optional": true
+    },
+    "parameterSetParameters": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-set.parameters",
+      "optional": true
+    },
+    "parameterValue": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter.value",
+      "optional": true
+    },
+    "sceneDocumentCompletePack": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.complete-pack",
+      "optional": true
+    },
+    "sceneDocumentCurrentEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.current-edit-mode",
+      "optional": true
+    },
+    "sceneDocumentUpdateModified": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.update-modified",
+      "optional": true
+    },
+    "sceneDocumentViewContexts": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-document.view-contexts",
+      "optional": true
+    },
+    "sceneHandlerBasicUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-handler.basic-undo",
+      "optional": true
+    },
+    "sceneHandlerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.scene-handler.create",
+      "optional": true
+    },
+    "selectedAttrRowInfoAttrId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.attr-id",
+      "optional": true
+    },
+    "selectedAttrRowInfoBezierHandles": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.bezier-handles",
+      "optional": true
+    },
+    "selectedAttrRowInfoClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.selected-attr-row-info.class",
+      "optional": true
+    },
+    "selectedAttrRowInfoKeyframes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.keyframes",
+      "optional": true
+    },
+    "selectedAttrRowInfoOrderNumber": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.order-number",
+      "optional": true
+    },
+    "selectedAttrRowInfoPoints": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.points",
+      "optional": true
+    },
+    "selectedAttrRowInfoRangeMax": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.range-max",
+      "optional": true
+    },
+    "selectedAttrRowInfoRangeMin": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.range-min",
+      "optional": true
+    },
+    "selectedAttrRowInfoTypes": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.types",
+      "optional": true
+    },
+    "selectedAttrRowInfoValues": {
+      "kind": "method",
+      "alias": "cubism.editor-model.selected-attr-row-info.values",
+      "optional": true
+    },
+    "simpleUndoCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.simple-undo.create",
+      "optional": true
+    },
+    "tempMotionSyncMapIsTemporary": {
+      "kind": "method",
+      "alias": "cubism.editor-model.temp-motion-sync-map.is-temporary",
+      "optional": true
+    },
+    "tempMotionSyncMapLoadSources": {
+      "kind": "method",
+      "alias": "cubism.editor-model.temp-motion-sync-map.load-sources",
+      "optional": true
+    },
+    "tempMotionSyncMapRemoveAllTemporarySources": {
+      "kind": "method",
+      "alias": "cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources",
+      "optional": true
+    },
+    "tempMotionSyncMapResetSourceListAndUpdateTargetId": {
+      "kind": "method",
+      "alias": "cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id",
+      "optional": true
+    },
+    "tempMotionSyncMapTempoInfoListUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.temp-motion-sync-map.tempo-info-list-undo",
+      "optional": true
+    },
+    "undoAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-listener",
+      "optional": true
+    },
+    "undoGroupUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.group-undo",
+      "optional": true
+    },
+    "editModeBaseBegin": {
+      "kind": "method",
+      "alias": "cubism.editor-model.edit-mode-base.begin",
+      "optional": true
+    }
+  }
+}

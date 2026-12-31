@@ -1,0 +1,100 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.ui.overlay",
+  "className": "GeneratedBoundingBoxOverlayCallSites",
+  "description": "Prebound call-site handles for bounding box overlay button host operations.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerCurrentDocument": {
+      "kind": "method",
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.app-controller.instance",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "optional": true
+    },
+    "buttonCreate": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.button.create",
+      "optional": true
+    },
+    "buttonSetEnabled": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.button.set-enabled",
+      "optional": true
+    },
+    "entitiesRemove": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.entities.remove",
+      "optional": true
+    },
+    "entityChildren": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.entity.children",
+      "optional": true
+    },
+    "iconSetCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-bounding-box-overlay.icon-set.create",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-document.class",
+      "optional": true
+    },
+    "modelingDocumentCurrentEditMode": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-document.current-edit-mode",
+      "optional": true
+    },
+    "modelingModeClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.modeling-mode.class",
+      "optional": true
+    },
+    "modelingModeSelector": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-mode.selector",
+      "optional": true
+    },
+    "modelingSelectorSelectedObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-model.modeling-selector.selected-objects",
+      "optional": true
+    },
+    "rotationSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.rotation-source.class",
+      "optional": true
+    },
+    "sceneComponentObjects": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.scene.component-objects",
+      "optional": true
+    },
+    "sceneRemoveVolatile": {
+      "kind": "method",
+      "alias": "cubism.ui-bounding-box-overlay.scene.remove-volatile",
+      "optional": true
+    },
+    "warpSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-model.warp-source.class",
+      "optional": true
+    },
+    "writableImageCreate": {
+      "kind": "constructor",
+      "alias": "cubism.ui-bounding-box-overlay.writable-image.create",
+      "optional": true
+    }
+  }
+}

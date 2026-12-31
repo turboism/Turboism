@@ -8,18 +8,16 @@ import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.e
 import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNestedIntArrays;
 import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNonNegativeIntArray;
 
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
-import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
+import dev.turboism.adapter.cubism.core.GeneratedCoreStructuralCallSites;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
  * Reads and validates Cubism 5.3 Core {@code OffscreenRendering} arrays using prebound
- * {@link VerifiedMethodCallSite} handles from the Core structural call-site map.
+ * {@link GeneratedCoreStructuralCallSites} handles.
  */
 public final class CoreOffscreenRenderingReader {
 
@@ -28,71 +26,62 @@ public final class CoreOffscreenRenderingReader {
     /**
      * Projects immutable offscreen rendering definitions from {@code rawModel}.
      *
-     * @param callSites prebound structural call-site map
+     * @param callSites prebound structural call-site bundle
+     * @param offscreenEnabled whether the admitted artifact profile includes offscreen rendering selectors
      * @param rawModel raw Cubism Core model instance
      * @return immutable list of projected offscreen rendering definitions
      * @throws IllegalArgumentException if any Core array or field has an invalid representation
      */
     public static List<CoreOffscreenRenderingDefinition> read(
-            final Map<String, VerifiedMethodCallSite> callSites, final Object rawModel) {
+            final GeneratedCoreStructuralCallSites callSites, final boolean offscreenEnabled, final Object rawModel) {
         Objects.requireNonNull(callSites, "callSites");
         Objects.requireNonNull(rawModel, "rawModel");
-        final VerifiedMethodCallSite modelGetOffscreen =
-                callSites.get(CorePublicApiSelectorContract.MODEL_GET_OFFSCREEN_RENDERING);
-        if (modelGetOffscreen == null) {
+        if (!offscreenEnabled || !callSites.hasModelGetOffscreenRendering()) {
             return List.of();
         }
-        final Object offscreenRenderings = modelGetOffscreen.invoke(rawModel);
+        final Object offscreenRenderings =
+                callSites.modelGetOffscreenRendering().invoke(rawModel);
         if (offscreenRenderings == null) {
             throw new IllegalArgumentException("Core offscreen renderings are unavailable.");
         }
-        final Object countValue = requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_COUNT)
-                .invoke(offscreenRenderings);
+        final Object countValue = callSites.offscreenRenderingCount().invoke(offscreenRenderings);
         if (!(countValue instanceof Integer count) || count < 0) {
             throw new IllegalArgumentException("Core OffscreenRendering count has an invalid representation.");
         }
         final int[] colorLengths = new int[count];
         Arrays.fill(colorLengths, 4);
         final byte[] constantFlags = exactByteArray(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_CONSTANT_FLAGS)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingConstantFlags().invoke(offscreenRenderings),
                 count,
                 "Core OffscreenRendering constant flags have an invalid representation.");
         final int[] blendModes = exactIntArray(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_BLEND_MODES)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingBlendModes().invoke(offscreenRenderings),
                 count,
                 "Core OffscreenRendering blend modes have an invalid representation.");
         final float[] opacities = exactFloatArray(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_OPACITIES)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingOpacities().invoke(offscreenRenderings),
                 count,
                 "Core OffscreenRendering opacities have an invalid representation.");
         final int[] ownerIndices = exactIndexArray(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_OWNER_INDICES)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingOwnerIndices().invoke(offscreenRenderings),
                 count,
                 "Core OffscreenRendering owner indices have an invalid representation.");
         final float[][] multiplyColors = exactNestedFloatArrays(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MULTIPLY_COLORS)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingMultiplyColors().invoke(offscreenRenderings),
                 count,
                 colorLengths,
                 "Core OffscreenRendering multiply colors have an invalid representation.");
         final float[][] screenColors = exactNestedFloatArrays(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_SCREEN_COLORS)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingScreenColors().invoke(offscreenRenderings),
                 count,
                 colorLengths,
                 "Core OffscreenRendering screen colors have an invalid representation.");
         final int[] maskCounts = exactNonNegativeIntArray(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MASK_COUNTS)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingMaskCounts().invoke(offscreenRenderings),
                 count,
                 "Core OffscreenRendering mask counts have an invalid representation.");
         final int[][] masks = exactNestedIntArrays(
-                requireSite(callSites, CorePublicApiSelectorContract.OFFSCREEN_RENDERING_MASKS)
-                        .invoke(offscreenRenderings),
+                callSites.offscreenRenderingMasks().invoke(offscreenRenderings),
                 count,
                 maskCounts,
                 "Core OffscreenRendering masks have an invalid representation.");
@@ -148,15 +137,6 @@ public final class CoreOffscreenRenderingReader {
                 }
             }
         }
-    }
-
-    private static VerifiedMethodCallSite requireSite(
-            final Map<String, VerifiedMethodCallSite> callSites, final String alias) {
-        final VerifiedMethodCallSite site = callSites.get(alias);
-        if (site == null) {
-            throw new IllegalArgumentException("Core structural call site is unavailable: " + alias);
-        }
-        return site;
     }
 
     private static void validateConstantFlags(final byte constantFlags) {

@@ -267,7 +267,7 @@ final class ProjectedTrackMotionSyncSupport {
             final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
 
             final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
-            final TimelineSceneMovieCallSites sm = core.handles().sceneMovie();
+            final GeneratedTimelineSceneMovieCallSites sm = core.handles().sceneMovie();
             final boolean adjustLength = options.adjustTrackLength();
             final int requiredEnd = startFrame + frameCount;
             final boolean hasTrackStart = tc.hasTrackSourceStart();
@@ -293,19 +293,19 @@ final class ProjectedTrackMotionSyncSupport {
             final boolean updateTrackDuration =
                     adjustLength && hasTrackSetDuration && targetTrackDuration != currentTrackDuration;
 
-            final boolean hasSceneMovieInfo = sm.sceneSourceMovieInfo != null;
+            final boolean hasSceneMovieInfo = sm.hasSceneSourceMovieInfo();
             final Object movieInfo = adjustLength && hasSceneMovieInfo
                     ? sm.sceneSourceMovieInfo().invoke(track.sceneSource)
                     : null;
             final boolean canUpdateSceneDuration =
-                    movieInfo != null && sm.movieInfoDuration != null && sm.movieInfoSetDuration != null;
+                    movieInfo != null && sm.hasMovieInfoDuration() && sm.hasMovieInfoSetDuration();
             final int currentSceneDuration = canUpdateSceneDuration
                     ? core.intValue(sm.movieInfoDuration().invoke(movieInfo), "Editor animation scene duration")
                     : 0;
             final int targetSceneDuration =
                     canUpdateSceneDuration ? Math.max(currentSceneDuration, requiredEnd) : currentSceneDuration;
             final boolean canUpdateWorkspaceStart =
-                    movieInfo != null && sm.movieInfoWorkspaceStart != null && sm.movieInfoSetWorkspaceStart != null;
+                    movieInfo != null && sm.hasMovieInfoWorkspaceStart() && sm.hasMovieInfoSetWorkspaceStart();
             final int currentWorkspaceStart = canUpdateWorkspaceStart
                     ? core.intValue(
                             sm.movieInfoWorkspaceStart().invoke(movieInfo), "Editor animation scene workspace start")
@@ -313,7 +313,7 @@ final class ProjectedTrackMotionSyncSupport {
             final int targetWorkspaceStart =
                     canUpdateWorkspaceStart ? Math.min(currentWorkspaceStart, startFrame) : currentWorkspaceStart;
             final boolean canUpdateWorkspaceEnd =
-                    movieInfo != null && sm.movieInfoWorkspaceEnd != null && sm.movieInfoSetWorkspaceEnd != null;
+                    movieInfo != null && sm.hasMovieInfoWorkspaceEnd() && sm.hasMovieInfoSetWorkspaceEnd();
             final int currentWorkspaceEnd = canUpdateWorkspaceEnd
                     ? core.intValue(
                             sm.movieInfoWorkspaceEnd().invoke(movieInfo), "Editor animation scene workspace end")

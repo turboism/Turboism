@@ -51,19 +51,23 @@ abstract class EditorObjectReadSnapshotSupport {
 
     EditorAuthoringTransactionCoordinator coordinator;
 
-    EditorObjectCallSites sharedObjectCallSites;
+    GeneratedEditorObjectCallSites sharedObjectCallSites;
 
     final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
-    volatile EditorObjectReadCallSites callSites;
+    volatile GeneratedEditorObjectReadCallSites callSites;
+
+    volatile dev.turboism.mapping.verification.VerifiedCallSiteBundle compositionBundle;
+
+    volatile dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport compositionSupport;
 
     volatile boolean closed;
 
     /** Maximum pixels for a single native texture or atlas raster (16384 x 16384). */
     public static final long MAX_TEXTURE_PIXELS = 16384L * 16384L;
 
-    EditorObjectReadCallSites handles() {
-        EditorObjectReadCallSites current = callSites;
+    GeneratedEditorObjectReadCallSites handles() {
+        GeneratedEditorObjectReadCallSites current = callSites;
         if (current != null) {
             return current;
         }
@@ -73,8 +77,30 @@ abstract class EditorObjectReadSnapshotSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectReadCallSites.bind(resolver, sharedObjectCallSites);
+                current = GeneratedEditorObjectReadCallSites.bind(resolver);
                 callSites = current;
+            }
+            return current;
+        }
+    }
+
+    dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport composition() {
+        var current = compositionSupport;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorObjectReadCore is closed.");
+            }
+            current = compositionSupport;
+            if (current == null) {
+                current = dev.turboism.mapping.verification.VerifiedCallSiteBundle.build(resolver, bundle -> {
+                    compositionBundle = bundle;
+                    return dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionReadSupport.bind(
+                            bundle);
+                });
+                compositionSupport = current;
             }
             return current;
         }
@@ -320,7 +346,8 @@ abstract class EditorObjectReadSnapshotSupport {
             final Object model,
             final GlueRef glue,
             final String alias) {
-        final Object target = handles().glueTargetSite(alias).invoke(glue.source());
+        final Object target =
+                EditorObjectCallSiteRouting.glueTargetSite(handles(), alias).invoke(glue.source());
         if (target == null) throw unavailable("Editor Glue target ArtMesh is unavailable.");
         final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
         if (scope != null) {
@@ -379,7 +406,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the source flag
      */
     public boolean sourceFlag(final String alias, final Object source, final String label) {
-        return flag(handles().sourceFlagSite(alias).invoke(source), label);
+        return flag(EditorObjectCallSiteRouting.sourceFlagSite(handles(), alias).invoke(source), label);
     }
 
     boolean sourceFlag(
@@ -844,7 +871,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the art path blend mode
      */
     public dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
-        return handles().composition.artPathBlendMode(artPathSource);
+        return composition().artPathBlendMode(artPathSource);
     }
 
     /**
@@ -854,7 +881,7 @@ abstract class EditorObjectReadSnapshotSupport {
      * @return the art path color composition
      */
     public dev.turboism.sdk.cubism.model.ColorComposition artPathColorComposition(final Object artPathSource) {
-        return handles().composition.artPathColorComposition(artPathSource);
+        return composition().artPathColorComposition(artPathSource);
     }
 
     /**

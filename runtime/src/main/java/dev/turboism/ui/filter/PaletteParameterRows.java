@@ -1,5 +1,6 @@
 package dev.turboism.ui.filter;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.awt.Component;
@@ -23,6 +24,11 @@ record ParameterFilterRow(JComponent component, String searchText, boolean folde
 }
 
 final class PaletteParameterRows {
+    private static final EditorCallSiteScope<GeneratedPaletteFilterCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedPaletteFilterCallSites::bind,
+                    GeneratedPaletteFilterCallSites::isClosed,
+                    GeneratedPaletteFilterCallSites::close);
 
     private PaletteParameterRows() {}
 
@@ -63,12 +69,26 @@ final class PaletteParameterRows {
             return;
         }
         try {
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            final Object mainFrame = app == null ? null : resolver.invoke(APP_MAIN_FRAME, app);
-            final Object palette = mainFrame == null ? null : resolver.invoke(MAIN_FRAME_PARAMETER_PALETTE, mainFrame);
-            final Object view = palette == null ? null : resolver.invoke(PARAMETER_PALETTE_VIEW, palette);
-            final Object operation = view == null ? null : resolver.invoke(PARAMETER_VIEW_OPERATION, view);
-            final Object rows = operation == null ? null : resolver.invoke(PARAMETER_OPERATION_ROWS, operation);
+            final Object app =
+                    CALL_SITE_SCOPE.callStatic(resolver, GeneratedPaletteFilterCallSites::appControllerInstance);
+            final Object mainFrame = app == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(resolver, GeneratedPaletteFilterCallSites::appControllerMainFrame, app);
+            final Object palette = mainFrame == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(
+                            resolver, GeneratedPaletteFilterCallSites::mainFrameParameterPalette, mainFrame);
+            final Object view = palette == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(resolver, GeneratedPaletteFilterCallSites::parameterPaletteView, palette);
+            final Object operation = view == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(
+                            resolver, GeneratedPaletteFilterCallSites::parameterPaletteViewOperation, view);
+            final Object rows = operation == null
+                    ? null
+                    : CALL_SITE_SCOPE.call(
+                            resolver, GeneratedPaletteFilterCallSites::parameterOperationRows, operation);
             if (rows instanceof Iterable<?> iterable) {
                 dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge.replayExistingRows(iterable);
             }

@@ -1,0 +1,350 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.core",
+  "className": "GeneratedCoreStructuralCallSites",
+  "description": "Prebound verified call-site handle table for Cubism Core structural projection and offscreen rendering reads.",
+  "strictAccessors": true,
+  "entries": {
+    "canvasGetOriginInPixels": {
+      "alias": "cubism.core.canvas-info.origin-in-pixels",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasGetPixelsPerUnit": {
+      "alias": "cubism.core.canvas-info.pixels-per-unit",
+      "kind": "method",
+      "optional": true
+    },
+    "canvasGetSizeInPixels": {
+      "alias": "cubism.core.canvas-info.size-in-pixels",
+      "kind": "method",
+      "optional": true
+    },
+    "deformersCount": {
+      "alias": "cubism.core.deformers.count",
+      "kind": "method",
+      "optional": true
+    },
+    "deformersIds": {
+      "alias": "cubism.core.deformers.ids",
+      "kind": "method",
+      "optional": true
+    },
+    "deformersParameterCounts": {
+      "alias": "cubism.core.deformers.parameter-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "deformersParameters": {
+      "alias": "cubism.core.deformers.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "deformersParentDeformerIndices": {
+      "alias": "cubism.core.deformers.parent-deformer-indices",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesBlendModes": {
+      "alias": "cubism.core.drawables.blend-modes",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesConstantFlags": {
+      "alias": "cubism.core.drawables.constant-flags",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesCount": {
+      "alias": "cubism.core.drawables.count",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesDrawOrders": {
+      "alias": "cubism.core.drawables.draw-orders",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesDynamicFlags": {
+      "alias": "cubism.core.drawables.dynamic-flags",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesIds": {
+      "alias": "cubism.core.drawables.ids",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesIndexCounts": {
+      "alias": "cubism.core.drawables.index-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesIndices": {
+      "alias": "cubism.core.drawables.indices",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesMaskCounts": {
+      "alias": "cubism.core.drawables.mask-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesMasks": {
+      "alias": "cubism.core.drawables.masks",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesMultiplyColors": {
+      "alias": "cubism.core.drawables.multiply-colors",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesOpacities": {
+      "alias": "cubism.core.drawables.opacities",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesParameterCounts": {
+      "alias": "cubism.core.drawables.parameter-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesParameters": {
+      "alias": "cubism.core.drawables.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesParentDeformerIndices": {
+      "alias": "cubism.core.drawables.parent-deformer-indices",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesParentPartIndices": {
+      "alias": "cubism.core.drawables.parent-part-indices",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesRenderOrders": {
+      "alias": "cubism.core.drawables.render-orders",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesScreenColors": {
+      "alias": "cubism.core.drawables.screen-colors",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesTextureIndices": {
+      "alias": "cubism.core.drawables.texture-indices",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesVertexCounts": {
+      "alias": "cubism.core.drawables.vertex-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesVertexPositions": {
+      "alias": "cubism.core.drawables.vertex-positions",
+      "kind": "method",
+      "optional": true
+    },
+    "drawablesVertexUvs": {
+      "alias": "cubism.core.drawables.vertex-uvs",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesCount": {
+      "alias": "cubism.core.glues.count",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesDrawablesA": {
+      "alias": "cubism.core.glues.drawables-a",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesDrawablesB": {
+      "alias": "cubism.core.glues.drawables-b",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesIds": {
+      "alias": "cubism.core.glues.ids",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesParameterCounts": {
+      "alias": "cubism.core.glues.parameter-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "gluesParameters": {
+      "alias": "cubism.core.glues.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetCanvasInfo": {
+      "alias": "cubism.core.model.get-canvas-info",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetDeformers": {
+      "alias": "cubism.core.model.get-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetDrawables": {
+      "alias": "cubism.core.model.get-drawables",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetGlues": {
+      "alias": "cubism.core.model.get-glues",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetOffscreenRendering": {
+      "alias": "cubism.core.model.get-offscreen-rendering",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetParameters": {
+      "alias": "cubism.core.model.get-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetParts": {
+      "alias": "cubism.core.model.get-parts",
+      "kind": "method",
+      "optional": true
+    },
+    "modelGetRenderOrders": {
+      "alias": "cubism.core.model.get-render-orders",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingBlendModes": {
+      "alias": "cubism.core.offscreen-rendering.blend-modes",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingConstantFlags": {
+      "alias": "cubism.core.offscreen-rendering.constant-flags",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingCount": {
+      "alias": "cubism.core.offscreen-rendering.count",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingMaskCounts": {
+      "alias": "cubism.core.offscreen-rendering.mask-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingMasks": {
+      "alias": "cubism.core.offscreen-rendering.masks",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingMultiplyColors": {
+      "alias": "cubism.core.offscreen-rendering.multiply-colors",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingOpacities": {
+      "alias": "cubism.core.offscreen-rendering.opacities",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingOwnerIndices": {
+      "alias": "cubism.core.offscreen-rendering.owner-indices",
+      "kind": "method",
+      "optional": true
+    },
+    "offscreenRenderingScreenColors": {
+      "alias": "cubism.core.offscreen-rendering.screen-colors",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterTypeGetNumber": {
+      "alias": "cubism.core.parameter-type.number",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetCount": {
+      "alias": "cubism.core.parameters.count",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetDefaultValues": {
+      "alias": "cubism.core.parameters.default-values",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetIds": {
+      "alias": "cubism.core.parameters.ids",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetKeyCounts": {
+      "alias": "cubism.core.parameters.key-counts",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetKeyValues": {
+      "alias": "cubism.core.parameters.key-values",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetMaximumValues": {
+      "alias": "cubism.core.parameters.maximum-values",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetMinimumValues": {
+      "alias": "cubism.core.parameters.minimum-values",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetRepeats": {
+      "alias": "cubism.core.parameters.repeats",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetTypes": {
+      "alias": "cubism.core.parameters.types",
+      "kind": "method",
+      "optional": true
+    },
+    "parametersGetValues": {
+      "alias": "cubism.core.parameters.values",
+      "kind": "method",
+      "optional": true
+    },
+    "partsCount": {
+      "alias": "cubism.core.parts.count",
+      "kind": "method",
+      "optional": true
+    },
+    "partsIds": {
+      "alias": "cubism.core.parts.ids",
+      "kind": "method",
+      "optional": true
+    },
+    "partsOpacities": {
+      "alias": "cubism.core.parts.opacities",
+      "kind": "method",
+      "optional": true
+    },
+    "partsParentPartIndices": {
+      "alias": "cubism.core.parts.parent-part-indices",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

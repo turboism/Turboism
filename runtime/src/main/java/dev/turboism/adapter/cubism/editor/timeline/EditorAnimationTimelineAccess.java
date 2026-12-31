@@ -97,7 +97,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(resolver, modelGuard, identity, model, authoringCoordinator, null, null, sharedHandles);
     }
 
@@ -175,7 +175,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                     authoringCoordinator,
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this(
                 resolver,
                 modelGuard,
@@ -212,7 +212,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
             final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents,
-            final Supplier<EditorTimelineCallSites> sharedHandles) {
+            final Supplier<GeneratedEditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(
                 resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles);
@@ -884,14 +884,14 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final List<AnimationAttribute> attributes = attributes(trackSource, sceneSource, fileContent);
         final Optional<String> linkedModelGuid = linkedGuid(
                 trackSource,
-                "cubism.editor-model.track-model.class",
-                "cubism.editor-model.track-model.model",
-                "cubism.editor-model.model-source.guid",
+                core.handles().animation().trackModelClass(),
+                core.handles().animation().trackModelModel(),
+                core.handles().animation().modelSourceGuid(),
                 "Editor animation linked model guid");
         final Optional<String> linkedSceneGuid = linkedGuid(
                 trackSource,
-                "cubism.editor-model.track-scene.class",
-                "cubism.editor-model.track-scene.resource-scene-guid",
+                core.handles().animation().trackSceneClass(),
+                core.handles().animation().trackSceneResourceSceneGuid(),
                 null,
                 "Editor animation linked scene guid");
         final Optional<String> textContent = textContent(trackSource);
@@ -1127,21 +1127,18 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private Optional<String> linkedGuid(
             final Object trackSource,
-            final String trackClassAlias,
-            final String linkAlias,
-            final String linkedGuidAlias,
+            final dev.turboism.mapping.verification.VerifiedClassCheck trackClass,
+            final dev.turboism.mapping.verification.VerifiedMethodCallSite linkMethod,
+            final dev.turboism.mapping.verification.VerifiedMethodCallSite linkedGuidMethod,
             final String label) {
-        if (!core.handles().animation().classCheck(trackClassAlias).isInstance(trackSource)) {
+        if (!trackClass.isInstance(trackSource)) {
             return Optional.empty();
         }
-        final Object linked =
-                core.handles().animation().methodByAlias(linkAlias).invoke(trackSource);
+        final Object linked = linkMethod.invoke(trackSource);
         if (linked == null) {
             return Optional.empty();
         }
-        final Object rawGuid = linkedGuidAlias == null
-                ? linked
-                : core.handles().animation().methodByAlias(linkedGuidAlias).invoke(linked);
+        final Object rawGuid = linkedGuidMethod == null ? linked : linkedGuidMethod.invoke(linked);
         return Optional.of(core.guidValue(rawGuid, label));
     }
 

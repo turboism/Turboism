@@ -70,7 +70,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     }
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCallSites callSites;
+    private final GeneratedEditorParameterCallSites callSites;
     private final boolean ownsCallSites;
     private final String identity;
     private final Object modelSource;
@@ -180,9 +180,10 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final java.util.function.Supplier<EditorAuthoringTransactionCoordinator.Binding> interpolationBinding,
-            final EditorParameterCallSites sharedCallSites) {
+            final GeneratedEditorParameterCallSites sharedCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.callSites = sharedCallSites != null ? sharedCallSites : EditorParameterCallSites.open(this.resolver);
+        this.callSites =
+                sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
         this.ownsCallSites = sharedCallSites == null;
         this.identity = Objects.requireNonNull(identity, "identity");
         this.modelSource = Objects.requireNonNull(modelSource, "modelSource");

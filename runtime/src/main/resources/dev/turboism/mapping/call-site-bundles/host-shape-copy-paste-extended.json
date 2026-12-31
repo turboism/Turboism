@@ -1,0 +1,95 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.host",
+  "className": "GeneratedHostShapeCopyPasteExtendedCallSites",
+  "description": "Prebound verified extended-command call-site handle table for HostShapeCopyPasteModelingSessionAccess.",
+  "strictAccessors": true,
+  "entries": {
+    "extendedPasteBlendV50GetBlendSetting": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.get-blend-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50GetWeight100": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.get-weight100",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SetWeight100": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.set-weight100",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingCtor": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingLoad": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-load",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV50SettingSave": {
+      "alias": "cubism.editor-command.extended.paste-blend.v50.setting-save",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataGetOverwrite": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataGetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-get-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataSetOverwrite": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52DataSetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.data-set-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52ManagerGetData": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.manager-get-data",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52ManagerInstance": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.manager-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateField": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-field",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateGetFlag": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-get-flag",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateGetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-get-weight",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateSetFlag": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-set-flag",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedPasteBlendV52StateSetWeight": {
+      "alias": "cubism.editor-command.extended.paste-blend.v52.state-set-weight",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.modeling;
 
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Objects;
@@ -10,6 +11,11 @@ import javax.swing.JComponent;
 
 /** Resolves exact document/mode/model/view/component/camera identity without opening an edit session. */
 public final class NativeModelingToolSessionResolver {
+
+    static final EditorCallSiteScope<GeneratedModelingToolCallSites> CALL_SITES = new EditorCallSiteScope<>(
+            GeneratedModelingToolCallSites::bind,
+            GeneratedModelingToolCallSites::isClosed,
+            GeneratedModelingToolCallSites::close);
     private final VerifiedMemberResolver resolver;
 
     /**
@@ -35,21 +41,39 @@ public final class NativeModelingToolSessionResolver {
 
     private Optional<Identity> resolve(boolean allowEditing) {
         if (!SelectorAdmission.authorizesModelingSelection(resolver)) return Optional.empty();
-        final Object app = resolver.invokeStatic(APP);
-        final Object document = resolver.invoke(DOCUMENT, app);
-        if (!resolver.isInstance(DOCUMENT_CLASS, document)) return Optional.empty();
-        final Object mode = resolver.invoke(CURRENT_MODE, document);
-        if (!resolver.isInstance(MAIN_MODE_CLASS, mode)
-                || (!allowEditing && Boolean.TRUE.equals(resolver.invoke(MODE_EDITING, mode)))) return Optional.empty();
-        final Object view = resolver.invoke(VIEW, document);
-        if (!resolver.isInstance(VIEW_CLASS, view) || resolver.invoke(CURRENT_VIEW, app) != view)
+        final Object app = NativeModelingToolSessionResolver.CALL_SITES.callStatic(
+                resolver, GeneratedModelingToolCallSites::appControllerInstance);
+        final Object document = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::appControllerCurrentDocument, app);
+        if (!NativeModelingToolSessionResolver.CALL_SITES.matchesType(
+                resolver, GeneratedModelingToolCallSites::modelingDocumentClass, document)) return Optional.empty();
+        final Object mode = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::modelingDocumentCurrentEditMode, document);
+        if (!NativeModelingToolSessionResolver.CALL_SITES.matchesType(
+                        resolver, GeneratedModelingToolCallSites::modelingModeClass, mode)
+                || (!allowEditing
+                        && Boolean.TRUE.equals(NativeModelingToolSessionResolver.CALL_SITES.call(
+                                resolver, GeneratedModelingToolCallSites::modelingModeIsEditing, mode))))
             return Optional.empty();
-        final Object pack = resolver.invoke(PACK, view);
-        final Object mainView = resolver.invoke(MAIN_VIEW, pack);
-        final Object rawComponent = resolver.invoke(COMPONENT, mainView);
-        final Object camera = resolver.invoke(CAMERA, view);
-        final Object model = resolver.invoke(MODEL, view);
-        final Object selector = resolver.invoke(MAIN_SELECTOR, mode);
+        final Object view = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::modelingDocumentLastActiveView, document);
+        if (!NativeModelingToolSessionResolver.CALL_SITES.matchesType(
+                        resolver, GeneratedModelingToolCallSites::modelingViewClass, view)
+                || NativeModelingToolSessionResolver.CALL_SITES.call(
+                                resolver, GeneratedModelingToolCallSites::appControllerCurrentView, app)
+                        != view) return Optional.empty();
+        final Object pack = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::viewCompletePack, view);
+        final Object mainView = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::completePackMainView, pack);
+        final Object rawComponent = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::widgetJcomponent, mainView);
+        final Object camera = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::modelingViewCamera, view);
+        final Object model = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::modelingViewModel, view);
+        final Object selector = NativeModelingToolSessionResolver.CALL_SITES.call(
+                resolver, GeneratedModelingToolCallSites::modelingModeSelector, mode);
         if (!(rawComponent instanceof JComponent component) || camera == null || model == null || selector == null) {
             return Optional.empty();
         }

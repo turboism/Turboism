@@ -1,0 +1,105 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.modeling",
+  "className": "GeneratedModelingScaleCallSites",
+  "description": "Prebound host call sites, constructors, and class checks for modeling scale commands.",
+  "strictAccessors": true,
+  "entries": {
+    "acformTransformDefaultStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.modeling.acform.transform-default",
+      "optional": true
+    },
+    "caffineScale": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.caffine.scale",
+      "optional": true
+    },
+    "caffineTranslate": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.caffine.translate",
+      "optional": true
+    },
+    "controllableCurrentKeyform": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.controllable.current-keyform",
+      "optional": true
+    },
+    "controllableHandlerCreateUndoKeyformEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
+      "optional": true
+    },
+    "copyableCopyDefaultStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.modeling.copyable.copy-default",
+      "optional": true
+    },
+    "drawableFormBoundsRect": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.drawable-form.bounds-rect",
+      "optional": true
+    },
+    "drawableFormClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.modeling.drawable-form.class",
+      "optional": true
+    },
+    "grectfGetCenter": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.grectf.get-center",
+      "optional": true
+    },
+    "gvector2GetX": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.gvector2.get-x",
+      "optional": true
+    },
+    "gvector2GetY": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.gvector2.get-y",
+      "optional": true
+    },
+    "modelGetObject": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model.get-object",
+      "optional": true
+    },
+    "newAffineTransformCtor": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.affine-transform.ctor",
+      "optional": true
+    },
+    "newCaffineCtor": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.caffine.ctor",
+      "optional": true
+    },
+    "newGrectfCtor": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.grectf.ctor",
+      "optional": true
+    },
+    "rotationDeformerFormClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.class",
+      "optional": true
+    },
+    "rotationDeformerFormGetScale": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.get-scale",
+      "optional": true
+    },
+    "rotationDeformerFormSetScale": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.set-scale",
+      "optional": true
+    },
+    "warpDeformerFormClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.modeling.warp-deformer-form.class",
+      "optional": true
+    }
+  }
+}

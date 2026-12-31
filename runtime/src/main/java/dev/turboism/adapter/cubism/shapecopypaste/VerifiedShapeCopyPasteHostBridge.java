@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.shapecopypaste;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ShapeCopyPasteVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -23,6 +24,11 @@ import java.util.function.Supplier;
  * strings, and zero polling loops.</p>
  */
 public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHostBridge {
+    private static final EditorCallSiteScope<GeneratedShapeCopyPasteCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedShapeCopyPasteCallSites::bind,
+                    GeneratedShapeCopyPasteCallSites::isClosed,
+                    GeneratedShapeCopyPasteCallSites::close);
 
     static final String ALIAS_UTIL_INSTANCE = "shape.copypaste.util.instance";
     static final String ALIAS_UTIL_COPY_ONE = "shape.copypaste.util.copy-one";
@@ -201,8 +207,10 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     @Override
     public CapturedShape captureShape(final ResolvedObject source) {
-        final Object util = resolver.readStaticField(ALIAS_UTIL_INSTANCE);
-        final Object copyData = resolver.invoke(ALIAS_UTIL_COPY_ONE, util, source.hostObject());
+        final Object util =
+                CALL_SITE_SCOPE.getStaticField(resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteUtilInstance);
+        final Object copyData = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteUtilCopyOne, util, source.hostObject());
         if (copyData == null) {
             throw new IllegalStateException("Host copy returned null shape data for " + source.objectId());
         }
@@ -222,7 +230,8 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             throw new IllegalArgumentException("At least one blend-paste target pair is required");
         }
         session.runInUndoGroup(undoLabel, undoRegistrar -> {
-            final Object util = resolver.readStaticField(ALIAS_UTIL_INSTANCE);
+            final Object util = CALL_SITE_SCOPE.getStaticField(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteUtilInstance);
             if (v52Authorized) {
                 final Map<Object, Object> blendMap = new LinkedHashMap<>(pairs.size());
                 final Map<Object, String> targetIdsByHost = new LinkedHashMap<>(pairs.size());
@@ -242,7 +251,14 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 for (final Object undoable : undoables) {
                     undoRegistrar.register(undoable);
                 }
-                resolver.invoke(ALIAS_V52_APPLY_MAP, util, blendMap, blendWeight, cacheEntries, overwriteKeyform);
+                CALL_SITE_SCOPE.call(
+                        resolver,
+                        GeneratedShapeCopyPasteCallSites::shapeCopypasteV52ApplyMap,
+                        util,
+                        blendMap,
+                        blendWeight,
+                        cacheEntries,
+                        overwriteKeyform);
             } else {
                 final List<Object> copyDataList = new ArrayList<>(pairs.size());
                 final List<Object> targetList = new ArrayList<>(pairs.size());
@@ -263,7 +279,14 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 for (final Object undoable : undoables) {
                     undoRegistrar.register(undoable);
                 }
-                resolver.invoke(ALIAS_V50_BLEND_PASTE, util, copyDataList, blendWeight, targetList, baseForms);
+                CALL_SITE_SCOPE.call(
+                        resolver,
+                        GeneratedShapeCopyPasteCallSites::shapeCopypasteV50BlendPaste,
+                        util,
+                        copyDataList,
+                        blendWeight,
+                        targetList,
+                        baseForms);
             }
         });
     }
@@ -300,7 +323,11 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 final Object targetConstraintSet = session.constraintSetOf(target.hostObject())
                         .orElseThrow(
                                 () -> new IllegalStateException("Constraint set unavailable for " + target.objectId()));
-                final Object undo = resolver.invoke(ALIAS_V53_CONSTRAINT_CREATE_UNDO, targetConstraintSet, undoLabel);
+                final Object undo = CALL_SITE_SCOPE.call(
+                        resolver,
+                        GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintSetCreateUndo,
+                        targetConstraintSet,
+                        undoLabel);
                 if (undo == null) {
                     throw new IllegalStateException("Host returned null constraint undoable for " + target.objectId());
                 }
@@ -312,8 +339,9 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                     // Per native Cubism semantics, tryAdd returns false when an equivalent key
                     // already exists within 0.001f tolerance; skip duplicate rejections instead
                     // of failing the transaction.
-                    resolver.invoke(
-                            ALIAS_V53_CONSTRAINT_TRY_ADD,
+                    CALL_SITE_SCOPE.call(
+                            resolver,
+                            GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintSetTryAdd,
                             targetConstraintSet,
                             entry.morphParam(),
                             entry.constraintParam(),
@@ -326,7 +354,10 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     private List<ConstraintEntry> readConstraintEntries(
             final Object constraintSet, final String objectId, final boolean failOnNullListOrEntry) {
-        final List<?> constraints = (List<?>) resolver.invoke(ALIAS_V53_CONSTRAINT_GET_LIST, constraintSet);
+        final List<?> constraints = (List<?>) CALL_SITE_SCOPE.call(
+                resolver,
+                GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintSetGetConstraints,
+                constraintSet);
         if (constraints == null) {
             if (failOnNullListOrEntry) {
                 throw new IllegalStateException("Host returned null constraint list for " + objectId);
@@ -341,10 +372,18 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 }
                 continue;
             }
-            final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
-            final Object constraintParam = resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
-            final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
-            final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
+            final Object morphParam = CALL_SITE_SCOPE.call(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintGetMorphParam, constraint);
+            final Object constraintParam = CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintGetConstraintParam,
+                    constraint);
+            final float constraintValue = (Float) CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintGetConstraintValue,
+                    constraint);
+            final float blendWeight = (Float) CALL_SITE_SCOPE.call(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintGetBlendWeight, constraint);
             entries.add(new ConstraintEntry(constraint, morphParam, constraintParam, constraintValue, blendWeight));
         }
         return entries;
@@ -368,7 +407,11 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             }
         }
         if (!conflicting.isEmpty()) {
-            resolver.invoke(ALIAS_V53_CONSTRAINT_REMOVE_ALL, targetConstraintSet, conflicting);
+            CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedShapeCopyPasteCallSites::shapeCopypasteV53ConstraintSetRemoveAll,
+                    targetConstraintSet,
+                    conflicting);
         }
     }
 
@@ -385,11 +428,18 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             float blendWeight) {}
 
     private Object cloneInterpolatedForm(final Object hostObject, final String objectId) {
-        final Object interpolatedForm = resolver.invoke(ALIAS_CONTROLLABLE_GET_INTERPOLATED_FORM, hostObject);
+        final Object interpolatedForm = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableGetInterpolatedForm, hostObject);
         if (interpolatedForm == null) {
             throw new IllegalStateException("Host returned null interpolated form for " + objectId);
         }
-        final Object cloned = resolver.invokeStatic(ALIAS_COPYABLE_COPY_DEFAULT, interpolatedForm, null, 1, null);
+        final Object cloned = CALL_SITE_SCOPE.callStatic(
+                resolver,
+                GeneratedShapeCopyPasteCallSites::shapeCopypasteCopyableCopyDefault,
+                interpolatedForm,
+                null,
+                1,
+                null);
         if (cloned == null) {
             throw new IllegalStateException("Host form clone returned null for " + objectId);
         }
@@ -397,14 +447,22 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     }
 
     private Object buildV52CacheEntry(final Object hostObject, final String objectId) {
-        final Object guid = resolver.invoke(ALIAS_CONTROLLABLE_GET_GUID, hostObject);
+        final Object guid = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableGetGuid, hostObject);
         if (guid == null) {
             throw new IllegalStateException("Host returned null GUID for " + objectId);
         }
-        final Object currentKeyform = resolver.invoke(ALIAS_CONTROLLABLE_GET_CURRENT_KEYFORM, hostObject);
+        final Object currentKeyform = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableGetCurrentKeyform, hostObject);
         final Object currentKeyformClone;
         if (currentKeyform != null) {
-            currentKeyformClone = resolver.invokeStatic(ALIAS_COPYABLE_COPY_DEFAULT, currentKeyform, null, 1, null);
+            currentKeyformClone = CALL_SITE_SCOPE.callStatic(
+                    resolver,
+                    GeneratedShapeCopyPasteCallSites::shapeCopypasteCopyableCopyDefault,
+                    currentKeyform,
+                    null,
+                    1,
+                    null);
             if (currentKeyformClone == null) {
                 throw new IllegalStateException("Host keyform clone returned null for " + objectId);
             }
@@ -412,21 +470,31 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
             currentKeyformClone = null;
         }
         final Object interpolatedFormClone = cloneInterpolatedForm(hostObject, objectId);
-        return resolver.construct(
-                ALIAS_V52_CACHE_ENTRY_CTOR, guid, currentKeyform, currentKeyformClone, interpolatedFormClone);
+        return CALL_SITE_SCOPE.instantiate(
+                resolver,
+                GeneratedShapeCopyPasteCallSites::shapeCopypasteV52CacheEntryCtor,
+                guid,
+                currentKeyform,
+                currentKeyformClone,
+                interpolatedFormClone);
     }
 
     private Object createKeyformEditUndo(final Object hostObject, final String objectId, final String undoLabel) {
-        final Object source = resolver.invoke(ALIAS_CONTROLLABLE_GET_SOURCE, hostObject);
+        final Object source = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableGetSource, hostObject);
         if (source == null) {
             throw new IllegalStateException("Host returned null parameter-controllable source for " + objectId);
         }
-        final Object handler = resolver.invoke(ALIAS_CONTROLLABLE_SOURCE_GET_HANDLER, source);
+        final Object handler = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableSourceGetHandler, source);
         if (handler == null) {
             throw new IllegalStateException("Host returned null parameter-controllable handler for " + objectId);
         }
-        final Object undoable =
-                resolver.invoke(ALIAS_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT, handler, undoLabel);
+        final Object undoable = CALL_SITE_SCOPE.call(
+                resolver,
+                GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableHandlerCreateUndoKeyformEdit,
+                handler,
+                undoLabel);
         if (undoable == null) {
             throw new IllegalStateException("Host returned null keyform-edit undoable for " + objectId);
         }
@@ -444,37 +512,48 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     }
 
     private int resolveVertexCount(final Object hostObject) {
-        final Object form = resolver.invoke(ALIAS_CONTROLLABLE_GET_CALCULATED_FORM, hostObject);
+        final Object form = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteControllableGetCalculatedForm, hostObject);
         if (form == null) {
             return 0;
         }
-        final Object points = resolver.invoke(ALIAS_FORM_GET_ALL_POINT_REF, form);
+        final Object points = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteFormGetAllPointRef, form);
         return points instanceof List<?> list ? list.size() : 0;
     }
 
     private int resolvePointWeightCount(final Object copyData) {
-        final Object weights = resolver.invoke(ALIAS_COPY_DATA_WEIGHT_LIST, copyData);
+        final Object weights = CALL_SITE_SCOPE.call(
+                resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteCopyDataWeightList, copyData);
         return weights instanceof float[] array ? array.length : 0;
     }
 
     private Optional<ShapeObjectKind> classify(final Object hostObject) {
         try {
-            if (resolver.isInstance(ALIAS_TYPE_ART_MESH, hostObject)) {
+            if (CALL_SITE_SCOPE.matchesType(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteTypeArtMesh, hostObject)) {
                 return Optional.of(ShapeObjectKind.ART_MESH);
             }
-            if (resolver.isInstance(ALIAS_TYPE_ART_PATH, hostObject)) {
+            if (CALL_SITE_SCOPE.matchesType(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteTypeArtPath, hostObject)) {
                 return Optional.of(ShapeObjectKind.ART_PATH);
             }
-            if (resolver.isInstance(ALIAS_TYPE_WARP_DEFORMER, hostObject)) {
+            if (CALL_SITE_SCOPE.matchesType(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteTypeWarpDeformer, hostObject)) {
                 return Optional.of(ShapeObjectKind.WARP_DEFORMER);
             }
-            if (resolver.isInstance(ALIAS_TYPE_ROTATION_DEFORMER, hostObject)) {
+            if (CALL_SITE_SCOPE.matchesType(
+                    resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteTypeRotationDeformer, hostObject)) {
                 return Optional.of(ShapeObjectKind.ROTATION_DEFORMER);
             }
-            if (v53Authorized && resolver.isInstance(ALIAS_V53_TYPE_PART, hostObject)) {
+            if (v53Authorized
+                    && CALL_SITE_SCOPE.matchesType(
+                            resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteV53TypePart, hostObject)) {
                 return Optional.of(ShapeObjectKind.PART);
             }
-            if (v53Authorized && resolver.isInstance(ALIAS_V53_TYPE_ALIAS, hostObject)) {
+            if (v53Authorized
+                    && CALL_SITE_SCOPE.matchesType(
+                            resolver, GeneratedShapeCopyPasteCallSites::shapeCopypasteV53TypeAlias, hostObject)) {
                 return Optional.of(ShapeObjectKind.ALIAS);
             }
             return Optional.empty();

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialogSelectorContract;
 import java.util.Objects;
@@ -28,6 +29,11 @@ import java.util.Set;
  * write failures are swallowed so a persistence hiccup can never break the checkbox.</p>
  */
 public final class EditToggleConfigStore {
+    private static final EditorCallSiteScope<GeneratedEditToggleIntegrationCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedEditToggleIntegrationCallSites::bind,
+                    GeneratedEditToggleIntegrationCallSites::isClosed,
+                    GeneratedEditToggleIntegrationCallSites::close);
 
     /** UUConfig key persisting the edit toggle; sibling of {@code …RemoteConnect}. */
     public static final String CONFIG_KEY = "CExternalAppSettingDialog.EditEnabled";
@@ -64,8 +70,8 @@ public final class EditToggleConfigStore {
             return Optional.empty();
         }
         try {
-            final Object config =
-                    verified.readStaticField(EditorIntegrationSettingsDialogSelectorContract.CONFIG_INSTANCE_ALIAS);
+            final Object config = CALL_SITE_SCOPE.getStaticField(
+                    verified, GeneratedEditToggleIntegrationCallSites::externalAppSettingsConfigInstance);
             return config == null ? Optional.empty() : Optional.of(new EditToggleConfigStore(verified, config));
         } catch (RuntimeException failure) {
             return Optional.empty();
@@ -78,8 +84,9 @@ public final class EditToggleConfigStore {
      */
     public boolean load() {
         try {
-            final Object value = resolver.invoke(
-                    EditorIntegrationSettingsDialogSelectorContract.CONFIG_READ_ALIAS,
+            final Object value = CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedEditToggleIntegrationCallSites::externalAppSettingsConfigRead,
                     config,
                     CONFIG_KEY,
                     Boolean.FALSE);
@@ -98,8 +105,12 @@ public final class EditToggleConfigStore {
      */
     public void store(final boolean enabled) {
         try {
-            resolver.invoke(
-                    EditorIntegrationSettingsDialogSelectorContract.CONFIG_WRITE_ALIAS, config, CONFIG_KEY, enabled);
+            CALL_SITE_SCOPE.call(
+                    resolver,
+                    GeneratedEditToggleIntegrationCallSites::externalAppSettingsConfigWrite,
+                    config,
+                    CONFIG_KEY,
+                    enabled);
         } catch (RuntimeException ignored) {
             // best-effort persistence; the live toggle state remains authoritative
         }

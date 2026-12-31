@@ -1,5 +1,6 @@
 package dev.turboism.ui.workspace;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.WorkspaceControlAliases;
 import dev.turboism.sdk.ui.workspace.WorkspaceId;
@@ -13,6 +14,12 @@ import java.util.Optional;
 import java.util.Set;
 
 final class WorkspaceReflectionEngine {
+    private static final EditorCallSiteScope<GeneratedWorkspaceReflectionCallSites> CALL_SITE_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedWorkspaceReflectionCallSites::bind,
+                    GeneratedWorkspaceReflectionCallSites::isClosed,
+                    GeneratedWorkspaceReflectionCallSites::close);
+
     // ponytail: 64-entry ceiling; introduce pagination only if exact-host evidence exceeds it.
     static final int MAX_AVAILABLE_WORKSPACES = 64;
 
@@ -76,7 +83,8 @@ final class WorkspaceReflectionEngine {
                     .findFirst()
                     .orElse(null);
             if (target == null) return WorkspaceOperationResult.Outcome.NOT_FOUND;
-            resolver.invoke(WorkspaceControlAliases.CHANGE, before.dock, target.hostId);
+            CALL_SITE_SCOPE.call(
+                    resolver, GeneratedWorkspaceReflectionCallSites::workspaceDockChange, before.dock, target.hostId);
             final State after = state();
             return after != null && !after.incomplete && after.current.info.id().equals(requested)
                     ? WorkspaceOperationResult.Outcome.CHANGED
@@ -88,26 +96,29 @@ final class WorkspaceReflectionEngine {
     }
 
     WorkspaceOperationResult.Outcome updateDefault() {
-        return command(WorkspaceControlAliases.UPDATE_DEFAULT);
+        return command(true);
     }
 
     WorkspaceOperationResult.Outcome resetToDefault() {
-        return command(WorkspaceControlAliases.RESET_DEFAULT);
+        return command(false);
     }
 
-    private WorkspaceOperationResult.Outcome command(final String alias) {
+    private WorkspaceOperationResult.Outcome command(final boolean updateDefault) {
         try {
             final State before = state();
             if (before == null) return WorkspaceOperationResult.Outcome.UNAVAILABLE;
             if (before.incomplete) return WorkspaceOperationResult.Outcome.FAILED;
-            if (WorkspaceControlAliases.UPDATE_DEFAULT.equals(alias) && !before.currentCustom) {
+            if (updateDefault && !before.currentCustom) {
                 return WorkspaceOperationResult.Outcome.FAILED;
             }
-            final byte[] savedBefore =
-                    WorkspaceControlAliases.UPDATE_DEFAULT.equals(alias) ? defaultLayout(before.current) : null;
-            resolver.invoke(alias, before.dock);
+            final byte[] savedBefore = updateDefault ? defaultLayout(before.current) : null;
+            if (updateDefault) {
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::dockUpdateDefault, before.dock);
+            } else {
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::dockResetDefault, before.dock);
+            }
             final State after = state();
-            if (WorkspaceControlAliases.UPDATE_DEFAULT.equals(alias)) {
+            if (updateDefault) {
                 if (after == null
                         || after.incomplete
                         || !after.currentCustom
@@ -131,23 +142,34 @@ final class WorkspaceReflectionEngine {
     }
 
     private State state() {
-        final Object app = resolver.invokeStatic(WorkspaceControlAliases.INSTANCE);
+        final Object app =
+                CALL_SITE_SCOPE.callStatic(resolver, GeneratedWorkspaceReflectionCallSites::workspaceAppInstance);
         if (app == null) return null;
-        final Object frame = resolver.invoke(WorkspaceControlAliases.MAIN_FRAME, app);
+        final Object frame =
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::workspaceAppMainFrame, app);
         if (frame == null) return null;
-        final Object dock = resolver.invoke(WorkspaceControlAliases.DOCK, frame);
+        final Object dock =
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::workspaceMainFrameDock, frame);
         if (dock == null) return null;
-        final Object paletteManager = resolver.invoke(WorkspaceControlAliases.PALETTE_MANAGER, dock);
+        final Object paletteManager = CALL_SITE_SCOPE.call(
+                resolver, GeneratedWorkspaceReflectionCallSites::workspaceDockPaletteManager, dock);
         if (paletteManager == null) return null;
-        final HostWorkspace current = workspace(resolver.invoke(WorkspaceControlAliases.CURRENT, paletteManager));
+        final HostWorkspace current = workspace(CALL_SITE_SCOPE.call(
+                resolver, GeneratedWorkspaceReflectionCallSites::workspacePaletteManagerCurrent, paletteManager));
         if (current == null) return null;
 
         final LinkedHashMap<WorkspaceId, HostWorkspace> available = new LinkedHashMap<>();
         final int[] traversalBudget = {MAX_AVAILABLE_WORKSPACES - 1};
-        boolean incomplete = add(available, resolver.invoke(WorkspaceControlAliases.PRESET, dock), traversalBudget);
+        boolean incomplete = add(
+                available,
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::workspaceDockPreset, dock),
+                traversalBudget);
         final LinkedHashMap<WorkspaceId, HostWorkspace> custom = new LinkedHashMap<>();
         if (!incomplete) {
-            incomplete = add(custom, resolver.invoke(WorkspaceControlAliases.CUSTOM, dock), traversalBudget);
+            incomplete = add(
+                    custom,
+                    CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::workspaceDockCustom, dock),
+                    traversalBudget);
         }
         final boolean currentCustom =
                 custom.containsKey(current.info.id()) && !available.containsKey(current.info.id());
@@ -177,7 +199,10 @@ final class WorkspaceReflectionEngine {
     }
 
     private byte[] defaultLayout(final HostWorkspace workspace) {
-        final Object value = resolver.invoke(WorkspaceControlAliases.DEFAULT_LAYOUT, workspace.hostWorkspace);
+        final Object value = CALL_SITE_SCOPE.call(
+                resolver,
+                GeneratedWorkspaceReflectionCallSites::workspaceWorkspaceDefaultLayout,
+                workspace.hostWorkspace);
         if (value == null) return null;
         if (!(value instanceof byte[] bytes) || bytes.length > MAX_DEFAULT_LAYOUT_BYTES) {
             throw new IllegalStateException("Workspace default layout is invalid or exceeds the copy limit.");
@@ -187,11 +212,14 @@ final class WorkspaceReflectionEngine {
 
     private HostWorkspace workspace(final Object hostWorkspace) {
         if (hostWorkspace == null) return null;
-        final Object hostId = resolver.invoke(WorkspaceControlAliases.ID, hostWorkspace);
+        final Object hostId = CALL_SITE_SCOPE.call(
+                resolver, GeneratedWorkspaceReflectionCallSites::workspaceWorkspaceId, hostWorkspace);
         if (hostId == null) return null;
-        final Object rawId = resolver.invoke(WorkspaceControlAliases.VALUE, hostId);
+        final Object rawId =
+                CALL_SITE_SCOPE.call(resolver, GeneratedWorkspaceReflectionCallSites::workspaceIdValue, hostId);
         if (!(rawId instanceof String id) || id.isBlank()) return null;
-        final Object rawName = resolver.invoke(WorkspaceControlAliases.NAME, hostWorkspace);
+        final Object rawName = CALL_SITE_SCOPE.call(
+                resolver, GeneratedWorkspaceReflectionCallSites::workspaceWorkspaceName, hostWorkspace);
         final String name = rawName instanceof String text && !text.isBlank() ? text : id;
         return new HostWorkspace(hostWorkspace, hostId, new WorkspaceInfo(new WorkspaceId(id), name));
     }

@@ -1,6 +1,10 @@
 package dev.turboism.adapter.cubism.editor.host;
 
+import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -90,5 +94,132 @@ public final class EditorCallSiteScope<H> {
         try (UncheckedCloseable ignored = () -> closer.accept(transientHandles)) {
             return runWithScope(resolver, transientHandles, action);
         }
+    }
+
+    /**
+     * Invokes a prebound instance method handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param target receiver instance
+     * @param arguments method arguments
+     * @return invocation result
+     */
+    public Object call(
+            final VerifiedMemberResolver resolver,
+            final Function<H, VerifiedMethodCallSite> accessor,
+            final Object target,
+            final Object... arguments) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).invoke(target, arguments));
+    }
+
+    /**
+     * Invokes a prebound static method handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param arguments method arguments
+     * @return invocation result
+     */
+    public Object callStatic(
+            final VerifiedMemberResolver resolver,
+            final Function<H, VerifiedMethodCallSite> accessor,
+            final Object... arguments) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).invokeStatic(arguments));
+    }
+
+    /**
+     * Reads a prebound instance field handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param target receiver instance
+     * @return field value
+     */
+    public Object getField(
+            final VerifiedMemberResolver resolver,
+            final Function<H, VerifiedFieldHandle> accessor,
+            final Object target) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).read(target));
+    }
+
+    /**
+     * Writes a prebound writable instance field handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param target receiver instance
+     * @param value field value to write
+     */
+    public void setField(
+            final VerifiedMemberResolver resolver,
+            final Function<H, VerifiedFieldHandle> accessor,
+            final Object target,
+            final Object value) {
+        Objects.requireNonNull(accessor, "accessor");
+        withHandles(resolver, handles -> {
+            accessor.apply(handles).write(target, value);
+            return null;
+        });
+    }
+
+    /**
+     * Reads a prebound static field handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @return static field value
+     */
+    public Object getStaticField(
+            final VerifiedMemberResolver resolver, final Function<H, VerifiedFieldHandle> accessor) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).readStatic());
+    }
+
+    /**
+     * Checks whether {@code value} is an instance of a prebound verified class within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param value candidate object
+     * @return {@code true} if {@code value} is an instance of the verified class
+     */
+    public boolean matchesType(
+            final VerifiedMemberResolver resolver, final Function<H, VerifiedClassCheck> accessor, final Object value) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).isInstance(value));
+    }
+
+    /**
+     * Checks whether {@code value} is an exact instance of a prebound verified class within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param value candidate object
+     * @return {@code true} if {@code value} has the exact runtime class
+     */
+    public boolean matchesExactType(
+            final VerifiedMemberResolver resolver, final Function<H, VerifiedClassCheck> accessor, final Object value) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).isExactInstance(value));
+    }
+
+    /**
+     * Invokes a prebound constructor handle within this scope.
+     *
+     * @param resolver verified member resolver
+     * @param accessor strongly-typed handle accessor on {@code H}
+     * @param arguments constructor arguments
+     * @return newly constructed instance
+     */
+    public Object instantiate(
+            final VerifiedMemberResolver resolver,
+            final Function<H, VerifiedConstructorCallSite> accessor,
+            final Object... arguments) {
+        Objects.requireNonNull(accessor, "accessor");
+        return withHandles(resolver, handles -> accessor.apply(handles).construct(arguments));
     }
 }

@@ -60,7 +60,7 @@ final class EditorTextureReplacementDiagnostic {
             if (!enabled()) return RawIdentity.unavailable("diagnostic-disabled");
             if (resolver == null) return RawIdentity.unavailable("resolver-unavailable");
             if (incoming == null) return RawIdentity.unavailable("incoming-layered-image-null");
-            return EditorTextureCallSites.withHandles(resolver, handles -> {
+            return EditorTextureAccessSupport.withHandles(resolver, handles -> {
                 final Object guid = handles.layeredImageGuid().invoke(incoming);
                 if (guid == null) return RawIdentity.unavailable("incoming-guid-null");
                 final Object value = handles.guidValue().invoke(guid);
@@ -696,7 +696,7 @@ final class EditorTextureReplacementDiagnostic {
                     return unavailable("native-relation-aliases-unavailable");
                 }
 
-                return EditorTextureCallSites.withHandles(resolver, handles -> {
+                return EditorTextureAccessSupport.withHandles(resolver, handles -> {
                     final Object textureManager =
                             requireObject(handles.modelSourceTextureManager().invoke(source), "texture-manager");
                     final List<?> allImages =
@@ -828,7 +828,7 @@ final class EditorTextureReplacementDiagnostic {
         }
 
         private static NativeFilter readFilter(
-                final EditorTextureCallSites handles,
+                final GeneratedEditorTextureCallSites handles,
                 final Object image,
                 final RawImageId oldRaw,
                 final RawIdentity incomingRaw) {
@@ -880,7 +880,7 @@ final class EditorTextureReplacementDiagnostic {
             return new NativeFilter(hasLayerInputData, selectorKeys, currentImageGuid);
         }
 
-        private static ValueList readModelImageIds(final EditorTextureCallSites handles, final Object value) {
+        private static ValueList readModelImageIds(final GeneratedEditorTextureCallSites handles, final Object value) {
             final List<?> values = list(value, "group-model-images");
             final List<String> ids = new ArrayList<>();
             for (final Object image : values) {
@@ -892,7 +892,7 @@ final class EditorTextureReplacementDiagnostic {
         }
 
         private static ValueList readGuidList(
-                final EditorTextureCallSites handles,
+                final GeneratedEditorTextureCallSites handles,
                 final Object value,
                 final RawImageId oldRaw,
                 final RawIdentity incomingRaw,
@@ -919,8 +919,9 @@ final class EditorTextureReplacementDiagnostic {
     private record NativeFilter(Value hasLayerInputData, ValueList selectorKeys, Value currentImageGuid) {}
 
     private static void requireInstance(
-            final EditorTextureCallSites handles, final String alias, final Object value, final String label) {
-        if (!handles.classCheck(alias).isInstance(value)) throw unavailable(label + " has invalid type");
+            final GeneratedEditorTextureCallSites handles, final String alias, final Object value, final String label) {
+        if (!EditorTextureAccessSupport.classCheck(handles, alias).isInstance(value))
+            throw unavailable(label + " has invalid type");
     }
 
     private static Object requireObject(final Object value, final String label) {
@@ -928,7 +929,8 @@ final class EditorTextureReplacementDiagnostic {
         return value;
     }
 
-    private static String guidValue(final EditorTextureCallSites handles, final Object guid, final String label) {
+    private static String guidValue(
+            final GeneratedEditorTextureCallSites handles, final Object guid, final String label) {
         final Object value = requireObject(guid, label + " GUID");
         final Object text = handles.guidValue().invoke(value);
         if (!(text instanceof String result) || result.isBlank()) {
